@@ -16,7 +16,7 @@
  * refresh — while a hidden tab fetches nothing. trace-refresh.ts states the rule exactly.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { SessionInfo } from "@prismshadow/penguin-server/api";
+import type { SessionInfo } from "@prismshadow/penguin-library-session/contract";
 import {
   DownloadIcon,
   EmptyState,

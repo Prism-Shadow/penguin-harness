@@ -22,8 +22,8 @@
  * bootInstallScope for why that is the remedy rather than making those modules lazy.
  */
 import { StrictMode, type ComponentType } from "react";
-import { bootFailedRoot } from "./rescue/rescue-panel";
-import { adoptSafeModeParam } from "./rescue/safe-mode";
+import { bootFailedRoot } from "@prismshadow/penguin-library-rescue/web/rescue-panel";
+import { adoptSafeModeParam } from "@prismshadow/penguin-library-rescue/web/safe-mode";
 import { createRoot } from "react-dom/client";
 import { App } from "./app";
 import { bootInstallScope, watchInstallScope } from "./lib/install-scope";

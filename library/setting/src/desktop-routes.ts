@@ -15,7 +15,7 @@
  */
 import { Hono } from "hono";
 import type { Context } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { DesktopService } from "./desktop-service.js";
 import type {
@@ -55,7 +55,7 @@ export function desktopRoutes(deps: DesktopStopDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
   const requireShell = (c: Context<AppEnv>): void => {
-    if (c.var.sessionVia !== "desktop" || !c.var.user.isAdmin) {
+    if (!c.var.amr?.isDesktop || !c.var.user.isAdmin) {
       throw new HttpError(403, "desktop_shell_only", "Only the desktop app may stop this server.");
     }
   };
@@ -89,7 +89,7 @@ function shellSessionOf(
   c: Context<AppEnv>,
   refusal: string,
 ): DesktopService | null {
-  if (c.var.sessionVia !== "desktop") throw new HttpError(403, "desktop_shell_only", refusal);
+  if (!c.var.amr?.isDesktop) throw new HttpError(403, "desktop_shell_only", refusal);
   return deps.desktop;
 }
 

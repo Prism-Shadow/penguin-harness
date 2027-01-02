@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-workspace",
   "version": "0.2.23",
-  "description": "The workspace domain: the WorkspaceFiles mechanism and its service (the Files panel's list / read / write / create / move / delete / search over a Workspace's directory) and the API vocabulary they speak. One package, no server dependencies — the server imports these; nothing here imports the server.",
+  "description": "The workspace domain: the WorkspaceFiles mechanism and its service (the Files panel’s list / read / write / create / move / delete / search over a Workspace’s directory), the UserDraftsStore mechanism and user_drafts storage/routes, and the API vocabulary they speak. One package, no server dependencies — the server imports these; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -86,7 +86,23 @@
     },
     "./web": "./src/web/index.ts",
     "./web/page-workspace": "./src/web/page-workspace/index.ts",
-    "./web/*": "./src/web/*"
+    "./web/*": "./src/web/*",
+    "./user-drafts-store": {
+      "types": "./dist/user-drafts-store.d.ts",
+      "import": "./dist/user-drafts-store.js"
+    },
+    "./repos/user-drafts": {
+      "types": "./dist/repos/user-drafts.d.ts",
+      "import": "./dist/repos/user-drafts.js"
+    },
+    "./drafts-routes": {
+      "types": "./dist/drafts-routes.d.ts",
+      "import": "./dist/drafts-routes.js"
+    },
+    "./schema": {
+      "types": "./dist/schema.d.ts",
+      "import": "./dist/schema.js"
+    }
   },
   "scripts": {
     "build": "pek build --sources src --exclude \"src/web/**\" && tsup",
@@ -95,6 +111,8 @@
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-auth": "workspace:*",
+    "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-sys": "workspace:*",
     "hono": "4.13.24"

@@ -7,7 +7,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { GitEngine } from "@prismshadow/penguin-core/plugin";
+import type { AgentStateHistory } from "@prismshadow/penguin-library-agent-state";
 import { migrateWorkbenchesIntoState } from "./migrate-state.js";
 import { readFolder } from "./store.js";
 
@@ -138,7 +138,7 @@ export async function serializeAgentWorkbenches<T>(
  */
 export function migrateWorkbenches(
   agentDir: string,
-  engine?: GitEngine | (() => GitEngine),
+  historyStore?: AgentStateHistory,
 ): Promise<string[]> {
   return serializeAgentWorkbenches(agentDir, async () => {
     // What the conversion has just published, the server wrote: no Agent is writing it.
@@ -150,7 +150,11 @@ export function migrateWorkbenches(
         .catch(() => null);
       if (completeStat !== null) settledBefore = completeStat.mtimeMs + 1_000;
     }
-    return migrateWorkbenchesIntoState(agentDir, { settled: converted, settledBefore, engine });
+    return migrateWorkbenchesIntoState(agentDir, {
+      settled: converted,
+      settledBefore,
+      historyStore,
+    });
   });
 }
 

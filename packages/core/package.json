@@ -58,6 +58,11 @@
       "import": "./dist/kernel/index.js",
       "default": "./dist/kernel/index.js"
     },
+    "./commands": {
+      "types": "./dist/commands/index.d.ts",
+      "import": "./dist/commands/index.js",
+      "default": "./dist/commands/index.js"
+    },
     "./runtime-env": {
       "types": "./dist/runtime-env.d.ts",
       "import": "./dist/runtime-env.js"

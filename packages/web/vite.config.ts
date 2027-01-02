@@ -115,6 +115,7 @@ const LIBRARY_WEB_DOMAINS = [
   "organization",
   "plugin",
   "project",
+  "rescue",
   "sandbox",
   "session",
   "setting",

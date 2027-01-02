@@ -25,7 +25,7 @@ import { defaultTreeAdapter, parse as parseHtml } from "parse5";
 import type { IfaceTable, ManifestTable } from "@prismshadow/penguin-core/kernel";
 import type { LoadedPlugin, PluginHost } from "./host.js";
 import { loadTypeScript, type TypeScript } from "./typescript.js";
-import { UI_RUNTIME_DIR, type WebFiles } from "@prismshadow/penguin-library-workbench/ui-runtime";
+import { UI_RUNTIME_DIR, type WebFiles } from "@prismshadow/penguin-library-http/ui-runtime";
 
 export const HOST_TYPES_DIR = "types";
 export const MODULES_STATIC_PREFIX = "/assets/modules";

@@ -34,7 +34,7 @@ import type {
 } from "@prismshadow/penguin-web-plugin";
 import { useAuth } from "../state/auth";
 import { contributionShown, subscribeModuleGates } from "./module-gate";
-import { sessionWorkbenchKindOfPage } from "./session-workbenches";
+import { sessionWorkbenchKindOfPage } from "@prismshadow/penguin-library-session/web/dock/session-workbenches";
 import type { CommandId } from "./shortcuts/types";
 import { S } from "./strings";
 

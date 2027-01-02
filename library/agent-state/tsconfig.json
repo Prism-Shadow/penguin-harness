@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.workspace.json",
+  "compilerOptions": {
+    "jsx": "react-jsx"
+  },
+  "include": ["src", "test"],
+  "exclude": ["src/web"]
+}

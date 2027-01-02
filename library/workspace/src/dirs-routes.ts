@@ -40,7 +40,7 @@ import path from "node:path";
 import { Hono } from "hono";
 import type { DirEntryInfo, DirListResponse } from "./types.js";
 import type { DirAccessResponse } from "@prismshadow/penguin-library-setting/types";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { requireValidId } from "@prismshadow/penguin-library-http/validate";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
@@ -118,7 +118,7 @@ export function dirsRoutes(deps: DirsRouteDeps): Hono<AppEnv> {
   app.post("/access", async (c) => {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
-    if (c.var.sessionVia !== "desktop") {
+    if (!c.var.amr?.isDesktop) {
       throw new HttpError(
         403,
         "desktop_shell_only",

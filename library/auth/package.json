@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-auth",
   "version": "0.2.23",
-  "description": "The auth domain: the AuthSessions and Auth mechanisms, the SessionVia vocabulary, the auth_sessions repo, and account data (UserDraftsStore and BackgroundImageStore). User identity and the Admin contract live in @prismshadow/penguin-library-principal.",
+  "description": "The auth domain: the AuthSessions, Auth, Authenticator and Authorizer mechanisms, auth_sessions persistence, and auth/session HTTP routes. User identity and Admin live in @prismshadow/penguin-library-principal; UserDraftsStore lives in @prismshadow/penguin-library-workspace; UiPrefsStore and BackgroundImageStore live in @prismshadow/penguin-library-setting.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -24,14 +24,6 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    },
-    "./account-data": {
-      "types": "./dist/account-data.d.ts",
-      "import": "./dist/account-data.js"
-    },
-    "./account-settings": {
-      "types": "./dist/account-settings.d.ts",
-      "import": "./dist/account-settings.js"
     },
     "./auth-routes": {
       "types": "./dist/auth-routes.d.ts",
@@ -72,14 +64,6 @@
     "./repos/auth-sessions": {
       "types": "./dist/repos/auth-sessions.d.ts",
       "import": "./dist/repos/auth-sessions.js"
-    },
-    "./repos/background-images": {
-      "types": "./dist/repos/background-images.d.ts",
-      "import": "./dist/repos/background-images.js"
-    },
-    "./repos/user-drafts": {
-      "types": "./dist/repos/user-drafts.d.ts",
-      "import": "./dist/repos/user-drafts.js"
     },
     "./repos": {
       "types": "./dist/repos/index.d.ts",
@@ -122,7 +106,15 @@
       "import": "./dist/reset-admin-password.js"
     },
     "./web": "./src/web/index.ts",
-    "./web/*": "./src/web/*"
+    "./web/*": "./src/web/*",
+    "./amr": {
+      "types": "./dist/amr.d.ts",
+      "import": "./dist/amr.js"
+    },
+    "./app-env": {
+      "types": "./dist/app-env.d.ts",
+      "import": "./dist/app-env.js"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -131,7 +123,6 @@
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
-    "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",

@@ -19,6 +19,7 @@ import type {
   BuiltinBrowserStatus,
   DesktopBrowserCommand,
 } from "@prismshadow/penguin-server/api";
+import { Amr } from "@prismshadow/penguin-server/plugin";
 import type { AppEnv } from "@prismshadow/penguin-server/plugin";
 import type { UserRow } from "@prismshadow/penguin-library-principal";
 import { handleError } from "./host.js";
@@ -88,7 +89,9 @@ function mount(timing: Partial<typeof FAST> = {}): Harness {
   app.onError((err, c) => handleError(err, c));
   app.use("*", async (c, next) => {
     c.set("user", { userId: "admin", isAdmin: true } as UserRow);
-    c.set("sessionVia", c.req.header("x-test-human") === "1" ? "desktop" : "token");
+    const amr = c.req.header("x-test-human") === "1" ? Amr.DESKTOP : Amr.TOKEN;
+    c.set("authContext", { principalId: "admin", isAdmin: true, amr: amr.values });
+    c.set("amr", amr);
     await next();
   });
   app.route("/api/builtin-browser", builtinBrowserRoutes(browser, {}));

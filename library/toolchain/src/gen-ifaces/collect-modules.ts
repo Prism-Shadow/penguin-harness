@@ -202,6 +202,7 @@ export function collectPluginDeclaration(
         );
       }
       state.pluginDecl = lists;
+      state.pluginFile = sf.fileName;
     }
   }
 }

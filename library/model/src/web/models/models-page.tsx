@@ -85,6 +85,7 @@ import type {
   ProviderConnectionUpdate,
 } from "@prismshadow/penguin-server/api";
 import {
+  AiCreateModal,
   Pill,
   Button,
   Card,
@@ -93,6 +94,7 @@ import {
   ChoiceGroup,
   ChevronFlip,
   ConfirmModal,
+  CreateButtons,
   EmptyState,
   FieldError,
   FieldLabel,
@@ -131,8 +133,12 @@ import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
   S,
+  agentDisplayName,
   apiErrorText,
   cardBodyClick,
+  executeCommand,
+  isConversationAgent,
+  pickDefaultAgent,
   useDocumentTitle,
   useProject,
   useAuth,
@@ -170,8 +176,6 @@ import {
   toldNode,
 } from "@prismshadow/penguin-web/internal";
 import {
-  AiCreateModal,
-  AiCreateButtons,
   clearDraftModelRef,
   dispatchChatDefaultsChanged,
 } from "@prismshadow/penguin-web/internal-hub";
@@ -1961,8 +1965,10 @@ export function ModelsPage() {
               </Button>
             )}
             {isOwner && (
-              <AiCreateButtons
+              <CreateButtons
                 size="sm"
+                aiLabel={S.aiCreate.withAi}
+                manualLabel={S.aiCreate.manual}
                 // Only the form needs the table: AddGroupDialog is mounted behind `rows`, so
                 // without it the manual button would be a dead click. The AI path is left live
                 // precisely because a failed load is one of the things it can repair.
@@ -2258,7 +2264,25 @@ export function ModelsPage() {
           placeholder={S.models.aiAddPlaceholder}
           examples={S.models.aiAddExamples}
           tail={S.models.aiAddTail(projectId)}
-          agents={agents}
+          options={agents
+            .filter(isConversationAgent)
+            .map((a) => ({ id: a.agentId, label: agentDisplayName(a) }))}
+          defaultOptionId={pickDefaultAgent(agents)?.agentId ?? null}
+          labels={{
+            placeholder: S.aiCreate.placeholder,
+            promptLabel: S.aiCreate.promptLabel,
+            examplesTitle: S.aiCreate.examplesTitle,
+            fullPromptTitle: S.aiCreate.fullPrompt,
+            copyPromptLabel: S.aiCreate.copyPrompt,
+            chooseOptionLabel: S.aiCreate.chooseAgent,
+            emptyOptionsText: S.aiCreate.noAgent,
+            byOption: S.aiCreate.byAgent,
+            cancelLabel: S.common.cancel,
+            submitLabel: S.aiCreate.editInChat,
+          }}
+          onSubmit={(text, agentId) => {
+            void executeCommand("session.openAiChat", { agentId, text });
+          }}
         />
       )}
 

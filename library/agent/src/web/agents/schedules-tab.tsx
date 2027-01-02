@@ -25,9 +25,11 @@ import type {
   ScheduleStatus,
 } from "@prismshadow/penguin-library-session/schedules";
 import {
+  AiCreateModal,
   Badge,
   Button,
   ConfirmModal,
+  CreateButtons,
   HelpFold,
   SettingsEmpty,
   Table,
@@ -44,7 +46,11 @@ import {
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
+  agentDisplayName,
+  executeCommand,
   formatDateTime,
+  isConversationAgent,
+  pickDefaultAgent,
   useProject,
   useAgentLocation,
   useAgentsOn,
@@ -52,8 +58,6 @@ import {
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 import {
-  AiCreateModal,
-  AiCreateButtons,
   ScheduleFormModal,
   ScheduleSuggestions,
   scheduleExamples,
@@ -192,8 +196,10 @@ export function SchedulesTab({
           arrives with the switch above it, so neither moves the other. */}
       {data !== null && (
         <div className="flex justify-end">
-          <AiCreateButtons
+          <CreateButtons
             size="sm"
+            aiLabel={S.aiCreate.withAi}
+            manualLabel={S.aiCreate.manual}
             onAi={() => openAi("")}
             {...(isOwner ? { onManual: () => setForm({ editing: null }) } : {})}
           />
@@ -337,8 +343,29 @@ export function SchedulesTab({
         initialValue={ai?.initial ?? ""}
         examples={scheduleExamples("agent")}
         tail={S.schedule.aiCreateTail(agentId)}
-        agents={agents}
-        machineId={machineId}
+        options={agents
+          .filter(isConversationAgent)
+          .map((a) => ({ id: a.agentId, label: agentDisplayName(a) }))}
+        defaultOptionId={pickDefaultAgent(agents)?.agentId ?? null}
+        labels={{
+          placeholder: S.aiCreate.placeholder,
+          promptLabel: S.aiCreate.promptLabel,
+          examplesTitle: S.aiCreate.examplesTitle,
+          fullPromptTitle: S.aiCreate.fullPrompt,
+          copyPromptLabel: S.aiCreate.copyPrompt,
+          chooseOptionLabel: S.aiCreate.chooseAgent,
+          emptyOptionsText: S.aiCreate.noAgent,
+          byOption: S.aiCreate.byAgent,
+          cancelLabel: S.common.cancel,
+          submitLabel: S.aiCreate.editInChat,
+        }}
+        onSubmit={(text, targetAgentId) => {
+          void executeCommand("session.openAiChat", {
+            agentId: targetAgentId,
+            text,
+            ...(machineId !== null ? { machineId } : {}),
+          });
+        }}
       />
 
       {/* Delete confirmation (shared ConfirmModal, same pattern as Vault / Agent deletion). */}

@@ -9,7 +9,7 @@ import { contributionShown, setRunningServerModules, useModuleGates } from "../l
 import { subscribeUserEvents } from "../lib/amsp/user-events";
 import { runningModulesFor } from "./running-modules";
 import { startMetricsOf } from "../lib/start-metrics";
-import { useSafeMode } from "../rescue/safe-mode";
+import { useSafeMode } from "@prismshadow/penguin-library-rescue/web/safe-mode";
 import { useAuth } from "../state/auth";
 import { webAppDeps } from "./deps";
 import { FramePage } from "./frame-page";
