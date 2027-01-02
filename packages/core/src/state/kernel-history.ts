@@ -22,7 +22,7 @@ import { createHash } from "node:crypto";
  * change without it moving. (The reverse — moving it with no default change — is inert rather
  * than an error: nothing is keyed by version, so there is no table to fall out of sync with.)
  */
-export const KERNEL_VERSION = "2026-12-18";
+export const KERNEL_VERSION = "2026-12-28";
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -264,7 +264,7 @@ export function isKernelOutdated(kernelVersion: string | null | undefined): bool
  * - `2026-12-10` — the seeded `model.max_tokens` rose from 32000 to 128000, with the
  *   model's own output limit and the (assumed) window as its per-request clamps (issue #2122).
  *   The runtime tab moved.
- * - `2026-12-18` (current) — long work goes to the background: `# Tool use` gains the rule
+ * - `2026-12-18` — long work goes to the background: `# Tool use` gains the rule
  *   that anything likely to take more than a minute or two starts with `run_in_background`,
  *   the agent keeps working or answers the user instead of polling to wait, ends the turn with
  *   a status when only waiting is left (a subagent waits for its own background work instead),
@@ -280,9 +280,12 @@ export function isKernelOutdated(kernelVersion: string | null | undefined): bool
  *   the same day reused the version: `# Tool use` points at `penguin session subagents` to see
  *   which subagents are still running, and the first 2026-12-18 prompt hash joined the
  *   superseded list so agents created on it advance.
+ * - `2026-12-28` (current) — `# Constraints` drops the ban on destructive operations, which
+ *   contradicted a user who asks for one (the go-ahead rule in `# Tool use` stays), and
+ *   `# Suggested workflows` drops the framework preferences. The prompt tab moved.
  */
 export const KERNEL_DEFAULT_TAB_HASHES: Readonly<Record<KernelTab, string>> = {
-  prompt: "c6612a40e89b1ee04c0c7bf642f29c29e2c4833176af34ac6136d1ca8b1f3740",
+  prompt: "797e4e7643f66e460970e8cf887a1913ab2f21c3afa5bbc80c23d8541e2fc226",
   runtime: "9ab165938ad24e6f4471495826c0fcf941fbf706fad1d598eefe5deee80f5045",
   tools: "8b84950d95905f162cb9cd8c2829710954a920184db618b92eb337eba0a7a98d",
   skills: "7e343aa692e5eaeadfc8add6bb375fb50ac33ef81ebe460490fc219b0f3d707f",
@@ -316,6 +319,7 @@ export const KERNEL_SUPERSEDED_TAB_HASHES: KernelSupersededTabHashes = {
     "9b5d45852b04fe8a7edbd6a32692215a23b21ea4599bd3af756ba24c857a2595", // before the deliverable-verification and tool-execution refinements
     "737cebfe1ff5a46dc7dd5670713285f09b10741f9f6fa4e42f90b569e41f180b", // before long work went to the background
     "9d05db7e26d911925cce56094293ca63b6d553dde32d6f0294b2368b38ce726f", // 2026-12-18 as first shipped, before # Tool use named `penguin session subagents`
+    "c6612a40e89b1ee04c0c7bf642f29c29e2c4833176af34ac6136d1ca8b1f3740", // before the ban on destructive operations and the framework preferences left
   ],
   runtime: [
     "808ae1d1b544f46daff4f59f1e62357b89a61f60803061e86b10635616e0102c", // compaction.max_context_length was 128000, before the rise to 256000
