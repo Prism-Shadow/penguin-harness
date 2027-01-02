@@ -1,62 +1,29 @@
 /** The report's words. */
 import type { Group, TestId } from "./tests";
 
-const zh = {
-  title: "批量导出",
-  place: "订单系统",
-  rerun: "重新运行",
-  running: "正在运行",
-  round: (n: number) => `第 ${n} 轮`,
-  state: (passed: number, all: number) => `${passed} / ${all} 项通过`,
-  cell: (test: string, n: number, failed: number, runs: number) =>
-    `${test}，第 ${n} 轮：${failed === 0 ? `${runs} 次全部通过` : `${runs} 次中 ${failed} 次失败`}`,
-  passed: (runs: number) => `运行 ${runs} 次，全部通过`,
-  failed: (failed: number, runs: number) => `运行 ${runs} 次，失败 ${failed} 次`,
-  first: "首次失败",
-  want: "期望",
-  got: "实际",
-  fixed: (n: number) => `第 ${n} 轮修改`,
-  undo: "撤回此修改并重跑末轮",
-  redo: "恢复此修改并重跑末轮",
-  undone: "末轮已撤回此修改",
-  clean: "各次运行结果一致。",
-  groups: { bulk: "批量导出", api: "原有接口", stable: "稳定性" } satisfies Record<Group, string>,
-  tests: {
-    match: "内容与订单一致",
-    comma: "客户名含逗号",
-    quotes: "客户名含引号",
-    cents: "金额精确到分",
-    empty: "空选择只有表头",
-    chosen: "只导出所选订单",
-    single: "单笔导出不变",
-    fields: "字段顺序不变",
-    unknown: "未知订单号报错",
-    repeat: "重复导出一致",
-    together: "并发导出不串单",
-    large: "300 笔不丢单",
-  } satisfies Record<TestId, string>,
-};
-
-const en: typeof zh = {
+export const T = {
   title: "Bulk export",
-  place: "Order system",
+  place: "Pine & Porch store orders",
   rerun: "Run again",
   running: "Running",
-  round: (n) => `Round ${n}`,
-  state: (passed, all) => `${passed} of ${all} pass`,
-  cell: (test, n, failed, runs) =>
+  round: (n: number) => `Round ${n}`,
+  state: (passed: number, all: number) => `${passed} of ${all} pass`,
+  cell: (test: string, n: number, failed: number, runs: number) =>
     `${test}, round ${n}: ${failed === 0 ? `all ${runs} runs pass` : `${failed} of ${runs} runs fail`}`,
-  passed: (runs) => `All ${runs} runs pass`,
-  failed: (failed, runs) => `${failed} of ${runs} runs fail`,
+  passed: (runs: number) => `All ${runs} runs pass`,
+  failed: (failed: number, runs: number) => `${failed} of ${runs} runs fail`,
   first: "First failure",
   want: "Expected",
   got: "Actual",
-  fixed: (n) => `Changed in round ${n}`,
+  fixed: (n: number) => `Changed in round ${n}`,
   undo: "Undo this change and rerun the last round",
   redo: "Restore this change and rerun the last round",
   undone: "Undone in the last round",
   clean: "Every run came out the same.",
-  groups: { bulk: "Bulk export", api: "Existing API", stable: "Stability" },
+  groups: { bulk: "Bulk export", api: "Existing API", stable: "Stability" } satisfies Record<
+    Group,
+    string
+  >,
   tests: {
     match: "Rows match orders",
     comma: "Comma in a name",
@@ -70,7 +37,5 @@ const en: typeof zh = {
     repeat: "Same file twice",
     together: "Two at once",
     large: "300 orders",
-  },
+  } satisfies Record<TestId, string>,
 };
-
-export const STRINGS = { zh, en };

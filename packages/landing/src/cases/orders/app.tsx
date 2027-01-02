@@ -6,12 +6,11 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { CHANGES } from "./orders";
 import type { Fix } from "./orders";
-import { STRINGS } from "./strings";
+import { T } from "./strings";
 import { ROUNDS, runCell, RUNS, TESTS } from "./tests";
-import type { Lang, Outcome } from "./tests";
+import type { Outcome } from "./tests";
 
 export interface CaseProps {
-  lang: "zh" | "en";
   dark: boolean;
   /** On the screen: without it nothing runs. */
   active: boolean;
@@ -31,22 +30,20 @@ type Cells = readonly (readonly Outcome[] | null)[];
 const at = (round: number, test: number) => round * TESTS.length + test;
 const fixesIn = (round: number, undone: Fix | null) =>
   new Set(ROUNDS[round]!.filter((fix) => round < LAST || fix !== undone));
-const run = (index: number, undone: Fix | null, turn: number, lang: Lang) => {
+const run = (index: number, undone: Fix | null, turn: number) => {
   const round = Math.floor(index / TESTS.length);
   return runCell(
     TESTS[index % TESTS.length]!.id,
     fixesIn(round, undone),
     turn * ROUNDS.length + round,
-    lang,
   );
 };
 const COUNT = ROUNDS.length * TESTS.length;
 const failures = (cell: readonly Outcome[]) => cell.filter((outcome) => outcome !== null).length;
 
-export function App({ lang, dark, active, still, onUse }: CaseProps) {
-  const T = STRINGS[lang];
+export function App({ dark, active, still, onUse }: CaseProps) {
   const [cells, setCells] = useState<Cells>(() =>
-    Array.from({ length: COUNT }, (_, i) => run(i, null, 0, lang)),
+    Array.from({ length: COUNT }, (_, i) => run(i, null, 0)),
   );
   const [open, setOpen] = useState({ round: 0, test: 1 });
   const [undone, setUndone] = useState<Fix | null>(null);
@@ -76,12 +73,12 @@ export function App({ lang, dark, active, still, onUse }: CaseProps) {
   useEffect(() => {
     if (!active || !running) return;
     const timer = window.setTimeout(() => {
-      const cell = run(next, undone, turn.current, lang);
+      const cell = run(next, undone, turn.current);
       setCells((now) => now.map((one, i) => (i === next ? cell : one)));
       setNext(next + 1);
     }, PACE);
     return () => window.clearTimeout(timer);
-  }, [active, running, next, undone, lang]);
+  }, [active, running, next, undone]);
 
   const use = () => {
     shown.current = true;
@@ -165,7 +162,6 @@ export function App({ lang, dark, active, still, onUse }: CaseProps) {
         <Detail
           {...open}
           cell={cells[at(open.round, open.test)] ?? null}
-          T={T}
           undone={undone}
           running={running}
           onUndo={(fix) => {
@@ -200,7 +196,6 @@ function Detail({
   round,
   test,
   cell,
-  T,
   undone,
   running,
   onUndo,
@@ -208,7 +203,6 @@ function Detail({
   round: number;
   test: number;
   cell: readonly Outcome[] | null;
-  T: (typeof STRINGS)["zh"];
   undone: Fix | null;
   running: boolean;
   onUndo: (fix: Fix | null) => void;

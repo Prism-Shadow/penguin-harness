@@ -15,6 +15,7 @@
  * - Given the Harness OS demo, each sentence that is sent brings the next version of the game.
  * - Given the button under the game or under a use case, it copies a prompt that names that app and
  *   whose address the site answers.
+ * - Given the raffle among the use cases, its film plays to the end, names whoever has won, and closes.
  * - Given the racing game, it holds the arrow keys and Space only while somebody drives.
  * - Given a link from elsewhere to a section that has moved, it lands on the place that now says
  *   the same thing.
@@ -499,10 +500,10 @@ for (const width of [390, 768, 1024]) {
     const cases = page.locator("#cases");
     await cases.getByRole("tab", { name: "Business workflows through web automation" }).click();
     // So much that Finance has to approve it as well.
-    await cases.getByRole("textbox", { name: "Budget ($)" }).fill("9000");
-    const approvers = cases.locator(".approval-who");
-    const last = await approvers.getByText("Finance", { exact: true }).boundingBox();
-    const button = await approvers.getByRole("button", { name: "Submit" }).boundingBox();
+    await cases.getByRole("textbox", { name: "Amount (USD)" }).fill("9000");
+    const form = cases.locator(".approval-form");
+    const last = await form.getByText("Finance", { exact: true }).boundingBox();
+    const button = await form.getByRole("button", { name: "Submit request" }).boundingBox();
     expect(last.x + last.width <= button.x || last.y + last.height <= button.y).toBe(true);
   });
 }
@@ -530,11 +531,33 @@ test("a case is chosen by pointer or key, and its workbench can be used", async 
 
   await page.keyboard.press("Home");
   await tab("Automated enterprise knowledge bases").click();
-  await cases.getByRole("textbox", { name: "Ask the docs" }).fill("Can I work from home?");
+  await cases.getByRole("textbox", { name: "Ask the handbook" }).fill("Can I work from home?");
   await page.keyboard.press("Enter");
   await expect(cases.getByRole("heading", { name: "Hours and remote work" })).toBeVisible();
   expect(await height()).toBe(before);
   expect(await fits(page)).toBe(true);
+});
+
+test("the winners' film plays to its end, names whoever has won, and closes", async ({ page }) => {
+  await page.clock.install();
+  await speak(page, "zh");
+  await page.goto("/");
+  const raffle = page.locator("#cases .case-raffle");
+  await page.locator("#cases").getByRole("tab").first().click();
+  const winner = (await raffle.locator(".raffle-disc li").textContent()).trim();
+  await raffle.getByRole("button", { name: "Winners’ film" }).click();
+  // It plays while most of it can be seen.
+  await page.locator("#cases").getByRole("tabpanel").scrollIntoViewIfNeeded();
+  const film = raffle.getByRole("dialog");
+  await expect(film.getByRole("img")).toHaveAccessibleName(new RegExp(`Grand prize.*${winner}`));
+  const played = () =>
+    film.locator("i").evaluate((bar) => Number(getComputedStyle(bar).scale.split(" ")[0]));
+  await expect(async () => {
+    await page.clock.runFor(4_000);
+    expect(await played()).toBe(1);
+  }).toPass({ timeout: 60_000 });
+  await page.keyboard.press("Escape");
+  await expect(film).toBeHidden();
 });
 
 test("the cases go on by themselves until the visitor takes hold", async ({ page }) => {

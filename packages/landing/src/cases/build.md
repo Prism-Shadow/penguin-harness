@@ -49,13 +49,12 @@ Use the files as they are; do not write them again from memory. The package, the
 
 | Prop | Value |
 |---|---|
-| `lang` | `"zh"` where `lang` on the page's `<html>` begins with `zh`, else `"en"` |
 | `dark` | whether `<html>` has the class `dark` |
 | `active` | `true` |
 | `still` | {{still}} |
 | `asset` | `(name) => "{{id}}/assets/" + name` |
 {{props}}
-PenguinHarness writes `lang` and the class once the page has loaded, and again when the user changes them, so watch both attributes with a `MutationObserver`.
+PenguinHarness writes that class once the page has loaded, and again when the user changes the theme, so watch it with a `MutationObserver`.
 
 `App` fills its parent: give `html`, `body` and `#root` the full height and no margin, and `#root` `position: relative`. `{{id}}/app.css` has every other rule and needs nothing from the theme. Imports inside `ui/` end in `.js`, as they do in the files you downloaded.
 

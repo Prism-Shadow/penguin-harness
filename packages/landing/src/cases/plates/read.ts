@@ -4,7 +4,7 @@
  */
 import { LETTERS } from "./glyphs";
 import { Net } from "./net";
-import { COUNT, HEIGHT, letterX, PLATE_H, WIDTH } from "./picture";
+import { COUNT, HEIGHT, LETTER_Y, letterX, PLATE_H, WIDTH } from "./picture";
 import type { Corners } from "./picture";
 
 /** The small picture the plate is looked for in. */
@@ -12,9 +12,9 @@ const SMALL = { w: 80, h: 50, by: 6 };
 /** A letter as the second network sees it. */
 export const CELL = { w: 16, h: 24 };
 /** The closer look: a small square round one corner, as parts of the flat plate. */
-const CLOSE = { cells: 16, wide: 0.22, high: 0.66 };
-const CELL_W = 56 / 220;
-const CELL_H = 112 / 220;
+const CLOSE = { cells: 16, wide: 0.22, high: 0.42 };
+const CELL_W = 0.24;
+const CELL_H = 0.56;
 
 export interface Reading {
   corners: Corners;
@@ -271,7 +271,7 @@ export function cells(grey: Float32Array, corners: Corners): Float32Array[] {
     for (let y = 0; y < CELL.h; y++)
       for (let x = 0; x < CELL.w; x++) {
         const px = left + ((x + 0.5) / CELL.w) * CELL_W;
-        const py = ((y + 0.5) / CELL.h - 0.5) * CELL_H;
+        const py = LETTER_Y + ((y + 0.5) / CELL.h - 0.5) * CELL_H;
         const [u, v] = at((px + 1) / 2, (py / PLATE_H + 1) / 2);
         cell[y * CELL.w + x] = sample(grey, u * WIDTH - 0.5, v * HEIGHT - 0.5);
       }

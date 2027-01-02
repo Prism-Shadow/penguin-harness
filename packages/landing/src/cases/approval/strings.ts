@@ -1,61 +1,7 @@
-/** The words of the workbench and of the form in its browser. */
-import type { Field } from "./requests";
+/** The words of the workbench, and those of the purchasing site in its browser. */
+import type { Approver, Field } from "./requests";
 
-const zh = {
-  queue: "待办申请",
-  states: {
-    todo: "待处理",
-    filling: "填写中",
-    asks: "待补充",
-    ready: "待确认",
-    sent: "已提交",
-  },
-  message: "申请原文",
-  steps: {
-    title: "填写申请标题",
-    kind: "选择采购类别",
-    amount: "填写预算金额",
-    vendor: "填写供应商",
-    reason: "填写采购事由",
-    approvers: "按金额设置审批人",
-    confirm: "提交前由你确认",
-  },
-  agent: "Agent 正在操作",
-  waits: "Agent 已填好，等你确认",
-  asks: (fields: string) => `原文未提供${fields}，请补充`,
-  you: "你正在操作",
-  take: "接管",
-  back: "交还 Agent",
-  submit: "确认提交",
-  next: "处理下一条",
-  all: "申请已全部提交",
-  again: "重新开始",
-  form: {
-    heading: "新建采购申请",
-    labels: {
-      title: "申请标题",
-      kind: "采购类别",
-      amount: "预算金额（元）",
-      vendor: "供应商",
-      reason: "采购事由",
-    } satisfies Record<Field, string>,
-    choose: "请选择",
-    kinds: { gear: "电子设备", service: "服务", office: "办公用品" },
-    approvers: "审批人",
-    later: "填写金额后自动设置",
-    send: "提交申请",
-    who: { manager: "直属主管", finance: "财务" },
-  },
-  done: {
-    title: "申请已提交",
-    now: "审批中",
-    later: "待审批",
-    sent: "已提交",
-    applicant: "申请人",
-  },
-};
-
-const en: typeof zh = {
+export const T = {
   queue: "Requests",
   states: {
     todo: "To do",
@@ -64,19 +10,9 @@ const en: typeof zh = {
     ready: "To confirm",
     sent: "Submitted",
   },
-  message: "Original message",
-  steps: {
-    title: "Enter the title",
-    kind: "Choose the category",
-    amount: "Enter the budget",
-    vendor: "Enter the vendor",
-    reason: "Enter the reason",
-    approvers: "Set approvers by amount",
-    confirm: "You confirm before it goes",
-  },
   agent: "Agent at work",
-  waits: "Filled in. Waiting for you",
-  asks: (fields) => `Not in the message: ${fields}. Please add it`,
+  waits: "Filled in. Ready when you are",
+  asks: (fields: string) => `The message doesn't say: ${fields}`,
   you: "You have control",
   take: "Take over",
   back: "Hand back",
@@ -84,28 +20,49 @@ const en: typeof zh = {
   next: "Next request",
   all: "All requests are in",
   again: "Start over",
-  form: {
-    heading: "New purchase request",
-    labels: {
-      title: "Title",
-      kind: "Category",
-      amount: "Budget ($)",
-      vendor: "Vendor",
-      reason: "Reason",
-    },
-    choose: "Choose one",
-    kinds: { gear: "Equipment", service: "Services", office: "Office supplies" },
-    approvers: "Approvers",
-    later: "Set once there is a budget",
-    send: "Submit",
-    who: { manager: "Manager", finance: "Finance" },
-  },
-  done: {
-    title: "Request submitted",
-    now: "Reviewing",
-    later: "Up next",
-    sent: "Submitted",
-    applicant: "Requester",
-  },
 };
-export const STRINGS = { zh, en };
+
+/** The browser window round the site. */
+export const BROWSER = {
+  host: "fernhill.example",
+  path: (number?: number) => `/purchasing/requests/${number ?? "new"}`,
+  tabs: [
+    { icon: "mail", name: "Inbox (4)" },
+    { icon: "site", name: "" },
+    { icon: "sheet", name: "Q1 budget" },
+    { icon: "date", name: "Team calendar" },
+  ],
+  front: (page = "New request") => `${page} | Fernhill Purchasing`,
+} as const;
+
+export const SITE = {
+  name: "Fernhill Purchasing",
+  search: "Search requests and vendors",
+  user: "JW",
+  menu: ["Dashboard", "Requests", "Orders", "Vendors", "Budgets", "Receiving"],
+  path: "Requests",
+  heading: "New purchase request",
+  draft: "Draft",
+  labels: {
+    title: "Title",
+    kind: "Category",
+    amount: "Amount (USD)",
+    vendor: "Vendor",
+    reason: "Business reason",
+  } satisfies Record<Field, string>,
+  choose: "Select a category",
+  kinds: {
+    gear: "IT equipment",
+    service: "Training",
+    office: "Office supplies",
+  },
+  requester: "Requester",
+  team: "Department",
+  approvals: "Approvals",
+  later: "Set once there is an amount",
+  send: "Submit request",
+  who: { manager: "Department manager", finance: "Finance" } satisfies Record<Approver, string>,
+  done: "Request submitted",
+  now: "In review",
+  next: "Up next",
+};

@@ -39,8 +39,8 @@ interface Paper {
 }
 
 const GOLD = "#ffd98a";
-const DIM = "#e39a7c";
-const TINTS = ["#ffd98a", "#fff4d6", "#f2603f", "#ff9f5a"];
+const DIM = "#a7cdb2";
+const TINTS = ["#ffd98a", "#fff4d6", "#e8483c", "#4fb585"];
 
 export type Phase = "rest" | "race" | "slow" | "glow" | "fly";
 
@@ -325,7 +325,7 @@ export class Rings {
     const high = Math.ceil(this.size * k * 1.4);
     for (const ring of this.rings) {
       const fade = this.fade(ring.radius);
-      pen.strokeStyle = `rgb(255 190 120 / ${0.16 * fade})`;
+      pen.strokeStyle = `rgb(170 230 190 / ${0.16 * fade})`;
       pen.setTransform(k, 0, 0, k, 0, 0);
       pen.beginPath();
       pen.arc(x, y, ring.radius + this.size * 1.25, 0, TAU);
@@ -344,9 +344,18 @@ export class Rings {
           const px = x + Math.cos(a) * ring.radius;
           const py = y + Math.sin(a) * ring.radius;
           if (px < -60 || px > this.width + 60 || py < -30 || py > this.height + 30) continue;
-          // No name runs behind the title, top left on a wide screen.
+          // No name runs behind the title and the film's picture, on a wide screen.
           const clear =
-            this.width > 640 ? Math.max(0, Math.min(1, Math.max(px - 230, py - 95) / 30)) : 1;
+            this.width > 640
+              ? Math.max(
+                  0,
+                  Math.min(
+                    1,
+                    Math.max(px - 230, py - 125) / 30,
+                    Math.max(this.width - 290 - px, py - 215) / 30,
+                  ),
+                )
+              : 1;
           pen.globalAlpha = (0.9 * fade * clear) / copies ** 0.8;
           this.lay(pen, px, py, a - UP, 1);
           const { x: sx, y: sy, wide } = place;

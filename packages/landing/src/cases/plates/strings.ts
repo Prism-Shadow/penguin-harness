@@ -1,48 +1,23 @@
-/** The words of the plate reader, in both languages. */
-const zh = {
-  kinds: { day: "白天", night: "夜间", rain: "雨天", dirt: "脏污" },
-  wall: "合成测试图片",
-  picture: (kind: string, text: string) => `合成图片：${kind}的停车场，车牌为 ${text}`,
-  own: "车牌号",
-  ownHint: "7 位字母或数字",
-  next: "换一辆车",
-  version: "模型版本",
-  versions: ["只用白天画面训练", "补充恶劣画面训练"],
-  right: "识别正确",
-  wrong: (n: number) => `错 ${n} 位`,
-  reading: "识别中",
-  broken: "模型未能加载",
-  took: (ms: number) => `本机用时 ${ms} 毫秒`,
-  accuracy: "整牌识别率",
-  tested: (n: number) => `${n.toLocaleString("en")} 张未见过的合成图片`,
-  curve: "训练过程",
-  pictures: (n: number) => (n ? `${n / 10000} 万张合成图片` : "0"),
-  weights: "模型体积",
-  size: (from: number, to: number) => [`FP32 ${from} KB`, `INT8 ${to} KB`],
-};
-
-export type Words = typeof zh;
-
-const en: Words = {
-  kinds: { day: "Day", night: "Night", rain: "Rain", dirt: "Dirt" },
+/** The words of the plate reader. */
+export const T = {
+  kinds: { day: "Day", night: "Night", rain: "Rain", dirt: "Mud" },
   wall: "Synthetic test pictures",
-  picture: (kind, text) => `Synthetic picture: car park, ${kind.toLowerCase()}, plate ${text}`,
+  picture: (kind: string, text: string) =>
+    `Synthetic picture: parking lot, ${kind.toLowerCase()}, plate ${text}`,
   own: "Plate",
-  ownHint: "7 letters or digits",
+  ownHint: "7 letters or numbers",
   next: "Next car",
   version: "Model version",
-  versions: ["Trained by day only", "Adds night, rain and dirt"],
+  versions: ["Trained on daylight only", "Adds night, rain, and mud"],
   right: "All correct",
-  wrong: (n) => `${n} wrong`,
+  wrong: (n: number) => `${n} wrong`,
   reading: "Reading",
   broken: "The model did not load",
-  took: (ms) => `${ms} ms on this device`,
+  took: (ms: number) => `Read in ${ms} ms`,
   accuracy: "Plates read in full",
-  tested: (n) => `${n.toLocaleString("en")} synthetic pictures it never saw`,
+  tested: (n: number) => `${n.toLocaleString("en")} synthetic pictures it never saw`,
   curve: "Training",
-  pictures: (n) => (n ? `${n / 1000}k synthetic pictures` : "0"),
+  pictures: (n: number) => (n ? `${n / 1000}k synthetic pictures` : "0"),
   weights: "Model size",
-  size: (from, to) => [`FP32 ${from} KB`, `INT8 ${to} KB`],
+  size: (from: number, to: number) => [`FP32 ${from} KB`, `INT8 ${to} KB`],
 };
-
-export const words = (lang: "zh" | "en"): Words => (lang === "zh" ? zh : en);

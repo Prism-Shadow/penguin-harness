@@ -43,6 +43,9 @@ export const STROKES: Record<string, string> = {
 /** Every letter a plate can carry, in the order of the model's answers. */
 export const LETTERS = Object.keys(STROKES);
 
+/** Only in the words along a plate's edge, which nobody has to read. */
+const WORDS: Record<string, string> = { ...STROKES, I: "M5 0L5 16", O: STROKES["0"]!, " ": "" };
+
 /** Distance to the nearest stroke, as a picture: 1 grid unit is `FINE` cells, `EDGE` units round it. */
 const FINE = 3;
 const EDGE = 3;
@@ -78,7 +81,7 @@ function field(letter: string): Float32Array {
   const ready = fields.get(letter);
   if (ready) return ready;
   const made = new Float32Array(WIDE * HIGH);
-  const strokes = lines(STROKES[letter]!);
+  const strokes = lines(WORDS[letter]!);
   for (let j = 0; j < HIGH; j++)
     for (let i = 0; i < WIDE; i++) {
       const px = i / FINE - EDGE;

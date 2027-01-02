@@ -11,11 +11,9 @@ import { LETTERS } from "./glyphs";
 import { COUNT, HEIGHT, KINDS, sceneOf, WIDTH } from "./picture";
 import type { Kind, Scene } from "./picture";
 import { REPORT } from "./report";
-import { words } from "./strings";
-import type { Words } from "./strings";
+import { T } from "./strings";
 
 export interface CaseProps {
-  lang: "zh" | "en";
   dark: boolean;
   /** On the screen: otherwise nothing moves. */
   active: boolean;
@@ -44,7 +42,7 @@ interface Own {
   broken?: boolean;
 }
 
-/** As on real plates: no I and no O. */
+/** No I and no O, as in many states. */
 const plateOf = (typed: string) =>
   [...typed.toUpperCase().replace(/I/g, "1").replace(/O/g, "0")]
     .filter((letter) => LETTERS.includes(letter))
@@ -54,8 +52,7 @@ const plateOf = (typed: string) =>
 const anySeed = () => 3_000_000_000 + Math.floor(Math.random() * 1_000_000_000);
 const percent = (share: number) => Math.round(share * 1000) / 10;
 
-export function App({ lang, dark, active, still, asset, onUse }: CaseProps) {
-  const T = words(lang);
+export function App({ dark, active, still, asset, onUse }: CaseProps) {
   const [version, setVersion] = useState(1);
   /** Which picture of the report stands where; the first place is the large one. */
   const [order, setOrder] = useState(() => REPORT.wall.map((_, n) => n));
@@ -119,7 +116,6 @@ export function App({ lang, dark, active, still, asset, onUse }: CaseProps) {
     <div
       className="case-plates"
       data-dark={dark}
-      lang={lang === "zh" ? "zh-CN" : "en"}
       onPointerDownCapture={take}
       onKeyDownCapture={take}
     >
@@ -160,7 +156,7 @@ export function App({ lang, dark, active, still, asset, onUse }: CaseProps) {
           })}
         </div>
 
-        <Letters words={T} read={view.reads[version]} truth={view.text} broken={own?.broken} />
+        <Letters read={view.reads[version]} truth={view.text} broken={own?.broken} />
 
         <form
           className="plates-ask"
@@ -240,7 +236,7 @@ export function App({ lang, dark, active, still, asset, onUse }: CaseProps) {
           </Panel>
 
           <Panel title={T.curve} className="plates-curve">
-            <Curve words={T} version={version} />
+            <Curve version={version} />
           </Panel>
 
           <Panel title={T.weights} className="plates-size">
@@ -301,13 +297,8 @@ function Found({ read, truth }: { read: Read | undefined; truth: string }) {
 }
 
 /** The large picture's reading: each letter with how sure the model is of it. */
-function Letters(props: {
-  words: Words;
-  read: Read | undefined;
-  truth: string;
-  broken: boolean | undefined;
-}) {
-  const { words: T, read, truth } = props;
+function Letters(props: { read: Read | undefined; truth: string; broken: boolean | undefined }) {
+  const { read, truth } = props;
   const wrong = read ? [...truth].filter((letter, i) => letter !== read.text[i]).length : 0;
   return (
     <div className="plates-read" data-wrong={wrong > 0}>
@@ -332,7 +323,7 @@ function Letters(props: {
 
 const PLOT = { w: 300, h: 100 };
 /** The share of check plates read in full, over the whole training. */
-function Curve({ words: T, version }: { words: Words; version: number }) {
+function Curve({ version }: { version: number }) {
   const last = REPORT.curve.at(-1)![0];
   const x = (step: number) => (step / last) * PLOT.w;
   const y = (share: number) => (1 - share) * PLOT.h;
