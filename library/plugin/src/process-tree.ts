@@ -29,6 +29,8 @@ export interface RunChildOptions {
   maxBuffer?: number;
   /** Cancels the run; the install's own signal (install-cancel.ts) when not given. */
   signal?: AbortSignal | undefined;
+  /** Pass arguments verbatim on Windows (required for escaped cmd.exe /d /s /c lines). */
+  windowsVerbatimArguments?: boolean;
 }
 
 /** A child that did not finish well: its exit code, what it said, and whether a window ended it. */
@@ -90,6 +92,7 @@ export function runChild(
       env: options.env,
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
+      ...(options.windowsVerbatimArguments === true ? { windowsVerbatimArguments: true } : {}),
       // Its own process group, so a cancel reaches its scripts too (POSIX; see the header).
       detached: cancellable && process.platform !== "win32",
     });
