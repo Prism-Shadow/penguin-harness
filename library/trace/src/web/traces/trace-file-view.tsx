@@ -61,7 +61,7 @@ import type {
   TraceOtherSpan,
   TraceTaskStats,
   TraceToolSpan,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-trace/types";
 import {
   Chevron,
   Fold,

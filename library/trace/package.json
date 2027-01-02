@@ -68,18 +68,6 @@
       "types": "./dist/dates.d.ts",
       "import": "./dist/dates.js"
     },
-    "./session-id": {
-      "types": "./dist/session-id.d.ts",
-      "import": "./dist/session-id.js"
-    },
-    "./titles": {
-      "types": "./dist/titles.d.ts",
-      "import": "./dist/titles.js"
-    },
-    "./listing": {
-      "types": "./dist/listing.d.ts",
-      "import": "./dist/listing.js"
-    },
     "./trace-prompt-label": {
       "types": "./dist/trace-prompt-label.d.ts",
       "import": "./dist/trace-prompt-label.js"
@@ -135,10 +123,6 @@
     "./history-stream": {
       "types": "./dist/history-stream.d.ts",
       "import": "./dist/history-stream.js"
-    },
-    "./harness-history": {
-      "types": "./dist/harness-history.d.ts",
-      "import": "./dist/harness-history.js"
     }
   },
   "scripts": {
@@ -151,7 +135,6 @@
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
-    "@prismshadow/penguin-library-log": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-sys": "workspace:*",

@@ -124,7 +124,7 @@ import { machineApi } from "./machine-api.js";
 import type { MachineApi } from "./machine-api.js";
 import { isStarting, waitingOutStarting } from "./starting-wait.js";
 import { answeredWhenAsked } from "./answer-reason.js";
-import { ADOPTED_AT_HEADER } from "@prismshadow/penguin-library-trace/listing";
+import { ADOPTED_AT_HEADER } from "@prismshadow/penguin-library-session/listing";
 import { startRemoteServer, stopRemoteServer } from "./server-control.js";
 import type { MachineRow } from "./machine.js";
 import { Interface } from "@prismshadow/penguin-core/kernel";

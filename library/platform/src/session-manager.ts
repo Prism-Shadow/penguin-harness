@@ -194,7 +194,7 @@ import { TitleGenerator } from "@prismshadow/penguin-library-session/runtime/tit
 import { loopbackHostRoles } from "./preview-token.js";
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { SessionSource } from "@prismshadow/amsp";
-import type { ListingView } from "@prismshadow/penguin-library-trace/listing";
+import type { ListingView } from "@prismshadow/penguin-library-session/listing";
 import type { AuthState } from "./ports.js";
 import type { Channels, Config } from "@prismshadow/penguin-library-http/host-ports";
 import type { Log } from "@prismshadow/penguin-library-log";

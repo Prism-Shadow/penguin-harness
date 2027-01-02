@@ -12,7 +12,7 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import { TRACE_SCHEMA } from "../src/schema.js";
 import type { SessionOrigins } from "@prismshadow/penguin-library-session";
 import type { PricingLookup } from "../src/cost.js";
-import type { RecordedSource } from "../src/listing.js";
+import type { RecordedSource } from "@prismshadow/penguin-library-session/listing";
 import { TraceIndexRepo } from "../src/repos/trace-index.js";
 import { TraceIndexService } from "../src/trace-index.js";
 import { TraceService } from "../src/trace-service.js";

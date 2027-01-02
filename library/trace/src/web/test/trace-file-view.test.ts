@@ -40,7 +40,7 @@ import type {
   RequestSpan,
   TraceAnalysisResponse,
   TraceTaskStats,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-trace/types";
 import { DEFAULT_UI_STRINGS } from "@prismshadow/penguin-ui";
 import {
   EMPTY_FILE,
