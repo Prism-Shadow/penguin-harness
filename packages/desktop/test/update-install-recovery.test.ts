@@ -23,7 +23,7 @@ const boundary = vi.hoisted(() => ({
 }));
 
 vi.mock("electron", () => ({
-  app: { isPackaged: true, getVersion: () => "0.2.16" },
+  app: { isPackaged: true, getVersion: () => "0.2.16", getPath: () => boundary.root },
   dialog: { showMessageBox: boundary.showMessageBox },
   net: { fetch: vi.fn() },
   shell: { openExternal: vi.fn() },
