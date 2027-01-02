@@ -105,7 +105,7 @@ While a run is open, the agent holds whichever version is being measured. Do not
 
 A Candidate is taken when all three hold: it leads on the practice cases, it scores higher on the held-back cases, and a lead that large comes by luck in at most 20 of 100 tries. The last figure comes from a paired sign-flip test over the answers, both versions having done the same Cases equally often. Otherwise `AGENTS.md`, `skills/` and `system_config.yaml` are put back to the byte.
 
-The report gives the score on the held-back cases before and after, and how often such a lead is luck; or it says that no better version was found. A practice score is never the result. The run is recorded in the Benchmark's `optimizations.json` and shown on its page; nothing is added to `scoreboard.yaml`.
+The report gives the score on the held-back cases before and after, how often such a lead is luck, and what changed in the agent; or it says that no better version was found. Expect less on new cases: they usually gain less than the held-back score says. The workbench writes the report, and the Optimizer, which has not seen the held-back cases, passes it on. A practice score is never the result. The run is recorded in the Benchmark's `optimizations.json` and shown on its page; nothing is added to `scoreboard.yaml`.
 
 ### How many Cases it takes
 
