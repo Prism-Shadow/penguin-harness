@@ -1,13 +1,11 @@
 /**
  * Web host Test Main (`@Module()` + `@Bind("web")`).
  *
- * Composes all 14 library `*WebTestModule` classes as `@Module({ children })` so
- * {@link loadWebLiftChain} resolves the full web test lift chain in deterministic topological
- * order once per worker. Zero Node-only imports are used in this file; browser-edge helpers
- * stay in `test/helpers/` (separate from `test/helpers/roots.ts`).
+ * Links all 14 library `*WebTestModule` classes as `@Module({ children })` with zero Node-only
+ * runtime imports so browser-mode suites and Node-side lift-chain composers share the same entry.
  */
 import { Bind, Module } from "@prismshadow/penguin-core/kernel";
-import { composeLiftChain, type LiftChain, type TestEnricher } from "@prismshadow/penguin-testing";
+import type { TestEnricher } from "@prismshadow/penguin-testing";
 import { AgentWebTestModule } from "../../../library/agent/test/web-testing.js";
 import { MachineWebTestModule } from "../../../library/machine/test/web-testing.js";
 import { MessagingWebTestModule } from "../../../library/messaging/test/web-testing.js";
@@ -22,10 +20,6 @@ import { TerminalWebTestModule } from "../../../library/terminal/test/web-testin
 import { TraceWebTestModule } from "../../../library/trace/test/web-testing.js";
 import { WorkbenchWebTestModule } from "../../../library/workbench/test/web-testing.js";
 import { WorkspaceWebTestModule } from "../../../library/workspace/test/web-testing.js";
-
-const DEFAULT_REPO_ROOT = decodeURIComponent(
-  new URL("../../../", import.meta.url).pathname,
-).replace(/^\/([A-Za-z]:\/)/, "$1");
 
 /**
  * Host test enricher for `packages/web`, linking all 14 library web test modules.
@@ -69,18 +63,4 @@ export class WebTestMain {
       WorkspaceWebTestModule,
     ],
   };
-}
-
-let cachedWebLiftChain: Promise<LiftChain> | undefined;
-
-/**
- * Boot Layer 1 for the `"web"` environment and return the topologically ordered lift chain.
- * Lazily cached once per worker when called without an explicit `repoRoot`.
- */
-export function loadWebLiftChain(repoRoot?: string): Promise<LiftChain> {
-  if (repoRoot !== undefined) {
-    return composeLiftChain([WebTestMain], "web", { repoRoot });
-  }
-  cachedWebLiftChain ??= composeLiftChain([WebTestMain], "web", { repoRoot: DEFAULT_REPO_ROOT });
-  return cachedWebLiftChain;
 }

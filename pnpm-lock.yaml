@@ -127,6 +127,9 @@ importers:
       '@prismshadow/penguin-library-principal':
         specifier: workspace:*
         version: link:../principal
+      '@prismshadow/penguin-testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@types/node':
         specifier: ^24
         version: 24.13.3
@@ -198,6 +201,9 @@ importers:
         specifier: ^4.13.24
         version: 4.13.24
     devDependencies:
+      '@prismshadow/penguin-testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@prismshadow/penguin-ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -232,6 +238,9 @@ importers:
         specifier: ^0.8.3
         version: 0.8.3
     devDependencies:
+      '@prismshadow/penguin-testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       tsup:
         specifier: ^8.3.0
         version: 8.5.1(jiti@2.7.0)(postcss@8.5.23)(supports-color@10.2.2)(tsx@4.22.4)(typescript@5.9.3)(yaml@2.9.0)
@@ -310,6 +319,9 @@ importers:
         specifier: 4.13.24
         version: 4.13.24
     devDependencies:
+      '@prismshadow/penguin-testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@types/ws':
         specifier: ^8.18.1
         version: 8.18.1
@@ -396,6 +408,9 @@ importers:
       '@prismshadow/penguin-hmr':
         specifier: workspace:*
         version: file:packages/hmr(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/penguin-testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@prismshadow/penguin-ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -478,6 +493,9 @@ importers:
         specifier: ^11.0.5
         version: 11.0.5
     devDependencies:
+      '@prismshadow/penguin-testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@types/mdast':
         specifier: ^4.0.4
         version: 4.0.4
@@ -545,6 +563,9 @@ importers:
         specifier: ^5.0.15
         version: 5.0.15(@types/react@19.2.17)(react@19.2.7)
     devDependencies:
+      '@prismshadow/penguin-testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@types/react':
         specifier: ^19.1.0
         version: 19.2.17
@@ -603,6 +624,9 @@ importers:
       '@prismshadow/penguin-library-setting':
         specifier: workspace:*
         version: link:../setting
+      '@prismshadow/penguin-testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@prismshadow/penguin-ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -715,6 +739,9 @@ importers:
       '@prismshadow/penguin-library-principal':
         specifier: workspace:*
         version: link:../principal
+      '@prismshadow/penguin-testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@types/react':
         specifier: ^19.1.0
         version: 19.2.17
@@ -809,6 +836,9 @@ importers:
       '@prismshadow/penguin-library-principal':
         specifier: workspace:*
         version: link:../principal
+      '@prismshadow/penguin-testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@types/node':
         specifier: ^24
         version: 24.13.3
@@ -888,6 +918,9 @@ importers:
         specifier: ^5.0.0
         version: 5.0.0
     devDependencies:
+      '@prismshadow/penguin-testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@prismshadow/penguin-ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -1007,6 +1040,9 @@ importers:
         specifier: ^8.5.3
         version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
     devDependencies:
+      '@prismshadow/penguin-testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@types/react':
         specifier: ^19.1.0
         version: 19.2.17
@@ -1118,6 +1154,9 @@ importers:
         specifier: ^1.9.1
         version: 1.9.1
     devDependencies:
+      '@prismshadow/penguin-testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@prismshadow/penguin-ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -1185,6 +1224,9 @@ importers:
       '@prismshadow/penguin-library-principal':
         specifier: workspace:*
         version: link:../principal
+      '@prismshadow/penguin-testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@prismshadow/penguin-ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -1225,6 +1267,9 @@ importers:
         specifier: workspace:*
         version: file:packages/core(supports-color@10.2.2)(ws@8.23.1)
     devDependencies:
+      '@prismshadow/penguin-testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       tsup:
         specifier: ^8.3.0
         version: 8.5.1(jiti@2.7.0)(postcss@8.5.23)(supports-color@10.2.2)(tsx@4.22.4)(typescript@5.9.3)(yaml@2.9.0)
@@ -1271,6 +1316,9 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
     devDependencies:
+      '@prismshadow/penguin-testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@prismshadow/penguin-ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -1375,6 +1423,9 @@ importers:
         specifier: ^10.1.0
         version: 10.1.0(@types/react@19.2.17)(react@19.2.7)(supports-color@10.2.2)
     devDependencies:
+      '@prismshadow/penguin-testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@types/react':
         specifier: ^19.1.0
         version: 19.2.17
@@ -1448,6 +1499,9 @@ importers:
       '@penguinharness/agent-state-gitcl':
         specifier: workspace:*
         version: link:../../plugins/agent-state-gitcl
+      '@prismshadow/penguin-testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@types/react':
         specifier: ^19.1.0
         version: 19.2.17
@@ -2425,6 +2479,9 @@ importers:
       '@prismshadow/penguin-library-workspace':
         specifier: workspace:*
         version: file:library/workspace(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-testing':
+        specifier: workspace:*
+        version: link:../testing
       '@prismshadow/penguin-theme-pack':
         specifier: workspace:*
         version: file:packages/theme-pack(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)

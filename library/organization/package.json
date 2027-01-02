@@ -211,6 +211,7 @@
   },
   "devDependencies": {
     "@prismshadow/penguin-library-principal": "workspace:*",
+    "@prismshadow/penguin-testing": "workspace:*",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "tsup": "^8.3.0",

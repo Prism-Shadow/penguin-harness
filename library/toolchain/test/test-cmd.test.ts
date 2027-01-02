@@ -44,6 +44,8 @@ function makeFixtureRepo(): string {
   put("packages/server/test/unrelated.test.ts", "export {};\n");
 
   put("packages/web/package.json", JSON.stringify({ name: "@prismshadow/penguin-web" }));
+  put("packages/web/src/ifaces.json", "{}");
+  put("packages/web/src/plugin-web.gen.ts", "export {};\n");
   put("packages/web/test/ifaces.json", "{}");
   put("packages/web/test/trace-nav.test.ts", 'import "@prismshadow/penguin-library-trace/web";\n');
   put("packages/web/test/other.test.ts", "export {};\n");
@@ -97,5 +99,24 @@ describe("pek test planner", () => {
     expect(steps[4]!.args).toContain("test/trace-nav.test.ts");
     expect(steps[4]!.args).toContain("../../library/trace/src/web/test/panel.test.ts");
     expect(steps[4]!.args).not.toContain("test/other.test.ts");
+  });
+
+  it("resolves bare library/<name> from repo root even inside packages/server and plans all slices", () => {
+    const root = makeFixtureRepo();
+    const steps = planTestRun(["library/trace"], path.join(root, "packages/server"));
+    expect(steps.map((s) => s.label)).toEqual([
+      "library/trace:vitest",
+      "server:gen:ifaces",
+      "server:related",
+      "web:gen:ifaces",
+      "web:related",
+    ]);
+  });
+
+  it("reruns web:gen:ifaces under --shard when src/ifaces.json is missing", () => {
+    const root = makeFixtureRepo();
+    rmSync(path.join(root, "packages/web/src/ifaces.json"));
+    const steps = planTestRun(["--shard=1/2"], path.join(root, "packages/web"));
+    expect(steps.map((s) => s.label)).toEqual(["web:gen:ifaces", "web:vitest"]);
   });
 });

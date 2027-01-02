@@ -148,8 +148,11 @@ export function planTestRun(
 
   const addWebGen = (): void => {
     const webDir = join(root, "packages/web");
-    const ifacesPath = join(webDir, "test/ifaces.json");
-    if (!skipGen || !existsSync(ifacesPath)) {
+    const hasAll =
+      existsSync(join(webDir, "test/ifaces.json")) &&
+      existsSync(join(webDir, "src/ifaces.json")) &&
+      existsSync(join(webDir, "src/plugin-web.gen.ts"));
+    if (!skipGen || !hasAll) {
       steps.push({
         label: "web:gen:ifaces",
         cwd: webDir,
@@ -195,8 +198,11 @@ export function planTestRun(
   const hostTargets = targets.filter((t) => /^(?:\.\.?\/)*packages\/(?:server|web)\/?$/.test(t));
   const libTargets = targets.filter((t) => !hostTargets.includes(t));
 
+  const resolveTargetPath = (target: string): string =>
+    /^\.\.?\//.test(target) ? resolve(cwd, target) : resolve(root, target);
+
   for (const t of hostTargets) {
-    const abs = resolve(cwd, t);
+    const abs = resolveTargetPath(t);
     const rel = relative(root, abs).replace(/\\/g, "/");
     if (rel === "packages/server") {
       addServerGen();
@@ -219,10 +225,12 @@ export function planTestRun(
 
   if (libTargets.length === 0) return steps;
 
-  const domains = [...new Set(libTargets.map((t) => resolveLibraryName(resolve(cwd, t), root)))];
-  const runLibSlice = relCwd !== "packages/web";
-  const runServerSlice = relCwd !== "packages/web";
-  const runWebSlice = relCwd !== "packages/server";
+  const domains = [
+    ...new Set(libTargets.map((t) => resolveLibraryName(resolveTargetPath(t), root))),
+  ];
+  const runLibSlice = true;
+  const runServerSlice = true;
+  const runWebSlice = true;
 
   const serverDir = join(root, "packages/server");
   const webDir = join(root, "packages/web");
@@ -316,11 +324,17 @@ export function planTestRun(
 }
 
 function defaultRunStep(step: PlannedTestStep): number {
-  const res = spawnSync(step.command, [...step.args], {
-    cwd: step.cwd,
-    stdio: "inherit",
-    shell: process.platform === "win32",
-  });
+  const npmExec = step.command === "pnpm" ? process.env.npm_execpath : undefined;
+  const res =
+    npmExec !== undefined && /\.[cm]?js$/i.test(npmExec)
+      ? spawnSync(process.execPath, [npmExec, ...step.args], {
+          cwd: step.cwd,
+          stdio: "inherit",
+        })
+      : spawnSync(step.command, [...step.args], {
+          cwd: step.cwd,
+          stdio: "inherit",
+        });
   return res.status ?? 1;
 }
 

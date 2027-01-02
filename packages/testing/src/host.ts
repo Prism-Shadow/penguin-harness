@@ -130,7 +130,7 @@ export function testModuleDefOf(cls: ModuleClass, includeChildren = true): Modul
   for (const [field, envName] of fields.bind.entries()) {
     const value = instance[field];
     if (value === undefined) continue;
-    const id = `${meta.name}.${envName}`;
+    const id = `${meta.name}.${field}.${envName}`;
     entries.push({ id, env: envName });
     bind[id] = value;
   }
@@ -155,7 +155,7 @@ export function testModuleDefOf(cls: ModuleClass, includeChildren = true): Modul
  * Flatten a `@Module()` test-module class and all its transitive `children` and `TestEnricher.deps`
  * into a deduplicated list of `*TestModule` classes.
  */
-function collectTestModuleClasses(roots: readonly ModuleClass[]): ModuleClass[] {
+function collectTestModuleClasses(roots: readonly ModuleClass[], env: string): ModuleClass[] {
   const seen = new Set<ModuleClass>();
   const out: ModuleClass[] = [];
 
@@ -169,7 +169,8 @@ function collectTestModuleClasses(roots: readonly ModuleClass[]): ModuleClass[] 
     for (const child of meta.children ?? []) visit(child);
     const instance = new (cls as unknown as new () => Record<string, unknown>)();
     const fields = fieldsOf(cls);
-    for (const field of fields.bind.keys()) {
+    for (const [field, fieldEnv] of fields.bind.entries()) {
+      if (fieldEnv !== env) continue;
       const enricher = instance[field] as TestEnricher | undefined;
       for (const dep of enricher?.deps ?? []) visit(dep);
     }
@@ -181,8 +182,8 @@ function collectTestModuleClasses(roots: readonly ModuleClass[]): ModuleClass[] 
 }
 
 /** Build a root `TestHostModule` definition over the flattened list of `*TestModule` classes. */
-export function testHostDefOf(roots: readonly ModuleClass[]): ModuleDef {
-  const classes = collectTestModuleClasses(roots);
+export function testHostDefOf(roots: readonly ModuleClass[], env = "default"): ModuleDef {
+  const classes = collectTestModuleClasses(roots, env);
   const childDefs = classes.map((cls) => testModuleDefOf(cls, false));
   return {
     manifest: {
@@ -410,7 +411,7 @@ export async function composeLiftChain<Opts = Record<string, unknown>>(
   options: ComposeLiftChainOptions = {},
 ): Promise<LiftChain<Opts>> {
   const repoRoot = resolve(options.repoRoot ?? process.cwd());
-  const rootDef = testHostDefOf(testModules);
+  const rootDef = testHostDefOf(testModules, env);
   const tree = await bootModules(rootDef, {
     ifaces: TEST_HOST_IFACES,
     resources: NO_RESOURCES,
@@ -426,7 +427,7 @@ export async function composeLiftChain<Opts = Record<string, unknown>>(
 
   const graph = readWorkspaceGraph(repoRoot);
   // Fold explicit TestEnricher.deps edges into the graph as well.
-  const allTestModules = collectTestModuleClasses(testModules);
+  const allTestModules = collectTestModuleClasses(testModules, env);
   const moduleDomains = new Map<string, string>();
   for (const mod of allTestModules) {
     const meta = metaOf(mod);
@@ -480,12 +481,14 @@ export function collectEdgeReplacements<Opts = Record<string, unknown>>(
   opts: Opts,
   ctx: { readonly root?: string } = {},
 ): NodeReplacement[] {
-  const out: NodeReplacement[] = [];
+  const byClass = new Map<ModuleClass, object>();
   for (const enricher of chain.enrichers) {
     if (enricher.edgeReplacements === undefined) continue;
-    for (const pair of enricher.edgeReplacements(opts, ctx)) out.push(pair);
+    for (const [cls, replacement] of enricher.edgeReplacements(opts, ctx)) {
+      byClass.set(cls, replacement);
+    }
   }
-  return out;
+  return [...byClass.entries()];
 }
 
 /** Options for {@link withEnv}. */
@@ -529,8 +532,13 @@ export function withEnv<Opts = Record<string, unknown>>(
       { scope: "worker" },
     ],
     tempRoot: [
-      async ({}, use) => {
+      async ({ liftChain }, use) => {
         const handle = lazyTempRoot({
+          onCreate: async (root) => {
+            for (const enricher of liftChain.enrichers) {
+              if (enricher.setup !== undefined) await enricher.setup({ root });
+            }
+          },
           ...(options.beforeRemoveRoot !== undefined
             ? { beforeRemove: options.beforeRemoveRoot }
             : {}),
@@ -544,9 +552,10 @@ export function withEnv<Opts = Record<string, unknown>>(
       { scope },
     ],
     edgeReplacements: [
-      async ({ liftChain }, use) => {
+      async ({ liftChain, tempRoot }, use) => {
         const opts = (options.defaults ?? {}) as Opts;
-        await use(collectEdgeReplacements(liftChain, opts));
+        const ctx = tempRoot.current !== null ? { root: tempRoot.current } : {};
+        await use(collectEdgeReplacements(liftChain, opts, ctx));
       },
       { scope },
     ],

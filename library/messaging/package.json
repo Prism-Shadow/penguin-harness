@@ -214,6 +214,7 @@
     "unified": "^11.0.5"
   },
   "devDependencies": {
+    "@prismshadow/penguin-testing": "workspace:*",
     "@types/mdast": "^4.0.4",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",

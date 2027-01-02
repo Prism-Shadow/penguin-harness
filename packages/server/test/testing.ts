@@ -166,7 +166,7 @@ export function serverEdgeReplacements(
   opts: ServerTestOptions,
   ctx: { readonly root?: string } = {},
 ): NodeReplacement[] {
-  const out = collectEdgeReplacements(serverLiftChain, opts, ctx);
-  for (const node of opts.nodes ?? []) out.push(node);
-  return out;
+  const byClass = new Map<ModuleClass, object>(collectEdgeReplacements(serverLiftChain, opts, ctx));
+  for (const [cls, replacement] of opts.nodes ?? []) byClass.set(cls, replacement);
+  return [...byClass.entries()];
 }

@@ -227,6 +227,7 @@
   },
   "devDependencies": {
     "@prismshadow/penguin-library-principal": "workspace:*",
+    "@prismshadow/penguin-testing": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "@prismshadow/penguin-web-plugin": "workspace:*",
     "@types/node": "^24",

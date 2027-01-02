@@ -57,6 +57,7 @@ export interface LazyTempRoot {
 export function lazyTempRoot(
   opts: {
     readonly prefix?: string;
+    readonly onCreate?: (dir: string) => void | Promise<void>;
     readonly beforeRemove?: (dir: string) => Promise<void>;
   } = {},
 ): LazyTempRoot {
@@ -70,8 +71,9 @@ export function lazyTempRoot(
       return root;
     },
     get() {
-      pending ??= makeTempRoot(opts.prefix).then((dir) => {
+      pending ??= makeTempRoot(opts.prefix).then(async (dir) => {
         root = dir;
+        if (opts.onCreate !== undefined) await opts.onCreate(dir);
         return dir;
       });
       return pending;

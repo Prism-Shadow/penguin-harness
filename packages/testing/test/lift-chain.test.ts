@@ -78,6 +78,21 @@ describe("lift chain composition", () => {
     });
     const replacements = collectEdgeReplacements(chain, {});
     expect(replacements.map(([cls]) => cls)).toEqual([FakeDbEdge, FakeAuthEdge, FakeServerEdge]);
+
+    // Later enricher replacing the same class must win and leave a single entry.
+    const override = { kind: "override" };
+    @Module({ children: [DbTestModule] })
+    class OverrideHost {
+      @Bind("default") readonly default: TestEnricher = {
+        domain: "packages/server",
+        deps: [DbTestModule],
+        edgeReplacements: () => [[FakeDbEdge, override]],
+      };
+    }
+    const overrideChain = await composeLiftChain([OverrideHost], "default", {
+      repoRoot: process.cwd(),
+    });
+    expect(collectEdgeReplacements(overrideChain, {})).toEqual([[FakeDbEdge, override]]);
   });
 
   it("condenses dependency cycles deterministically and keeps host packages last", () => {
@@ -114,5 +129,31 @@ describe("lift chain composition", () => {
     expect(existsSync(dir)).toBe(true);
     await used.remove();
     expect(existsSync(dir)).toBe(false);
+  });
+
+  it("isolates deps per env and keeps multiple bindings on one module distinct", async () => {
+    const seen: string[] = [];
+    @Module()
+    class DefaultOnlyDep {
+      @Bind("default") readonly default: TestEnricher = { domain: "library/dep-default" };
+      @Bind("web") readonly web: TestEnricher = { domain: "library/dep-default" };
+    }
+    @Module()
+    class DualBinding {
+      @Bind("default") readonly default: TestEnricher = {
+        domain: "library/dual",
+        deps: [DefaultOnlyDep],
+      };
+      @Bind("web") readonly web: TestEnricher = { domain: "library/dual" };
+      @Bind("web") readonly webExtra: TestEnricher = {
+        domain: "library/dual-extra",
+        setup: () => {
+          seen.push("extra");
+        },
+      };
+    }
+    const webChain = await composeLiftChain([DualBinding], "web", { repoRoot: process.cwd() });
+    expect(webChain.enrichers.map((e) => e.domain)).toEqual(["library/dual", "library/dual-extra"]);
+    expect(seen).toEqual([]);
   });
 });
