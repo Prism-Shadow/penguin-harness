@@ -483,8 +483,8 @@ const defaults: MapNodeInput[] = [
     ),
     {
       more: t(
-        "对你意味着什么：你可能一直停在有缺陷的旧版本上，记得看应用信息上的圆点。查询只访问发布页。\n\n在哪里改：设 `PENGUIN_UPDATE_CHECK=off` 后，网页版不再查询新版本。",
-        "What it means: you can stay on an old version with known bugs, so mind the dot on the app information. The check contacts the release page only.\n\nWhere to change it: `PENGUIN_UPDATE_CHECK=off` stops the Web App's check.",
+        "对你意味着什么：你可能一直停在有缺陷的旧版本上，记得看应用信息上的圆点。查询只访问发布页。\n\n在哪里改：桌面应用在「设置 → 通用」里有「自动检查更新」开关；设 `PENGUIN_UPDATE_CHECK=off` 后，网页版和桌面应用都不再自动查询新版本。",
+        "What it means: you can stay on an old version with known bugs, so mind the dot on the app information. The check contacts the release page only.\n\nWhere to change it: the desktop app has a switch, Check for updates automatically, in Settings, General. `PENGUIN_UPDATE_CHECK=off` stops the automatic check of the Web App and of the desktop app.",
       ),
       facts: [
         fact(

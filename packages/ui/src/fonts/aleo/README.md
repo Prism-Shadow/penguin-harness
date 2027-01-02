@@ -8,9 +8,9 @@ Vite plugin emits. The licence names no Reserved Font Name. The file is a modifi
 outlines are heavier than Aleo's and its family name is "Aleo Brand". It keeps the font's copyright
 notice and licence fields.
 
-The public sites' header (the landing page, the docs and the gallery) sets the product name in it,
-as the logo kit (`assets/logo/`) does; `aleo.css` declares it, and `../../site.css` imports that
-sheet.
+The public sites and the Web App set the product name in it where it stands beside the penguin as the
+logo, as the logo kit (`assets/logo/`) does; `aleo.css` declares it, and `../../brand.css` imports
+that sheet.
 
 | | |
 | --- | --- |
