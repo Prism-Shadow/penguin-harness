@@ -18,7 +18,7 @@ PenguinHarness 运行在你自己的电脑或服务器上。本页列出它建�
 启动 PenguinHarness 或打开某个页面就会发生，不需要其他操作。
 
 - **更新检查。** Web App 加载时，服务器向 `api.github.com` 查询最新版本，结果保留一小时。请求的 `User-Agent` 中有 PenguinHarness 的版本号。关闭方法：`PENGUIN_UPDATE_CHECK=off`。
-- **插件市场与应用中心。** 打开其中任意一个时，服务器从 GitHub（`github.com`、`raw.githubusercontent.com`）下载公开的[插件索引](/plugins#插件从哪里来)、市场列表及其图标；GitHub 较慢时使用镜像 `prism-shadow.github.io`、`fastly.jsdelivr.net` 和 `gh-proxy.com`。关闭方法：清空**设置 › 插件**中的**插件索引**，并设置 `PENGUIN_PLUGIN_MARKET=off`。
+- **插件市场与应用中心。** 打开其中任意一个时，服务器从 GitHub（`github.com`、`raw.githubusercontent.com`、`release-assets.githubusercontent.com`）下载公开的[插件索引](/plugins#插件从哪里来)、市场列表及其图标；GitHub 较慢时使用镜像 `prism-shadow.github.io`、`fastly.jsdelivr.net` 和 `gh-proxy.com`。关闭方法：清空**设置 › 插件**中的**插件索引**，并设置 `PENGUIN_PLUGIN_MARKET=off`。
 - **账户余额。** TokenDance、Penguin Go 或 DeepSeek 分组有 key 之后，**模型**页会显示其[余额](/models#账户余额)，置顶的余额每五分钟读取一次。分组的 key 会发给该供应商。关闭方法：取消置顶，或移除 key。
 - **桌面应用：更新。** 启动后以及此后每 6 小时，应用向 GitHub 和本项目在阿里云 OSS 上的下载镜像查询最新版本，并做一次简短的测速。请求带有随机的安装 ID。0.2.23 没有开关。
 - **桌面应用：词典。** 在 Windows 和 Linux 上首次启动时，应用从 Google 的 `redirector.gvt1.com` 及其指向的 `gvt1` 主机下载系统语言的拼写词典。0.2.23 没有开关。
@@ -33,7 +33,7 @@ PenguinHarness 运行在你自己的电脑或服务器上。本页列出它建�
 
 **词典。** Electron 的拼写检查只下载一次词典。请求中有语言、应用版本和 Chrome 版本。你输入的文字在本机检查，不会发出。
 
-Pull request [#2633](https://github.com/Prism-Shadow/penguin-harness/pull/2633) 将在下一个版本中改变这两点：所有安装发送同一个固定值，不再使用各自的 ID；词典改由本项目自己的服务器提供；并新增一项设置，用来关闭自动更新检查。
+Pull request [#2633](https://github.com/Prism-Shadow/penguin-harness/pull/2633) 从下一个版本起改变这两点：所有安装发送同一个固定值，不再使用各自的 ID；词典改由本项目自己的下载服务器提供；**设置 › 通用 › 自动检查更新**可以关闭更新检查。
 
 ## 由你发起的连接
 
@@ -69,10 +69,10 @@ b4b68a311d4098e1025957ba028ce6a865fe093c55da3158295d1a7724449db9  penguin-deskto
 
 测量于 2027 年 1 月 2 日在 Linux 上进行，每次运行都在独立的网络里。互联网上的任何地址都指向记录程序：它记下每次 DNS 查询、每个连接和每个数据包，解密 TLS，再把流量转发给真正的主机。模型是同一台机器上的替身服务，同样经过记录程序。
 
-1. **预埋泄漏。** 应用启动之前，脚本先用 HTTPS、压缩后的 HTTPS、DNS 域名和 UDP 各发出一个标记。四处都被记录程序找到。
+1. **预埋泄漏。** 应用启动之前，脚本先用 HTTPS、压缩后的 HTTPS、DNS 域名和 UDP 各发出一个标记。每次运行中，记录程序都在这四处读到了标记；缺少任何一处，脚本都会报错结束。
 2. **启动**，然后闲置 20 分钟。
 3. **一次对话**：Agent 读取并修改一个文件，再执行 `ls`、`git status` 和 `git log`。
-4. **插件市场**、安装一个插件、强制检查更新，以及 Web App 的其他页面。
+4. **插件市场**、安装一个插件、强制检查更新。打开浏览器时，还包括 Web App 的其他页面，以及一条显示 `picture.example` 上图片的回复。
 5. **再闲置** 20 分钟，然后停止。
 
 ### 应用连接了哪些主机
@@ -80,22 +80,22 @@ b4b68a311d4098e1025957ba028ce6a865fe093c55da3158295d1a7724449db9  penguin-deskto
 **服务器，在 Chromium 中打开 Web App。** 无人使用时，服务器只在页面加载时连接了 `api.github.com`。使用时，它连接了模型服务，以及以下主机：
 
 - 插件市场：`github.com`、`prism-shadow.github.io`、`fastly.jsdelivr.net` 和 `gh-proxy.com`
-- 安装插件：`registry.npmjs.org`。它在这次运行中没有响应，安装失败；在桌面应用的运行中安装成功
-- 强制检查更新：`api.github.com` 和 OSS 镜像
+- 安装插件：`registry.npmjs.org`
+- 页面加载时和强制执行的更新检查：`api.github.com` 和 OSS 镜像
 
-**桌面应用。** 无人使用时的连接都发生在前 41 秒：从 Google 下载词典，以及向 `api.github.com`、OSS 镜像、`github.com` 和 `release-assets.githubusercontent.com` 检查更新。其余 19 分钟没有任何连接。使用时，它连接的主机与服务器相同，但没有 `gh-proxy.com`。
+回复中的图片，由浏览器在打开对话时直接向 `picture.example` 请求。服务器没有连接该地址。
+
+**桌面应用。** 无人使用时的连接都发生在前 40 秒：从 Google 下载词典，以及向 `api.github.com`、OSS 镜像和 `github.com` 检查更新。其余 19 分钟没有任何连接。使用时，它连接的主机与服务器相同，另外还有 `release-assets.githubusercontent.com`，GitHub 从这里提供发布文件。
 
 **服务器，关闭更新检查、市场列表和插件索引。** 它只连接了模型服务。这次运行的闲置时间为每次 2 分钟，没有打开浏览器。
 
 使用结束后直到停止，PenguinHarness 在三次运行中都没有再建立任何连接。
 
-第一次运行所用的 Chromium 自己也连接了 Google，用于下载拼写词典和获取表单建议。这些请求来自浏览器，不来自 Web App，任何 Chromium 都会发出。
-
-另有一次短时运行让模型回复一张 `picture.example` 上的图片。打开这个对话时，浏览器直接向该地址请求了图片。
+第一次运行所用的 Chromium 自己也连接了 Google，用于下载拼写词典、获取表单建议和其他浏览器服务。这些请求来自浏览器，不来自 Web App，任何 Chromium 都会发出。其中一次经 HTTP/3 发往 `www.google.com` 的尝试是加密的，内容无法读取。
 
 ### 标记出现在哪里
 
-标记是独一无二的词。搜索时会查原文、UTF-16、十六进制、Base64、百分号编码、倒序、MD5、SHA-1 和 SHA-256 哈希，以及 gzip 和 deflate 压缩数据的内部。
+标记是独一无二的词。搜索时会查原文、UTF-16、十六进制、Base64、百分号编码、倒序、MD5、SHA-1 和 SHA-256 哈希，以及 gzip 和 deflate 压缩数据的内部。搜索范围包括请求、DNS 域名和其他协议的数据包。
 
 | 标记 | 出现在发往何处的请求里 |
 | --- | --- |

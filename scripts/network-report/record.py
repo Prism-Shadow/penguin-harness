@@ -12,7 +12,8 @@ packet the process tree sends ends here:
   made for this run (the command is told to trust it), writes down what was sent, and passes it on
   to the real host through a relay outside;
 - a packet reader writes down every packet to an address outside this machine, whatever its
-  protocol or port. Ports other than 80, 443 and DNS lead nowhere: the attempt is recorded and fails.
+  protocol or port, and keeps what was in it unless the listener has it already. Ports other than
+  80, 443 and DNS lead nowhere: the attempt is recorded and fails.
 
 What it writes to DIR/record:
 
@@ -20,6 +21,7 @@ What it writes to DIR/record:
     connections.jsonl  one line per connection: time, host, port, TLS, the process, bytes each way
     sent/NNNN.bin      the bytes the command sent on that connection, decrypted
     packets.tsv        protocol, destination, port, packets, bytes, first seen
+    packets/           what was in the packets, one file per row that is not TCP 80 or 443
     ca.pem             the authority of this run
 
 The command sees DIR as /mnt and has an empty home there (/mnt/home) and an empty /tmp. The real home
@@ -34,6 +36,7 @@ import argparse
 import json
 import os
 import pathlib
+import secrets
 import shlex
 import signal
 import socket
@@ -56,8 +59,12 @@ def log(line):
 # ---------------------------------------------------------------- outside: the relay
 
 
-def relay_server(path, offline):
-    """Connects to real hosts for the recorder. It is the only way out of the namespace."""
+def relay_server(path, token, offline):
+    """Connects to real hosts for the recorder. It is the only way out of the namespace.
+
+    The command has the recorder's user, so it can open the socket. It cannot know the token, which
+    is in the environment of a process that its own /proc does not show.
+    """
     server = socket.socket(socket.AF_UNIX)
     server.bind(path)
     server.listen(256)
@@ -70,11 +77,14 @@ def relay_server(path, offline):
                 if not byte:
                     return
                 head += byte
-            host, port = head.decode().split()
+            given, host, port = head.decode().split()
+            if not secrets.compare_digest(given, token):
+                log("something without the token asked the relay for a way out: refused")
+                raise OSError("refused")
             if offline:
                 raise OSError("offline run")
             upstream = socket.create_connection((host, int(port)), CONNECT_TIMEOUT)
-        except OSError as err:
+        except (OSError, ValueError) as err:
             client.sendall(f"no {type(err).__name__}: {err}\n".encode())
             client.close()
             return
@@ -163,10 +173,12 @@ class Names:
 
 
 class Packets:
-    """Counts every packet to an address that is not loopback, by protocol, destination and port."""
+    """Every packet to an address that is not loopback, by protocol, destination and port."""
 
     def __init__(self, out):
         self.out, self.flows, self.lock = out / "packets.tsv", {}, threading.Lock()
+        self.kept = out / "packets"
+        self.kept.mkdir()
         self.sock = socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(3))
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 24)
         self.sock.bind(("lo", 0))
@@ -196,6 +208,9 @@ class Packets:
                 flow = self.flows.setdefault(key, [0, 0, time.time()])
                 flow[0] += 1
                 flow[1] += len(data)
+            if key[0] != "tcp" or port not in (80, 443):
+                with open(self.kept / f"{key[0]} {target} {port}.bin", "ab") as file:
+                    file.write(rest[8:] if proto == 17 else rest)
 
     def write(self, names):
         with self.lock:
@@ -266,7 +281,7 @@ class Connections:
     def __init__(self, out, names, authority, relay, local):
         self.out, self.names, self.authority, self.relay, self.local = out, names, authority, relay, local
         self.file = open(out / "connections.jsonl", "a", buffering=1)
-        self.count, self.lock = 0, threading.Lock()
+        self.count, self.lock, self.open = 0, threading.Lock(), {}
         (out / "sent").mkdir()
 
     def serve(self, port):
@@ -284,6 +299,8 @@ class Connections:
         row = {"n": number, "at": round(time.time(), 3), "host": host, "port": port, "process": owner(peer[1])}
         sent = open(self.out / "sent" / f"{number:04}.bin", "wb", buffering=0)
         sizes = [0, 0]
+        with self.lock:
+            self.open[number] = (row, sizes)
 
         def on_sent(data):
             sizes[0] += len(data)
@@ -314,15 +331,26 @@ class Connections:
             except (OSError, ValueError):
                 pass
             client.close()
-        row["sent"], row["received"], row["seconds"] = *sizes, round(time.time() - row["at"], 1)
         sent.close()
+        self.enter(number)
+
+    def enter(self, number, **more):
+        """Writes the row of a connection, once."""
         with self.lock:
-            self.file.write(json.dumps(row) + "\n")
+            if number in self.open:
+                row, sizes = self.open.pop(number)
+                row = {**row, "sent": sizes[0], "received": sizes[1], "seconds": round(time.time() - row["at"], 1), **more}
+                self.file.write(json.dumps(row) + "\n")
+
+    def finish(self):
+        """The rows of the connections that are still open: what they sent is on disk already."""
+        for number in list(self.open):
+            self.enter(number, error="still open at the end of the run")
 
     def outside(self, host, port, tls):
         upstream = socket.socket(socket.AF_UNIX)
         upstream.connect(self.relay)
-        upstream.sendall(f"{host} {port}\n".encode())
+        upstream.sendall(f"{os.environ['RECORD_TOKEN']} {host} {port}\n".encode())
         answer = b""
         while not answer.endswith(b"\n"):
             byte = upstream.recv(1)
@@ -422,6 +450,7 @@ def inside(args):
         except subprocess.TimeoutExpired:
             packets.write(names)
     time.sleep(2)
+    connections.finish()
     packets.write(names)
     log(f"{connections.count} connections, {len(names.by_name)} names; see {out}")
     return child.returncode
@@ -452,20 +481,20 @@ def main():
     for made in ("record", "authority", "etc"):
         if os.path.exists(os.path.join(args.work, made)):
             sys.exit(f"{args.work}/{made} is left from an earlier run: use a new folder")
-    # In a folder the command cannot see: the relay is for the recorder alone.
     relay_folder = f"/var/tmp/record-{os.getpid()}"
     os.mkdir(relay_folder, mode=0o700)
-    relay = f"{relay_folder}/relay"
+    relay, token = f"{relay_folder}/relay", secrets.token_hex(16)
     pid = os.fork()
     if pid == 0:
-        relay_server(relay, args.offline)
+        relay_server(relay, token, args.offline)
     while not os.path.exists(relay):
         time.sleep(0.05)
     try:
         child = subprocess.Popen(
             ["unshare", "--user", "--map-root-user", "--net", "--mount", "--",
              sys.executable, os.path.abspath(__file__), "--relay", relay, "--uid", str(args.uid), "--gid", str(args.gid),
-             *sys.argv[1:]]
+             *sys.argv[1:]],
+            env={**os.environ, "RECORD_TOKEN": token},
         )  # fmt: skip
         signal.signal(signal.SIGTERM, lambda *_: child.terminate())
         code = child.wait()

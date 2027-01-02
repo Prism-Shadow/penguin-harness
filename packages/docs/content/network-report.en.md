@@ -18,7 +18,7 @@ The result:
 These need no action beyond starting PenguinHarness or opening a page.
 
 - **Release check.** When the Web App loads, the server asks `api.github.com` for the latest release, and keeps the answer for an hour. The `User-Agent` names the PenguinHarness version. Off: `PENGUIN_UPDATE_CHECK=off`.
-- **Plugin market and App Center.** When you open either, the server downloads the public [plugin index](/plugins#where-plugins-come-from), the market list and their icons from GitHub (`github.com`, `raw.githubusercontent.com`). When GitHub is slow, it uses the mirrors `prism-shadow.github.io`, `fastly.jsdelivr.net` and `gh-proxy.com`. Off: empty **Plugin index** under **Settings › Plugins**, and set `PENGUIN_PLUGIN_MARKET=off`.
+- **Plugin market and App Center.** When you open either, the server downloads the public [plugin index](/plugins#where-plugins-come-from), the market list and their icons from GitHub (`github.com`, `raw.githubusercontent.com`, `release-assets.githubusercontent.com`). When GitHub is slow, it uses the mirrors `prism-shadow.github.io`, `fastly.jsdelivr.net` and `gh-proxy.com`. Off: empty **Plugin index** under **Settings › Plugins**, and set `PENGUIN_PLUGIN_MARKET=off`.
 - **Account balance.** The **Models** page shows the [balance](/models#account-balances) of a TokenDance, Penguin Go or DeepSeek group that has a key, and a pinned balance is read every five minutes. The group's key goes to that provider. Off: unpin the balance, or remove the key.
 - **Desktop app, updates.** After the start and then every 6 hours, the app asks GitHub and the project's download mirror on Alibaba Cloud OSS for the latest release, with a short speed test. The request carries a random installation ID. 0.2.23 has no setting for it.
 - **Desktop app, dictionary.** On Windows and Linux, the first start downloads the spelling dictionary of the system language from `redirector.gvt1.com` and the `gvt1` host it names, both Google's. 0.2.23 has no setting for it.
@@ -33,7 +33,7 @@ Every server you reach sees your IP address, as with any download.
 
 **The dictionary.** Electron's spell checker downloads the dictionary once. The request names the language and the app and Chrome versions. The text you type is checked on your machine and is not sent.
 
-Pull request [#2633](https://github.com/Prism-Shadow/penguin-harness/pull/2633) changes both for the next release: every installation sends the same fixed value instead of its own ID, dictionaries come from the project's own server, and a setting turns automatic update checks off.
+Pull request [#2633](https://github.com/Prism-Shadow/penguin-harness/pull/2633) changes both, from the next release on: every installation sends the same fixed value instead of its own ID, dictionaries come from the project's own download server, and **Settings › General › Check for updates automatically** turns the update checks off.
 
 ## Connections you start
 
@@ -69,10 +69,10 @@ b4b68a311d4098e1025957ba028ce6a865fe093c55da3158295d1a7724449db9  penguin-deskto
 
 Each run took place on January 2, 2027, on Linux, in a network of its own. Every address on the internet led to a recorder, which wrote down each DNS query, each connection and each packet, decrypted TLS, and passed the traffic on to the real host. The model was a stand-in service on the same machine, reached through the same recorder.
 
-1. **A planted leak.** Before the app started, the script sent a mark out by HTTPS, compressed HTTPS, a DNS name and UDP. The recorder found all four.
+1. **A planted leak.** Before the app started, the script sent a mark out by HTTPS, compressed HTTPS, a DNS name and UDP. In every run, the recorder read the mark in all four; if one is missing, the script ends with an error.
 2. **Start**, then 20 minutes without use.
 3. **A conversation** in which the agent read a file, edited it, and ran `ls`, `git status` and `git log`.
-4. **The plugin market**, the installation of a plugin, a forced update check, and the other pages of the Web App.
+4. **The plugin market**, the installation of a plugin, and a forced update check. With the browser open, also the other pages of the Web App and a reply that shows an image from `picture.example`.
 5. **Idle** for another 20 minutes, then stop.
 
 ### Who the app connected to
@@ -80,22 +80,22 @@ Each run took place on January 2, 2027, on Linux, in a network of its own. Every
 **Server, with the Web App open in Chromium.** Without anyone using it, the server connected only to `api.github.com`, when the page loaded. In use, it connected to the model service, and to these hosts:
 
 - plugin market: `github.com`, `prism-shadow.github.io`, `fastly.jsdelivr.net` and `gh-proxy.com`
-- installing the plugin: `registry.npmjs.org`, which did not answer in this run; the installation succeeded in the desktop run
-- forced update check: `api.github.com` and the OSS mirror
+- installing the plugin: `registry.npmjs.org`
+- update check, when a page loaded and when forced: `api.github.com` and the OSS mirror
 
-**Desktop app.** All connections it made without anyone using it fell in the first 41 seconds: the dictionary from Google, and the update checks at `api.github.com`, the OSS mirror, `github.com` and `release-assets.githubusercontent.com`. The remaining 19 minutes were silent. In use, it connected to the same hosts as the server, except `gh-proxy.com`.
+The image in the reply was requested by the browser from `picture.example` when the conversation was opened. The server did not connect there.
+
+**Desktop app.** All connections it made without anyone using it fell in the first 40 seconds: the dictionary from Google, and the update checks at `api.github.com`, the OSS mirror and `github.com`. The remaining 19 minutes were silent. In use, it connected to the same hosts as the server, and to `release-assets.githubusercontent.com`, from which GitHub serves the files of a release.
 
 **Server with the update check, the market list and the plugin index turned off.** It connected to the model service and to nothing else. This run had idle phases of 2 minutes and no browser.
 
 After use, PenguinHarness opened no further connection in any of the three runs until it was stopped.
 
-The Chromium of the first run also contacted Google on its own account, for its spelling dictionary and form suggestions. These requests come from the browser, not from the Web App, and any Chromium makes them.
-
-A further short run had the model answer with an image from `picture.example`. The browser requested it from that address when the conversation was opened.
+The Chromium of the first run also contacted Google on its own account, for its spelling dictionary, form suggestions and other browser services. These requests come from the browser, not from the Web App, and any Chromium makes them. One of its attempts, over HTTP/3 to `www.google.com`, is encrypted and could not be read.
 
 ### Where the marks were found
 
-Marks are unique words, searched for as plain text, in UTF-16, hexadecimal, Base64 and percent encoding, reversed, as MD5, SHA-1 and SHA-256 hashes, and inside gzip and deflate data.
+Marks are unique words, searched for as plain text, in UTF-16, hexadecimal, Base64 and percent encoding, reversed, as MD5, SHA-1 and SHA-256 hashes, and inside gzip and deflate data. The search covers requests, DNS names and the packets of other protocols.
 
 | Mark | Found in requests to |
 | --- | --- |

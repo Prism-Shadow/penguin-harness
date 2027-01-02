@@ -3,7 +3,8 @@
 
     python3 summary.py WORK_DIR [--requests]
 
---requests prints the head of every request too, one line each.
+--requests prints the head of every request too, one line each. Ends with an error when the search
+failed or did not find the planted leak (scenario.py) on each of its four ways out.
 """
 
 import bisect
@@ -14,6 +15,13 @@ import re
 import subprocess
 import sys
 
+# Where marks.py has to find the planted mark, and in which form.
+PLANTED = (
+    ("leak.example", "plain"),
+    ("leak.example", "compressed plain"),
+    ("(DNS names)", "plain"),
+    ("(udp 203.0.113.9 9999 packets)", "plain"),
+)
 REQUEST = re.compile(rb"^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) (\S+) HTTP/1\.1\r$", re.M)
 
 
@@ -54,6 +62,11 @@ def main():
     print("\n".join("  " + line.replace("\t", "  ") for line in lines), done.stderr)
     hosts = len({row["host"] for row in rows})
     print(f"\n{len(marks)} marks, searched in what was sent to {hosts} hosts.")
+    hits = {(mark, where): forms.split(", ") for mark, where, forms in (line.split("\t") for line in lines if line.count("\t") == 2)}
+    missed = [f"{form} at {where}" for where, form in PLANTED if form not in hits.get((marks[0], where), [])]
+    if done.returncode or missed:
+        sys.exit(f"THIS RUN PROVES NOTHING: {'the search failed' if done.returncode else 'planted leak not found: ' + ', '.join(missed)}")
+    print("The planted leak was found on all four ways out.")
 
 
 if __name__ == "__main__":
