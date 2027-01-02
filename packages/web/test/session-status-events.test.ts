@@ -9,6 +9,7 @@
  * - session_background sets or clears the named row's counts, and moves neither the glyph nor
  *   the status.
  * - session_approvals sets the named row's pending-approval count, zero included.
+ * - session_unsaved says on the named row that the disk refuses its Trace, and clears it on null.
  * - session_title renames the named row in place.
  * - An event for a Session no loaded page holds changes nothing (a status from another Project;
  *   one of this Project's is fetched — sessions-store.test.ts), and one that matches the row
@@ -189,6 +190,23 @@ describe("session_approvals on the user channel", () => {
     expect(rowOf(store, "a").pendingApprovalCount).toBe(0);
     applyUserEvent(store, [], approvalsEvent("b", 0), neverReload);
     expect(rowOf(store, "b").pendingApprovalCount).toBe(0);
+  });
+});
+
+describe("session_unsaved on the user channel", () => {
+  it("sets the named row's state and leaves every other row alone, then clears it on null", () => {
+    const store = storeWith(session("a"), session("b"));
+    const unsaved = { reason: "disk_full", since: STARTED } as const;
+    applyUserEvent(store, [], { type: "session_unsaved", sessionId: "b", unsaved }, neverReload);
+    expect(rowOf(store, "b").unsaved).toEqual(unsaved);
+    expect("unsaved" in rowOf(store, "a")).toBe(false);
+    applyUserEvent(
+      store,
+      [],
+      { type: "session_unsaved", sessionId: "b", unsaved: null },
+      neverReload,
+    );
+    expect("unsaved" in rowOf(store, "b")).toBe(false);
   });
 });
 

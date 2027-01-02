@@ -82,6 +82,7 @@ A Trace is an append-only JSON Lines file. Each line is one AMSP record; see [AM
 - Appends are serialized inside the writer. Records from concurrent producers (the model stream, parallel tool executions) land strictly one after another, each as a single uninterrupted line. A multi-megabyte record, such as a base64 image Data URL, can never be torn apart by a concurrent append. File rotation never splits a record.
 - Each record is appended with a single `write(2)`, not `fs.appendFile`, which splits payloads larger than 512 KiB into several underlying writes. An abnormal process exit can therefore at most truncate the last record; it can never tear one apart in the middle.
 - Before Session resumption continues an existing file, the writer probes the file tail. If a previous crash left a torn line (no trailing newline), the next record is preceded by a newline, so the torn line never swallows the records appended after it.
+- A record the disk refuses (disk full, no permission) is not dropped. The writer keeps it and every later record in memory, tries again every three seconds, and appends them in order, so the file never has a gap. Until all of it is written, the Session stays loaded, and the conversation says that part of it isn't saved and why. What the server still holds when it ends, after one last attempt, is lost.
 
 See `packages/core/src/trace/writer.ts` for the implementation.
 
@@ -117,7 +118,7 @@ The path exposes the host's data-root layout. It stays valid across Tasks and Se
 
 The Trace is the single source of truth for recovery. There is no separate session database to keep in sync. `resumeSession` works as follows:
 
-1. Locate the highest-index Trace file of the Session.
+1. Locate the highest-index Trace file of the Session. A file without a record of its own is passed over: the process that created it ended before the first one was written. A Task that was open at that moment is closed in the last file it wrote to.
 2. Read the runtime configuration from its `session_meta`:
    - the Workspace, which is immutable for the lifetime of the Session, and the model that context runs on (or, when the file ends with a model switch's `session_update` that no request followed, the model that record names: the switch completed and its file has not opened yet);
    - the system prompt that the context opened with.

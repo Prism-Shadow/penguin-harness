@@ -21,6 +21,7 @@ import type {
   ToolCallListing,
   ToolCallPayload,
   ToolDetachResult,
+  UnsavedTrace,
 } from "@prismshadow/penguin-core";
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { ScheduleStateRow } from "./repos/schedules.js";
@@ -41,6 +42,7 @@ import type {
   SessionSandboxNetwork,
   SessionSandboxPreset,
   SessionStatus,
+  SessionUnsaved,
   SubagentRuntimeInfo,
   UnavailableSandboxBackend,
 } from "./contract.js";
@@ -59,6 +61,7 @@ export type {
   SessionSandboxNetwork,
   SessionSandboxPreset,
   SessionStatus,
+  SessionUnsaved,
   SubagentRuntimeInfo,
   UnavailableSandboxBackend,
 } from "./contract.js";
@@ -184,6 +187,27 @@ export interface RecallStore {
   files: RecallableFile[];
 }
 
+/** A message a person sent, as the database keeps it until a run has recorded it. */
+export interface QueuedMessage {
+  /** The handle a recall names it by, and the `message_id` of its records in the Trace. */
+  id: string;
+  /** The signed-in person who sent it, who alone gets it back; null when nobody signed in did. */
+  sender: string | null;
+  recall: RecallStore;
+}
+
+/**
+ * QueuedMessages: the mechanism QueuedMessagesRepo implements, what is left of a Session's queues
+ * once its runtime is gone. A message is added before its sender is told that it was taken.
+ */
+@Interface()
+export abstract class QueuedMessages {
+  abstract add(sessionId: string, message: QueuedMessage): void;
+  /** Oldest first. */
+  abstract listBySession(sessionId: string): QueuedMessage[];
+  abstract remove(id: string): void;
+}
+
 /** One queued follow-up task (`queueIfBusy`): the task input, held until the session is idle. */
 export interface QueuedFollowUp {
   /** Recall handle (PendingFollowUpInfo.id), assigned at queue time. */
@@ -211,6 +235,8 @@ export interface PendingSteeringEntry {
   info: PendingSteeringInfo;
   input: AmspRecord[];
   recall: RecallStore;
+  /** See QueuedMessage.sender. */
+  sender: string | null;
 }
 
 /**
@@ -372,6 +398,12 @@ export interface RuntimeSession {
   onSubagentState?(listener: () => void): void;
   /** Subscribes background-task state changes (core `Session.onBackgroundState`): the manager re-counts the live registries and publishes `session_background` when the counts moved. Optional. */
   onBackgroundState?(listener: () => void): void;
+  /** Why some Trace records are in this runtime's memory alone, which pins the entry; null when all are saved (core `Session.unsavedTrace`). Optional: test fakes may omit it. */
+  unsavedTrace?(): UnsavedTrace | null;
+  /** The Session's own records among those (core `Session.unsavedRecords`). Optional, like unsavedTrace. */
+  unsavedRecords?(): AmspRecord[];
+  /** Subscribes the changes of `unsavedTrace` (core `Session.onUnsavedTrace`). Optional, like unsavedTrace. */
+  onUnsavedTrace?(listener: () => void): void;
   /** Releases environment resources — kills the remaining background processes (core `Session.dispose`). Optional, idempotent. */
   dispose?(): void | Promise<void>;
 }
@@ -515,10 +547,16 @@ export interface RuntimeEntry {
    * same handle, so the composer pulls them back into its draft (auto-recall on observing
    * them, a reload included). They are deliberately NOT cleared when the next run starts:
    * the message was never delivered whatever happens later, and dropping it there would
-   * reintroduce exactly the loss this list exists to prevent. Only a recall — or the entry's
-   * idle eviction — removes one.
+   * reintroduce exactly the loss this list exists to prevent. Only a recall removes one.
+   *
+   * With them are the messages an earlier runtime left behind (QueuedMessages), and those given to
+   * a run that threw before it had recorded them.
    */
-  returnedSteering: PendingSteeringEntry[];
+  returnedSteering: QueuedMessage[];
+  /** Ids of the messages given to a run and not known to be in the Trace yet: their rows are still kept. */
+  given: string[];
+  /** The follow-up the run has just taken, shown as waiting until its record is on the stream. */
+  starting?: QueuedFollowUp;
   /** Timestamp of last activity (refreshed on load / status flip / drive completion / background-task change), used for idle-eviction checks. */
   lastActivityMs: number;
   /**

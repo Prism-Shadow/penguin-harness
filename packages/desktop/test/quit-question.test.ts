@@ -114,6 +114,25 @@ describe("the question", () => {
     ).toBe("3 个对话仍在运行，会停在当前位置。");
   });
 
+  it("says where the messages that wait will be", () => {
+    const detail = (locale: "en" | "zh", messages: number) =>
+      quitQuestion(
+        locale,
+        "App",
+        { chats: 0, messages, commands: 0, terminals: 0, programs: [] },
+        "quit",
+      ).detail;
+    expect(detail("en", 1)).toBe(
+      "1 message is waiting to be sent. It will be back in its message box.",
+    );
+    expect(detail("en", 2)).toBe(
+      "2 messages are waiting to be sent. They will be back in their message boxes.",
+    );
+    expect(detail("zh", 2)).toBe(
+      "2 条消息还在等待发送。不会自动发出，下次打开对话时会回到输入框。",
+    );
+  });
+
   it("names the programs running in terminals, two at most", () => {
     const detail = (locale: "en" | "zh", terminals: number, ...programs: string[]) =>
       quitQuestion(

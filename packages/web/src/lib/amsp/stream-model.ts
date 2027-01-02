@@ -125,6 +125,8 @@ export interface UserTextItem {
   sender?: "harness";
   /** Message timestamp (milliseconds): shown on footer hover. History and real time share the same source — this message's own timestamp. */
   atMs?: number;
+  /** Set by the controller when it took the place of its queued row, as for a steer below. */
+  replacesPending?: true;
 }
 
 /**

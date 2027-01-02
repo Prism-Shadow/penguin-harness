@@ -709,6 +709,9 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     if (dropped) deps.onPendingChange();
   };
 
+  /** The queued follow-up a run has just taken: its row is there until its record is. */
+  let startingId: string | undefined;
+
   const feedRecord = (msg: AmspRecord, dedup: Set<string> | null): void => {
     // Before the dedup below: a delivery already in the history window still settles the
     // queued row it replaces, it just draws nothing new.
@@ -730,6 +733,9 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     pushMessage(model, msg, now());
     // The steering item the record just made (the reducer leaves it open for its images).
     if (replacing && model.openSteering !== null) model.openSteering.replacesPending = true;
+    const last = model.items.at(-1);
+    if (startingId !== undefined && msg.message_id === startingId && last?.kind === "user_text")
+      last.replacesPending = true;
     releaseIfNew(msg);
   };
 
@@ -772,10 +778,12 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         deps.onQueuedFollowUps?.(ev.queued ?? 0);
         deps.onReturnedSteering?.(ev.returnedSteering ?? []);
         deps.onPendingFollowUps?.(ev.pendingFollowUps ?? []);
+        startingId = ev.pendingFollowUps?.find((p) => p.starting)?.id;
         deps.onSubagents?.(ev.subagents ?? []);
         // In stream order with the records, unlike the input-area fields above: a queued row
         // hands over to its record's bubble in the same update (pending-steering.ts).
-        if (steering.mirror(ev.pendingSteering ?? [], ev.state !== "idle")) deps.onModelChange();
+        if (steering.mirror(ev.pendingSteering ?? [], ev.state !== "idle", ev.pendingFollowUps))
+          deps.onModelChange();
         if (ev.state === "idle") {
           // Task ended (or the snapshot confirms idle): finalize the current Task's stats.
           // The main session's approvals converged server-side with the run; a subagent

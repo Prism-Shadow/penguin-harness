@@ -515,6 +515,10 @@ async function recalledResponse(recall: RecallStore): Promise<RecalledMessageRes
   };
 }
 
+/** Who asks, unless it is the local API token, which acts for nobody in particular. */
+const signedIn = (c: Context<AppEnv>): string | undefined =>
+  c.var.sessionVia === "token" ? undefined : c.var.user.userId;
+
 /**
  * Validate the optional `images` field of a steer request: a list of `data:` / http(s) URLs
  * (same rule as a task input's `imageUrl`), absent or empty = a text-only steering message.
@@ -1260,8 +1264,9 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // API's approvals resource for a signed-in reader (amsp/approvals.ts).
   app.get("/:sessionId/approvals", (c) => pendingApprovals(c, deps, resolveSession(c).sessionId));
 
-  app.get("/:sessionId/stream", (c) => {
+  app.get("/:sessionId/stream", async (c) => {
     const row = resolveSession(c);
+    const returnedSteering = await deps.manager.returnedSteeringOf(row.sessionId);
     const channel = deps.channels.get(row.sessionId);
     // The first event of every new subscription (including reconnects and resync
     // rebuilds) is always a snapshot of the current running state — the frontend treats
@@ -1269,7 +1274,6 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     // caused by a stale running/idle in the list; followed by replaying all still-pending
     // approval requests.
     const pendingSteering = deps.manager.pendingSteeringOf(row.sessionId);
-    const returnedSteering = deps.manager.returnedSteeringOf(row.sessionId);
     const pendingFollowUps = deps.manager.pendingFollowUpsOf(row.sessionId);
     const subagents = deps.manager.subagentsOf(row.sessionId);
     const initialEvents: ServerEvent[] = [
@@ -1372,6 +1376,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         messages,
         objective,
         budget: goal.budget,
+        ...(driver !== null ? { sender: driver } : {}),
       });
       if (driver !== null && sessionId !== row.sessionId) deps.drivers?.note(sessionId, driver);
       await deps.uploads.consume(c.var.user.userId, staged.consumed);
@@ -1489,7 +1494,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         row.sessionId,
         input,
         recallStore(text, images, files, written, (body.audio as string[] | undefined) ?? []),
-        c.var.sessionVia === "token" ? undefined : c.var.user.userId,
+        signedIn(c),
       );
     } catch (err) {
       // 409 (not running) or any other refusal: the files must not stay behind — the
@@ -1506,7 +1511,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // once it was delivered to the model (or the id is unknown) — nothing left to take back.
   app.delete("/:sessionId/steer/:steerId", async (c) => {
     const row = resolveSession(c);
-    const recall = deps.manager.recallSteering(row.sessionId, pathParam(c, "steerId"));
+    const recall = deps.manager.recallSteering(row.sessionId, pathParam(c, "steerId"), signedIn(c));
     return c.json((await recalledResponse(recall)) satisfies RecalledMessageResponse);
   });
 
@@ -1576,6 +1581,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       // a human typed this (the model's own dispatch through input_subagent stamps
       // "parent_agent" on its side).
       [userText(text)],
+      signedIn(c),
     );
     if (outcome === "gone") {
       throw new HttpError(

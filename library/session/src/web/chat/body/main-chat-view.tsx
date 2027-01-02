@@ -42,6 +42,7 @@ export function createMainChatView(
     activeModelRef,
     stream,
     sessionDraft,
+    sessionDraftKey,
     onDraftTextChange,
     onDraftHandoffChange,
     onDraftPendingModelChange,
@@ -202,6 +203,7 @@ export function createMainChatView(
       initialSteeringSkills={sessionDraft.steeringSkills}
       onSkillsChange={onDraftSkillsChange}
       onHandoff={onHandoff}
+      draft={sessionDraftKey}
       initialText={sessionDraft.text ?? ""}
       onTextChange={onDraftTextChange}
       history={inputHistory}

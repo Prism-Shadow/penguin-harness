@@ -40,6 +40,7 @@ import {
   type DraftCache,
   type DraftStorage,
 } from "./draft-cache";
+import { moveSending } from "./on-its-way";
 
 export interface DraftSessionEntry {
   /** Route id (`draft-<8 hex>`). */
@@ -198,6 +199,7 @@ export function parkActiveDraft(
   for (const dropped of entries.slice(MAX_DRAFTS))
     forgetDraftUploads(userId, projectId, dropped.id);
   writeEntries(key, entries.slice(0, MAX_DRAFTS), storage);
+  moveSending(activeKey, entry.id);
   if (draft.modelRef) saveDraft(activeKey, { modelRef: draft.modelRef }, storage);
   else clearDraft(activeKey, storage);
   return entry.id;

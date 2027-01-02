@@ -821,6 +821,8 @@ export interface AmspRecord<P extends AmspPayload = AmspPayload> {
   payload: P;
   /** Nested-origin marker: the chain of child Session ids ordered outer-to-inner; absent = from the main Session (see MessageOrigin). */
   origin?: MessageOrigin[];
+  /** On the user records of a message somebody sent: the id its server knows the message by. Never sent to the provider. */
+  message_id?: string;
 }
 
 // Convenience aliases for concrete message types --------------------------------

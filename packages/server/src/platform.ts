@@ -87,6 +87,7 @@ import { Admin, Users, UsersRepo } from "@prismshadow/penguin-library-principal"
 import { HarnessHistoryIface } from "@prismshadow/penguin-library-trace/harness-history";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
+import { QueuedMessagesRepo } from "@prismshadow/penguin-library-session/repos/queued-messages";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import { AgentStateStore } from "@prismshadow/penguin-library-session/runtime/agent-state";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
@@ -369,6 +370,7 @@ export class ProjectsModule {}
     SessionDriverRegistry,
     AgentStateStore,
     SchedulesRepo,
+    QueuedMessagesRepo,
     CoreSessionLoaders,
     DefaultTitleGenerators,
     SessionsModule,

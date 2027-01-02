@@ -491,7 +491,7 @@ export class ContextEngine {
    * it. `input` has the shape of a Prompt. Returns false when no Task is running: the host
    * should then submit the message as a Task of its own.
    *
-   * An input with neither text nor images queues nothing and still returns true: `false`
+   * An input with no text, image or audio clip queues nothing and still returns true: `false`
    * means "send this as a normal Task", the wrong advice for an empty one.
    */
   steer(input: AmspRecord[]): boolean {
@@ -927,7 +927,7 @@ export class ContextEngine {
 
   /**
    * Drains the steering queue into `[user_steering]` user messages, one per queued input in
-   * arrival order, each followed by its images. Steering is real user input the consumer never
+   * arrival order, each followed by its images and clips. Steering is real user input the consumer never
    * saw, so every message goes out on the stream and into the Trace, and replay attributes it
    * to the next turn's input like any user message.
    */

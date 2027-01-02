@@ -67,6 +67,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
   // target) and the selected skills keyed by sessionId; restored after navigating away and back
   // or a refresh, discarded on successful send.
   const {
+    key: sessionDraftKey,
     initial: sessionDraft,
     onTextChange: onDraftTextChange,
     onHandoffTargetChange: onDraftHandoffChange,
@@ -190,6 +191,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     ...scope,
     offlineHistory,
     stream,
+    sessionDraftKey,
     sessionDraft,
     onDraftTextChange,
     onDraftHandoffChange,

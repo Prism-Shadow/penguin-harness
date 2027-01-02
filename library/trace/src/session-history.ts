@@ -104,7 +104,11 @@ function envelopeKey(message: AmspRecord): string {
 export function appendPendingInputs(messages: AmspRecord[], pending: AmspRecord[]): AmspRecord[] {
   if (pending.length === 0) return messages;
   const tail = new Set(messages.slice(-50).map(envelopeKey));
-  const missing = pending.filter((message) => !tail.has(envelopeKey(message)));
+  // One the disk refuses can be named twice: as an input and as a record not written yet.
+  const missing = pending.filter((message) => {
+    const key = envelopeKey(message);
+    return !tail.has(key) && tail.add(key);
+  });
   return missing.length > 0 ? [...messages, ...missing] : messages;
 }
 

@@ -387,6 +387,32 @@ describe("a queued steering message gives way to its delivery in one update", ()
     expect(copies(h, "hold on")).toEqual([]);
   });
 
+  it("changes to the follow-ups' queue in one update when it interrupts the run", async () => {
+    const steer = pending("st-1", "stop here");
+    const h = await live(steer);
+    h.controller.handleServer({
+      type: "task_state",
+      state: "running",
+      pendingFollowUps: [{ ...steer, interrupt: true }],
+    });
+    expect(h.controller.pendingSteering).toEqual([]);
+  });
+
+  it("a follow-up's message is drawn at once where its row stood, another one is not", async () => {
+    const h = await live();
+    h.controller.handleServer({
+      type: "task_state",
+      state: "running",
+      pendingFollowUps: [{ ...pending("f-1", "next up"), starting: true }],
+    });
+    const later = (text: string) => at(userText(text), "2026-07-05T00:01:00.000Z");
+    h.controller.handleRecord({ ...later("next up"), message_id: "f-1" });
+    h.controller.handleRecord({ ...later("something else"), message_id: "f-2" });
+    const [first, second] = h.controller.model.items.slice(-2);
+    expect(first).toMatchObject({ text: "next up", replacesPending: true });
+    expect(second).not.toHaveProperty("replacesPending");
+  });
+
   it("leaves at once when the run ends before delivering it", async () => {
     const h = await live(pending("st-1", "hold on"));
     h.controller.handleServer({

@@ -13,7 +13,7 @@ The types are in `@prismshadow/amsp`, which `@prismshadow/penguin-core` re-expor
 
 - A stream is `text/event-stream; charset=utf-8`, sent with `Cache-Control: no-cache` and `X-Accel-Buffering: no`. Each event is a few SSE fields followed by a blank line.
 - Every event is one of two kinds, told apart by its `event:` name:
-  - a **record** has no name. It has an `id:`, `<epoch>-<seq>`, and its `data:` is one record envelope as single-line JSON, `{timestamp, type, payload, origin?}`;
+  - a **record** has no name. It has an `id:`, `<epoch>-<seq>`, and its `data:` is one record envelope as single-line JSON, `{timestamp, type, payload, origin?, message_id?}`;
   - a **control frame** has a name and no `id:`, so it moves no resume position and is never buffered or replayed.
 - Ids increase within a stream but need not be consecutive: the server's channel also numbers events AMSP does not carry. The epoch changes when the server restarts or recreates the Session's channel.
 - Payloads are snake_case, exactly as the Trace stores them, provider `fidelity` included. Bytes travel as base64 text: `inline_data.data`, `inline_thinking.data`, a tool output's `images`, and `data:` URLs.

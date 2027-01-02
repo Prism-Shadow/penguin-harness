@@ -30,8 +30,10 @@
  * turn by turn first, and its result is then turned into a closed one.
  * Docs: /docs/sessions-and-traces § "Session recovery".
  */
+import { createReadStream } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 
 import {
   closingCompaction,
@@ -218,23 +220,52 @@ export interface LocatedTraceFile {
  * Locate the **highest-index** Trace file for a Session (one Trace file corresponds to one
  * complete model context). Scans `<tracesDir>/<yyyy-mm-dd>/<sessionId>_<index>.jsonl` (where
  * `<index>` is zero-padded to at least 3 digits: `001`..`999`, `1000`, …); returns null if no
- * match is found.
+ * match is found. A file in which no context has begun is passed over ({@link holdsContext}).
  */
 export async function findLatestTraceFile(
   tracesDir: string,
   sessionId: string,
 ): Promise<LocatedTraceFile | null> {
-  let best: LocatedTraceFile | null = null;
+  for (const file of await listTraceFiles(tracesDir, sessionId)) {
+    if (await holdsContext(file.path)) return file;
+  }
+  return null;
+}
+
+/** A Session's Trace files, the highest index first, those in which no context has begun included. */
+export async function listTraceFiles(
+  tracesDir: string,
+  sessionId: string,
+): Promise<LocatedTraceFile[]> {
+  const found: LocatedTraceFile[] = [];
   for (const dateDir of await listDirs(tracesDir)) {
     for (const file of await listFiles(join(tracesDir, dateDir))) {
       const parsed = parseTraceFileName(file);
       if (!parsed || parsed.sessionId !== sessionId) continue;
-      if (!best || parsed.index > best.index) {
-        best = { path: join(tracesDir, dateDir, file), dateDir, index: parsed.index };
-      }
+      found.push({ path: join(tracesDir, dateDir, file), dateDir, index: parsed.index });
     }
   }
-  return best;
+  return found.sort((a, b) => b.index - a.index);
+}
+
+/**
+ * Whether a context has begun in a Trace file. None has when the process that created it ended
+ * before the first record was in: the file is empty, or ends within its first line, or holds
+ * only the close of the Task that was open then, which older servers wrote there. A file that
+ * cannot be read counts as one that has: its reader says why.
+ */
+export async function holdsContext(path: string): Promise<boolean> {
+  try {
+    for await (const line of createInterface({ input: createReadStream(path, "utf8") })) {
+      const [record] = parseTraceLines(line);
+      if (!record) continue;
+      const { type } = record.payload as { type?: string };
+      if (!isEventMessage(record) || (type !== "abort" && type !== "task_end")) return true;
+    }
+    return false;
+  } catch {
+    return true;
+  }
 }
 
 /**

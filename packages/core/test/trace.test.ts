@@ -16,13 +16,16 @@ import {
 } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import { Writer, parseTraceLines, readTrace } from "../src/trace/index.js";
+import { UnsavedTraces } from "../src/trace/unsaved.js";
 
 const SESSION_ID = "sess_abc";
 
 /** FileHandle's prototype, grabbed from a throwaway handle (the class is not exported). */
-async function fileHandleProto(dir: string): Promise<{ write: (...args: unknown[]) => unknown }> {
+async function fileHandleProto(
+  dir: string,
+): Promise<Record<"write" | "truncate", (...args: unknown[]) => unknown>> {
   const probe = await open(join(dir, "probe.tmp"), "w");
-  const proto = Object.getPrototypeOf(probe) as { write: (...args: unknown[]) => unknown };
+  const proto = Object.getPrototypeOf(probe) as Awaited<ReturnType<typeof fileHandleProto>>;
   await probe.close();
   return proto;
 }
@@ -254,80 +257,38 @@ describe("Writer", () => {
       }
       expect(await readTrace(writer.currentPath())).toEqual([head, big]);
     });
-
-    it("a failed write rejects its own caller without wedging subsequent writes", async () => {
-      const writer = new Writer({
-        tracesDir,
-        sessionId: SESSION_ID,
-        date: new Date(2026, 0, 9),
-      });
-      // Occupy the date-dir path with a regular file so mkdir (and the append) must fail.
-      const dateDirPath = join(tracesDir, "2026-01-09");
-      await writeFile(dateDirPath, "blocker", "utf8");
-      const results = await Promise.allSettled([
-        writer.write(meta()),
-        writer.write(assistantText("also blocked")),
-      ]);
-      // Each failure surfaces to its own caller (callers log it as best-effort)...
-      expect(results.map((r) => r.status)).toEqual(["rejected", "rejected"]);
-
-      // ...and the chain is not wedged: once the cause clears, later writes land normally.
-      await rm(dateDirPath);
-      const recovered = assistantText("after recovery");
-      await writer.write(recovered);
-      const rows = await readTrace(writer.currentPath());
-      expect(rows).toEqual([recovered]);
-    });
   });
 
-  // The failure branches of the single-write append: a partial write leaves a torn tail that
-  // the next append must heal; a zero-progress write must bail out instead of looping.
+  // The failure branches of the single-write append: a partial write is cut off again, or leaves
+  // a torn tail that the next append must heal; a zero-progress write must bail out instead of
+  // looping. The record itself is held, and written with the next one.
   describe("append failure semantics", () => {
-    it("marks the tail torn after a partial append failure and heals on the next write", async () => {
-      const writer = new Writer({
-        tracesDir,
-        sessionId: SESSION_ID,
-        date: new Date(2026, 0, 9),
-      });
-      const first = assistantText("intact record");
-      await writer.write(first); // the shard exists with a clean tail before the failure
-
-      const torn = assistantText("torn mid-write");
-      const tornData = Buffer.from(`${JSON.stringify(torn)}\n`, "utf8");
-      const half = Math.floor(tornData.length / 2);
+    it.each([true, false])("a partial append is cut off (%s) or healed", async (canTruncate) => {
+      const writer = new Writer({ tracesDir, sessionId: SESSION_ID, date: new Date(2026, 0, 9) });
+      const [first, torn, next] = ["first", "torn", "next"].map((text) => assistantText(text));
+      await writer.write(first!);
+      const full = () => Promise.reject(Object.assign(new Error("ENOSPC"), { code: "ENOSPC" }));
       const proto = await fileHandleProto(tracesDir);
       const originalWrite = proto.write;
-      const writeSpy = vi.spyOn(proto, "write");
-      try {
-        // First syscall lands only half the record, the second fails: ENOSPC mid-record.
-        writeSpy
+      // First syscall lands 30 bytes of the record, the second fails.
+      const spies = [
+        vi
+          .spyOn(proto, "write")
           .mockImplementationOnce(function (this: unknown, ...args: unknown[]) {
-            const [buf, offset] = args as [Buffer, number, number];
-            return originalWrite.call(this, buf, offset, half);
+            return originalWrite.call(this, args[0], args[1], 30);
           })
-          .mockImplementationOnce(() => {
-            return Promise.reject(
-              Object.assign(new Error("ENOSPC: no space left on device, write"), {
-                code: "ENOSPC",
-              }),
-            );
-          });
-        await expect(writer.write(torn)).rejects.toThrow(/ENOSPC/);
+          .mockImplementationOnce(full),
+        ...(canTruncate ? [] : [vi.spyOn(proto, "truncate").mockImplementation(full)]),
+      ];
+      try {
+        await writer.write(torn!);
       } finally {
-        writeSpy.mockRestore();
+        for (const spy of spies) spy.mockRestore();
       }
-
-      const healed = assistantText("after the failure");
-      await writer.write(healed);
-
-      const raw = await readFile(writer.currentPath(), "utf8");
-      expect(raw).toBe(
-        `${JSON.stringify(first)}\n` +
-          `${tornData.subarray(0, half).toString("utf8")}\n` +
-          `${JSON.stringify(healed)}\n`,
-      );
-      // The torn half-record is skipped as malformed; both intact records survive.
-      expect(parseTraceLines(raw)).toEqual([first, healed]);
+      await writer.write(next!);
+      const [a, b, c] = [first, torn, next].map((record) => `${JSON.stringify(record)}\n`);
+      const left = canTruncate ? "" : `${b!.slice(0, 30)}\n`;
+      expect(await readFile(writer.currentPath(), "utf8")).toBe(`${a}${left}${b}${c}`);
     });
 
     it("bails out of a zero-progress write and appends cleanly afterwards (nothing reached the file)", async () => {
@@ -336,12 +297,13 @@ describe("Writer", () => {
         sessionId: SESSION_ID,
         date: new Date(2026, 0, 9),
       });
+      const stuck = assistantText("stuck");
       const writeSpy = vi.spyOn(await fileHandleProto(tracesDir), "write");
       try {
         writeSpy.mockImplementationOnce((...args: unknown[]) =>
           Promise.resolve({ bytesWritten: 0, buffer: args[0] }),
         );
-        await expect(writer.write(assistantText("stuck"))).rejects.toThrow(/made no progress/);
+        await writer.write(stuck);
       } finally {
         writeSpy.mockRestore();
       }
@@ -349,7 +311,92 @@ describe("Writer", () => {
       // Zero bytes landed, so the tail is intact: the next append gets no heal prefix.
       const next = assistantText("clean append");
       await writer.write(next);
-      expect(await readFile(writer.currentPath(), "utf8")).toBe(`${JSON.stringify(next)}\n`);
+      expect(await readFile(writer.currentPath(), "utf8")).toBe(
+        `${JSON.stringify(stuck)}\n${JSON.stringify(next)}\n`,
+      );
+    });
+  });
+
+  describe("while the disk refuses writes", () => {
+    /** Every write fails with `code` until the returned function is called. */
+    async function refuse(code: string): Promise<() => void> {
+      const spy = vi.spyOn(await fileHandleProto(tracesDir), "write").mockImplementation(() => {
+        return Promise.reject(Object.assign(new Error(`${code}: refused`), { code }));
+      });
+      return () => spy.mockRestore();
+    }
+    let unsaved: UnsavedTraces;
+    /** What `unsaved` said, a reason at a time; null once all is saved. */
+    let said: (string | null)[];
+    const newWriter = (sessionId = SESSION_ID, dir = tracesDir) =>
+      new Writer({ tracesDir: dir, sessionId, date: new Date(2026, 0, 9), unsaved });
+
+    beforeEach(() => {
+      vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+      unsaved = new UnsavedTraces();
+      said = [];
+      unsaved.onChange = () => said.push(unsaved.current?.reason ?? null);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    it("holds every record from the first refused one on, and writes them in order, each in its file", async () => {
+      const writer = newWriter();
+      const firstPath = writer.currentPath();
+      const [a, b, c, d] = ["a", "b", "c", "d"].map((text) => assistantText(text));
+      const free = await refuse("ENOSPC");
+      await writer.writeAll([meta(), a!]);
+      await writer.rotate();
+      await writer.write(b!);
+      free();
+      // A folder that cannot be made is as good as a full disk.
+      await rm(join(tracesDir, "2026-01-09"), { recursive: true });
+      await writeFile(join(tracesDir, "2026-01-09"), "");
+      await writer.write(c!);
+      expect(writer.unsavedRecords()).toHaveLength(4);
+      expect(writer.unsavedRecords(true)).toEqual([b, c]);
+      await rm(join(tracesDir, "2026-01-09"));
+      await writer.write(d!);
+      expect((await readTrace(firstPath)).map((m) => m.type)).toEqual([
+        "session_meta",
+        "model_msg",
+      ]);
+      expect(await readTrace(writer.currentPath())).toEqual([b, c, d]);
+      expect(said).toEqual(["disk_full", "other", null]);
+    });
+
+    it("tries again by itself, for every writer that shares it, and once more as it closes", async () => {
+      const [parent, child] = [newWriter(), newWriter("sess_child")];
+      let free = await refuse("EACCES");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      await Promise.all([parent.write(meta()), child.write(assistantText("a"))]);
+      expect(unsaved.current?.reason).toBe("no_permission");
+      expect(await unsaved.settle("sess_child")).toBe(false);
+      free();
+      await vi.advanceTimersByTimeAsync(3000);
+      await vi.waitFor(() => expect(unsaved.current).toBeNull());
+      expect(await readTrace(child.currentPath())).toHaveLength(1);
+
+      free = await refuse("ENOSPC");
+      await child.write(assistantText("b"));
+      free();
+      await unsaved.close();
+      expect(await readTrace(child.currentPath())).toHaveLength(2);
+    });
+
+    it("does not bring the folder of a deleted Agent back", async () => {
+      const agent = join(tracesDir, "agent");
+      await mkdir(agent);
+      const free = await refuse("ENOSPC");
+      const writer = newWriter(SESSION_ID, join(agent, "traces"));
+      await writer.write(meta());
+      free();
+      await rm(agent, { recursive: true });
+      await unsaved.close();
+      await expect(stat(agent)).rejects.toThrow("ENOENT");
+      expect(unsaved.current).toBeNull();
     });
   });
 

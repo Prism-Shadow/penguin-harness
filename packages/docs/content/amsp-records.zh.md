@@ -19,6 +19,7 @@ interface AmspRecord<P extends AmspPayload = AmspPayload> {
   type: "session_meta" | "model_msg" | "event_msg";
   payload: P;
   origin?: string[];        // child-Session chain (outer→inner); absent = main Session
+  message_id?: string;      // the message a person sent that this record is part of
 }
 ```
 

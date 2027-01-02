@@ -56,6 +56,7 @@ import {
   attachedFileLine,
   attachedImageLine,
   formatTraceFileName,
+  holdsContext,
   imageFileReference,
   isSessionMeta,
   isSteeredBackgroundNotice,
@@ -726,7 +727,7 @@ export class TraceService implements Traces {
    * Closes the Task a process exit left open in this Session's Trace: when its last Task began
    * before this service started, no runtime of this process runs it, and nothing else ever
    * will. The close is what a shutdown writes (`abort` with `server_shutdown`, then `task_end`),
-   * appended to the Session's newest file, so every reader of the Trace — the running state,
+   * appended to the newest file a context has begun in, so every reader of the Trace — the running state,
    * the transcript, a recovered report — sees the Task end where it stopped. Checked once per
    * Session per process; true when this call wrote the close.
    */
@@ -740,7 +741,9 @@ export class TraceService implements Traces {
     const state = await this.taskRunState(projectId, agentId, sessionId);
     if (!state.running || !(Date.parse(state.taskBeganAt ?? "") < this.startedAtMs)) return false;
     const files = await this.locateAll(projectId, agentId, sessionId);
-    const last = files.at(-1);
+    let last = files.pop();
+    // The exit may have left a file without a record behind it: the next context begins there.
+    while (last && !(await holdsContext(last.path))) last = files.pop();
     if (!last) return false;
     // A crash can leave the last line torn (no newline): the close starts on a line of its own.
     const handle = await fs.open(last.path, "r");
@@ -782,6 +785,22 @@ export class TraceService implements Traces {
         await this.sealInterruptedTask(session.projectId, child.agentId, child.sessionId);
     }
     this.sealedTrees.add(session.sessionId);
+  }
+
+  /** Which of these messages the Session's Trace holds (AmspRecord.message_id), the newest file first. */
+  async recordedMessages(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    ids: readonly string[],
+  ): Promise<Set<string>> {
+    const found = new Set<string>();
+    for (const { path: file } of (await this.locateAll(projectId, agentId, sessionId)).reverse()) {
+      const text = await fs.readFile(file, "utf8");
+      for (const id of ids) if (text.includes(`"message_id":"${id}"`)) found.add(id);
+      if (found.size === ids.length) break;
+    }
+    return found;
   }
 
   /**

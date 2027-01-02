@@ -22,13 +22,17 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import { useAuth } from "@prismshadow/penguin-web/internal";
 import { clearDraft, loadDraft, saveDraft, sessionDraftKey, type DraftCache } from "./draft-cache";
+import { sendingFrom, textAfterSend } from "./on-its-way";
 
 const SAVE_DEBOUNCE_MS = 300;
 
 export function useSessionDraft(sessionId: string | null): {
+  /** Where the draft is stored; null without a user, a Session or a draft to keep. */
+  key: string | null;
   /** Initial draft value for the current session (recomputed with sessionId; consumed by ChatInput after it remounts on sessionId). */
   initial: DraftCache;
-  onTextChange: (text: string) => void;
+  /** `now`: stored at once, for words that are nowhere else. */
+  onTextChange: (text: string, now?: boolean) => void;
   onHandoffTargetChange: (agentId: string | null) => void;
   /** Staged `/model` switch target change (picked/removed); like the handoff target, a discrete action writes immediately. */
   onPendingModelChange: (ref: ModelRefDto | null) => void;
@@ -98,8 +102,9 @@ export function useSessionDraft(sessionId: string | null): {
   }, [key, initial, persistNow]);
 
   const onTextChange = useCallback(
-    (text: string) => {
+    (text: string, now = false) => {
       textRef.current = text;
+      if (now) return persistNow();
       cancelPending();
       timer.current = window.setTimeout(() => {
         timer.current = null;
@@ -129,29 +134,38 @@ export function useSessionDraft(sessionId: string | null): {
 
   const onSkillsChange = useCallback(
     (names: string[], steering: string[] = []) => {
+      if (seededKey.current !== key) return;
       skillsRef.current = names;
       steeringSkillsRef.current = steering;
       // Same as the handoff target: discrete action writes immediately.
       persistNow();
     },
-    [persistNow],
+    [persistNow, key],
   );
 
   const discard = useCallback(() => {
-    cancelPending();
+    // The message can have been sent before this page went on to another session.
+    const here = seededKey.current === key;
+    if (here && timer.current !== null) persistNow();
+    const stored = (key && loadDraft(key).text) || "";
+    const sent = key ? sendingFrom(key, stored) : undefined;
+    const left = sent ? textAfterSend(stored, sent) : stored;
+    if (key && left) saveDraft(key, { text: left });
+    else if (key) clearDraft(key);
+    if (!here) return;
     // Also clear the text, the selected skills and both staged switch chips: ChatInput's
     // clear after a successful send doesn't fire a callback (same convention as
     // onTextChange); without this, a later flush triggered by any discrete action (a skill
     // toggle, a staged chip) would resurrect the already-sent text or selection.
-    textRef.current = "";
+    textRef.current = left;
     skillsRef.current = [];
     steeringSkillsRef.current = [];
     handoffRef.current = null;
     switchModelRef.current = null;
-    if (key) clearDraft(key);
-  }, [cancelPending, key]);
+  }, [persistNow, key]);
 
   return {
+    key,
     initial,
     onTextChange,
     onHandoffTargetChange,

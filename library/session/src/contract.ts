@@ -7,6 +7,7 @@ import type {
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
   CompactAvailability,
+  UnsavedReason,
 } from "@prismshadow/penguin-core";
 import type {
   ApprovalReason as CoreApprovalReason,
@@ -482,6 +483,8 @@ export interface PendingFollowUpInfo {
   files: number;
   /** An interrupt waiting for the run it aborted to settle: it starts first, and no other interrupt can move it. */
   interrupt?: true;
+  /** A run has taken it and has not recorded it yet: it can no longer be recalled. */
+  starting?: true;
 }
 
 export interface SubagentRuntimeInfo {
@@ -590,6 +593,13 @@ export interface SessionSandbox {
  * wrapper hands the approve callback, carried to the card as it is.
  */
 export type ApprovalReason = CoreApprovalReason;
+
+/** Why part of a Session is not on disk, and since when (see SessionInfo.unsaved). */
+export interface SessionUnsaved {
+  reason: UnsavedReason;
+  /** ISO time of the first write the disk refused. */
+  since: string;
+}
 
 /** The background-task counts of one Session (see SessionInfo.backgroundTasks). */
 export interface SessionBackgroundTasks {
@@ -726,6 +736,12 @@ export interface SessionInfo {
    * channel; list rows and the single-session GET carry the same field.
    */
   backgroundTasks?: SessionBackgroundTasks;
+  /**
+   * Present while the disk refuses some of this Session's Trace: those records are in the
+   * server's memory alone, are tried again every few seconds, and are gone if the server ends
+   * before they land. Changes are pushed as `session_unsaved` on the user channel.
+   */
+  unsaved?: SessionUnsaved;
 }
 
 /** The single-session GET's response: one Session (the server's api/types.ts re-exports it so the API contract keeps spelling it). */
@@ -1025,6 +1041,7 @@ export type SessionServiceEvent =
   | SessionTitleEvent
   | SessionStateEvent
   | SessionBackgroundEvent
+  | SessionUnsavedEvent
   | SessionApprovalsEvent;
 
 /**
@@ -1108,6 +1125,16 @@ export type SessionBackgroundEvent = {
   sessionId: string;
   processes: number;
   subagents: number;
+};
+
+/**
+ * The disk began to refuse a Session's Trace, refuses it for another reason, or has all of it
+ * again (`unsaved` null). Published like `session_state`.
+ */
+export type SessionUnsavedEvent = {
+  type: "session_unsaved";
+  sessionId: string;
+  unsaved: SessionUnsaved | null;
 };
 
 /**

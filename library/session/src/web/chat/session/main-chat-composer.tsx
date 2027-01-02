@@ -110,32 +110,25 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
   // queued tray at once, as its text lands in the composer.
   const { forgetSteering } = stream;
   const onRecallSteering = useCallback(
-    async (steerId: string) => {
+    async (steerId: string, byItself = false) => {
       if (!selected) return null;
       try {
         const recalled = await api.recallSteer(selected.sessionId, steerId);
         forgetSteering(steerId);
         return recalled;
       } catch (e) {
-        toastApiError(e);
+        // Nobody asked for it, and another page has it or another member sent it.
+        if (!(byItself && e instanceof ApiError && e.status === 409)) toastApiError(e);
         return null;
       }
     },
     [selected, forgetSteering],
   );
 
-  // Interrupt on a queued steer's row: the server moves it to the head of the follow-up queue
-  // as an interrupt, so its row leaves the steering tray at once, and the follow-up line that
-  // says it is going out takes over.
-  const { onInterruptSteering: interruptSteering } = scope;
-  const onInterruptSteering = useCallback(
-    async (steerId: string) => {
-      const ok = await interruptSteering(steerId);
-      if (ok) forgetSteering(steerId);
-      return ok;
-    },
-    [interruptSteering, forgetSteering],
-  );
+  // Interrupt on a queued steer's row: the server moves it to the head of the follow-up queue as an
+  // interrupt. Its row changes queues with the event that says so (pending-steering.ts), never with
+  // the answer to the click: that one can come first, and the message would be nowhere.
+  const { onInterruptSteering } = scope;
 
   const onRecallFollowUp = useCallback(
     async (followUpId: string) => {
