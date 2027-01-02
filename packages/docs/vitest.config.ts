@@ -9,6 +9,8 @@ import { configDefaults, defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
+    isolate: false,
+    restoreMocks: true,
     // references/doc-samples/*.test.ts are standalone executable samples verified
     // via `pnpm --filter @prismshadow/penguin-docs references:verify-samples`.
     exclude: [...configDefaults.exclude, "references/**"],

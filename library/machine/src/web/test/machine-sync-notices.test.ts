@@ -123,12 +123,18 @@ function server(initial: UiPrefs, { unreadable = false } = {}) {
   };
 }
 
-/** A fresh page: new modules (an unread store), the dialog open on `info` in `projectId`. */
+import { MachineDetailDialog } from "@prismshadow/penguin-library-machine/web/machine-detail-dialog";
+import {
+  en,
+  resetNoticeDismissalsForTest,
+  resetReadStores,
+  setActiveStrings,
+} from "@prismshadow/penguin-web/internal";
+
+/** A fresh page: cleared read and notice stores, the dialog open on `info` in `projectId`. */
 async function page(info: MachineInfo, projectId = "p1") {
-  vi.resetModules();
-  const { MachineDetailDialog } =
-    await import("@prismshadow/penguin-library-machine/web/machine-detail-dialog");
-  const { en, setActiveStrings } = await import("@prismshadow/penguin-web/internal");
+  resetReadStores();
+  resetNoticeDismissalsForTest();
   setActiveStrings(en);
   await mount(
     h(MachineDetailDialog, {

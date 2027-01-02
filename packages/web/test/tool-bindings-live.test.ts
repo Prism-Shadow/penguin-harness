@@ -8,20 +8,15 @@
  * - When a plugin is turned on or off in this window, it reads them again.
  * - Binding a model shows the list the server answers.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { act, createElement as h } from "react";
 import type { ServerEvent } from "@prismshadow/penguin-server/api";
-
-vi.mock("../src/api/endpoints", () => ({
-  getToolBindings: vi.fn(),
-  patchToolBinding: vi.fn(),
-}));
-import * as api from "../src/api/endpoints";
 import type { ToolBinding } from "../src/api/tool-types";
 import { publishUserEvent } from "../src/lib/amsp/user-events";
 import { notifyPluginsChanged } from "../src/lib/project-change-events";
 import { boundToolModel, useToolBindings } from "../src/state/use-tool-bindings";
 import { mount, unmountAll } from "./helpers/dom";
+import { json, stubFetch } from "./helpers/fetch";
 
 const PLUGIN = "@penguinharness/multimodal-tools";
 const ASR = { provider: "deepseek", modelId: "deepseek-asr" };
@@ -42,7 +37,6 @@ function Probe({ projectId }: { projectId: string }) {
   return h("output", null, model ? model.modelId : "none");
 }
 
-const reads = vi.mocked(api.getToolBindings);
 const text = (el: HTMLElement) => el.querySelector("output")?.textContent;
 
 async function settle() {
@@ -58,29 +52,28 @@ async function event(ev: ServerEvent) {
 
 afterEach(async () => {
   await unmountAll();
-  reads.mockReset();
-  vi.mocked(api.patchToolBinding).mockReset();
   latest = null;
 });
 
 describe("a view of the tool bindings", () => {
   it("reads them again when the server says this Project's bindings changed, from anywhere", async () => {
-    reads.mockResolvedValue({ bindings: [s2t(ASR)] });
+    let bindings = [s2t(ASR)];
+    const fake = stubFetch(() => json({ bindings }));
     const { container } = await mount(h(Probe, { projectId: "p1" }));
     await settle();
     expect(text(container)).toBe("deepseek-asr");
-    expect(reads).toHaveBeenCalledTimes(1);
+    expect(fake.requests.filter((r) => r.method === "GET")).toHaveLength(1);
 
-    reads.mockResolvedValue({ bindings: [s2t(OTHER_ASR)] });
+    bindings = [s2t(OTHER_ASR)];
     await event({ type: "tool_bindings_changed", projectId: "p2" });
-    expect(reads).toHaveBeenCalledTimes(1);
+    expect(fake.requests.filter((r) => r.method === "GET")).toHaveLength(1);
     expect(text(container)).toBe("deepseek-asr");
 
     await event({ type: "tool_bindings_changed", projectId: "p1" });
-    expect(reads).toHaveBeenCalledTimes(2);
+    expect(fake.requests.filter((r) => r.method === "GET")).toHaveLength(2);
     expect(text(container)).toBe("gpt-transcribe");
 
-    reads.mockResolvedValue({ bindings: [s2t()] });
+    bindings = [s2t()];
     await event({
       type: "machine_event",
       machineId: "m1",
@@ -90,20 +83,22 @@ describe("a view of the tool bindings", () => {
   });
 
   it("reads them again when a plugin is turned on in this window", async () => {
-    reads.mockResolvedValue({ bindings: [] });
+    let bindings: ToolBinding[] = [];
+    stubFetch(() => json({ bindings }));
     const { container } = await mount(h(Probe, { projectId: "p1" }));
     await settle();
     expect(text(container)).toBe("none");
 
-    reads.mockResolvedValue({ bindings: [s2t(ASR)] });
+    bindings = [s2t(ASR)];
     await act(async () => notifyPluginsChanged("p1"));
     await settle();
     expect(text(container)).toBe("deepseek-asr");
   });
 
   it("shows the list the server answers a binding with", async () => {
-    reads.mockResolvedValue({ bindings: [s2t()] });
-    vi.mocked(api.patchToolBinding).mockResolvedValue({ bindings: [s2t(OTHER_ASR)] });
+    const fake = stubFetch((req) =>
+      json({ bindings: req.method === "PATCH" ? [s2t(OTHER_ASR)] : [s2t()] }),
+    );
     const { container } = await mount(h(Probe, { projectId: "p1" }));
     await settle();
     let ok = false;
@@ -111,7 +106,9 @@ describe("a view of the tool bindings", () => {
       ok = await latest!.bind("s2t", OTHER_ASR);
     });
     expect(ok).toBe(true);
-    expect(api.patchToolBinding).toHaveBeenCalledWith("p1", { key: "s2t", model: OTHER_ASR });
+    const patch = fake.requests.find((r) => r.method === "PATCH");
+    expect(patch?.path).toBe("/api/projects/p1/models/tool-bindings");
+    expect(patch?.body).toEqual({ key: "s2t", model: OTHER_ASR });
     expect(text(container)).toBe("gpt-transcribe");
   });
 });

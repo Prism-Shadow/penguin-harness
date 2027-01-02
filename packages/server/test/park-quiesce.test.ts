@@ -14,18 +14,32 @@ import type { PlatformApi } from "../src/hmr/platform.js";
 import type { Instance } from "@prismshadow/penguin-core/kernel";
 import { PENGUIN_FAMILY, HMR_INTERFACES_RESOURCE_ID } from "../src/hmr/capabilities.js";
 import { TerminalManager } from "../src/terminal/manager.js";
-import type { TerminalSession } from "@prismshadow/penguin-library-terminal/session";
+import type {
+  TerminalExitInfo,
+  TerminalExitListener,
+  TerminalSession,
+} from "@prismshadow/penguin-library-terminal/session";
 import { waitFor } from "./helpers.js";
 
-/** A pty stand-in carrying exactly what the manager touches: id, alive, onExit, dispose. */
-function fakePty(id: string) {
-  const listeners = new Set<(info: unknown) => void>();
+type FakePty = Omit<
+  Pick<TerminalSession, "id" | "ownerUserId" | "alive" | "onExit" | "dispose">,
+  "alive"
+> & {
+  alive: boolean;
+  disposed: number;
+  exit(): void;
+  listenerCount(): number;
+};
+
+/** A pty stand-in carrying exactly what the manager touches: id, ownerUserId, alive, onExit, dispose. */
+function fakePty(id: string): FakePty {
+  const listeners = new Set<TerminalExitListener>();
   return {
     id,
     ownerUserId: "u",
     alive: true,
     disposed: 0,
-    onExit(listener: (info: unknown) => void) {
+    onExit(listener: TerminalExitListener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
@@ -35,14 +49,12 @@ function fakePty(id: string) {
     },
     exit() {
       this.alive = false;
-      for (const listener of [...listeners]) listener({ exitCode: 0 });
+      const info: TerminalExitInfo = { exitCode: 0, signal: null, lastOutputLines: [] };
+      for (const listener of [...listeners]) listener(info);
     },
     listenerCount: () => listeners.size,
   };
 }
-
-const asSession = (fake: ReturnType<typeof fakePty>): TerminalSession =>
-  fake as unknown as TerminalSession;
 
 function bareKernel(): HotResources {
   const r = new HotResources();
@@ -122,7 +134,7 @@ describe("the drain handshake", () => {
     const r = bareKernel();
     const instA = await quietBoot(r);
     const pty = fakePty("t1");
-    r.register("terminal:t1", asSession(pty));
+    r.register("terminal:t1", pty);
     instA.api.terminals().adopt(["t1"]);
     expect(pty.listenerCount()).toBe(1);
 
@@ -177,7 +189,7 @@ describe("TerminalManager quiesce", () => {
     const r = new HotResources();
     const manager = new TerminalManager(r, { graceMs: 10_000 });
     const pty = fakePty("t1");
-    r.register("terminal:t1", asSession(pty));
+    r.register("terminal:t1", pty);
     manager.adopt(["t1"]);
     pty.exit(); // schedules a reap 10s out
     manager.quiesce();
@@ -191,7 +203,7 @@ describe("TerminalManager quiesce", () => {
     const manager = new TerminalManager(r, { graceMs: 5 });
     const pty = fakePty("t1");
     pty.alive = false; // died before this manager ever listened
-    r.register("terminal:t1", asSession(pty));
+    r.register("terminal:t1", pty);
     manager.adopt(["t1"]);
     await waitFor(() => r.claim("terminal:t1") === undefined);
     expect(pty.disposed).toBeGreaterThan(0);

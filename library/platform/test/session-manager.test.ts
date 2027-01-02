@@ -553,7 +553,7 @@ describe("session-manager", () => {
       modelHasVision: true,
     });
     try {
-      const manager = makeManager(loaderOf(session as unknown as RuntimeSession));
+      const manager = makeManager(loaderOf(session));
       const events = capture("session-1");
       await manager.startTask("session-1", [userText("start a dev server")]);
       await waitFor(() => manager.statusOf("session-1") === "idle" && llm.calls === 2, 5000);

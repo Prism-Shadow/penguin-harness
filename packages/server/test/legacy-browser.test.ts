@@ -22,12 +22,15 @@ import type { AddressInfo } from "node:net";
 import type { Duplex } from "node:stream";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import type { ModuleTree } from "@prismshadow/penguin-core/kernel";
+import type { Instance, ModuleTree } from "@prismshadow/penguin-core/kernel";
+import { HmrHost } from "@prismshadow/penguin-hmr";
 import { createApp } from "../src/app.js";
 import type { ServerBoot } from "../src/app.js";
 import { legacyExtensionUpgrade } from "../src/hmr/legacy-browser.js";
 import type { LegacyExtensionGate, LegacyExtensionSocket } from "../src/hmr/legacy-browser.js";
-import type { ServerHmrHost } from "../src/hmr/platform.js";
+import { packagedPlatform } from "../src/hmr/platform.js";
+import type { PlatformApi } from "../src/hmr/platform.js";
+import { TerminalManager } from "../src/terminal/manager.js";
 import { attachUpgradeSeam, lookupHttpSurface } from "../src/hmr/upgrade-seam.js";
 import type { UpgradeSurface } from "../src/hmr/upgrade-seam.js";
 import { createTestApp, waitFor } from "./helpers.js";
@@ -45,18 +48,27 @@ describe("the pairing route's origin on an older platform", () => {
     t = await createTestApp();
     const tree = t.boot.tree;
     // Its HTTP surface predates `Http.ownOrigin`; whatever the runtime lets through is echoed.
-    const older = {
-      api: <T>(module: string, alias: string): T =>
+    const older: ModuleTree = {
+      has: (m) => tree.has(m),
+      park: () => tree.park(),
+      dispose: () => tree.dispose(),
+      api: <T = unknown>(module: string, alias: string): T =>
         module === "HttpCoreModule" && alias === "Http" ? ({} as T) : tree.api<T>(module, alias),
-    } as unknown as ModuleTree;
-    const control = {
-      current: async () => ({
-        api: {
-          http: async (request: Request) =>
-            Response.json({ reached: new URL(request.url).pathname }),
-        },
-      }),
-    } as unknown as ServerBoot["control"];
+    };
+    const control: ServerBoot["control"] = {
+      ...t.boot.control,
+      current: async () => {
+        const inst = await t.boot.control.current();
+        return {
+          ...inst,
+          api: {
+            ...inst.api,
+            http: async (request: Request) =>
+              Response.json({ reached: new URL(request.url).pathname }),
+          },
+        };
+      },
+    };
     runtime = createApp({ ...t.boot, tree: older, control });
   });
   afterAll(async () => {
@@ -96,16 +108,36 @@ describe("the extension's socket on an older platform", () => {
     },
   };
   let withBrowser = true;
-  const tree = {
+  const tree: ModuleTree = {
     has: (module: string) => withBrowser && module === "BuiltinBrowserModule",
-    api: () => gate,
+    api: <T = unknown>(): T => gate as T,
+    park: () => ({}),
+    dispose: () => {},
   };
-  const hmr = { ensure: async () => ({ api: { business: () => tree } }) };
+  const hmr = new HmrHost<PlatformApi>("/tmp/legacy-browser-hmr-unused", packagedPlatform);
+  const terminals = new TerminalManager(hmr.resources);
+  const fakeInstance: Instance<PlatformApi> = {
+    iface: packagedPlatform.iface,
+    park: () => ({ v: 1, self: {}, children: {} }),
+    dispose: () => {},
+    api: {
+      park: () => ({}),
+      info: () => ({}),
+      log: () => {},
+      http: async () => null,
+      terminals: () => terminals,
+      attachStream: () => {},
+      business: () => tree,
+      shutdown: async () => {},
+      drained: () => undefined,
+    },
+  };
+  hmr.ensure = async () => fakeInstance;
 
   let server: http.Server;
   let port: number;
   beforeAll(async () => {
-    const legacy = legacyExtensionUpgrade(hmr as unknown as ServerHmrHost, () => {});
+    const legacy = legacyExtensionUpgrade(hmr, () => {});
     server = http.createServer((_req, res) => res.writeHead(404).end());
     attachUpgradeSeam(server, {
       // That generation's HTTP surface serves no endpoints.
@@ -207,8 +239,11 @@ describe("the HTTP surface's name across the rename", () => {
   it("createApp ownOrigin falls back to ApiModule/Http and retains the last surface mid-swap", async () => {
     const CUSTOM = "/api/custom-plugin/webhook";
     let swapping = false;
-    const tree = {
-      api: <T>(m: string, a: string): T => {
+    const tree: ModuleTree = {
+      has: (m) => t.boot.tree.has(m),
+      park: () => t.boot.tree.park(),
+      dispose: () => t.boot.tree.dispose(),
+      api: <T = unknown>(m: string, a: string): T => {
         if (m === "HttpCoreModule") throw new Error("pre-split");
         if (m === "ApiModule") {
           if (swapping) throw new Error("mid-swap");
@@ -216,10 +251,20 @@ describe("the HTTP surface's name across the rename", () => {
         }
         return t.boot.tree.api<T>(m, a);
       },
-    } as unknown as ModuleTree;
-    const control = {
-      current: async () => ({ api: { http: async () => Response.json({ ok: true }) } }),
-    } as unknown as ServerBoot["control"];
+    };
+    const control: ServerBoot["control"] = {
+      ...t.boot.control,
+      current: async () => {
+        const inst = await t.boot.control.current();
+        return {
+          ...inst,
+          api: {
+            ...inst.api,
+            http: async () => Response.json({ ok: true }),
+          },
+        };
+      },
+    };
     const runtime = createApp({ ...t.boot, tree, control });
     const post = (p: string) =>
       runtime.request(p, {

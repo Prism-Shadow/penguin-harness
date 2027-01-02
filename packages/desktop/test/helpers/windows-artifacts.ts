@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import os from "node:os";
 import path from "node:path";
+import { makeTempRoot } from "@prismshadow/penguin-testing/edges";
 import { stringify } from "yaml";
 
 const require = createRequire(import.meta.url);
@@ -24,7 +24,7 @@ export function signedReport(file: string) {
 
 /** A Windows build output directory whose latest.yml describes the installer's bytes. */
 export async function artifactFixture() {
-  const root = await mkdtemp(path.join(os.tmpdir(), "penguin-windows-artifacts-"));
+  const root = await makeTempRoot("penguin-windows-artifacts-");
   const installer = path.join(root, "penguin-desktop-win32-x64.exe");
   const bytes = Buffer.from("final installer fixture");
   const sha512 = createHash("sha512").update(bytes).digest("base64");

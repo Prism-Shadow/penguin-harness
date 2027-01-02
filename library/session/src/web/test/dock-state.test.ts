@@ -57,10 +57,11 @@
  * - Given fullscreen docks in several Sessions, crossing the narrow breakpoint clears all of
  *   them; fullscreen chosen in the merged view still survives switching Sessions.
  */
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 let dock: typeof import("@prismshadow/penguin-library-session/web/dock/dock-state");
+const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
 
 beforeAll(async () => {
   // Not vi.stubGlobal: the package config unstubs globals before every test, and the module
@@ -70,6 +71,11 @@ beforeAll(async () => {
     value: memoryStorage(),
   });
   dock = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+});
+
+afterAll(() => {
+  if (originalLocalStorage) Object.defineProperty(globalThis, "localStorage", originalLocalStorage);
+  else delete (globalThis as { localStorage?: unknown }).localStorage;
 });
 
 let scopeSeq = 0;
@@ -342,8 +348,7 @@ describe("persistence", () => {
     dock.setDockScope("temporary-app-other");
     dock.setDockScope(owner);
     expect(dock.dockActiveKey("right")).toBe(":app:penguin_support/support");
-    vi.resetModules();
-    dock = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+    dock.resetDockStateForTest();
     dock.setDockScope(owner);
     expect(dock.dockActiveKey("right")).toBe("memory");
     expect(dock.dockTabs("right").map(dock.tabKey)).toEqual(["memory", "agents"]);
@@ -360,9 +365,9 @@ describe("persistence", () => {
     dock.setDockScope(b);
     dock.openPanel("memory", "bottom");
 
-    // Reload: a second module instance reading the same storage back from scratch.
-    vi.resetModules();
-    const reloaded = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+    // Reload: reset in-memory state so the store reads the same storage back from scratch.
+    dock.resetDockStateForTest();
+    const reloaded = dock;
     reloaded.setDockScope(a);
     expect(reloaded.panelDock("workspace")).toBe("right");
     expect(reloaded.isDockVisible("right")).toBe(true);
@@ -382,8 +387,8 @@ describe("persistence", () => {
       "penguin.dock.layout",
       JSON.stringify({ scopes: { s: { right: { tabs, active: "acme.kanban", open: true } } } }),
     );
-    vi.resetModules();
-    const reloaded = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+    dock.resetDockStateForTest();
+    const reloaded = dock;
     reloaded.setDockScope("s");
     expect(reloaded.dockTabs("right").map(reloaded.tabKey)).toEqual(["schedules", "acme.kanban"]);
     expect(reloaded.dockActiveKey("right")).toBe("acme.kanban");
@@ -410,8 +415,8 @@ describe("persistence", () => {
         },
       }),
     );
-    vi.resetModules();
-    const reloaded = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+    dock.resetDockStateForTest();
+    const reloaded = dock;
     reloaded.setDockScope("session-old");
     expect(reloaded.dockTabs("right").map(reloaded.tabKey)).toEqual(["workspace", "terminal"]);
     expect(reloaded.dockActiveKey("right")).toBe("terminal");
@@ -428,8 +433,8 @@ describe("persistence", () => {
     const scope = `scope-browser-${scopeSeq}`;
     dock.setDockScope(scope);
     dock.openPanel("builtin-browser", "bottom");
-    vi.resetModules();
-    const reloaded = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+    dock.resetDockStateForTest();
+    const reloaded = dock;
     reloaded.setDockScope(scope);
     expect(reloaded.panelDock("builtin-browser")).toBe("bottom");
     expect(reloaded.dockActiveKey("bottom")).toBe("builtin-browser");
@@ -440,8 +445,8 @@ describe("persistence", () => {
       "penguin.dock.layout",
       '{"scopes": {"s": {"right": {"tabs": [42]}}}, "bottomRatio": "x"}',
     );
-    vi.resetModules();
-    const reloaded = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+    dock.resetDockStateForTest();
+    const reloaded = dock;
     reloaded.setDockScope("s");
     expect(reloaded.dockTabs("right")).toHaveLength(0);
     expect(reloaded.isDockVisible("right")).toBe(false);
@@ -616,8 +621,8 @@ describe("fullscreen", () => {
     dock.openPanel("memory", "right"); // a persisted change made while it still covers
     expect(dock.fullscreenDock()).toBe("right");
     dock.setBottomRatio(0.6);
-    vi.resetModules();
-    const reloaded = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+    dock.resetDockStateForTest();
+    const reloaded = dock;
     reloaded.setDockScope(owner);
     expect(reloaded.dockTabs("right").map(reloaded.tabKey)).toEqual(["workspace", "memory"]);
     expect(reloaded.bottomRatio()).toBe(0.6);
@@ -637,8 +642,8 @@ describe("fullscreen", () => {
       addEventListener: () => {},
       removeEventListener: () => {},
     });
-    vi.resetModules();
-    const responsive = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+    dock.resetDockStateForTest();
+    const responsive = dock;
     const a = `responsive-a-${scopeSeq}`;
     const b = `responsive-b-${scopeSeq}`;
     responsive.setDockScope(a);
@@ -840,8 +845,7 @@ describe("a dock the user put away", () => {
 
   it("stays away across a reload, holding the returning tool for the next open", async () => {
     const owner = putAwayWithFiles();
-    vi.resetModules();
-    dock = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+    dock.resetDockStateForTest();
     dock.setDockScope(owner);
     expect(dock.isDockVisible("right")).toBe(false);
     dock.attachDockPage(files, null, false); // the address still pairs the tool

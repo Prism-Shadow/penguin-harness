@@ -463,3 +463,23 @@ export function useUpdateFlowOwner(): void {
     return () => clearTimeout(timer);
   }, [clientRestarting]);
 }
+
+/** Resets the module-level update flow store back to cold defaults between tests. */
+export function resetUpdateFlowForTest(): void {
+  store.setState({
+    mode: "release",
+    isAdmin: false,
+    modalOpen: false,
+    appInfoSection: "top",
+    updateDialogOpen: false,
+    checking: false,
+    downloadRequested: false,
+    restart: "none",
+    job: null,
+    clientInstallRequest: null,
+  });
+}
+
+const FILE_HOOKS_KEY = Symbol.for("web-test-file-hooks");
+((globalThis as Record<symbol, Set<() => void | Promise<void>> | undefined>)[FILE_HOOKS_KEY] ??=
+  new Set()).add(resetUpdateFlowForTest);

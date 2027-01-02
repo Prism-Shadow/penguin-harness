@@ -23,6 +23,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    isolate: false,
+    restoreMocks: true,
     testTimeout: process.platform === "win32" ? 30_000 : 5_000,
     hookTimeout: process.platform === "win32" ? 30_000 : 10_000,
     retry: process.platform === "win32" ? 2 : process.platform === "darwin" ? 1 : 0,

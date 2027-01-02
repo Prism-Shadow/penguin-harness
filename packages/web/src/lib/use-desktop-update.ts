@@ -168,3 +168,17 @@ export function useDesktopUpdate(
 
   return { status: statusCache, checkPending };
 }
+
+/** Resets cached desktop updater state, watch, and listeners between tests. */
+export function resetDesktopUpdateForTest(): void {
+  statusCache = null;
+  linkedCache = true;
+  inflight = null;
+  watch = null;
+  settleListener = null;
+  listeners.clear();
+}
+
+const FILE_HOOKS_KEY = Symbol.for("web-test-file-hooks");
+((globalThis as Record<symbol, Set<() => void | Promise<void>> | undefined>)[FILE_HOOKS_KEY] ??=
+  new Set()).add(resetDesktopUpdateForTest);

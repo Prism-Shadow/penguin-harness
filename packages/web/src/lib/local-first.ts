@@ -12,11 +12,15 @@
  */
 import { useSyncExternalStore } from "react";
 
+const FILE_HOOKS_KEY = Symbol.for("web-test-file-hooks");
+
 let shown = false;
 const listeners = new Set<() => void>();
 
 /** This window's own content is on screen: the remote reads waiting behind it may start. */
 export function noteLocalShown(): void {
+  const g = globalThis as Record<symbol, Set<() => void> | undefined>;
+  (g[FILE_HOOKS_KEY] ??= new Set()).add(resetLocalShownForTest);
   if (shown) return;
   shown = true;
   for (const listener of [...listeners]) listener();
@@ -25,6 +29,11 @@ export function noteLocalShown(): void {
 /** Whether {@link noteLocalShown} has been said. */
 export function localShown(): boolean {
   return shown;
+}
+
+/** Test reset: closes the local-first gate again between files under `isolate: false`. */
+export function resetLocalShownForTest(): void {
+  shown = false;
 }
 
 function subscribe(listener: () => void): () => void {

@@ -370,7 +370,16 @@ function applyDrafts(s: SyncState, account: Record<string, unknown>): void {
  * session still stands: false when a read was refused as signed out (401), so the caller does not
  * adopt a user the client has just signed out. Never rejects.
  */
+const FILE_HOOKS_KEY = Symbol.for("web-test-file-hooks");
+
+function resetAccountSyncForTest(): void {
+  stopAccountSync();
+  signedOutEdits.clear();
+}
+
 export async function startAccountSync(userId: string): Promise<boolean> {
+  const g = globalThis as Record<symbol, Set<() => void> | undefined>;
+  (g[FILE_HOOKS_KEY] ??= new Set()).add(resetAccountSyncForTest);
   stopAccountSync();
   const journal = readJournal(userId);
   const s: SyncState = {

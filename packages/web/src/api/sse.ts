@@ -75,6 +75,38 @@ export interface StreamConnection {
   close: () => void;
 }
 
+/** Per-test overrides for stream openers, cleared by `resetSseStreams()`. */
+export interface SseStreamOverrides {
+  openSessionStream?: (sessionId: string, handlers: StreamHandlers) => StreamConnection;
+  openHistoryStream?: (
+    sessionId: string,
+    query: HistoryStreamQuery,
+    handlers: HistoryStreamHandlers,
+    machineId?: string | null,
+  ) => StreamConnection;
+  openTraceBodyStream?: (
+    sessionId: string,
+    ref: string,
+    handlers: HistoryStreamHandlers,
+  ) => StreamConnection;
+}
+
+let streamOverrides: SseStreamOverrides | undefined;
+
+const RESETS_KEY = Symbol.for("web-test-resets");
+
+/** Installs per-test overrides on SSE stream openers without `vi.mock()`. Reset with `resetSseStreams()`. */
+export function overrideSseStreams(overrides: SseStreamOverrides): void {
+  streamOverrides = overrides;
+  const g = globalThis as Record<symbol, Set<() => void> | undefined>;
+  (g[RESETS_KEY] ??= new Set()).add(resetSseStreams);
+}
+
+/** Clears any active overrides installed by `overrideSseStreams()`. */
+export function resetSseStreams(): void {
+  streamOverrides = undefined;
+}
+
 /**
  * A stream is a call on the page's one API socket, which owns the reconnection and the
  * per-stream heartbeat watchdog: each stream is re-issued from its last event id after any
@@ -90,6 +122,8 @@ function subscribe(
 
 /** Subscribes to a Session's output stream (GET /api/sessions/:sessionId/stream). */
 export function openSessionStream(sessionId: string, handlers: StreamHandlers): StreamConnection {
+  if (streamOverrides?.openSessionStream)
+    return streamOverrides.openSessionStream(sessionId, handlers);
   // Routed like every other Session call: the stream comes from the machine running it.
   const path = `/api/sessions/${encodeURIComponent(sessionId)}/stream`;
   return subscribe(apiUrl(path, machineForSession(sessionId)), handlers);
@@ -290,6 +324,9 @@ export function openHistoryStream(
   handlers: HistoryStreamHandlers,
   machineId = machineForSession(sessionId),
 ): StreamConnection {
+  if (streamOverrides?.openHistoryStream) {
+    return streamOverrides.openHistoryStream(sessionId, query, handlers, machineId);
+  }
   const path = `/api/sessions/${encodeURIComponent(sessionId)}/history${historyQuery(query)}`;
   return subscribeHistory(apiUrl(path, machineId), handlers);
 }
@@ -304,6 +341,9 @@ export function openTraceBodyStream(
   ref: string,
   handlers: HistoryStreamHandlers,
 ): StreamConnection {
+  if (streamOverrides?.openTraceBodyStream) {
+    return streamOverrides.openTraceBodyStream(sessionId, ref, handlers);
+  }
   const path = `/api/sessions/${encodeURIComponent(sessionId)}/trace-body?ref=${encodeURIComponent(ref)}`;
   return subscribeHistory(apiUrl(path, machineForSession(sessionId)), handlers);
 }

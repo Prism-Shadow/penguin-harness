@@ -31,9 +31,17 @@ const ticket = {
   ],
   error: null,
 };
+const addedDocListeners: Array<Parameters<typeof document.addEventListener>> = [];
+let origAddDocListener: typeof document.addEventListener;
+
 beforeEach(async () => {
   vi.useFakeTimers();
-  vi.resetModules();
+  origAddDocListener = document.addEventListener.bind(document);
+  addedDocListeners.length = 0;
+  vi.spyOn(document, "addEventListener").mockImplementation((...args) => {
+    addedDocListeners.push(args);
+    return origAddDocListener(...args);
+  });
   localStorage.setItem("penguin.support.lang", "en");
   const html = await fs.readFile(path.join(ui, "index.html"), "utf8");
   document.body.innerHTML = html.match(/<body>([\s\S]*)<\/body>/)![1]!;
@@ -49,6 +57,9 @@ afterEach(() => {
   // Each test loads its own copy of the page into this document: closing the dialog ends any
   // reader it holds, so a late SDK import cannot draw into the next test's page.
   document.querySelector("dialog")?.close();
+  for (const [type, listener, options] of addedDocListeners.splice(0)) {
+    document.removeEventListener(type, listener, options);
+  }
   vi.useRealTimers();
   document.body.innerHTML = "";
 });
@@ -56,8 +67,9 @@ async function openTicket() {
   await loadUi();
   document.querySelector<HTMLButtonElement>("#list button")!.click();
 }
+let loadSeq = 0;
 async function loadUi(dir = ui) {
-  const url = path.join(dir, "app.js");
+  const url = `${path.join(dir, "app.js")}?t=${++loadSeq}`;
   await import(/* @vite-ignore */ url);
   await vi.advanceTimersByTimeAsync(0);
 }

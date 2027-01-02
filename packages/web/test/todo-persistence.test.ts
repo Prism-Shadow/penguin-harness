@@ -111,18 +111,32 @@ function server() {
   };
 }
 
+import { MemoryRouter } from "react-router";
+import { ThemeProvider } from "../src/state/theme";
+import { ProjectProvider } from "../src/state/project";
+import { UsagePage } from "@prismshadow/penguin-library-observability/web/usage/usage-page";
+import { useUpdateBadges } from "../src/lib/use-update-badges";
+import {
+  dismissTodo,
+  resetTodoDismissalsForTest,
+  useTodoDismissals,
+} from "../src/lib/todo-dismissals";
+import { Toaster } from "@prismshadow/penguin-ui";
+import { setActiveStrings } from "../src/lib/strings";
+import { en } from "../src/lib/strings-en";
+import { resetReadStores } from "../src/lib/read-store";
+import { resetVersionInfoForTest } from "../src/lib/use-version-info";
+import { resetDesktopUpdateForTest } from "../src/lib/use-desktop-update";
+import { resetProjectTodosForTest } from "../src/lib/use-project-todos";
+import { resetUpdateFlowForTest } from "../src/lib/use-update-flow";
+
 async function client() {
-  vi.resetModules();
-  const { MemoryRouter } = await import("react-router");
-  const { ThemeProvider } = await import("../src/state/theme");
-  const { ProjectProvider } = await import("../src/state/project");
-  const { UsagePage } =
-    await import("@prismshadow/penguin-library-observability/web/usage/usage-page");
-  const { useUpdateBadges } = await import("../src/lib/use-update-badges");
-  const { useTodoDismissals, dismissTodo } = await import("../src/lib/todo-dismissals");
-  const { Toaster } = await import("@prismshadow/penguin-ui");
-  const { setActiveStrings } = await import("../src/lib/strings");
-  const { en } = await import("../src/lib/strings-en");
+  resetTodoDismissalsForTest();
+  resetProjectTodosForTest();
+  resetReadStores();
+  resetUpdateFlowForTest();
+  resetDesktopUpdateForTest();
+  resetVersionInfoForTest();
   setActiveStrings(en);
   function Shell() {
     const [open, setOpen] = useState(false);

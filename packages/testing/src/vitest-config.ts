@@ -13,6 +13,7 @@ export interface Alias {
 
 const defaultRootUrl = new URL("../../../", import.meta.url);
 const DEFAULT_REPO_ROOT = fileURLToPath(defaultRootUrl);
+const NO_FSYNC_SETUP = fileURLToPath(new URL("./setup/no-fsync.ts", import.meta.url));
 
 const fromRepo = (rel: string, repoRoot = DEFAULT_REPO_ROOT): string => join(repoRoot, rel);
 
@@ -160,7 +161,7 @@ export function libraryVitestConfig(opts: LibraryVitestOptions = {}) {
       testTimeout: process.platform === "win32" ? 60_000 : 5_000,
       hookTimeout: process.platform === "win32" ? 30_000 : 10_000,
       retry: process.platform === "win32" ? 1 : 0,
-      ...(opts.setupFiles ? { setupFiles: opts.setupFiles } : {}),
+      setupFiles: [NO_FSYNC_SETUP, ...(opts.setupFiles ?? [])],
       ...(opts.excludeWeb === false ? {} : { exclude: [...configDefaults.exclude, "src/web/**"] }),
     },
   });

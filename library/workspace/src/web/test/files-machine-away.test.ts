@@ -27,12 +27,13 @@
  *   folder missing on a machine ssh reaches says so, as before.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement as h, type ReactElement } from "react";
+import { createElement as h, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { toastStore } from "@prismshadow/penguin-ui";
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import {
   AuthProvider,
+  MachinesContext,
   ProjectProvider,
   S,
   SessionsProvider,
@@ -59,30 +60,27 @@ import { SignedIn } from "@prismshadow/penguin-web/test-helpers/signed-in";
 const MACHINE = "box";
 const ALIAS = "studio";
 
-const account = vi.hoisted(() => ({
+const account = {
   machines: [] as MachineInfo[],
   listeners: new Set<() => void>(),
-}));
-vi.mock("@prismshadow/penguin-web/test/machines", async (importOriginal) => {
-  const { useSyncExternalStore } = await import("react");
-  const subscribe = (listener: () => void) => {
-    account.listeners.add(listener);
-    return () => account.listeners.delete(listener);
+};
+const subscribeMachines = (listener: () => void) => {
+  account.listeners.add(listener);
+  return () => {
+    account.listeners.delete(listener);
   };
-  return {
-    ...(await importOriginal<typeof import("@prismshadow/penguin-web/test/machines")>()),
-    useMachines: () => {
-      const machines = useSyncExternalStore(subscribe, () => account.machines);
-      return {
-        state: { machines, imageVersion: null, job: null, jobs: [] } as unknown as MachinesResponse,
-        settled: true,
-        error: null,
-        refresh: async () => {},
-        accept: () => {},
-      };
-    },
+};
+function TestMachinesProvider({ children }: { children: ReactNode }) {
+  const machines = useSyncExternalStore(subscribeMachines, () => account.machines);
+  const value = {
+    state: { machines, imageVersion: null, job: null, jobs: [] } as unknown as MachinesResponse,
+    settled: true,
+    error: null,
+    refresh: async () => {},
+    accept: () => {},
   };
-});
+  return h(MachinesContext.Provider, { value }, children);
+}
 
 /** The machine as the account lists it: connected, or dropped and being brought back. */
 const listed = (down: boolean): MachineInfo =>
@@ -184,7 +182,11 @@ function workspace(machine: string | null) {
 }
 
 const frame = (child: ReactElement) =>
-  h(MemoryRouter, null, h(AuthProvider, null, h(SignedIn, null, child)));
+  h(
+    MemoryRouter,
+    null,
+    h(AuthProvider, null, h(SignedIn, null, h(TestMachinesProvider, null, child))),
+  );
 
 const panel = (scope: FilesScope, props: { reloadSignal?: number } = {}) =>
   h(WorkspaceBrowser, { scope, active: true, ...props });

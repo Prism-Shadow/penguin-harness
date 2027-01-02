@@ -42,48 +42,126 @@ async function whoAmI(): Promise<string | null> {
 /** The stand-in: every call goes over the test's fetch, streams are silent, identity generation tracked. */
 let standInUser: string | null | undefined;
 let standInGeneration = 0;
+
+export interface ApiSocketOverrides {
+  call?: (
+    method: string,
+    url: string,
+    opts?: { headers?: Record<string, string>; body?: unknown },
+  ) => ReturnType<typeof carryOverTestFetch>;
+  ready?: () => Promise<boolean>;
+  isOpen?: () => boolean;
+  isUnavailable?: () => boolean;
+  stream?: (...args: unknown[]) => { close: () => void };
+  identityIs?: (userId: string | null) => void;
+  identityChanged?: () => void;
+  report?: () => {
+    state: "open" | "closed" | "connecting";
+    lastFrameAgoMs: number;
+    pendingCalls: string[];
+    streams: string[];
+  };
+}
+
+let activeOverrides: ApiSocketOverrides | undefined;
+
+const RESETS_KEY = Symbol.for("web-test-resets");
+function registerReset(fn: () => void): void {
+  const g = globalThis as Record<symbol, Set<() => void> | undefined>;
+  (g[RESETS_KEY] ??= new Set()).add(fn);
+}
+
+/**
+ * Installs per-test overrides on the stand-in `apiSocket` without `vi.mock()`.
+ * Automatically cleared by `test/setup/reset-seams.ts` after each test.
+ */
+export function overrideApiSocket(overrides: ApiSocketOverrides): void {
+  activeOverrides = overrides;
+  registerReset(resetApiSocket);
+}
+
+/** Clears any active overrides on the stand-in `apiSocket` and resets stand-in identity state. */
+export function resetApiSocket(): void {
+  activeOverrides = undefined;
+  standInUser = undefined;
+  standInGeneration = 0;
+}
+
+/** Drops the lazily created real `ApiSocket` so scripted WebSocket suites start fresh without `vi.resetModules()`. */
+export function resetRealApiSocketForTest(): void {
+  realSocket = undefined;
+}
+
 const standIn = {
   call: (
     method: string,
     url: string,
     opts?: { headers?: Record<string, string>; body?: unknown },
-  ) => carryOverTestFetch(method, url, opts ?? {}),
-  ready: async (): Promise<boolean> => true,
-  isOpen: (): boolean => true,
-  isUnavailable: (): boolean => false,
+  ) =>
+    activeOverrides?.call
+      ? activeOverrides.call(method, url, opts)
+      : carryOverTestFetch(method, url, opts ?? {}),
+  ready: async (): Promise<boolean> => (activeOverrides?.ready ? activeOverrides.ready() : true),
+  isOpen: (): boolean => (activeOverrides?.isOpen ? activeOverrides.isOpen() : true),
+  isUnavailable: (): boolean =>
+    activeOverrides?.isUnavailable ? activeOverrides.isUnavailable() : false,
   get generation(): number {
     return standInGeneration;
   },
-  stream: () => ({ close: () => undefined }),
+  stream: (...args: unknown[]) =>
+    activeOverrides?.stream ? activeOverrides.stream(...args) : { close: () => undefined },
   identityIs: (userId: string | null): void => {
+    if (activeOverrides?.identityIs) {
+      activeOverrides.identityIs(userId);
+      return;
+    }
     const settled = standInUser;
     standInUser = userId;
     if (settled !== undefined && settled !== userId) standInGeneration += 1;
   },
   identityChanged: (): void => {
+    if (activeOverrides?.identityChanged) {
+      activeOverrides.identityChanged();
+      return;
+    }
     standInUser = undefined;
     standInGeneration += 1;
   },
-  report: () => ({
-    state: "open" as const,
-    lastFrameAgoMs: 0,
-    pendingCalls: [] as string[],
-    streams: [] as string[],
-  }),
+  report: () =>
+    activeOverrides?.report
+      ? activeOverrides.report()
+      : {
+          state: "open" as const,
+          lastFrameAgoMs: 0,
+          pendingCalls: [] as string[],
+          streams: [] as string[],
+        },
 };
 
 /**
- * The page's socket: the real client when this suite scripted a WebSocket of its own (see
- * `FakeSocket.scripted`) and a `location` to open on, the stand-in everywhere else — jsdom
- * included, whose own `location` and `WebSocket` would otherwise have the real client try to
- * reach a server no suite is running. Read at module load, which the suites that play a page
- * arrange with `vi.resetModules()` and a dynamic import.
+ * The page's socket: routes dynamically to `standIn` whenever `overrideApiSocket(...)` is active
+ * or `globalThis.WebSocket.scripted !== true` (so `isolate: false` workers never leak a
+ * `FakeSocket` test's `ApiSocket` instance into later files); lazily builds a real `ApiSocket`
+ * only while a suite has scripted `WebSocket` (`FakeSocket.scripted === true`) and `location`.
  */
-const scripted = (globalThis as { WebSocket?: { scripted?: unknown } }).WebSocket;
-export const apiSocket =
-  scripted?.scripted === true && typeof location !== "undefined"
-    ? new ApiSocket(
-        () => `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/socket`,
-        whoAmI,
-      )
-    : standIn;
+let realSocket: ApiSocket | undefined;
+function getActiveSocket() {
+  if (activeOverrides !== undefined) return standIn;
+  const scripted = (globalThis as { WebSocket?: { scripted?: unknown } }).WebSocket;
+  if (scripted?.scripted === true && typeof location !== "undefined") {
+    realSocket ??= new ApiSocket(
+      () => `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/socket`,
+      whoAmI,
+    );
+    return realSocket;
+  }
+  return standIn;
+}
+
+export const apiSocket = new Proxy(standIn, {
+  get(_target, prop, receiver) {
+    const active = getActiveSocket();
+    const value = Reflect.get(active, prop, active === standIn ? receiver : active);
+    return typeof value === "function" ? value.bind(active) : value;
+  },
+});

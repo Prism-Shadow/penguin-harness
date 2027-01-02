@@ -32,63 +32,266 @@ import type {
 } from "../src/api/types.js";
 import { ORG_CONFIG_DEFAULTS } from "@prismshadow/penguin-library-organization/files";
 import { OrgStore } from "@prismshadow/penguin-library-organization/store";
-import type { OrganizationService } from "@prismshadow/penguin-library-organization/runtime/service";
+import type {
+  OrgChannelDetail,
+  OrgChannelItem,
+  OrgChannelMessage,
+  OrganizationDetail,
+  OrganizationSettings,
+  OrgTicketDetail,
+} from "@prismshadow/penguin-library-organization/types";
+import type {
+  OrgService,
+  OrganizationService,
+} from "@prismshadow/penguin-library-organization/runtime/service";
 import { apiClient, createTestApp, loginAdmin, provisionUser, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 type Call = { method: string; args: unknown[] };
 
+type UsedOrgService = Pick<OrganizationService, keyof OrgService>;
+
+function stubSettings(): OrganizationSettings {
+  return {
+    name: "Acme",
+    mission: "",
+    status: "active",
+    timezone: "UTC",
+    approvalMode: "allow-all",
+    mentionChainLimit: 3,
+    budgetWarnRatio: 0.8,
+    budgetPauseRatio: 1,
+    createdBy: "olivia",
+  };
+}
+
+function stubDetail(projectId: string, orgId: string): OrganizationDetail {
+  return {
+    projectId,
+    orgId,
+    name: "Acme",
+    mission: "",
+    status: "active",
+    employeeCount: 1,
+    runningCount: 0,
+    pausedCount: 0,
+    openTickets: 0,
+    blockedTickets: 0,
+    createdBy: "olivia",
+    spend: { period: "2026-09", cost: 0 },
+    settings: stubSettings(),
+    board: { proposed: 0, in_progress: 0, review: 0, done: 0, rejected: 0 },
+    today: [],
+    pending: { mentions: 0, reviewTickets: [], blockedByMe: [] },
+    recentMessages: [],
+    alerts: [],
+  };
+}
+
+function stubTicket(ticketId: string): OrgTicketDetail {
+  return {
+    ticketId,
+    title: "Ticket",
+    status: "proposed",
+    owner: "user:olivia",
+    notify: [],
+    priority: "P2",
+    sessions: [],
+    running: false,
+    cost: 0,
+    goal: "",
+    acceptanceCriteria: "",
+    progress: [],
+    result: "",
+    history: [],
+    body: "",
+    children: [],
+    rolledUpCost: 0,
+    sessionItems: [],
+  };
+}
+
+function stubChannelItem(channelId = "site"): OrgChannelItem {
+  return {
+    channelId,
+    name: "Site",
+    purpose: "",
+    everyone: false,
+    archived: false,
+    createdBy: "user:olivia",
+    createdAt: "2026-09-01T00:00:00.000Z",
+    memberCount: 0,
+    isMember: true,
+    unread: 0,
+    mentionsMe: 0,
+    lastMessageAt: null,
+  };
+}
+
+function stubChannelDetail(channelId = "site"): OrgChannelDetail {
+  return { ...stubChannelItem(channelId), members: [] };
+}
+
+function stubMessage(text: string): OrgChannelMessage {
+  return {
+    id: "msg-1",
+    time: "2026-09-01T00:00:00.000Z",
+    sender: "user:olivia",
+    hop: 0,
+    text,
+    mentions: [],
+  };
+}
+
+/**
+ * Strongly-typed recording fake covering the subset of OrganizationService this route suite
+ * drives. TestAppOptions.orgService requires the concrete class (which has private fields), so
+ * one boundary cast remains until helpers.ts accepts the OrgService interface.
+ */
 function fakeService(calls: Call[]): OrganizationService {
-  const handler: ProxyHandler<Record<string, unknown>> = {
-    get: (_target, method) => {
-      if (typeof method !== "string") return undefined;
-      return async (...args: unknown[]) => {
-        calls.push({ method, args });
-        switch (method) {
-          case "list":
-            return [];
-          case "detail":
-          case "create":
-            return { projectId: args[0], orgId: "acme", name: "Acme", employeeCount: 1 };
-          case "tickets":
-            return {
-              columns: { proposed: [], in_progress: [], review: [], done: [], rejected: [] },
-              invalidFiles: [],
-            };
-          case "channelMessages":
-            return {
-              channelId: args[3],
-              date: "2026-09-01",
-              days: [],
-              messages: [],
-              unread: 0,
-              mentionsMe: 0,
-            };
-          case "channels":
-            return { channels: [] };
-          case "channel":
-          case "createChannel":
-          case "patchChannel":
-          case "addChannelMember":
-            return { channelId: "site", name: "Site", members: [] };
-          case "startTicket":
-            return { sessionId: "session-x" };
-          case "handbook":
-            return "# Handbook";
-          case "handbookFiles":
-            return {
-              files: [{ path: "README.md", size: 12, updatedAt: "2026-09-01T00:00:00.000Z" }],
-            };
-          case "handbookFile":
-          case "writeHandbookFile":
-            return { path: args[2], content: "# Doc" };
-          default:
-            return { ok: true, method };
-        }
+  const record = (method: string, args: unknown[]) => {
+    calls.push({ method, args });
+  };
+  const unused = (method: string) => () => {
+    throw new Error(`orgService.${method} is not part of this suite`);
+  };
+  const service: UsedOrgService = {
+    employments: unused("employments"),
+    employmentCensus: unused("employmentCensus"),
+    employersOf: unused("employersOf"),
+    leave: unused("leave"),
+    suggestId: unused("suggestId"),
+    chart: unused("chart"),
+    hire: unused("hire"),
+    employeeAvatar: unused("employeeAvatar"),
+    setEmployeeAvatar: unused("setEmployeeAvatar"),
+    patchEmployee: unused("patchEmployee"),
+    desk: unused("desk"),
+    sessions: unused("sessions"),
+    calendar: unused("calendar"),
+    upsertCalendar: unused("upsertCalendar"),
+    deleteCalendar: unused("deleteCalendar"),
+    ticket: unused("ticket"),
+    moveTicket: unused("moveTicket"),
+    finance: unused("finance"),
+    handbook: unused("handbook"),
+    writeHandbook: unused("writeHandbook"),
+    citedFile: unused("citedFile"),
+    async list(...args) {
+      record("list", args);
+      return [];
+    },
+    async detail(...args) {
+      record("detail", args);
+      return stubDetail(args[0], args[1]);
+    },
+    async create(...args) {
+      record("create", args);
+      return stubDetail(args[0], args[1].orgId);
+    },
+    async delete(...args) {
+      record("delete", args);
+    },
+    async patch(...args) {
+      record("patch", args);
+      return stubSettings();
+    },
+    async tickets(...args) {
+      record("tickets", args);
+      return {
+        columns: { proposed: [], in_progress: [], review: [], done: [], rejected: [] },
+        invalidFiles: [],
       };
     },
+    async createTicket(...args) {
+      record("createTicket", args);
+      return stubTicket("2026-09-01-ticket");
+    },
+    async updateTicket(...args) {
+      record("updateTicket", args);
+      return stubTicket(args[2]);
+    },
+    async blockTicket(...args) {
+      record("blockTicket", args);
+      return stubTicket(args[2]);
+    },
+    async unblockTicket(...args) {
+      record("unblockTicket", args);
+      return stubTicket(args[2]);
+    },
+    async progressTicket(...args) {
+      record("progressTicket", args);
+      return stubTicket(args[2]);
+    },
+    async startTicket(...args) {
+      record("startTicket", args);
+      return { sessionId: "session-x" };
+    },
+    async attachTicket(...args) {
+      record("attachTicket", args);
+      return stubTicket(args[2]);
+    },
+    async channels(...args) {
+      record("channels", args);
+      return { channels: [] };
+    },
+    async channel(...args) {
+      record("channel", args);
+      return stubChannelDetail(args[2]);
+    },
+    async createChannel(...args) {
+      record("createChannel", args);
+      return stubChannelItem(args[2].channelId);
+    },
+    async patchChannel(...args) {
+      record("patchChannel", args);
+      return stubChannelItem(args[2]);
+    },
+    async addChannelMember(...args) {
+      record("addChannelMember", args);
+      return stubChannelDetail(args[2]);
+    },
+    async removeChannelMember(...args) {
+      record("removeChannelMember", args);
+    },
+    async channelMessages(...args) {
+      record("channelMessages", args);
+      return {
+        channelId: args[3],
+        date: "2026-09-01",
+        days: [],
+        messages: [],
+        unread: 0,
+        mentionsMe: 0,
+      };
+    },
+    async sendChannelMessage(...args) {
+      record("sendChannelMessage", args);
+      return stubMessage(args[4].text);
+    },
+    async markRead(...args) {
+      record("markRead", args);
+    },
+    async handbookFiles(...args) {
+      record("handbookFiles", args);
+      return {
+        dir: "/tmp/handbook",
+        files: [{ path: "README.md", size: 12, updatedAt: "2026-09-01T00:00:00.000Z" }],
+      };
+    },
+    async handbookFile(...args) {
+      record("handbookFile", args);
+      return { path: args[2], content: "# Doc" };
+    },
+    async writeHandbookFile(...args) {
+      record("writeHandbookFile", args);
+      return { path: args[2], content: "# Doc" };
+    },
+    async deleteHandbookFile(...args) {
+      record("deleteHandbookFile", args);
+    },
   };
-  return new Proxy({}, handler) as unknown as OrganizationService;
+  return service as unknown as OrganizationService;
 }
 
 /**

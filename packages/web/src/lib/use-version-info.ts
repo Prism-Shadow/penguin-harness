@@ -165,3 +165,16 @@ export async function forceUpdateCheck(): Promise<UpdateCheckResponse> {
     notifyAll();
   }
 }
+
+/** Clears cached version/update responses and pending promises between tests. */
+export function resetVersionInfoForTest(): void {
+  versionCache = null;
+  versionPromise = null;
+  updateCache = null;
+  updatePromise = null;
+  listeners.clear();
+}
+
+const FILE_HOOKS_KEY = Symbol.for("web-test-file-hooks");
+((globalThis as Record<symbol, Set<() => void | Promise<void>> | undefined>)[FILE_HOOKS_KEY] ??=
+  new Set()).add(resetVersionInfoForTest);

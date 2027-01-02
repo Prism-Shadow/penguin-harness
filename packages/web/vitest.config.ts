@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vitest/config";
 import { libraryWebAliases } from "./vite.config";
+import { EnvGroupedSequencer } from "./test/setup/env-sequencer";
 
 /**
  * A path in vite's spelling: forward slashes on every OS. vite hands `resolveId` its importers
@@ -116,6 +117,10 @@ export default defineConfig({
       "../../library/*/src/web/test/**/*.test.ts",
       "../../plugins/*/test/web/**/*.test.ts",
     ],
+    setupFiles: ["test/setup/reset-seams.ts"],
+    sequence: { sequencer: EnvGroupedSequencer },
+    isolate: false,
+    restoreMocks: true,
     // Every vi.stubGlobal (fetch, localStorage, …) is undone before the next test starts.
     unstubGlobals: true,
     // `vitest run --coverage`: branch and line coverage of the app's own source, including the

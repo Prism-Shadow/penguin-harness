@@ -9,19 +9,15 @@
  * - Given an Agent that has it, the menu lists it as a switch and offers no install.
  * - Given the install refused, the reason is toasted, the mode stays off and is still offered.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { toastStore } from "@prismshadow/penguin-ui";
 import type { PluginItem } from "@prismshadow/penguin-server/api";
 import { S } from "../src/lib/strings";
 import { button, click, hasButton, type, unmountAll, waitFor } from "./helpers/dom";
 import { draftWorld, mountDraft } from "./helpers/draft-world";
 
-// The page's socket is the test's to drive (see draft-send.test.ts for the one seam).
-vi.mock("../test/socket-stand-in", async (importActual) => {
-  const actual = await importActual<typeof import("../src/api/socket")>();
-  const { socketWorld } = await import("./helpers/api-socket-world");
-  return { ...actual, apiSocket: socketWorld.apiSocket };
-});
+import { socketWorld } from "./helpers/api-socket-world";
+import { overrideApiSocket } from "../test/socket-stand-in";
 
 /** The library's composer-mode plugin. */
 const PLAN = {
@@ -38,7 +34,21 @@ const PLAN = {
   mcpServers: [],
 } satisfies PluginItem;
 
-beforeEach(() => toastStore.setState({ items: [] }));
+beforeEach(() => {
+  toastStore.setState({ items: [] });
+  overrideApiSocket({
+    stream: (...args) =>
+      socketWorld.apiSocket.stream(...(args as Parameters<typeof socketWorld.apiSocket.stream>)),
+    report: () => ({
+      state: "open",
+      lastFrameAgoMs: 0,
+      pendingCalls: [],
+      streams: socketWorld.streams.map((stream) => stream.path),
+    }),
+    identityIs: () => undefined,
+    identityChanged: () => undefined,
+  });
+});
 afterEach(async () => {
   await unmountAll();
   localStorage.clear();

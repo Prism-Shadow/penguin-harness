@@ -41,22 +41,28 @@ import {
   mountDraft,
 } from "./helpers/draft-world";
 
-// The page's socket is the test's to drive: the draft world pushes the server's user events
-// into the handlers the page registers (helpers/api-socket-world.ts) and carries calls over
-// the suite's fetch, as test/socket-stand-in.ts does for every suite. Mocked at the stand-in
-// the app imports (vitest.config.ts) — the one seam; the transport itself, frames, reconnects
-// and deadlines, is pinned by api-socket.test.ts.
-vi.mock("../test/socket-stand-in", async (importActual) => {
-  const actual = await importActual<typeof import("../src/api/socket")>();
-  const { socketWorld } = await import("./helpers/api-socket-world");
-  return { ...actual, apiSocket: socketWorld.apiSocket };
-});
+import { socketWorld } from "./helpers/api-socket-world";
+import { overrideApiSocket } from "../test/socket-stand-in";
 
 const DRAFT_KEY = draftKey(ADMIN_ME.user.userId, PROJECT_ID);
 /** The Send button's name in the active language (the locale follows the browser's). */
 const send = () => button(S.chat.send);
 
-beforeEach(() => toastStore.setState({ items: [] }));
+beforeEach(() => {
+  toastStore.setState({ items: [] });
+  overrideApiSocket({
+    stream: (...args) =>
+      socketWorld.apiSocket.stream(...(args as Parameters<typeof socketWorld.apiSocket.stream>)),
+    report: () => ({
+      state: "open",
+      lastFrameAgoMs: 0,
+      pendingCalls: [],
+      streams: socketWorld.streams.map((stream) => stream.path),
+    }),
+    identityIs: () => undefined,
+    identityChanged: () => undefined,
+  });
+});
 afterEach(async () => {
   await unmountAll();
   localStorage.clear();

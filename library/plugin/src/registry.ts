@@ -365,6 +365,17 @@ export function rewriteRuleRisk(rule: PluginProxyRule): string | null {
   if (rule.match.length > REWRITE_PATTERN_MAX) {
     return `the pattern is ${rule.match.length} characters, over the ${REWRITE_PATTERN_MAX} cap`;
   }
+  // A syntactically valid regex with no quantifiers (`*`, `+`, `?`, `{`) and no alternation
+  // (`|`) has star-height 0 and matches strictly in linear time; skip `safe-regex` whose AST
+  // walk takes tens of seconds on long literal patterns (up to 65,536 chars).
+  if (!/[*+?{|]/.test(rule.match)) {
+    try {
+      new RegExp(rule.match);
+      return null;
+    } catch {
+      // Fall through to safeRegex so invalid syntax returns the same refusal.
+    }
+  }
   if (!safeRegex(rule.match)) {
     return "the pattern's worst case is not linear (catastrophic backtracking); narrow it or drop it";
   }

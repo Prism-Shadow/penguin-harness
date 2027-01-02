@@ -28,16 +28,19 @@
  *   reaches a listed shell and nothing else.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as terminalList from "@prismshadow/penguin-library-terminal/web";
+import * as internal from "@prismshadow/penguin-web/internal";
 import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 import { terminalWorld } from "@prismshadow/penguin-web/test-helpers/terminal-world";
 
-/** The list and the machine map, fresh and from one module graph. */
+/** The list and the machine map, reset cleanly before each scenario. */
 async function modules() {
-  vi.resetModules();
+  terminalList.resetTerminalListForTest();
+  internal.forgetTerminalMachines();
   stubLocalStorage();
   return {
-    list: await import("@prismshadow/penguin-library-terminal/web"),
-    machines: await import("@prismshadow/penguin-web/internal"),
+    list: terminalList,
+    machines: internal,
   };
 }
 

@@ -14,6 +14,7 @@
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { BuiltinBrowserStatus } from "@prismshadow/penguin-server/api";
+import { toastStore } from "@prismshadow/penguin-ui";
 // The browser reaches the app's own helpers through the plugin face; this hands them over.
 import "@prismshadow/penguin-web/test/plugin-host";
 import { setBrowserLinks } from "../../src/web/browser-actions";
@@ -24,15 +25,7 @@ import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers
 
 const HREF = "https://docs.example.test/guide?step=2";
 
-const toasts = vi.hoisted(() => [] as string[]);
-
-vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-ui")>();
-  return {
-    ...actual,
-    toastError: (text: string) => toasts.push(`error: ${text}`),
-  };
-});
+const toasts = () => toastStore.getState().items.map((t) => `${t.kind}: ${t.text}`);
 
 /** What GET /status answers on the desktop for its admin, on the built-in browser. */
 const desktopStatus = (over: Partial<BuiltinBrowserStatus> = {}): BuiltinBrowserStatus => ({
@@ -45,7 +38,7 @@ const desktopStatus = (over: Partial<BuiltinBrowserStatus> = {}): BuiltinBrowser
 });
 
 beforeEach(() => {
-  toasts.length = 0;
+  toastStore.setState({ items: [] });
   setDockScope("conversation-a");
   dispatchBrowser({ type: "scope", scope: "conversation-a", projectId: "p" });
   dispatchBrowser({ type: "supported", supported: true });
@@ -54,6 +47,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  toastStore.setState({ items: [] });
   setDockScope(null);
   dispatchBrowser({ type: "supported", supported: false });
   vi.unstubAllGlobals();
@@ -112,13 +106,13 @@ it("applies the user's choice at once and stores it", async () => {
     ["PUT /api/builtin-browser/links", { links: "system" }],
   ]);
   expect(browserState().links).toBe("system");
-  expect(toasts).toEqual([]);
+  expect(toasts()).toEqual([]);
 });
 
 it("puts the stored choice back and says why when the write is refused", async () => {
   stubFetch(() => apiError(403, "human_required", "Only a person can choose this."));
   await setBrowserLinks("system");
   expect(browserState().links).toBe("builtin");
-  expect(toasts).toHaveLength(1);
-  expect(toasts[0]).toMatch(/^error: /);
+  expect(toasts()).toHaveLength(1);
+  expect(toasts()[0]).toMatch(/^error: /);
 });

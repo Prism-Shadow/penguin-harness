@@ -7,9 +7,10 @@
  *   nothing is asked of the machine; once the list is on screen, the machine's Agents and its
  *   Sessions are read.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import type { MachinesResponse } from "@prismshadow/penguin-server/api";
+import { resetLocalShownForTest } from "../src/lib/local-first";
 import { AuthProvider } from "../src/state/auth";
 import { ProjectProvider } from "../src/state/project";
 import { MachinesProvider } from "../src/state/machines";
@@ -51,7 +52,12 @@ class SilentEventSource {
   close(): void {}
 }
 
+beforeEach(() => {
+  resetLocalShownForTest();
+});
+
 afterEach(async () => {
+  resetLocalShownForTest();
   await unmountAll();
   vi.unstubAllGlobals();
 });

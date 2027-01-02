@@ -9,7 +9,7 @@
  *   Command+Enter sends the message.
  */
 import { createElement as h } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChannelComposer } from "@prismshadow/penguin-library-organization/web/company/channel-composer";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { GeneralSection } from "@prismshadow/penguin-library-setting/web/general-section";
@@ -20,11 +20,22 @@ import { S } from "../src/lib/strings";
 import { button, click, hasButton, run, type, unmountAll, waitFor } from "./helpers/dom";
 import { draftWorld, mountDraft, mountInWorld } from "./helpers/draft-world";
 
-// Use the draft world's event stream and request recorder.
-vi.mock("../test/socket-stand-in", async (importActual) => {
-  const actual = await importActual<typeof import("../src/api/socket")>();
-  const { socketWorld } = await import("./helpers/api-socket-world");
-  return { ...actual, apiSocket: socketWorld.apiSocket };
+import { socketWorld } from "./helpers/api-socket-world";
+import { overrideApiSocket } from "../test/socket-stand-in";
+
+beforeEach(() => {
+  overrideApiSocket({
+    stream: (...args) =>
+      socketWorld.apiSocket.stream(...(args as Parameters<typeof socketWorld.apiSocket.stream>)),
+    report: () => ({
+      state: "open",
+      lastFrameAgoMs: 0,
+      pendingCalls: [],
+      streams: socketWorld.streams.map((stream) => stream.path),
+    }),
+    identityIs: () => undefined,
+    identityChanged: () => undefined,
+  });
 });
 
 afterEach(async () => {

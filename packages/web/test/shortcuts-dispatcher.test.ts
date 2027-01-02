@@ -9,6 +9,7 @@ import {
   handleShortcutKeydown,
   canRunCommand,
   hasCommandHandler,
+  isolateCommandHandlersForTest,
   onCommand,
   runCommand,
   setShortcutBlocker,
@@ -36,8 +37,10 @@ function fire(init: Partial<KeyboardEvent> & { code: string }): { defaultPrevent
 }
 
 const unregisters: Array<() => void> = [];
+let restoreHandlers: (() => void) | undefined;
 
 beforeEach(() => {
+  restoreHandlers = isolateCommandHandlersForTest();
   setPlatformForTests("linux");
   configureKeybindingsStoreForTests({
     storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
@@ -47,6 +50,8 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const off of unregisters.splice(0)) off();
+  restoreHandlers?.();
+  restoreHandlers = undefined;
   setShortcutBlocker(null);
   setPlatformForTests(null);
   configureKeybindingsStoreForTests({ storage: null, layout: null });

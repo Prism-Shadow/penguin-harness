@@ -337,3 +337,29 @@ export async function killTerminal(id: string): Promise<void> {
     setTimeout(() => void refreshTerminals(), delay);
   }
 }
+
+/** Resets all in-memory terminal list state between tests. */
+export function resetTerminalListForTest(): void {
+  raw = [];
+  localChanges = 0;
+  terminals = [];
+  fingerprint = "";
+  inflight = null;
+  listeners.clear();
+  watchers.clear();
+  if (pollTimer !== null) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+  if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+    window.removeEventListener("focus", onFocus);
+  }
+  unsupported = false;
+  complete = false;
+  heard = new Map<string | null, boolean>();
+  pendingKills.clear();
+}
+
+const FILE_HOOKS_KEY = Symbol.for("web-test-file-hooks");
+((globalThis as Record<symbol, Set<() => void | Promise<void>> | undefined>)[FILE_HOOKS_KEY] ??=
+  new Set()).add(resetTerminalListForTest);

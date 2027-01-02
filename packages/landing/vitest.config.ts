@@ -10,5 +10,5 @@ import { rfcPrStatus } from "./scripts/rfc-plugin";
 
 export default defineConfig({
   plugins: [blogFrontmatter(), rfcPrStatus({ offline: true })],
-  test: { environment: "node", include: ["test/**/*.test.ts"] },
+  test: { environment: "node", isolate: false, restoreMocks: true, include: ["test/**/*.test.ts"] },
 });

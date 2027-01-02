@@ -12,7 +12,7 @@
  *   still on their way, the machine's late answer changes neither the button nor the create.
  * - Given a draft on a machine, the permission menu's More… opens that machine's Sandbox settings.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { toastStore } from "@prismshadow/penguin-ui";
 import type { ChatDefaultsDto } from "@prismshadow/penguin-server/api";
 import { S } from "@prismshadow/penguin-web/internal";
@@ -39,12 +39,8 @@ import {
 } from "@prismshadow/penguin-web/test-helpers/draft-world";
 import type { DraftWorld } from "@prismshadow/penguin-web/test-helpers/draft-world";
 
-// The page's socket is the test's to drive, as in draft-send.test.ts.
-vi.mock("@prismshadow/penguin-web/test/socket-stand-in", async (importActual) => {
-  const actual = await importActual<typeof import("@prismshadow/penguin-web/internal")>();
-  const { socketWorld } = await import("@prismshadow/penguin-web/test-helpers/api-socket-world");
-  return { ...actual, apiSocket: socketWorld.apiSocket };
-});
+import { socketWorld } from "@prismshadow/penguin-web/test-helpers/api-socket-world";
+import { overrideApiSocket } from "@prismshadow/penguin-web/test/socket-stand-in";
 
 const DRAFT_KEY = draftKey(ADMIN_ME.user.userId, PROJECT_ID);
 const send = () => button(S.chat.send);
@@ -60,7 +56,21 @@ const startsWith = (mode: "allow-all" | "always-ask"): ChatDefaultsDto => ({
   sandbox: { mode: "danger-full-access", network: "open", defaultApprovalMode: mode },
 });
 
-beforeEach(() => toastStore.setState({ items: [] }));
+beforeEach(() => {
+  toastStore.setState({ items: [] });
+  overrideApiSocket({
+    stream: (...args) =>
+      socketWorld.apiSocket.stream(...(args as Parameters<typeof socketWorld.apiSocket.stream>)),
+    report: () => ({
+      state: "open",
+      lastFrameAgoMs: 0,
+      pendingCalls: [],
+      streams: socketWorld.streams.map((stream) => stream.path),
+    }),
+    identityIs: () => undefined,
+    identityChanged: () => undefined,
+  });
+});
 afterEach(async () => {
   await unmountAll();
   localStorage.clear();

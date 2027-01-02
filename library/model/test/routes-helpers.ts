@@ -4,6 +4,7 @@
  */
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import { makeTestUserRow } from "../../principal/test/testing.js";
 import type {
   CredentialsUpdatedEvent,
   ModelChannelEvent,
@@ -19,15 +20,10 @@ export const USER_ID = "user123";
 
 /** Complete UserRow fixture for auth middleware injection (zero casts). */
 export function testUser(userId = USER_ID): AppEnv["Variables"]["user"] {
-  return {
-    userId,
+  return makeTestUserRow(userId, {
     passwordHash: "",
-    isAdmin: false,
-    passwordIsInitial: false,
-    displayName: null,
-    avatar: null,
     createdAt: "2026-01-01T00:00:00Z",
-  };
+  });
 }
 
 /**

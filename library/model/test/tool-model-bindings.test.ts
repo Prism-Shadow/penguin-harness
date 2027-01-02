@@ -68,7 +68,7 @@ describe("the bindings over a Project config store", () => {
   function configOver(models: ModelInfo[], bound: Record<string, ModelRefDto> = {}) {
     const stored: Record<string, ModelRefDto> = { ...bound };
     const sets: { projectId: string; key: string; model: ModelRefDto | null }[] = [];
-    const config = {
+    const config: ToolModelBindingsConfig = {
       getModels: async (): Promise<ModelsResponse> => ({ models, providers: {} }),
       getToolModels: async (): Promise<Record<string, ModelRefDto>> => ({ ...stored }),
       setToolModel: async (
@@ -82,7 +82,7 @@ describe("the bindings over a Project config store", () => {
         return { ...stored };
       },
     };
-    return { config: config as ToolModelBindingsConfig, sets };
+    return { config, sets };
   }
 
   /** One row, as the models view serves it: the pair plus where the request is routed. */

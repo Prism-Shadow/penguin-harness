@@ -17,7 +17,7 @@
  *   tab, the draft reseeds to the new default Workspace on this server, and keeps it that way in
  *   its cache.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act } from "react";
 import { toastStore } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
@@ -48,18 +48,28 @@ import {
 } from "@prismshadow/penguin-web/test-helpers/draft-world";
 import type { DraftWorld } from "@prismshadow/penguin-web/test-helpers/draft-world";
 
-// The page's socket is the test's to drive, as in draft-send.test.ts.
-vi.mock("@prismshadow/penguin-web/test/socket-stand-in", async (importActual) => {
-  const actual = await importActual<typeof import("@prismshadow/penguin-web/internal")>();
-  const { socketWorld } = await import("@prismshadow/penguin-web/test-helpers/api-socket-world");
-  return { ...actual, apiSocket: socketWorld.apiSocket };
-});
+import { socketWorld } from "@prismshadow/penguin-web/test-helpers/api-socket-world";
+import { overrideApiSocket } from "@prismshadow/penguin-web/test/socket-stand-in";
 
 const DRAFT_KEY = draftKey(ADMIN_ME.user.userId, PROJECT_ID);
 const send = () => button(S.chat.send);
 const composer = () => document.querySelector("textarea")!;
 
-beforeEach(() => toastStore.setState({ items: [] }));
+beforeEach(() => {
+  toastStore.setState({ items: [] });
+  overrideApiSocket({
+    stream: (...args) =>
+      socketWorld.apiSocket.stream(...(args as Parameters<typeof socketWorld.apiSocket.stream>)),
+    report: () => ({
+      state: "open",
+      lastFrameAgoMs: 0,
+      pendingCalls: [],
+      streams: socketWorld.streams.map((stream) => stream.path),
+    }),
+    identityIs: () => undefined,
+    identityChanged: () => undefined,
+  });
+});
 afterEach(async () => {
   await unmountAll();
   localStorage.clear();

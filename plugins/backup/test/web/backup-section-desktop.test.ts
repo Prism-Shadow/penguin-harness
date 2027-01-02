@@ -9,7 +9,7 @@
  *   and Show in folder asks the shell to show that very download.
  * - Given the download removed from the download list, the row's line goes with it.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 
 /** The shell's side: what the page handed over, and the reports the test sends back. */
 const shell = vi.hoisted(() => {
@@ -46,7 +46,12 @@ import "@prismshadow/penguin-web/test/plugin-host";
 import { createElement as h } from "react";
 import { BackupSection } from "../../src/web/backup-section";
 import { S } from "../../src/web/strings";
-import { LocaleProvider, downloadsStore, formatBytes } from "@prismshadow/penguin-web/internal";
+import {
+  LocaleProvider,
+  downloadsStore,
+  formatBytes,
+  rebindDownloadsForTest,
+} from "@prismshadow/penguin-web/internal";
 import {
   button,
   click,
@@ -58,7 +63,15 @@ import {
 
 const NAME = "PenguinHarness-agent-state-2026-12-16-0930.tar.gz";
 
-afterEach(unmountAll);
+beforeEach(() => {
+  rebindDownloadsForTest();
+});
+
+afterEach(async () => {
+  await unmountAll();
+  delete (window as unknown as { penguinWindow?: unknown }).penguinWindow;
+  rebindDownloadsForTest();
+});
 
 const row = (scope: string) => document.querySelector<HTMLElement>(`[data-backup-row="${scope}"]`)!;
 const line = (scope: string) => row(scope).querySelector('[role="status"]')?.textContent ?? null;

@@ -17,33 +17,14 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { projectConfigPath } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
-import type {
-  ProjectDataMigrationRow,
-  ProjectDataMigrations,
-} from "@prismshadow/penguin-library-setting";
+import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import { ProjectConfigService } from "../src/project-config-service.js";
 import { IMAGE_INPUT_MIGRATION, migrateImageInputFlagsOnce } from "../src/image-input-migration.js";
 import { SEEDED_PRICES_MIGRATION } from "../src/seeded-price-migration.js";
 import { makeTempRoot } from "./helpers.js";
+import { openMigrationTestDb, type MigrationTestDb } from "./migration-db.js";
 
 const P = "image_input";
-
-/** The ledger as the server keeps it (project_data_migrations), in memory. */
-function memoryLedger(): ProjectDataMigrations {
-  const rows = new Map<string, ProjectDataMigrationRow>();
-  const key = (name: string, projectId: string) => `${name}\u0000${projectId}`;
-  return {
-    get: (name, projectId) => rows.get(key(name, projectId)) ?? null,
-    begin: (name, projectId, at) => {
-      if (!rows.has(key(name, projectId)))
-        rows.set(key(name, projectId), { begunAt: at, finishedAt: null });
-    },
-    finish: (name, projectId, at) => {
-      const row = rows.get(key(name, projectId)) ?? { begunAt: at, finishedAt: null };
-      rows.set(key(name, projectId), { ...row, finishedAt: row.finishedAt ?? at });
-    },
-  };
-}
 
 /** A `[[models]]` row in TOML. */
 function row(provider: string, modelId: string, extra: string[] = []): string {
@@ -54,11 +35,14 @@ function row(provider: string, modelId: string, extra: string[] = []): string {
 
 describe("the image-input migration", () => {
   let root: string;
+  let testDb: MigrationTestDb;
 
   beforeEach(async () => {
     root = await makeTempRoot();
+    testDb = openMigrationTestDb();
   });
   afterEach(async () => {
+    testDb.close();
     await fs.rm(root, { recursive: true, force: true });
   });
 
@@ -91,7 +75,7 @@ describe("the image-input migration", () => {
         row("tokendance", "seedream-5.0-lite", ["vision = false"]),
       ].join("\n"),
     );
-    const ledger = memoryLedger();
+    const ledger = testDb.ledger;
     const svc = service(ledger);
 
     await svc.migrateStoredConfigs();
@@ -125,7 +109,7 @@ describe("the image-input migration", () => {
         "output = 4.790419",
       ]),
     );
-    const ledger = memoryLedger();
+    const ledger = testDb.ledger;
     const svc = service(ledger);
 
     await svc.migrateStoredConfigs();
@@ -139,7 +123,7 @@ describe("the image-input migration", () => {
 
   it("runs once: image input turned off again after the migration stays off", async () => {
     await writeToml(row("openai", "gpt-image-2.5-flare", ["vision = false"]));
-    const ledger = memoryLedger();
+    const ledger = testDb.ledger;
     const svc = service(ledger);
     await svc.migrateStoredConfigs();
     expect(await rowOf(svc, "openai", "gpt-image-2.5-flare")).not.toHaveProperty("vision");
@@ -152,7 +136,7 @@ describe("the image-input migration", () => {
 
   it("leaves a Project whose write failed unfinished, for the next start to migrate", async () => {
     await writeToml(row("openrouter", "google/gemini-nano-banana-2.1", ["vision = false"]));
-    const ledger = memoryLedger();
+    const ledger = testDb.ledger;
     const svc = service(ledger);
     const table = await svc.readRaw(P);
 

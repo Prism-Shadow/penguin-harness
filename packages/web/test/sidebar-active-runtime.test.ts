@@ -1,68 +1,28 @@
 // @vitest-environment jsdom
 import { createElement as h } from "react";
 import { MemoryRouter } from "react-router";
-import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { Sidebar } from "../src/web-app/sidebar/sidebar";
 import { sidebarDeps } from "../src/web-app/sidebar/deps";
 import { sessionListDeps } from "@prismshadow/penguin-library-session/web/session-list/deps";
 import { MainSessionListSection } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-fragments";
 import { PagesContext } from "../src/lib/web-app-pages";
-import { mount, unmountAll, type, run } from "./helpers/dom";
-const fixture = vi.hoisted(() => ({
+import { AuthContext, type AuthContextValue } from "../src/state/auth";
+import { LocaleContext, type LocaleContextValue } from "../src/state/locale";
+import { ProjectContext, type ProjectContextValue } from "../src/state/project";
+import { SessionsContext, type SessionsContextValue } from "../src/state/sessions";
+import { CompanyContext, type CompanyContextValue } from "../src/lib/company-context";
+import { mount, unmountAll, type } from "./helpers/dom";
+import { apiError, json, stubFetch } from "./helpers/fetch";
+
+const fixture = {
   current: false,
   empty: [],
   map: new Map(),
-  project: { projectId: "p1", name: "Project", role: "owner" },
-  badges: { software: null, softwareNote: null },
+  project: { projectId: "p1", name: "Project", role: "owner" as const },
   company: { currentOrgKey: null, lastOrgKey: null },
-}));
-vi.mock("../src/state/auth", () => ({
-  useAuth: () => ({ user: { userId: "u", isAdmin: false }, sessionVia: null }),
-}));
-vi.mock("../src/state/locale", () => ({ useLocale: () => ({ locale: "en" }) }));
-vi.mock("../src/state/project", () => {
-  // The rows' avatar lookup reads the Project through `useProjectIfAny`, the rest through
-  // `useProject`: both see the one Project.
-  const project = () => ({
-    currentProject: fixture.project,
-    agents: fixture.empty,
-    setCurrentAgentId: vi.fn(),
-  });
-  return {
-    useProject: project,
-    useProjectIfAny: project,
-    agentDisplayName: (a: { name: string }) => a.name,
-  };
-});
-vi.mock("../src/state/sessions", () => ({
-  useSessions: () => ({
-    sessions: fixture.empty,
-    byAgent: fixture.map,
-    countsByAgent: fixture.map,
-    workspaceCountsByAgent: fixture.map,
-    workspaceLatestActiveByAgent: fixture.map,
-    machineLabels: fixture.map,
-    isLoadedFor: () => true,
-    hasMoreFor: () => false,
-    activityWatermarkFor: () => null,
-    loadMoreFor: vi.fn(),
-    loading: false,
-    remove: vi.fn(),
-    replace: vi.fn(),
-  }),
-}));
-vi.mock("../src/lib/company-context", () => ({ useCompany: () => fixture.company }));
-vi.mock("../src/lib/use-update-badges", () => ({
-  useUpdateBadges: () => fixture.badges,
-  navNoteFor: () => null,
-}));
-vi.mock("@prismshadow/penguin-library-session/web/schedules", () => ({
-  useProjectSchedules: () => ({ items: null }),
-  pendingScheduleSessions: () => new Set(),
-  useSchedulesAcross: () => null,
-}));
-vi.mock("@prismshadow/penguin-library-workspace/web", () => ({ WorkspaceSelect: () => null }));
-vi.mock("../src/web-app/sidebar/user-menu", () => ({ UserMenu: () => null }));
+};
+
 const rows = { sessionEntries: [], marks: [], workspaceEntries: [] };
 const Full = sessionListDeps.provide(
   { drafts: {} as never, rows, useRowMarks: () => () => ({}) },
@@ -98,21 +58,83 @@ const Column = sidebarDeps.provide(
   },
   Sidebar,
 );
+
+const authValue = {
+  user: { userId: "u", isAdmin: false },
+  sessionVia: null,
+} as unknown as AuthContextValue;
+const localeValue = { locale: "en", lang: "en", setLang: vi.fn() } as LocaleContextValue;
+const projectValue = {
+  currentProject: fixture.project,
+  agents: fixture.empty,
+  setCurrentAgentId: vi.fn(),
+} as unknown as ProjectContextValue;
+const sessionsValue = {
+  sessions: fixture.empty,
+  byAgent: fixture.map,
+  countsByAgent: fixture.map,
+  workspaceCountsByAgent: fixture.map,
+  workspaceLatestByAgent: fixture.map,
+  workspaceLatestActiveByAgent: fixture.map,
+  liveStatuses: fixture.map,
+  machineLabels: fixture.map,
+  machineIds: fixture.empty,
+  offlineMachineIds: fixture.empty,
+  disconnectedMachineIds: fixture.empty,
+  askingMachineIds: fixture.empty,
+  isLoadedFor: () => true,
+  hasMoreFor: () => false,
+  activityWatermarkFor: () => null,
+  loadMoreFor: vi.fn(),
+  loading: false,
+  remove: vi.fn(),
+  replace: vi.fn(),
+} as unknown as SessionsContextValue;
+const companyValue = fixture.company as unknown as CompanyContextValue;
+
 function view() {
   return h(
-    MemoryRouter,
-    null,
+    AuthContext.Provider,
+    { value: authValue },
     h(
-      PagesContext.Provider,
-      { value: { pages: [], pending: false, quickStarts: [], refresh: async () => null } },
-      h(Column, { initialSearchOpen: true }),
+      LocaleContext.Provider,
+      { value: localeValue },
+      h(
+        ProjectContext.Provider,
+        { value: projectValue },
+        h(
+          SessionsContext.Provider,
+          { value: sessionsValue },
+          h(
+            CompanyContext.Provider,
+            { value: companyValue },
+            h(
+              MemoryRouter,
+              null,
+              h(
+                PagesContext.Provider,
+                {
+                  value: { pages: [], pending: false, quickStarts: [], refresh: async () => null },
+                },
+                h(Column, { initialSearchOpen: true }),
+              ),
+            ),
+          ),
+        ),
+      ),
     ),
   );
 }
-beforeAll(() => {
-  Object.defineProperty(window, "matchMedia", {
-    configurable: true,
-    value: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }),
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  stubFetch((req) => {
+    if (req.path.endsWith("/workspaces")) return json({ workspaces: [] });
+    if (req.path.endsWith("/version")) return json({ version: "0.0.0" });
+    return apiError(404, "not_found");
   });
 });
 afterEach(async () => {

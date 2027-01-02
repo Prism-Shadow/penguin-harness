@@ -27,7 +27,7 @@
  * - Given the machines account not answered yet, the transcript-top line waits for it as the
  *   pane's row does, so the machine's name never replaces 「机器…」 in a line already shown.
  */
-import { createElement as h } from "react";
+import { createElement as h, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HistoryProgress } from "@prismshadow/penguin-server/api";
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
@@ -35,15 +35,13 @@ import {
   HistoryLoading,
   HistoryTransferLine,
 } from "@prismshadow/penguin-library-session/web/chat/history-loading";
-import { S, type MachinesAccount } from "@prismshadow/penguin-web/internal";
+import { MachinesContext, S, type MachinesAccount } from "@prismshadow/penguin-web/internal";
 import { button, click, mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 /** The live machines account the rows read, as the test sets it. */
-const machines = vi.hoisted(() => ({ account: null as MachinesAccount | null }));
-vi.mock("@prismshadow/penguin-web/test/machines", async (importActual) => {
-  const actual = await importActual<typeof import("@prismshadow/penguin-web/test/machines")>();
-  return { ...actual, useMachines: () => machines.account! };
-});
+const machines = { account: null as MachinesAccount | null };
+const withMachines = (child: ReactElement) =>
+  h(MachinesContext.Provider, { value: machines.account! }, child);
 
 /** The account once it has answered: machine `m1`, connected, under the alias `box`. */
 function answered(): MachinesAccount {
@@ -101,12 +99,14 @@ const words = S.chat.historyTransfer;
 describe("the transcript's place while history loads", () => {
   it("shows the skeleton for a second, then names the machine and how far its messages have come", async () => {
     const { container } = await mount(
-      h(HistoryLoading, {
-        projectId: "p",
-        sessionId: "s1",
-        progress: progress(),
-        onRetryNow: () => {},
-      }),
+      withMachines(
+        h(HistoryLoading, {
+          projectId: "p",
+          sessionId: "s1",
+          progress: progress(),
+          onRetryNow: () => {},
+        }),
+      ),
     );
     expect(bar(container)).toBeNull();
     await run(() => vi.advanceTimersByTime(1_000));
@@ -120,12 +120,14 @@ describe("the transcript's place while history loads", () => {
     machines.account = unanswered();
     // A fresh element per render, as a parent re-rendering on the account's change makes.
     const element = () =>
-      h(HistoryLoading, {
-        projectId: "p",
-        sessionId: "s1",
-        progress: progress(),
-        onRetryNow: () => {},
-      });
+      withMachines(
+        h(HistoryLoading, {
+          projectId: "p",
+          sessionId: "s1",
+          progress: progress(),
+          onRetryNow: () => {},
+        }),
+      );
     const { container, rerender } = await mount(element());
     await run(() => vi.advanceTimersByTime(3_000));
     expect(bar(container)).toBeNull();
@@ -146,12 +148,14 @@ describe("the transcript's place while history loads", () => {
       // The attempt is due: the row says what it is doing rather than counting down.
       const waiting = { reason, attempt: 2, maxAttempts: 5, nextAt: Date.now() - 1 };
       const { container } = await mount(
-        h(HistoryLoading, {
-          projectId: "p",
-          sessionId: "s1",
-          progress: progress(waiting),
-          onRetryNow,
-        }),
+        withMachines(
+          h(HistoryLoading, {
+            projectId: "p",
+            sessionId: "s1",
+            progress: progress(waiting),
+            onRetryNow,
+          }),
+        ),
       );
       await run(() => vi.advanceTimersByTime(1_000));
       expect(container.textContent).toContain(said);
@@ -163,7 +167,14 @@ describe("the transcript's place while history loads", () => {
 
   it("keeps the skeleton for a conversation on this server", async () => {
     const { container } = await mount(
-      h(HistoryLoading, { projectId: "p", sessionId: "s1", progress: null, onRetryNow: () => {} }),
+      withMachines(
+        h(HistoryLoading, {
+          projectId: "p",
+          sessionId: "s1",
+          progress: null,
+          onRetryNow: () => {},
+        }),
+      ),
     );
     await run(() => vi.advanceTimersByTime(5_000));
     expect(bar(container)).toBeNull();
@@ -173,20 +184,24 @@ describe("the transcript's place while history loads", () => {
 
 describe("the line at the transcript's top while a read runs behind it", () => {
   it("says nothing for a second, then how far the older window has come, and goes with the read", async () => {
-    const reading = h(HistoryTransferLine, { loading: true, older: progress(), fill: null });
+    const reading = withMachines(
+      h(HistoryTransferLine, { loading: true, older: progress(), fill: null }),
+    );
     const { container, rerender } = await mount(reading);
     await run(() => vi.advanceTimersByTime(900));
     expect(container.textContent).toBe("");
     await run(() => vi.advanceTimersByTime(100));
     expect(container.textContent).toContain(S.chat.loadingEarlier);
     expect(container.textContent).toContain("120 / 380 KB");
-    await rerender(h(HistoryTransferLine, { loading: false, older: null, fill: null }));
+    await rerender(
+      withMachines(h(HistoryTransferLine, { loading: false, older: null, fill: null })),
+    );
     expect(container.textContent).toBe("");
   });
 
   it("says the server's wait on the machine in the same line, keeping the amount and the bar", async () => {
     const line = (waiting: HistoryProgress["waiting"]) =>
-      h(HistoryTransferLine, { loading: true, older: progress(waiting), fill: null });
+      withMachines(h(HistoryTransferLine, { loading: true, older: progress(waiting), fill: null }));
     const { container, rerender } = await mount(line(null));
     await run(() => vi.advanceTimersByTime(1_000));
     const transfer = () => container.querySelector("[data-transfer]");
@@ -203,7 +218,7 @@ describe("the line at the transcript's top while a read runs behind it", () => {
 
   it("says a slow machine in the same line with no countdown, and lets it go when data arrives", async () => {
     const line = (waiting: HistoryProgress["waiting"]) =>
-      h(HistoryTransferLine, { loading: true, older: progress(waiting), fill: null });
+      withMachines(h(HistoryTransferLine, { loading: true, older: progress(waiting), fill: null }));
     const { container, rerender } = await mount(line(null));
     await run(() => vi.advanceTimersByTime(1_000));
     const before = container.querySelector("[data-transfer]");
@@ -222,11 +237,13 @@ describe("the line names the machine only once the machines list has answered", 
   it("says nothing until then, so its words never change when the name arrives", async () => {
     machines.account = unanswered();
     const line = () =>
-      h(HistoryTransferLine, {
-        loading: true,
-        older: progress({ reason: "slow", attempt: 0, maxAttempts: 0, nextAt: 0 }),
-        fill: null,
-      });
+      withMachines(
+        h(HistoryTransferLine, {
+          loading: true,
+          older: progress({ reason: "slow", attempt: 0, maxAttempts: 0, nextAt: 0 }),
+          fill: null,
+        }),
+      );
     const { container, rerender } = await mount(line());
     await run(() => vi.advanceTimersByTime(3_000));
     expect(container.textContent).toBe("");
@@ -239,12 +256,14 @@ describe("the line names the machine only once the machines list has answered", 
 describe("waits that retry nothing", () => {
   it("say a slow machine under the pane's row with no countdown and no Retry now", async () => {
     const { container } = await mount(
-      h(HistoryLoading, {
-        projectId: "p",
-        sessionId: "s1",
-        progress: progress({ reason: "slow", attempt: 0, maxAttempts: 0, nextAt: 0 }),
-        onRetryNow: () => {},
-      }),
+      withMachines(
+        h(HistoryLoading, {
+          projectId: "p",
+          sessionId: "s1",
+          progress: progress({ reason: "slow", attempt: 0, maxAttempts: 0, nextAt: 0 }),
+          onRetryNow: () => {},
+        }),
+      ),
     );
     await run(() => vi.advanceTimersByTime(1_000));
     expect(container.textContent).toContain(words.slow("box"));
@@ -260,12 +279,14 @@ describe("waits that retry nothing", () => {
       nextAt: 0,
     } as unknown as NonNullable<HistoryProgress["waiting"]>;
     const { container } = await mount(
-      h(HistoryLoading, {
-        projectId: "p",
-        sessionId: "s1",
-        progress: progress(unknown),
-        onRetryNow: () => {},
-      }),
+      withMachines(
+        h(HistoryLoading, {
+          projectId: "p",
+          sessionId: "s1",
+          progress: progress(unknown),
+          onRetryNow: () => {},
+        }),
+      ),
     );
     await run(() => vi.advanceTimersByTime(1_000));
     expect(container.textContent).toContain(words.waitingOther);

@@ -4,10 +4,12 @@
  * logic lives in pure modules that are called directly.
  */
 import { defineConfig } from "vitest/config";
+import { EnvGroupedSequencer } from "./test/setup/env-sequencer";
 
 export default defineConfig({
   test: {
     environment: "node",
+    sequence: { sequencer: EnvGroupedSequencer },
     isolate: false,
     restoreMocks: true,
     include: ["test/**/*.test.ts"],

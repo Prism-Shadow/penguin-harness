@@ -564,17 +564,26 @@ export function docksOnScreen(): boolean {
  * toggle semantics, the view models) lives in one place; components just render dockViews().
  */
 let narrow = false;
-if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
-  const query = window.matchMedia("(max-width: 1023.98px)");
-  narrow = query.matches;
-  query.addEventListener("change", (event) => {
-    narrow = event.matches;
-    // The surfaces are re-cut at the breakpoint (two docks ↔ one merged view), so the surface
-    // that was fullscreen no longer exists as such; the user re-enters on the new one if wanted.
-    fullscreenByLayout = new WeakMap();
-    notify();
-  });
+let detachNarrowListener: (() => void) | null = null;
+function syncNarrowBreakpoint(): void {
+  detachNarrowListener?.();
+  detachNarrowListener = null;
+  narrow = false;
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    const query = window.matchMedia("(max-width: 1023.98px)");
+    narrow = query.matches;
+    const onChange = (event: MediaQueryListEvent) => {
+      narrow = event.matches;
+      // The surfaces are re-cut at the breakpoint (two docks ↔ one merged view), so the surface
+      // that was fullscreen no longer exists as such; the user re-enters on the new one if wanted.
+      fullscreenByLayout = new WeakMap();
+      notify();
+    };
+    query.addEventListener("change", onChange);
+    detachNarrowListener = () => query.removeEventListener?.("change", onChange);
+  }
 }
+syncNarrowBreakpoint();
 
 export function isNarrow(): boolean {
   return narrow;
@@ -1081,3 +1090,29 @@ export function resetBottomRatio(): void {
   ratio = DEFAULT_DOCK_HEIGHT_RATIO;
   commit();
 }
+
+/**
+ * Resets all in-memory dock state back to cold module-load defaults, re-reading `localStorage`
+ * cleanly as a page reload would.
+ */
+export function resetDockStateForTest(): void {
+  const loaded = loadStored();
+  scopes = loaded.scopes;
+  ratio = loaded.bottomRatio;
+  scope = NO_SCOPE;
+  windowScopes.clear();
+  layout = scopes[scope] ?? emptyScope();
+  fullscreenByLayout = new WeakMap<ScopeLayout, DockPosition>();
+  revealing = null;
+  syncNarrowBreakpoint();
+  sessionPanelOpener = null;
+  version = 0;
+  instant = 0;
+  listeners.clear();
+}
+
+const FILE_HOOKS_KEY = Symbol.for("web-test-file-hooks");
+const fileHooks = ((globalThis as Record<symbol, Set<() => void | Promise<void>> | undefined>)[
+  FILE_HOOKS_KEY
+] ??= new Set());
+fileHooks.add(resetDockStateForTest);

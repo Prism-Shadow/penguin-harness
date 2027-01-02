@@ -45,12 +45,8 @@ import {
 } from "@prismshadow/penguin-web/test-helpers/draft-world";
 import type { DraftWorld } from "@prismshadow/penguin-web/test-helpers/draft-world";
 
-// The page's socket is the test's to drive, as in draft-send.test.ts.
-vi.mock("@prismshadow/penguin-web/test/socket-stand-in", async (importActual) => {
-  const actual = await importActual<typeof import("@prismshadow/penguin-web/internal")>();
-  const { socketWorld } = await import("@prismshadow/penguin-web/test-helpers/api-socket-world");
-  return { ...actual, apiSocket: socketWorld.apiSocket };
-});
+import { socketWorld } from "@prismshadow/penguin-web/test-helpers/api-socket-world";
+import { overrideApiSocket } from "@prismshadow/penguin-web/test/socket-stand-in";
 
 const DRAFT_KEY = draftKey(ADMIN_ME.user.userId, PROJECT_ID);
 const TEXT = "Look at the build";
@@ -95,7 +91,21 @@ async function pass(ms: number) {
   });
 }
 
-beforeEach(() => toastStore.setState({ items: [] }));
+beforeEach(() => {
+  toastStore.setState({ items: [] });
+  overrideApiSocket({
+    stream: (...args) =>
+      socketWorld.apiSocket.stream(...(args as Parameters<typeof socketWorld.apiSocket.stream>)),
+    report: () => ({
+      state: "open",
+      lastFrameAgoMs: 0,
+      pendingCalls: [],
+      streams: socketWorld.streams.map((stream) => stream.path),
+    }),
+    identityIs: () => undefined,
+    identityChanged: () => undefined,
+  });
+});
 afterEach(async () => {
   vi.useRealTimers();
   await unmountAll();

@@ -15,49 +15,20 @@
  * store run for real against it and a counted `fetch`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type * as SocketModule from "../src/api/socket";
+import { ANSWER_TIMEOUT_MS, SocketTimeoutError, overrideApiSocket } from "../test/socket-stand-in";
 
 /**
- * What the scripted hub sees and does, shared with the hoisted mock factory: the calls it got,
- * how it answers one (or leaves it to time out), whether the socket carried frames while an
- * unanswered call waited, and the timeout error as this tree spells it — `SocketTimeoutError`
- * where it exists, the plain `socket_timeout` Error of the tree before it otherwise — so this
- * file measures both trees.
+ * What the scripted hub sees and does: the calls it got, how it answers one (or leaves it to
+ * time out), and whether the socket carried frames while an unanswered call waited.
  */
-const hub = vi.hoisted(() => ({
+const hub = {
   calls: [] as { method: string; path: string; at: number }[],
   answer: (() => "silent") as (
     method: string,
     path: string,
   ) => { status: number; headers: Record<string, string>; body: unknown } | "silent" | Error,
   socketLive: true,
-  timeoutError: (() => new Error("socket_timeout")) as (live: boolean) => Error,
-}));
-
-vi.mock("../test/socket-stand-in", async (importActual) => {
-  const actual = await importActual<typeof SocketModule>();
-  const Real = (actual as { SocketTimeoutError?: new (live: boolean) => Error }).SocketTimeoutError;
-  hub.timeoutError = (live) => (Real ? new Real(live) : new Error("socket_timeout"));
-  return {
-    ...actual,
-    apiSocket: {
-      ready: async () => true,
-      isOpen: () => true,
-      isUnavailable: () => false,
-      identityIs: () => undefined,
-      identityChanged: () => undefined,
-      call: (method: string, path: string) => {
-        hub.calls.push({ method, path, at: Date.now() });
-        const a = hub.answer(method, path);
-        if (a instanceof Error) return Promise.reject(a);
-        if (a !== "silent") return Promise.resolve(a);
-        return new Promise((_, reject) =>
-          setTimeout(() => reject(hub.timeoutError(hub.socketLive)), actual.ANSWER_TIMEOUT_MS),
-        );
-      },
-    },
-  };
-});
+};
 
 import { ApiError, apiFetch, apiRequest } from "../src/api/client";
 import { createSessionsStore } from "../src/state/sessions";
@@ -71,6 +42,19 @@ beforeEach(() => {
   fetches = [];
   hub.socketLive = true;
   hub.answer = () => "silent";
+  overrideApiSocket({
+    identityIs: () => undefined,
+    identityChanged: () => undefined,
+    call: (method, path) => {
+      hub.calls.push({ method, path, at: Date.now() });
+      const a = hub.answer(method, path);
+      if (a instanceof Error) return Promise.reject(a);
+      if (a !== "silent") return Promise.resolve(a);
+      return new Promise((_, reject) =>
+        setTimeout(() => reject(new SocketTimeoutError(hub.socketLive)), ANSWER_TIMEOUT_MS),
+      );
+    },
+  });
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   vi.stubGlobal(
     "fetch",

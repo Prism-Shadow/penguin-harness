@@ -127,6 +127,7 @@ describe("penguinSharedRuntime", () => {
       ].join("\n"),
     };
     const options: ts.CompilerOptions = {
+      noLib: true,
       declaration: true,
       emitDeclarationOnly: true,
       target: ts.ScriptTarget.ES2022,

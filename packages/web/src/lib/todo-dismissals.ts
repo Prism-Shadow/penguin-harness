@@ -141,3 +141,14 @@ export function dismissTodo(projectId: string | null, key: TodoKey, signature: s
     })
     .catch((e: unknown) => toastApiError(e));
 }
+
+/** Resets cached todo dismissal markers and hydration state between tests. */
+export function resetTodoDismissalsForTest(): void {
+  hydrating = false;
+  saving = Promise.resolve();
+  dismissStore.setState({ map: null });
+}
+
+const FILE_HOOKS_KEY = Symbol.for("web-test-file-hooks");
+((globalThis as Record<symbol, Set<() => void | Promise<void>> | undefined>)[FILE_HOOKS_KEY] ??=
+  new Set()).add(resetTodoDismissalsForTest);

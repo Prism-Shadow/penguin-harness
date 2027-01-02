@@ -27,6 +27,22 @@ interface Registration {
 const handlers = new Map<CommandId, Registration[]>();
 const watchers = new Set<() => void>();
 
+/** Test seam: temporarily clears command handlers/watchers and returns a restore callback. */
+export function isolateCommandHandlersForTest(): () => void {
+  const savedHandlers = new Map(
+    [...handlers.entries()].map(([id, list]) => [id, [...list]] as [CommandId, Registration[]]),
+  );
+  const savedWatchers = new Set(watchers);
+  handlers.clear();
+  watchers.clear();
+  return () => {
+    handlers.clear();
+    for (const [id, list] of savedHandlers) handlers.set(id, list);
+    watchers.clear();
+    for (const w of savedWatchers) watchers.add(w);
+  };
+}
+
 /**
  * Registers a handler; the last registered runs first. Returns the unregister function.
  *
@@ -72,6 +88,11 @@ export function canRunCommand(id: CommandId): boolean {
 /** Whether any surface currently answers the command (a chord with no handler goes on to whatever it meant before). */
 export function hasCommandHandler(id: CommandId): boolean {
   return (handlers.get(id)?.length ?? 0) > 0;
+}
+
+/** Number of currently registered handlers for the command. */
+export function commandHandlerCount(id: CommandId): number {
+  return handlers.get(id)?.length ?? 0;
 }
 
 /** Runs the command; true when some handler took it. */

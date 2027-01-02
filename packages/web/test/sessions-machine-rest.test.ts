@@ -8,35 +8,53 @@
  * DOM); the API module is mocked at the seam.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SessionsResponse } from "@prismshadow/penguin-server/api";
-
-vi.mock("../src/api/endpoints", () => ({ batchSessions: vi.fn() }));
-
-import * as api from "../src/api/endpoints";
-import { ApiError } from "../src/api/client";
+import type { SessionBatchPageRequest, SessionsResponse } from "@prismshadow/penguin-server/api";
+import { SocketTimeoutError } from "../src/api/socket";
+import { overrideApiSocket } from "./socket-stand-in";
 import { MACHINE_REST_MIN_MS, createSessionsStore } from "../src/state/sessions";
 
-const batchSessions = vi.mocked(api.batchSessions);
 const COUNTS = { active: 0, background: 0, archived: 0 };
 const OK: SessionsResponse = { sessions: [], counts: COUNTS };
 const AGENTS = ["a1", "a2", "a3"];
 
 /** Whether m1 answers; this server always does. */
 let m1Answers = false;
+let calls: Array<{ machineId: string | null; requests: SessionBatchPageRequest[] }> = [];
+let answerBatch: (
+  machineId: string | null,
+  requests: SessionBatchPageRequest[],
+) => Promise<{
+  status: number;
+  headers: Record<string, string>;
+  body: unknown;
+}>;
+
 const askedOf = (machineId: string | null) =>
-  batchSessions.mock.calls
-    .filter((c) => (c[2] ?? null) === machineId)
-    .reduce((total, c) => total + c[1].length, 0);
+  calls.filter((c) => c.machineId === machineId).reduce((total, c) => total + c.requests.length, 0);
 
 beforeEach(() => {
   vi.useFakeTimers();
   m1Answers = false;
-  batchSessions.mockReset();
-  batchSessions.mockImplementation(async (_p, requests, machineId) => {
-    if (machineId === "m1" && !m1Answers) throw new ApiError(0, "machine_no_answer", "no answer");
+  calls = [];
+  answerBatch = async (machineId, requests) => {
+    if (machineId === "m1" && !m1Answers) throw new SocketTimeoutError(true);
     return {
-      results: requests.map(({ agentId }) => ({ agentId, ok: true as const, ...OK })),
+      status: 200,
+      headers: { "content-type": "application/json" },
+      body: {
+        results: requests.map(({ agentId }) => ({ agentId, ok: true as const, ...OK })),
+      },
     };
+  };
+  overrideApiSocket({
+    call: async (_method, url, opts) => {
+      const parsed = new URL(url, "http://localhost");
+      const routed = /^\/server\/([^/]+)(\/.*)$/.exec(parsed.pathname);
+      const machineId = routed ? decodeURIComponent(routed[1]!) : null;
+      const { requests } = opts?.body as { requests: SessionBatchPageRequest[] };
+      calls.push({ machineId, requests });
+      return answerBatch(machineId, requests);
+    },
   });
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
@@ -57,7 +75,7 @@ describe("a machine that answers nothing", () => {
     const store = storeWithMachine();
     await store.getState().reload();
     expect(askedOf("m1")).toBe(3);
-    batchSessions.mockClear();
+    calls = [];
     await store.getState().reload();
     expect(askedOf("m1")).toBe(0);
     expect(askedOf(null)).toBe(3);
@@ -66,10 +84,10 @@ describe("a machine that answers nothing", () => {
   it("is probed with ONE question when its rest is over, and rests twice as long when that fails", async () => {
     const store = storeWithMachine();
     await store.getState().reload();
-    batchSessions.mockClear();
+    calls = [];
     await vi.advanceTimersByTimeAsync(MACHINE_REST_MIN_MS); // the booked reload probes
     expect(askedOf("m1")).toBe(1);
-    batchSessions.mockClear();
+    calls = [];
     await vi.advanceTimersByTimeAsync(MACHINE_REST_MIN_MS); // still resting: 2 × the first rest
     await store.getState().reload();
     expect(askedOf("m1")).toBe(0);
@@ -81,27 +99,29 @@ describe("a machine that answers nothing", () => {
     const store = storeWithMachine();
     await store.getState().reload();
     m1Answers = true;
-    batchSessions.mockClear();
+    calls = [];
     await vi.advanceTimersByTimeAsync(MACHINE_REST_MIN_MS); // probe answers → the full round
     expect(askedOf("m1")).toBe(1 + 3);
-    batchSessions.mockClear();
+    calls = [];
     await store.getState().reload();
     expect(askedOf("m1")).toBe(3);
   });
 
   it("a machine that answers about one Agent (404 on the rest) is not resting", async () => {
-    batchSessions.mockImplementation(async (_p, requests, machineId) => {
-      return {
+    answerBatch = async (machineId, requests) => ({
+      status: 200,
+      headers: { "content-type": "application/json" },
+      body: {
         results: requests.map((request) =>
           machineId === "m1" && request.agentId !== "a1"
             ? { agentId: request.agentId, ok: false as const, reason: "absent" as const }
             : { agentId: request.agentId, ok: true as const, ...OK },
         ),
-      };
+      },
     });
     const store = storeWithMachine();
     await store.getState().reload();
-    batchSessions.mockClear();
+    calls = [];
     await store.getState().reload();
     expect(askedOf("m1")).toBe(3);
   });

@@ -3,32 +3,40 @@ import { createElement } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import { useOfflineSessionHistory } from "@prismshadow/penguin-library-session/web/chat/offline-session-history";
-import { forgetSessionMachines, rememberSessionMachine } from "@prismshadow/penguin-web/internal";
+import {
+  forgetSessionMachines,
+  MachinesContext,
+  overrideSseStreams,
+  rememberSessionMachine,
+  resetSseStreams,
+} from "@prismshadow/penguin-web/internal";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
-const { open, machineList } = vi.hoisted(() => ({
-  open: vi.fn(() => ({ close: vi.fn() })),
-  machineList: { machines: [] as MachineInfo[] },
-}));
-vi.mock("@prismshadow/penguin-web/test/sse", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-web/test/sse")>();
-  return { ...actual, openHistoryStream: open };
-});
-vi.mock("@prismshadow/penguin-web/test/machines", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-web/test/machines")>();
-  return {
-    ...actual,
-    useMachines: () => ({ state: machineList as MachinesResponse, settled: true }),
-  };
-});
+const open = vi.fn(() => ({ close: vi.fn() }));
+const machineList = { machines: [] as MachineInfo[] };
 
 type Stream = Parameters<typeof useOfflineSessionHistory>[3];
 const reconnect = vi.fn();
 const transfer: Stream["transfer"] = { window: null, older: null, fill: null };
 const empty: never[] = [];
-function Display({ session, stream }: { session: string; stream: Stream }) {
+function DisplayInner({ session, stream }: { session: string; stream: Stream }) {
   const reading = useOfflineSessionHistory("p", "u", session, stream, empty);
   return createElement("div", {}, reading?.alias ?? "live");
+}
+function Display(props: { session: string; stream: Stream }) {
+  return createElement(
+    MachinesContext.Provider,
+    {
+      value: {
+        state: machineList as MachinesResponse,
+        settled: true,
+        error: null,
+        refresh: async () => {},
+        accept: () => {},
+      },
+    },
+    createElement(DisplayInner, props),
+  );
 }
 const streamFor = (sessionId: string): Stream => ({
   sessionId,
@@ -45,11 +53,13 @@ const streamFor = (sessionId: string): Stream => ({
 beforeEach(() => {
   open.mockClear();
   reconnect.mockClear();
+  overrideSseStreams({ openHistoryStream: open });
   rememberSessionMachine("remote", "box");
 });
 afterEach(async () => {
   await unmountAll();
   forgetSessionMachines();
+  resetSseStreams();
   machineList.machines = [];
 });
 

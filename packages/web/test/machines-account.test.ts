@@ -152,12 +152,12 @@ function machinesServer(me: MeResponse = ADMIN_ME) {
   };
 }
 
+import * as machines from "../src/state/machines";
+import * as auth from "../src/state/auth";
+import * as project from "../src/state/project";
+
 /** The account and the Project store, from one module graph (they share contexts). */
 async function mountAccount() {
-  vi.resetModules();
-  const machines = await import("../src/state/machines");
-  const auth = await import("../src/state/auth");
-  const project = await import("../src/state/project");
   const handles: {
     account?: ReturnType<typeof machines.useMachines>;
     switchTo?: (projectId: string) => void;

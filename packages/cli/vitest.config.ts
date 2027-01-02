@@ -9,5 +9,6 @@ export default defineConfig({
     environment: "node",
     isolate: false,
     restoreMocks: true,
+    setupFiles: ["test/setup/no-fsync.ts"],
   },
 });

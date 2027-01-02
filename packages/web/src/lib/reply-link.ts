@@ -222,16 +222,34 @@ function webLinkBehavior(url: string, openWeb: (href: string) => boolean): LinkB
  * last three prevents the default for every click, modifier keys included — the href they would
  * follow is a route of the App, never a page.
  */
+type ReplyLinkObserver = (href: string | undefined, behavior: LinkBehavior) => void;
+let replyLinkObserver: ReplyLinkObserver | undefined;
+
+const RESETS_KEY = Symbol.for("web-test-resets");
+
+/** Test seam to observe the behavior computed for each rendered link without `vi.mock()`. Pass `undefined` to reset. */
+export function setReplyLinkObserver(observer: ReplyLinkObserver | undefined): void {
+  replyLinkObserver = observer;
+  if (observer !== undefined) {
+    const g = globalThis as Record<symbol, Set<() => void> | undefined>;
+    (g[RESETS_KEY] ??= new Set()).add(() => {
+      replyLinkObserver = undefined;
+    });
+  }
+}
+
 export function replyLinkBehavior(href: string | undefined, links: WorkspaceLinks): LinkBehavior {
   const link = resolveReplyLink(href, links.workspace, links.origin ?? null, links.isRoute ?? null);
+  let behavior: LinkBehavior;
   switch (link.kind) {
     case "external": {
       const { openWeb } = links;
       const url = openWeb === undefined ? null : menuLinkHref(href ?? null);
-      return openWeb === undefined || url === null ? NEW_TAB : webLinkBehavior(url, openWeb);
+      behavior = openWeb === undefined || url === null ? NEW_TAB : webLinkBehavior(url, openWeb);
+      break;
     }
     case "file":
-      return links.openFile
+      behavior = links.openFile
         ? {
             onClick: (event) => {
               event.preventDefault();
@@ -239,22 +257,28 @@ export function replyLinkBehavior(href: string | undefined, links: WorkspaceLink
             },
           }
         : NEW_TAB;
+      break;
     case "route":
-      return {
+      behavior = {
         onClick: (event) => {
           if (!isPlainClick(event)) return;
           event.preventDefault();
           links.openRoute(link.to);
         },
       };
+      break;
     case "anchor":
-      return {
+      behavior = {
         onClick: (event) => {
           event.preventDefault();
           scrollToAnchor(event.currentTarget, link.id);
         },
       };
+      break;
     case "none":
-      return { onClick: preventNavigation };
+      behavior = { onClick: preventNavigation };
+      break;
   }
+  replyLinkObserver?.(href, behavior);
+  return behavior;
 }

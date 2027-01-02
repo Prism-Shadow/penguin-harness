@@ -1,11 +1,10 @@
 /**
  * A standalone app for the workbench domain's own route group: the real WorkbenchService
- * wired over a temp data root with in-memory answers for every port the server's assembly
- * binds to its own mechanisms (members, projects, the channel hub, the Agent index, the
- * Traces reader, the Session index, the scheduled runner, the Agent State engines), the
- * routes the server mounts (src/routes.ts), and a stand-in for the auth middleware: a
- * caller names itself with an `x-test-user` header, and a caller that names no one is
- * refused the way the server refuses it (401).
+ * wired over a temp data root with real SQLite-backed scope/project/member/agent/access
+ * repositories (`ScopeNodesRepo`, `ProjectsRepo`, `MembersRepo`, `AgentsRepo`, `ProjectAccess`),
+ * a real `ChannelHub`, the routes the server mounts (src/routes.ts), and a stand-in for the auth
+ * middleware: a caller names itself with an `x-test-user` header, and a caller that names no one
+ * is refused the way the server refuses it (401).
  *
  * The workbenches this app serves are folders on disk, exactly as the server holds them —
  * nothing here compiles one (the scenarios use the switched-off marker), so the platform
@@ -17,7 +16,7 @@ import { Hono } from "hono";
 import { makeTempRoot, removeTempRoot } from "@prismshadow/penguin-testing/edges";
 import type { AppEnv } from "@prismshadow/penguin-library-http";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { Channels, Config, Paths } from "@prismshadow/penguin-library-http/host-ports";
+import type { Config, Paths } from "@prismshadow/penguin-library-http/host-ports";
 import { sinkLog, type Log } from "@prismshadow/penguin-library-log";
 import type { Clock } from "@prismshadow/penguin-library-sys";
 import {
@@ -25,23 +24,27 @@ import {
   generateServerId,
   SCOPE_SCHEMA,
   ScopeIdsRepo,
+  ScopeNodesRepo,
   type ScopeIds,
 } from "@prismshadow/penguin-library-scope";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
+import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import { wire } from "@prismshadow/penguin-core/kernel";
+// Test-only relative imports avoid adding workspace devDependencies that would touch pnpm-lock.yaml.
+// Same pattern as library/agent/test/helpers.ts.
+import { applySchemas } from "../../db/src/index.js";
+import { queryDb } from "../../db/src/migrations.js";
+import { makeTestUserRow } from "../../principal/test/testing.js";
+import { ProjectAccess } from "../../project/src/access.js";
+import { AgentsRepo } from "../../project/src/repos/agents.js";
+import { MembersRepo } from "../../project/src/repos/members.js";
+import { ProjectsRepo } from "../../project/src/repos/projects.js";
+import { PROJECTS_SCHEMA } from "../../project/src/schema.js";
 import { WorkbenchService } from "../src/service.js";
 import { workbenchRoutes } from "../src/routes.js";
-import type {
-  WorkbenchAccess,
-  WorkbenchAgentIndex,
-  WorkbenchChannels,
-  WorkbenchHmr,
-  WorkbenchMembers,
-  WorkbenchProjects,
-  WorkbenchTaskRunner,
-} from "../src/ports.js";
+import type { WorkbenchHmr, WorkbenchProjects, WorkbenchTaskRunner } from "../src/ports.js";
 import { EngineChoice, type AgentStateEngines } from "../src/engines.js";
 
 /** What a caller must name to reach the app (the auth stand-in's cookie). */
@@ -52,159 +55,22 @@ type UserRow = AppEnv["Variables"]["user"];
 
 /** A user of the app; "admin" is an admin, everyone else an ordinary user. */
 export function uniqueUser(userId: string): UserRow {
-  const now = new Date().toISOString();
-  return {
-    userId,
-    passwordHash: "",
-    isAdmin: userId === "admin",
-    passwordIsInitial: false,
-    displayName: null,
-    avatar: null,
-    createdAt: now,
-  };
+  return makeTestUserRow(userId, { isAdmin: userId === "admin" });
 }
 
-interface Project {
-  projectId: string;
-  ownerUserId: string;
-  createdAt: string;
-  members: Set<string>;
-  agents: Set<string>;
-}
-
-/** The Projects and their members and Agents, as far as the service and routes read them. */
-class StubProjects implements WorkbenchProjects {
-  private readonly rows = new Map<string, Project>();
-
-  create(projectId: string, ownerUserId: string): void {
-    this.rows.set(projectId, {
-      projectId,
-      ownerUserId,
-      createdAt: new Date().toISOString(),
-      members: new Set<string>(),
-      agents: new Set<string>(),
-    });
-  }
-
-  addMember(projectId: string, userId: string): void {
-    this.rows.get(projectId)?.members.add(userId);
-  }
-
-  addAgent(projectId: string, agentId: string): void {
-    this.rows.get(projectId)?.agents.add(agentId);
-  }
-
-  removeAgent(projectId: string, agentId: string): void {
-    this.rows.get(projectId)?.agents.delete(agentId);
-  }
-
-  /** The full in-memory row, for the stubs' own composition (members, access, the Agent index). */
-  row(projectId: string): Project | null {
-    return this.rows.get(projectId) ?? null;
-  }
-
-  findById(
-    projectId: string,
-  ): { projectId: string; ownerUserId: string; createdAt: string } | null {
-    return this.row(projectId);
-  }
-}
-
-/** The Project's members, as the service reads them. */
-class StubMembers implements WorkbenchMembers {
-  constructor(private readonly projects: StubProjects) {}
-
-  list(projectId: string): Array<{ projectId: string; userId: string; createdAt: string }> {
-    const row = this.projects.row(projectId);
-    if (row === null) return [];
-    return [...row.members].map((userId) => ({
-      projectId,
-      userId,
-      createdAt: new Date().toISOString(),
-    }));
-  }
-}
-
-/** The Project's Agents, as the service reads them. */
-class StubAgentIndex implements WorkbenchAgentIndex {
-  constructor(private readonly projects: StubProjects) {}
-
-  exists(projectId: string, agentId: string): boolean {
-    return this.projects.row(projectId)?.agents.has(agentId) ?? false;
-  }
-
-  list(projectId: string): Array<{ projectId: string; agentId: string; createdAt: string }> {
-    const row = this.projects.row(projectId);
-    if (row === null) return [];
-    return [...row.agents].map((agentId) => ({
-      projectId,
-      agentId,
-      createdAt: new Date().toISOString(),
-    }));
-  }
-}
-
-/** The access the routes resolve by: the Project's owner and members, in memory. */
-class StubAccess implements WorkbenchAccess {
-  constructor(private readonly projects: StubProjects) {}
-
-  find(
-    userId: string,
-    projectId: string,
-  ): {
-    projectId: string;
-    ownerUserId: string;
-    createdAt: string;
-    role: "owner" | "member";
-  } | null {
-    const project = this.projects.row(projectId);
-    if (project === null) return null;
-    const role =
-      project.ownerUserId === userId ? "owner" : project.members.has(userId) ? "member" : null;
-    if (role === null) return null;
-    return {
-      projectId: project.projectId,
-      ownerUserId: project.ownerUserId,
-      createdAt: project.createdAt,
-      role,
-    };
-  }
-
-  requireProjectAccess(userId: string, projectId: string) {
-    const found = this.find(userId, projectId);
-    if (found === null) {
-      throw new HttpError(
-        404,
-        "project_not_found",
-        "Project does not exist or you do not have access.",
-      );
-    }
-    return found;
-  }
-
-  canAccess(userId: string, projectId: string): boolean {
-    return this.find(userId, projectId) !== null;
-  }
-
-  requireProjectOwner(userId: string, projectId: string) {
-    const found = this.requireProjectAccess(userId, projectId);
-    if (found.role !== "owner") {
-      throw new HttpError(
-        403,
-        "owner_required",
-        "Only the Project owner can perform this operation.",
-      );
-    }
-    const { role: _role, ...project } = found;
-    return project;
-  }
+/** Facade over the real SQLite project/member/agent repos for test setup. */
+export interface WorkbenchAppProjects extends WorkbenchProjects {
+  create(projectId: string, ownerUserId: string): void;
+  addMember(projectId: string, userId: string): void;
+  addAgent(projectId: string, agentId: string): void;
+  removeAgent(projectId: string, agentId: string): void;
 }
 
 export interface WorkbenchApp {
   app: Hono<AppEnv>;
   root: string;
   serverId: string;
-  projects: StubProjects;
+  projects: WorkbenchAppProjects;
   /** The wired service, for the calls the server's own lifecycle drives (an Agent's release). */
   workbenches: WorkbenchService;
   /** Number of durable rows currently stored in `scope_id_reservations`. */
@@ -225,19 +91,43 @@ export async function makeWorkbenchApp(opts: {
   engines?: AgentStateEngines;
 }): Promise<WorkbenchApp> {
   const users = new Map(opts.users.map((u) => [u.userId, u]));
-  const projects = new StubProjects();
-  const access = new StubAccess(projects);
   const ownsRoot = opts.root === undefined;
   const root = opts.root ?? (await makeTempRoot("penguin-workbench-test-"));
   const serverId = opts.serverId ?? encodeServerId(generateServerId());
   const scopeDb = new DatabaseSync(opts.dbPath ?? ":memory:");
-  for (const stmt of SCOPE_SCHEMA) {
-    if ("sql" in stmt) scopeDb.exec(stmt.sql);
-  }
+  scopeDb.exec("PRAGMA foreign_keys = OFF;");
+  applySchemas(scopeDb, [SCOPE_SCHEMA, PROJECTS_SCHEMA]);
+  const db = queryDb(scopeDb);
+  const scopeNodes = wire(ScopeNodesRepo, { db });
+  const projectsRepo = wire(ProjectsRepo, { db, scopeNodes });
+  const membersRepo = wire(MembersRepo, { db });
+  const agentsRepo = wire(AgentsRepo, { db });
+  const access = wire(ProjectAccess, { projects: projectsRepo, members: membersRepo });
+  const projects: WorkbenchAppProjects = {
+    create(projectId: string, ownerUserId: string): void {
+      const existing = projectsRepo.findById(projectId);
+      if (existing !== null && existing.ownerUserId === ownerUserId) return;
+      projectsRepo.insert({ projectId, ownerUserId, createdAt: new Date().toISOString() });
+    },
+    addMember(projectId: string, userId: string): void {
+      if (!membersRepo.isMember(projectId, userId)) {
+        membersRepo.insert({ projectId, userId, createdAt: new Date().toISOString() });
+      }
+    },
+    addAgent(projectId: string, agentId: string): void {
+      agentsRepo.insertOrIgnore({ projectId, agentId, createdAt: new Date().toISOString() });
+    },
+    removeAgent(projectId: string, agentId: string): void {
+      agentsRepo.delete(projectId, agentId);
+    },
+    findById(projectId: string) {
+      return projectsRepo.findById(projectId);
+    },
+  };
   const scopeIds =
     opts.scopeIds ??
     wire(ScopeIdsRepo, {
-      db: { prepare: scopeDb.prepare.bind(scopeDb), exec: scopeDb.exec.bind(scopeDb) },
+      db,
       identity: { serverId },
     });
 
@@ -258,23 +148,13 @@ export async function makeWorkbenchApp(opts: {
   const paths: Paths = { root };
   const clock: Clock = { now: () => new Date() };
   const log: Log = sinkLog(() => undefined);
-  const channels: Channels = {
-    get: () => {
-      throw new Error("no channel in the standalone app");
-    },
-    peek: () => undefined,
-    broadcast: () => undefined,
-    dispose: () => undefined,
-    setActivityProbe: () => undefined,
-  };
-  const workbenchChannels: WorkbenchChannels = { peek: () => undefined };
+  const channels = new ChannelHub();
   const hmr: WorkbenchHmr = { assetsDir: () => null, resolveWebSource: () => null };
-  const agentIndex = new StubAgentIndex(projects);
   const agentConfig: AgentConfig = {
     exists: (projectId: string, agentId: string) =>
-      Promise.resolve(agentIndex.exists(projectId, agentId)),
+      Promise.resolve(agentsRepo.exists(projectId, agentId)),
     requireExists: async (projectId: string, agentId: string) => {
-      if (!agentIndex.exists(projectId, agentId)) {
+      if (!agentsRepo.exists(projectId, agentId)) {
         throw new HttpError(404, "agent_not_found", "No such Agent.");
       }
     },
@@ -324,10 +204,10 @@ export async function makeWorkbenchApp(opts: {
     clock,
     log,
     channels,
-    members: new StubMembers(projects),
-    projects,
+    members: membersRepo,
+    projects: projectsRepo,
     hmr,
-    agents: agentIndex,
+    agents: agentsRepo,
     agentConfig,
     sessionIndex,
     traces,
@@ -364,6 +244,7 @@ export async function makeWorkbenchApp(opts: {
           .n,
       ),
     removeRoot: async () => {
+      channels.dispose();
       scopeDb.close();
       if (ownsRoot) await removeTempRoot(root);
     },

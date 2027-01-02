@@ -14,51 +14,15 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { projectConfigPath } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
-import type { ModelOffPeak, ModelOffPeakSchedules } from "@prismshadow/penguin-library-model";
+import type { ModelOffPeakSchedules } from "@prismshadow/penguin-library-model";
 import { DEEPSEEK_OFF_PEAK } from "@prismshadow/penguin-library-model/model-catalog/catalog";
-import type {
-  ProjectDataMigrationRow,
-  ProjectDataMigrations,
-} from "@prismshadow/penguin-library-setting";
+import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import { ProjectConfigService } from "../src/project-config-service.js";
 import { PENGUIN_GO_OFF_PEAK_MIGRATION } from "../src/penguin-go-off-peak-migration.js";
 import { makeTempRoot } from "./helpers.js";
+import { openMigrationTestDb, type MigrationTestDb } from "./migration-db.js";
 
 const P = "go_connected";
-
-/** The ledger as the server keeps it (project_data_migrations), in memory. */
-function memoryLedger(): ProjectDataMigrations {
-  const rows = new Map<string, ProjectDataMigrationRow>();
-  const key = (name: string, projectId: string) => `${name}\u0000${projectId}`;
-  return {
-    get: (name, projectId) => rows.get(key(name, projectId)) ?? null,
-    begin: (name, projectId, at) => {
-      if (!rows.has(key(name, projectId)))
-        rows.set(key(name, projectId), { begunAt: at, finishedAt: null });
-    },
-    finish: (name, projectId, at) => {
-      const row = rows.get(key(name, projectId)) ?? { begunAt: at, finishedAt: null };
-      rows.set(key(name, projectId), { ...row, finishedAt: row.finishedAt ?? at });
-    },
-  };
-}
-
-/** The schedules as the server keeps them (model_off_peak), in memory. */
-function memorySchedules(): ModelOffPeakSchedules {
-  const byProject = new Map<string, ModelOffPeak[]>();
-  const list = (projectId: string) => byProject.get(projectId) ?? [];
-  return {
-    get: (projectId, provider, modelId) =>
-      list(projectId).find((s) => s.provider === provider && s.modelId === modelId)?.schedule,
-    list,
-    replaceAll: (projectId, rows) => void byProject.set(projectId, [...rows]),
-    replaceProvider: (projectId, provider, rows) =>
-      void byProject.set(projectId, [
-        ...list(projectId).filter((s) => s.provider !== provider),
-        ...rows,
-      ]),
-  };
-}
 
 /** A `[[models]]` row in TOML. */
 function row(provider: string, modelId: string, extra: string[] = []): string {
@@ -76,11 +40,14 @@ const OTHER = { rate: 0.25, utcOffsetMinutes: 0, peakDays: [1], peakHours: [[0, 
 
 describe("the Penguin Go off-peak migration", () => {
   let root: string;
+  let testDb: MigrationTestDb;
 
   beforeEach(async () => {
     root = await makeTempRoot();
+    testDb = openMigrationTestDb([P]);
   });
   afterEach(async () => {
+    testDb.close();
     await fs.rm(root, { recursive: true, force: true });
   });
 
@@ -109,8 +76,8 @@ describe("the Penguin Go off-peak migration", () => {
       ].join("\n"),
       true,
     );
-    const ledger = memoryLedger();
-    const schedules = memorySchedules();
+    const ledger = testDb.ledger;
+    const schedules = testDb.schedules;
     schedules.replaceAll(P, [
       { provider: "penguin-go", modelId: "deepseek-v4-pro", schedule: OTHER },
     ]);
@@ -135,8 +102,8 @@ describe("the Penguin Go off-peak migration", () => {
 
   it("stores nothing for a Project never connected to Penguin Go", async () => {
     await writeToml(row("penguin-go", "deepseek-flash", [GO_FLASH_PRICE]), false);
-    const ledger = memoryLedger();
-    const schedules = memorySchedules();
+    const ledger = testDb.ledger;
+    const schedules = testDb.schedules;
 
     await service(ledger, schedules).migrateStoredConfigs();
 
@@ -146,8 +113,8 @@ describe("the Penguin Go off-peak migration", () => {
 
   it("runs once: schedules cleared afterwards stay cleared", async () => {
     await writeToml(row("penguin-go", "deepseek-flash", [GO_FLASH_PRICE]), true);
-    const ledger = memoryLedger();
-    const schedules = memorySchedules();
+    const ledger = testDb.ledger;
+    const schedules = testDb.schedules;
     const svc = service(ledger, schedules);
     await svc.migrateStoredConfigs();
     expect(schedules.get(P, "penguin-go", "deepseek-flash")).toEqual(DEEPSEEK_OFF_PEAK);

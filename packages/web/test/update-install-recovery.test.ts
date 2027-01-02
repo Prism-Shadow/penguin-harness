@@ -13,14 +13,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DesktopUpdateStatus } from "@prismshadow/penguin-server/api";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { apiError, json, stubFetch } from "./helpers/fetch";
+import { AuthProvider } from "../src/state/auth";
+import { LocaleProvider } from "../src/state/locale";
+import { AppInfoDialog } from "../src/components/account/app-info-dialog";
+import * as actions from "../src/lib/use-update-flow";
+import * as desktop from "../src/lib/use-desktop-update";
+import { resetVersionInfoForTest } from "../src/lib/use-version-info";
 import { button, hasButton, mount, unmountAll } from "./helpers/dom";
 
 const failure = "Windows update verification failed. Download the update again.";
 
-await import("../src/components/account/app-info-dialog");
-
 async function fixture(withSeq = true) {
-  vi.resetModules();
+  actions.resetUpdateFlowForTest();
+  desktop.resetDesktopUpdateForTest();
+  resetVersionInfoForTest();
   localStorage.setItem("penguin.lang", "en");
   let status: DesktopUpdateStatus = {
     appVersion: "0.2.16",
@@ -55,11 +61,6 @@ async function fixture(withSeq = true) {
     }
     return apiError(404, "not_found");
   });
-  const { AuthProvider } = await import("../src/state/auth");
-  const { LocaleProvider } = await import("../src/state/locale");
-  const { AppInfoDialog } = await import("../src/components/account/app-info-dialog");
-  const actions = await import("../src/lib/use-update-flow");
-  const desktop = await import("../src/lib/use-desktop-update");
   vi.useFakeTimers();
   await mount(h(LocaleProvider, null, h(AuthProvider, null, h(AppInfoDialog))));
   await act(async () => {

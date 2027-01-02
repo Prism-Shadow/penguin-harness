@@ -60,6 +60,8 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import { OBSERVABILITY_SCHEMA } from "../src/schema.js";
 import { enumerateBuckets, enumerateTsBuckets, formatLocalDate } from "../src/dates.js";
 import { switchTimeZone } from "./helpers/time-zone.js";
+import { createTestProjectsRepo, PROJECTS_TEST_SCHEMAS } from "./helpers/projects.js";
+import type { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import type { DatabaseSync } from "node:sqlite";
 import { wire } from "@prismshadow/penguin-core/kernel";
 
@@ -91,16 +93,12 @@ function meta(sessionId: string, modelId: string, provider = "custom"): SessionM
 describe("usage-recorder", () => {
   let db: DatabaseSync;
   let repo: UsageRepo;
-  /** The Projects the recorder finds (its one read of them). */
-  let existing: Set<string>;
-  const projects = {
-    findById: (projectId: string) => (existing.has(projectId) ? { projectId } : null),
-  };
+  let projects: ProjectsRepo;
 
   beforeEach(() => {
-    db = openDatabase(":memory:", [OBSERVABILITY_SCHEMA]);
+    db = openDatabase(":memory:", [OBSERVABILITY_SCHEMA, ...PROJECTS_TEST_SCHEMAS]);
     repo = wire(UsageRepo, { db: db });
-    existing = new Set([CTX.projectId]);
+    projects = createTestProjectsRepo(db, [CTX.projectId]);
   });
   afterEach(() => db.close());
 
@@ -109,7 +107,7 @@ describe("usage-recorder", () => {
     // lands later would outlive the Project, and count for a new one given the same id.
     const rec = wire(UsageRecorder, { usage: repo, projects, clock: { now: () => new Date() } });
     await rec.record(CTX, requestBegin());
-    existing.delete(CTX.projectId);
+    projects.delete(CTX.projectId);
     await rec.record(CTX, tokenUsage(counts(12), counts(12)));
     await rec.record(CTX, requestEnd("completed"));
     await rec.record(CTX, requestBegin());

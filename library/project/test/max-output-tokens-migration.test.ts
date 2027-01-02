@@ -14,36 +14,16 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { projectConfigPath } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
-import type {
-  ProjectDataMigrationRow,
-  ProjectDataMigrations,
-} from "@prismshadow/penguin-library-setting";
+import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import { ProjectConfigService } from "../src/project-config-service.js";
 import {
   MAX_OUTPUT_TOKENS_MIGRATION,
   migrateMaxOutputTokensOnce,
 } from "../src/max-output-tokens-migration.js";
 import { makeTempRoot } from "./helpers.js";
+import { openMigrationTestDb, type MigrationTestDb } from "./migration-db.js";
 
 const P = "output_limits";
-
-/** The ledger as the server keeps it (project_data_migrations), in memory. */
-function memoryLedger(): ProjectDataMigrations & { rows: Map<string, ProjectDataMigrationRow> } {
-  const rows = new Map<string, ProjectDataMigrationRow>();
-  const key = (name: string, projectId: string) => `${name}\u0000${projectId}`;
-  return {
-    rows,
-    get: (name, projectId) => rows.get(key(name, projectId)) ?? null,
-    begin: (name, projectId, at) => {
-      if (!rows.has(key(name, projectId)))
-        rows.set(key(name, projectId), { begunAt: at, finishedAt: null });
-    },
-    finish: (name, projectId, at) => {
-      const row = rows.get(key(name, projectId)) ?? { begunAt: at, finishedAt: null };
-      rows.set(key(name, projectId), { ...row, finishedAt: row.finishedAt ?? at });
-    },
-  };
-}
 
 /** A `[[models]]` row in TOML. */
 function row(provider: string, modelId: string, extra: string[] = []): string {
@@ -57,11 +37,14 @@ const STEP5 = ["qwen-pay-as-you-go", "stepfun/step-5"] as const;
 
 describe("the output-limit migration", () => {
   let root: string;
+  let testDb: MigrationTestDb;
 
   beforeEach(async () => {
     root = await makeTempRoot();
+    testDb = openMigrationTestDb();
   });
   afterEach(async () => {
+    testDb.close();
     await fs.rm(root, { recursive: true, force: true });
   });
 
@@ -90,7 +73,7 @@ describe("the output-limit migration", () => {
         row("custom", "stepfun/step-5"),
       ].join("\n"),
     );
-    const ledger = memoryLedger();
+    const ledger = testDb.ledger;
     const svc = service(ledger);
 
     await svc.migrateStoredConfigs();
@@ -113,7 +96,7 @@ describe("the output-limit migration", () => {
 
   it("runs once: a value the user removes afterwards stays removed", async () => {
     await writeToml(row(...STEP5));
-    const ledger = memoryLedger();
+    const ledger = testDb.ledger;
     const svc = service(ledger);
     await svc.migrateStoredConfigs();
     expect((await rowOf(svc, ...STEP5))?.max_output_tokens).toBe(64000);
@@ -126,7 +109,7 @@ describe("the output-limit migration", () => {
 
   it("leaves a Project whose write failed unfinished, for the next start to migrate", async () => {
     await writeToml(row(...STEP5));
-    const ledger = memoryLedger();
+    const ledger = testDb.ledger;
     const svc = service(ledger);
     const table = await svc.readRaw(P);
 

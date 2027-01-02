@@ -919,7 +919,9 @@ async function writeStoreFile(file: string, content: Buffer): Promise<void> {
   if (await sameFileContent(file, content)) return;
   const tmp = `${file}.${process.pid}.tmp`;
   try {
-    await fsp.writeFile(tmp, content, { flush: true });
+    await fsp.writeFile(tmp, content, {
+      flush: !(globalThis as Record<symbol, unknown>)[Symbol.for("penguin.test.skipFsync")],
+    });
     await fsp.rename(tmp, file);
   } catch (err) {
     await fsp.rm(tmp, { force: true }).catch(() => undefined);

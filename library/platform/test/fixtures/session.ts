@@ -14,6 +14,9 @@
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { RuntimeSession, SessionManager } from "../../src/session-manager.js";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
+import { sessionRow } from "../../../session/test/testing.js";
+
+export { sessionRow, uniqueSessionId } from "../../../session/test/testing.js";
 
 /** The two halves of the server helpers' TestDeps the fixtures touch. */
 export interface AdoptSessionDeps {
@@ -35,32 +38,6 @@ export function fakeSession(
     async *run() {},
     async *compact() {},
     ...overrides,
-  };
-}
-
-let sequence = 0;
-
-/** A Session id no other test in this process holds, in the shape the server mints. */
-export function uniqueSessionId(): string {
-  sequence += 1;
-  return `session-2026-09-01-10-00-00-${sequence.toString(16).padStart(8, "0")}`;
-}
-
-/** An index row for `sessionId`; the scenario overrides what it depends on (its Project, its approval mode). */
-export function sessionRow(sessionId: string, fields: Partial<SessionRow> = {}): SessionRow {
-  const now = new Date().toISOString();
-  return {
-    sessionId,
-    projectId: "default_project",
-    agentId: "default_agent",
-    provider: "custom",
-    modelId: "m1",
-    workspace: "/tmp/w",
-    approvalMode: "allow-all",
-    title: null,
-    createdAt: now,
-    lastActiveAt: now,
-    ...fields,
   };
 }
 

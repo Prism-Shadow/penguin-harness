@@ -43,7 +43,7 @@ export * from "./lib/agent-plugin-install";
 export * from "./lib/api-error";
 export * from "./lib/app-center-path";
 export * from "./lib/archive-download";
-export { downloadsStore, startDownload } from "./lib/downloads";
+export { downloadsStore, rebindDownloadsForTest, startDownload } from "./lib/downloads";
 export { useKeepCornerClear } from "./lib/corner-clearance";
 export type { DownloadRequest } from "./lib/downloads";
 export * from "./lib/builtin-agents";
@@ -238,7 +238,7 @@ export { elidedArgumentsPreview, elidedPreview } from "./lib/history/elided-prev
 export { transferAmount } from "./lib/history/transfer-amount";
 export { isLongPaste, longPasteFileName } from "./lib/long-paste";
 export * from "./lib/machine-cache";
-export { useMachineModels } from "./lib/machine-models";
+export { resetMachineModelsForTest, useMachineModels } from "./lib/machine-models";
 export type {
   MainSidebarProps,
   SidebarBindingReader,

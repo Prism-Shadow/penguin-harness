@@ -20,11 +20,16 @@ import { UsageRepo } from "../src/repos/usage.js";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { TitleGenerator } from "@prismshadow/penguin-library-session/runtime/title-generator";
 import { UsageRecorder } from "../src/usage-recorder.js";
+import { createTestProjectsRepo, PROJECTS_TEST_SCHEMAS } from "./helpers/projects.js";
 
 it.each(["main", "child"])(
   "keeps the failed %s request when its title finishes first",
   async (kind) => {
-    const db = openDatabase(":memory:", [OBSERVABILITY_SCHEMA, SESSION_SCHEMA]);
+    const db = openDatabase(":memory:", [
+      OBSERVABILITY_SCHEMA,
+      SESSION_SCHEMA,
+      ...PROJECTS_TEST_SCHEMAS,
+    ]);
     const channels = new ChannelHub();
     const ctx = {
       projectId: "p",
@@ -44,7 +49,7 @@ it.each(["main", "child"])(
       lastActiveAt: "2026-10-26T00:00:00Z",
     });
     const usage = wire(UsageRepo, { db });
-    const projects = { findById: (projectId: string) => ({ projectId }) };
+    const projects = createTestProjectsRepo(db, [ctx.projectId]);
     const recorder = wire(UsageRecorder, { usage, projects, clock: { now: () => new Date() } });
     let finishModel!: (result: SessionTitleResult) => void;
     const model = new Promise<SessionTitleResult>((resolve) => (finishModel = resolve));

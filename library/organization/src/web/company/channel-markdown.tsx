@@ -200,8 +200,16 @@ function MentionNode({ value }: { value?: string | number | readonly string[] })
   );
 }
 
+function ChannelCapsuleNode(props: { children?: ReactNode; "data-label"?: string }) {
+  const Capsule = PATH_COMPONENTS.samp as typeof ChannelCapsuleNode;
+  return <Capsule {...props} />;
+}
+
 /** The elements a channel body overrides; the chat renderer's `pre` and `a` stay as they are. */
-export const CHANNEL_COMPONENTS: Components = { ...PATH_COMPONENTS, [MENTION_TAG]: MentionNode };
+export const CHANNEL_COMPONENTS: Components = {
+  samp: ChannelCapsuleNode,
+  [MENTION_TAG]: MentionNode,
+};
 
 /**
  * A message body, in the Project `projectId` (whose data paths become capsules). The caller

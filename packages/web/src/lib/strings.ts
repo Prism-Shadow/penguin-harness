@@ -7536,7 +7536,17 @@ export type Strings = typeof zh;
  */
 export let S: Strings = zh;
 
+const FILE_HOOKS_KEY = Symbol.for("web-test-file-hooks");
+
+function resetActiveStrings(): void {
+  if (S !== zh) setActiveStrings(zh);
+}
+
 export function setActiveStrings(next: Strings): void {
   S = next;
   setWebLocale(next === zh ? "zh" : "en");
+  if (next !== zh) {
+    const g = globalThis as Record<symbol, Set<() => void> | undefined>;
+    (g[FILE_HOOKS_KEY] ??= new Set()).add(resetActiveStrings);
+  }
 }

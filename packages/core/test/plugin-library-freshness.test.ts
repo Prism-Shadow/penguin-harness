@@ -293,7 +293,9 @@ describe("the library for a page that opens", () => {
       const real = nodeFs[name] as (...args: unknown[]) => unknown;
       vi.spyOn(nodeFs, name).mockImplementation(((...args: unknown[]) => {
         if (String(args[0]).startsWith(installed) && calls++ === failing) {
-          failed.add(`${name} ${path.relative(installed, String(args[0]))}`);
+          failed.add(
+            `${name} ${path.relative(installed, String(args[0])).replaceAll(path.sep, "/")}`,
+          );
           throw Object.assign(new Error("EMFILE: too many open files"), {
             code: "EMFILE",
             syscall: "open",

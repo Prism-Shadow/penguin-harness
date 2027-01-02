@@ -88,7 +88,8 @@ async function writeAtomic(target, content, mode, followSymlinks) {
     "." + path.basename(dest) + ".tmp-" + process.pid + "-" + Math.random().toString(36).slice(2, 8),
   );
   try {
-    await fs.writeFile(tmp, content, mode === undefined ? { flush: true } : { mode, flush: true });
+    const flush = !globalThis[Symbol.for("penguin.test.skipFsync")];
+    await fs.writeFile(tmp, content, mode === undefined ? { flush } : { mode, flush });
     if (mode !== undefined) await fs.chmod(tmp, mode);
     await fs.rename(tmp, dest);
   } catch (err) {

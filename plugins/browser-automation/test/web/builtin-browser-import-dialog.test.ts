@@ -11,7 +11,7 @@
  *   to get the cookies Chrome keeps to itself; on another system there is none.
  */
 import { createElement as h } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import type {
   BuiltinBrowserImportResult,
   BuiltinBrowserImportSource,
@@ -20,15 +20,13 @@ import type {
 // The browser reaches the app's own helpers through the plugin face; this hands them over.
 import "@prismshadow/penguin-web/test/plugin-host";
 import { ImportDialog } from "../../src/web/import-dialog";
+import * as browserApi from "../../src/web/api";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { S as B } from "../../src/web/strings";
 import { click, mount, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 
-const api = vi.hoisted(() => ({
-  getBuiltinBrowserImportSources: vi.fn(),
-  importIntoBuiltinBrowser: vi.fn(),
-}));
-vi.mock("../../src/web/api", () => api);
+let getSourcesSpy: MockInstance<typeof browserApi.getBuiltinBrowserImportSources>;
+let importSpy: MockInstance<typeof browserApi.importIntoBuiltinBrowser>;
 
 const HAN = /\p{Script=Han}/u;
 
@@ -81,7 +79,7 @@ function setAgent(agent: string): void {
 }
 
 async function openWith(res: BuiltinBrowserImportSourcesResponse): Promise<void> {
-  api.getBuiltinBrowserImportSources.mockResolvedValue(res);
+  getSourcesSpy.mockResolvedValue(res);
   await mount(h(ImportDialog, { open: true, onClose: () => {} }));
   await waitFor(() => button(B.builtinBrowser.importRun) !== undefined);
 }
@@ -101,8 +99,11 @@ function control(text: string): HTMLInputElement {
 }
 
 beforeEach(() => {
-  api.getBuiltinBrowserImportSources.mockReset();
-  api.importIntoBuiltinBrowser.mockReset();
+  getSourcesSpy = vi.spyOn(browserApi, "getBuiltinBrowserImportSources");
+  importSpy = vi.spyOn(browserApi, "importIntoBuiltinBrowser");
+});
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe.each([
@@ -117,7 +118,7 @@ describe.each([
 
   it("gives every skip reason its count in the reader's language, and imports the app-bound ones through the extension", async () => {
     setActiveStrings(dict);
-    api.importIntoBuiltinBrowser.mockResolvedValue(reported);
+    importSpy.mockResolvedValue(reported);
     await openWith({ sources: [diskChrome, extension] });
     await click(button(B.builtinBrowser.importRun)!);
     await waitFor(() => document.body.querySelector("li") !== null);
@@ -136,14 +137,14 @@ describe.each([
     await click(button(B.builtinBrowser.importUseExtension)!);
     expect(control(extension.profileName).checked).toBe(true);
     expect(control(B.builtinBrowser.importHistory).disabled).toBe(true);
-    api.importIntoBuiltinBrowser.mockResolvedValue({
+    importSpy.mockResolvedValue({
       sourceId: "chrome-extension",
       browserName: "Chrome",
       cookies: { found: 2481, imported: 2315, skipped: 166, failed: 0, skips: [] },
       notes: [],
     } satisfies BuiltinBrowserImportResult);
     await click(button(B.builtinBrowser.importRun)!);
-    expect(api.importIntoBuiltinBrowser).toHaveBeenLastCalledWith(
+    expect(importSpy).toHaveBeenLastCalledWith(
       expect.objectContaining({ sourceId: "chrome-extension", cookies: true, history: false }),
     );
   });

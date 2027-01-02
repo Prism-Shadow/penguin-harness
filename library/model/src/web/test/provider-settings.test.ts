@@ -1,3 +1,4 @@
+/** @vitest-environment jsdom */
 /**
  * A group's settings (provider-settings-dialog.tsx) and the inheritance a group's models read
  * off it (connection.ts). The file is the only source: a group's models follow its
@@ -44,8 +45,7 @@
  *   Google GenAI or MMSP sends it.
  */
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   catalogEntryFor,
   catalogGroupConnection,
@@ -73,15 +73,8 @@ import {
 } from "@prismshadow/penguin-library-model/web/models/provider-settings-dialog";
 import { userProviderInfo, S } from "@prismshadow/penguin-web/internal";
 import { ProtocolSuffixMenu } from "@prismshadow/penguin-library-model/web/models/protocol-suffix";
+import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import { json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
-
-// The dialog is a Modal, which portals to document.body; the server renderer has no portals, so
-// here a portal renders in place. Nothing else about react-dom changes. (The Modal also notes
-// where focus was when it opened; the describe below gives it a document with nothing focused.)
-vi.mock("react-dom", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("react-dom")>()),
-  createPortal: (children: unknown) => children,
-}));
 
 /** The table a new Project writes for a built-in group, as GET /models reports it. */
 function presetGroup(id: string): ProviderConnectionDto {
@@ -368,20 +361,17 @@ describe("a blank group base URL", () => {
 });
 
 describe("what the group settings dialog shows", () => {
-  /** A page with nothing focused, which is all the Modal reads from the document while rendering. */
-  beforeEach(() => {
-    vi.stubGlobal("HTMLElement", class {});
-    vi.stubGlobal("document", { activeElement: null, body: null });
-  });
+  afterEach(unmountAll);
 
-  /** The dialog's markup, opened on a group as stored. */
-  const dialog = (
+  /** Mounts the dialog's real portal into document.body and returns its dialog element. */
+  const dialog = async (
     id: string,
     group: ProviderConnectionDto | undefined,
     rows: ReturnType<typeof row>[] = [],
     detectedEnvKeys: ReadonlySet<string> = new Set<string>(),
-  ) =>
-    renderToStaticMarkup(
+  ): Promise<HTMLElement> => {
+    await unmountAll();
+    await mount(
       createElement(ProviderSettingsDialog, {
         projectId: "p1",
         provider: providerInfo(id) ?? userProviderInfo(id),
@@ -392,8 +382,12 @@ describe("what the group settings dialog shows", () => {
         onSaved: () => {},
       }),
     );
+    const el = document.querySelector<HTMLElement>('[role="dialog"]');
+    expect(el).not.toBeNull();
+    return el!;
+  };
 
-  it("shows the file's values and nothing about the catalog or the models' own values", () => {
+  it("shows the file's values and nothing about the catalog or the models' own values", async () => {
     // The catalog gives OpenRouter its endpoint and Responses; the file holds a proxy on Chat
     // Completions, or no table at all.
     const catalog = catalogGroupConnection("openrouter")!;
@@ -404,89 +398,107 @@ describe("what the group settings dialog shows", () => {
     };
     const ownValues = [row({ key: true }), row({ baseUrl: "http://a/v1" }), row()];
     for (const group of [proxied, undefined]) {
-      const html = dialog("openrouter", group, ownValues);
-      expect(html).not.toContain(catalog.base_url!);
-      expect(html).not.toContain(S.models.protocolNames[catalog.client_type!]!);
+      const el = await dialog("openrouter", group, ownValues);
+      expect(el.textContent).not.toContain(catalog.base_url!);
+      expect(el.textContent).not.toContain(S.models.protocolNames[catalog.client_type!]!);
+      expect(el.innerHTML).not.toContain(catalog.base_url!);
+      expect(el.innerHTML).not.toContain(S.models.protocolNames[catalog.client_type!]!);
       // No explanatory line under the fields: no catalog value, no count of overrides.
-      expect(html).not.toMatch(/<p[\s>]/);
+      expect(el.querySelector("p")).toBeNull();
     }
-    expect(dialog("openrouter", proxied, ownValues)).toContain(`value="${proxied.baseUrl}"`);
+    const el = await dialog("openrouter", proxied, ownValues);
+    const baseUrlInput = el.querySelector<HTMLInputElement>(
+      `input[aria-label="${S.models.baseUrl}"]`,
+    );
+    expect(baseUrlInput?.value).toBe(proxied.baseUrl);
   });
 
-  it("links the vendor's model list in a new tab where the catalog names one", () => {
+  it("links the vendor's model list in a new tab where the catalog names one", async () => {
     for (const id of ["openrouter", "tokendance"]) {
-      const html = dialog(id, presetGroup(id));
-      const anchors = html.match(/<a [^>]*>.*?<\/a>/g) ?? [];
-      const list = anchors.find((a) => a.includes(S.models.modelList));
+      const el = await dialog(id, presetGroup(id));
+      const list = [...el.querySelectorAll("a")].find((a) =>
+        a.textContent?.includes(S.models.modelList),
+      );
       expect(list, id).toBeDefined();
-      expect(list, id).toContain(`href="${providerInfo(id)!.modelsUrl}"`);
-      expect(list, id).toContain('target="_blank"');
+      expect(list?.getAttribute("href"), id).toBe(providerInfo(id)!.modelsUrl);
+      expect(list?.getAttribute("target"), id).toBe("_blank");
     }
   });
 
-  it("says a blank base URL uses the default without naming it, where the group may leave it blank", () => {
-    const deepseek = dialog("deepseek", undefined);
-    expect(deepseek).toContain(`placeholder="${S.models.baseUrlDefault}"`);
-    expect(deepseek).not.toContain("api.deepseek.com");
+  it("says a blank base URL uses the default without naming it, where the group may leave it blank", async () => {
+    const deepseek = await dialog("deepseek", undefined);
+    const baseUrlInput = deepseek.querySelector<HTMLInputElement>(
+      `input[aria-label="${S.models.baseUrl}"]`,
+    );
+    expect(baseUrlInput?.getAttribute("placeholder")).toBe(S.models.baseUrlDefault);
+    expect(deepseek.innerHTML).not.toContain("api.deepseek.com");
   });
 
-  it("names a variable the server reports set, says a stored key is kept, and otherwise asks for a key", () => {
-    const keyPlaceholder = (html: string) =>
-      html.match(/<input[^>]*aria-label="API key"[^>]*>/)?.[0]?.match(/placeholder="([^"]*)"/)?.[1];
+  it("names a variable the server reports set, says a stored key is kept, and otherwise asks for a key", async () => {
+    const keyPlaceholder = (el: HTMLElement) =>
+      el
+        .querySelector<HTMLInputElement>('input[aria-label="API key"]')
+        ?.getAttribute("placeholder") ?? undefined;
     const set = new Set(["DEEPSEEK_API_KEY"]);
-    expect(keyPlaceholder(dialog("deepseek", undefined, [], set))).toBe(
+    expect(keyPlaceholder(await dialog("deepseek", undefined, [], set))).toBe(
       S.models.apiKeyEnvHint("DEEPSEEK_API_KEY"),
     );
-    expect(keyPlaceholder(dialog("deepseek", undefined))).toBe(S.models.apiKeyEnterHint);
-    expect(keyPlaceholder(dialog("deepseek", { apiKeyMasked: "sk-d…1111" }, [], set))).toBe(
+    expect(keyPlaceholder(await dialog("deepseek", undefined))).toBe(S.models.apiKeyEnterHint);
+    expect(keyPlaceholder(await dialog("deepseek", { apiKeyMasked: "sk-d…1111" }, [], set))).toBe(
       S.models.apiKeyKeepHint,
     );
     // A user-defined group's client reads no variable of its own.
-    expect(keyPlaceholder(dialog("my-group", undefined))).toBe(S.models.apiKeyEnterHint);
+    expect(keyPlaceholder(await dialog("my-group", undefined))).toBe(S.models.apiKeyEnterHint);
     // vLLM's client calls the base URL it is handed without a key. With none, it reads
     // VLLM_API_KEY, and calls its default endpoint without one while that is unset.
-    expect(keyPlaceholder(dialog("vllm", presetGroup("vllm")))).toBe(S.models.apiKeyKeylessHint);
+    expect(keyPlaceholder(await dialog("vllm", presetGroup("vllm")))).toBe(
+      S.models.apiKeyKeylessHint,
+    );
     const noUrl = { clientType: "openai-chat-vllm-adapter" };
-    expect(keyPlaceholder(dialog("vllm", noUrl))).toBe(S.models.apiKeyKeylessHint);
-    expect(keyPlaceholder(dialog("vllm", noUrl, [], new Set(["VLLM_API_KEY"])))).toBe(
+    expect(keyPlaceholder(await dialog("vllm", noUrl))).toBe(S.models.apiKeyKeylessHint);
+    expect(keyPlaceholder(await dialog("vllm", noUrl, [], new Set(["VLLM_API_KEY"])))).toBe(
       S.models.apiKeyEnvHint("VLLM_API_KEY"),
     );
     // Penguin Go speaks MMSP, but its relay needs the signed-in key.
-    expect(keyPlaceholder(dialog("penguin-go", presetGroup("penguin-go")))).toBe(
+    expect(keyPlaceholder(await dialog("penguin-go", presetGroup("penguin-go")))).toBe(
       S.models.apiKeyEnterHint,
     );
   });
 
-  it("shows the stored base URL where the group needs one, and asks for one instead of offering to leave it blank", () => {
+  it("shows the stored base URL where the group needs one, and asks for one instead of offering to leave it blank", async () => {
     // A user-defined group with a model that stores no base URL of its own.
-    const stored = dialog("my-group", { baseUrl: "http://a.example/v1" }, [row()]);
-    expect(stored).toContain('value="http://a.example/v1"');
-    const unset = dialog("my-group", undefined, [row()]);
-    for (const html of [stored, unset]) {
-      const baseUrlInput = html.match(/<input[^>]*aria-label="[^"]*base URL"[^>]*>/)?.[0];
-      expect(baseUrlInput).toBeDefined();
-      expect(baseUrlInput).toContain("required");
-      expect(baseUrlInput).toContain(`placeholder="${S.models.baseUrlEnterHint}"`);
+    const stored = await dialog("my-group", { baseUrl: "http://a.example/v1" }, [row()]);
+    expect(
+      stored.querySelector<HTMLInputElement>(`input[aria-label="${S.models.baseUrl}"]`)?.value,
+    ).toBe("http://a.example/v1");
+    const unset = await dialog("my-group", undefined, [row()]);
+    for (const el of [stored, unset]) {
+      const baseUrlInput = el.querySelector<HTMLInputElement>(
+        `input[aria-label*="${S.models.baseUrl}"], input[aria-label="${S.models.baseUrl}"]`,
+      );
+      expect(baseUrlInput).not.toBeNull();
+      expect(baseUrlInput?.getAttribute("aria-required")).toBe("true");
+      expect(baseUrlInput?.getAttribute("placeholder")).toBe(S.models.baseUrlEnterHint);
     }
   });
 
-  it("offers Penguin Go no protocol menu and no Detect, and names its fixed protocol", () => {
-    const go = dialog("penguin-go", presetGroup("penguin-go"));
-    expect(go).not.toContain('aria-haspopup="menu"');
-    expect(go).not.toContain(S.models.detectProtocol);
-    expect(go).toContain(S.models.protocolFixedHint("Penguin Go", "MMSP"));
-    expect(go).toContain("/stream");
+  it("offers Penguin Go no protocol menu and no Detect, and names its fixed protocol", async () => {
+    const go = await dialog("penguin-go", presetGroup("penguin-go"));
+    expect(go.querySelector('[aria-haspopup="menu"]')).toBeNull();
+    expect(go.textContent).not.toContain(S.models.detectProtocol);
+    expect(go.textContent).toContain(S.models.protocolFixedHint("Penguin Go", "MMSP"));
+    expect(go.textContent).toContain("/stream");
     // Another built-in group keeps both.
-    const other = dialog("opencode-go", presetGroup("opencode-go"));
-    expect(other).toContain('aria-haspopup="menu"');
-    expect(other).toContain(S.models.detectProtocol);
+    const other = await dialog("opencode-go", presetGroup("opencode-go"));
+    expect(other.querySelector('[aria-haspopup="menu"]')).not.toBeNull();
+    expect(other.textContent).toContain(S.models.detectProtocol);
   });
 
-  it("has no model-list link where the catalog names none", () => {
-    expect(dialog("custom", undefined)).not.toContain(S.models.modelList);
-    expect(dialog("my-ollama", { baseUrl: "http://127.0.0.1:11434/v1" })).not.toContain(
-      S.models.modelList,
-    );
+  it("has no model-list link where the catalog names none", async () => {
+    expect((await dialog("custom", undefined)).textContent).not.toContain(S.models.modelList);
+    expect(
+      (await dialog("my-ollama", { baseUrl: "http://127.0.0.1:11434/v1" })).textContent,
+    ).not.toContain(S.models.modelList);
   });
 });
 

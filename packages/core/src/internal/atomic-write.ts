@@ -45,6 +45,22 @@ export interface AtomicWriteOptions {
   followSymlinks?: boolean;
 }
 
+const SKIP_FSYNC_KEY = Symbol.for("penguin.test.skipFsync");
+
+function shouldFlush(): boolean {
+  return !(globalThis as Record<symbol, unknown>)[SKIP_FSYNC_KEY];
+}
+
+/**
+ * Test seam: skips `fsync` (`flush: true` / `fh.sync()`) for ephemeral temp-root tests while
+ * preserving full write-temp + chmod + atomic rename semantics. Production never calls this.
+ */
+export function setAtomicWriteFlushForTest(enabled: boolean): void {
+  const g = globalThis as Record<symbol, unknown>;
+  if (enabled) delete g[SKIP_FSYNC_KEY];
+  else g[SKIP_FSYNC_KEY] = true;
+}
+
 /** Writes `content` to `target` atomically. The temp file is removed on failure (best effort). */
 export async function atomicWriteFile(
   target: string,
@@ -64,7 +80,7 @@ export async function atomicWriteFile(
       // Rename orders the directory entry, not the data behind it: without this fsync a power
       // loss can commit the new name over blocks that never reached the disk, which is the
       // zero-length file the whole exercise is meant to prevent.
-      flush: true,
+      flush: shouldFlush(),
     });
     if (opts.mode !== undefined) await chmod(tmp, opts.mode);
     await rename(tmp, dest);
@@ -142,7 +158,7 @@ export async function atomicWriteStream<T = void>(
       },
     };
     const result = await produce(writer);
-    await fh.sync();
+    if (shouldFlush()) await fh.sync();
     await fh.close();
     fh = null;
     if (opts.verify !== undefined) {
