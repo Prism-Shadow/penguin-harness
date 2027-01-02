@@ -445,7 +445,7 @@ To create a task by describing it instead, select **Create with AI**, or pick on
 
 ### Manage scheduled tasks
 
-The table shows each task's **Name**, **Status**, **Period**, **Target**, **Next / last fired** and **Queue**. The status is **Active**, **Disabled**, **Expired**, **Done**, **Missed** or **Invalid**; point at **Invalid** to see why. Done, missed and expired tasks are archived and soon leave the table; see [Finished tasks are archived](/schedules#finished-tasks-are-archived).
+The table shows each task's **Name**, **Status**, **Period**, **Target**, **Next / last fired** and **Queue**. The status is **Active**, **Disabled**, **Expired**, **Done**, **Missed** or **Invalid**; point at **Invalid** to see why. A task whose conversation is archived says so and skips its runs until the conversation is unarchived. Done, missed and expired tasks are archived and soon leave the table; see [Finished tasks are archived](/schedules#finished-tasks-are-archived).
 
 On each row, the owner can select **Disable** or **Enable**, **Edit**, or **Delete**. Files that cannot be parsed are listed under **Files that failed to parse (skipped by the scheduler)**.
 

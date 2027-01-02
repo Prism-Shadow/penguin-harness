@@ -4,8 +4,8 @@
  * the chat page shares this same data for status sync / title events / self-healing reload.
  *
  * **The sidebar's rows only**: every fetch asks for the **active** category — the user's
- * conversations, the listing rule's other side of the archive (an archived Session, and one a
- * program opened that nobody kept, live on the archive page instead) — plus per-category
+ * conversations (an archived Session is on Settings › Archived chats, one a program opened that
+ * nobody kept on Settings › Background chats) — plus per-category
  * totals. Pages run per (Agent, Workspace group, source): each fetches SIDEBAR_PAGE_SIZE
  * sessions (requesting one extra to detect "has more" — see splitPage); `loadMoreFor` fetches a
  * stream's first page when unloaded and the next page otherwise. A reload resets each
@@ -67,8 +67,10 @@ import type {
   ServerEvent,
   SessionBackgroundTasks,
   SessionBatchResult,
+  SessionAttachment,
   SessionCategory,
   SessionCategoryCounts,
+  SessionHolder,
   SessionInfo,
   SessionStatus,
 } from "@prismshadow/penguin-server/api";
@@ -467,6 +469,15 @@ interface SessionsStoreState {
    */
   setBackgroundTasks: (sessionId: string, tasks: SessionBackgroundTasks | undefined) => void;
   /**
+   * A row's state (attached, detached, archived) and the conversation whose command holds it, from
+   * the user channel's `session_attachment`. Which list the row is in is noteListingChange's.
+   */
+  setAttachment: (
+    sessionId: string,
+    attachment: SessionAttachment,
+    heldBy: SessionHolder | undefined,
+  ) => void;
+  /**
    * Live count of tool calls waiting for approval on one row, from the user channel's
    * `session_approvals`. The row's approvals mark reads it, so a Session that starts waiting
    * while another one is open is marked at once instead of at the next list fetch.
@@ -681,7 +692,7 @@ export function createSessionsStore() {
       const cur = counts.get(agentId);
       if (cur) {
         const next = new Map(counts);
-        next.set(agentId, { ...cur, [category]: Math.max(0, cur[category] + delta) });
+        next.set(agentId, { ...cur, [category]: Math.max(0, (cur[category] ?? 0) + delta) });
         set({ countsByAgent: next });
       }
       const workspaceCounts = get().workspaceCountsByAgent;
@@ -690,11 +701,11 @@ export function createSessionsStore() {
         // Keyed by GROUP, as the fetch stores them: the badge belongs to the directory on
         // the machine this Session is on, not to every machine holding that path string.
         const key = workspaceGroupKey(workspace, machineForSession(session.sessionId));
-        const ws = wsCur[key] ?? { active: 0, archived: 0 };
+        const ws = wsCur[key] ?? { active: 0, background: 0, archived: 0 };
         const next = new Map(workspaceCounts);
         next.set(agentId, {
           ...wsCur,
-          [key]: { ...ws, [category]: Math.max(0, ws[category] + delta) },
+          [key]: { ...ws, [category]: Math.max(0, (ws[category] ?? 0) + delta) },
         });
         set({ workspaceCountsByAgent: next });
       }
@@ -778,14 +789,16 @@ export function createSessionsStore() {
           continue;
         }
         const archived = change.kind === "archived";
+        // Unarchived or taken out of the background, it is one of the sidebar's either way.
+        const category = archived ? "archived" : "active";
         // An unarchived id may have been looked up while it was archived and declined then.
         if (!archived) declined.delete(change.sessionId);
         if (row === undefined) {
           if (change.projectId === projectId) fetchUnheld = true;
           continue;
         }
-        if (row.archived === archived) continue;
-        const next = { ...row, archived };
+        if (sessionCategory(row) === category) continue;
+        const next = { ...row, archived, category } satisfies SessionInfo;
         adjustCount(row, sessionCategory(row), -1);
         adjustCount(next, sessionCategory(next), 1);
         rows = rows.map((s) => (s.sessionId === change.sessionId ? next : s));
@@ -1472,7 +1485,9 @@ export function createSessionsStore() {
         const inGroup = (s: SessionInfo) =>
           isSidebarRow(s) &&
           workspaceGroupKey(s.workspace, machineForSession(s.sessionId)) === groupKey;
-        const sessions = get().sessions.map((s) => (inGroup(s) ? { ...s, archived: true } : s));
+        const sessions = get().sessions.map((s) =>
+          inGroup(s) ? { ...s, archived: true, category: "archived" as const } : s,
+        );
         // The group's whole counted share leaves the active totals, loaded rows or not: the server
         // archived all of it, and a share left standing would form the group again from counts.
         const countsByAgent = new Map(get().countsByAgent);
@@ -1482,11 +1497,12 @@ export function createSessionsStore() {
           if (share === undefined || !(share.active > 0)) continue;
           workspaceCountsByAgent.set(agentId, {
             ...byGroup,
-            [groupKey]: { active: 0, archived: share.archived + share.active },
+            [groupKey]: { ...share, active: 0, archived: share.archived + share.active },
           });
           const total = countsByAgent.get(agentId);
           if (total !== undefined) {
             countsByAgent.set(agentId, {
+              ...total,
               active: Math.max(0, total.active - share.active),
               archived: total.archived + share.active,
             });
@@ -1617,6 +1633,23 @@ export function createSessionsStore() {
         });
       },
 
+      /** Same drop rule as `setBackgroundTasks`: an unlisted id is ignored, an unchanged state is a no-op. */
+      setAttachment: (sessionId, attachment, heldBy) => {
+        const prev = get().sessions;
+        const target = prev.find((s) => s.sessionId === sessionId);
+        if (!target) return;
+        if (target.attachment === attachment && target.heldBy?.sessionId === heldBy?.sessionId) {
+          return;
+        }
+        set({
+          sessions: prev.map((s) => {
+            if (s.sessionId !== sessionId) return s;
+            const { heldBy: _dropped, ...rest } = s;
+            return { ...rest, attachment, ...(heldBy !== undefined ? { heldBy } : {}) };
+          }),
+        });
+      },
+
       /** Same drop rule as `setBackgroundTasks`: an unlisted id is ignored, an equal count is a no-op. */
       setPendingApprovals: (sessionId, count) => {
         const prev = get().sessions;
@@ -1673,7 +1706,7 @@ export function applyUserEvent(
   // server or on a machine. Nothing short of a fetch can put the row in place with everything a
   // row needs (title, workspace, counts), so reload; the same answer schedule_fired gives below,
   // for the same reason. Only a person's conversation can land in this list: what a program
-  // opens (the Agent API, a schedule, `penguin run`) is archived until kept, and a subagent or
+  // opens (the Agent API, a schedule, `penguin run`) is in the background until kept, and a subagent or
   // company Session is in no list, so their creation leaves the list as it is.
   //
   // The Project is compared whatever the event came from. A machine's Projects carry THIS
@@ -1745,6 +1778,11 @@ export function applyUserEvent(
         ev.sessionId,
         processes > 0 || subagents > 0 ? { processes, subagents } : undefined,
       );
+    return;
+  }
+  // A waiting command took hold of a Session or let go of it, or its archive mark changed.
+  if (ev.type === "session_attachment") {
+    store.getState().setAttachment(ev.sessionId, ev.attachment, ev.heldBy);
     return;
   }
   // A Session's count of tool calls waiting for approval changed. Like the background counts,

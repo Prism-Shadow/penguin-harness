@@ -296,6 +296,10 @@ export class ServerClient {
     if (code === "model_credential_missing") {
       return new ApiError(res.status, code, this.t.client.modelCredentialMissing(), payload);
     }
+    // An archived Session never runs: said the same whichever command addressed it.
+    if (code === "session_archived") {
+      return new ApiError(res.status, code, this.t.client.sessionArchived(), payload);
+    }
     return new ApiError(
       res.status,
       code,

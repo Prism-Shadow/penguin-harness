@@ -8,6 +8,7 @@
 import { isPageSource, type SessionSource } from "@prismshadow/amsp";
 import type { SessionCategory } from "@prismshadow/penguin-library-trace";
 import type { SessionRow } from "./repos/sessions.js";
+import type { SessionAttachment } from "./session.js";
 
 /**
  * What a Session's Trace head records as its source: one of the sources, or `null` for a head
@@ -52,7 +53,8 @@ export function unrunSource(client: SessionRow["client"]): SessionSource | undef
 
 /**
  * The sources a program opens a Session for — the Agent API, a scheduled task's new-Session
- * run, `penguin run`, a workbench — which the listing rule files away unless the user keeps them.
+ * run, `penguin run`, a workbench — which the listing rule lists as background conversations
+ * unless the user keeps them.
  */
 export const BACKGROUND_SOURCES: ReadonlySet<SessionSource> = new Set([
   "api",
@@ -92,8 +94,8 @@ export function listingViewOf(header: string | undefined): ListingView {
 /**
  * A Session's source as the reader sees it. To a server that adopted this one, a Session created
  * here before it did — a person's, or one whose source is not read yet — reads as `cli`: nobody
- * opened it through that server, so it is listed like any other task a program ran here (archived
- * until kept). Every other reader, and every other Session, sees the source as recorded. Nothing
+ * opened it through that server, so it is listed like any other task a program ran here (in the
+ * background until kept). Every other reader, and every other Session, sees the source as recorded. Nothing
  * is stored: this server's own pages and CLI see what they always saw.
  */
 export function sourceSeenBy(
@@ -128,12 +130,12 @@ export function listingMarksOf(row: {
  *   sessions) and for a `subagent` Session (its parent's Agent panel opens it), whatever their
  *   marks;
  * - `archived` when the user archived it;
- * - `archived` when a program opened it (BACKGROUND_SOURCES) and the user has not kept it;
+ * - `background` when a program opened it (BACKGROUND_SOURCES) and the user has not kept it;
  * - `active` otherwise — a person's conversation, a kept background Session, and a row whose
  *   Trace has not been read yet.
  *
- * The Web App applies the same rule to the rows it holds (`sessionCategory`, through the
- * effective `SessionInfo.archived`), so server filtering and client rendering never disagree.
+ * The Web App reads the answer off the rows it holds (`SessionInfo.category`), so server
+ * filtering and client rendering never disagree.
  */
 export function listCategory(
   source: SessionSource | undefined,
@@ -142,7 +144,22 @@ export function listCategory(
   if (source === "company" || source === "subagent") return null;
   if (marks.archivedAt !== null) return "archived";
   if (isBackgroundSource(source) && marks.keptAt === null) {
-    return "archived";
+    return "background";
   }
   return "active";
+}
+
+/**
+ * A Session's state from where it is listed, its source and whether a waiting command holds it
+ * (the platform library's session-holds.ts). The one place the three states are decided: a background
+ * conversation stays `detached` after its run has ended, so that a program can go on with it.
+ */
+export function sessionAttachment(
+  category: SessionCategory | null,
+  source: SessionSource | undefined,
+  held: boolean,
+): SessionAttachment {
+  if (category === "archived") return "archived";
+  if (source === "company") return "detached";
+  return category === "background" && !held ? "detached" : "attached";
 }

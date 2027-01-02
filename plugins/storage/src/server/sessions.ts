@@ -3,7 +3,7 @@
  * space their Traces hold.
  *
  * The Sessions are those of the Projects the user can open that the listing rule puts in a list
- * (active or archived — a subagent or company Session is in none, and goes with its parent). A
+ * (the sidebar, background or archived — a subagent or company Session is in none, and goes with its parent). A
  * Session's size is its Trace files' bytes as the Trace index records them (reconciled first,
  * the way the Session lists reconcile), plus its scratchpad's bytes as the last measurement saw
  * them. Deleting is not here: the page sends the ids it chose to the archive page's batch delete,
@@ -112,7 +112,7 @@ export class StorageSessionsService {
             title: row.title ?? titles?.get(row.sessionId) ?? null,
             createdAt: row.createdAt,
             lastActiveAt: row.lastActiveAt,
-            archived: category === "archived",
+            listing: category,
             running: this.deps.sessionInUse(row.sessionId),
             traceBytes: traceBytes.get(row.sessionId) ?? 0,
             ...(scratchpadBytes !== undefined ? { scratchpadBytes } : {}),

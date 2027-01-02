@@ -15,9 +15,11 @@
  *   default_project / default_agent); Workspace = the CLI's cwd (resolved locally —
  *   server and CLI share the machine in the default flow); model = the Project default;
  *   approval mode allow-all (the historical run default).
- * - Every Session it creates is recorded as a `cli` Session (`session_meta.source`), which is
- *   archived until the user unarchives it (the Web App's Settings › Archived chats, `session ls
- *   -a`); `penguin chat` creates `user` Sessions instead.
+ * - Every Session it creates is recorded as a `cli` Session (`session_meta.source`), a background
+ *   one until the user keeps it in the sidebar (the Web App's Settings › Background chats,
+ *   `session ls -a`); `penguin chat` creates `user` Sessions instead.
+ * - While the command waits it holds the Session (attached); `--background` and `--timeout 0` do
+ *   not, so the Session runs detached.
  * - `--session` accepts a full id or a unique fragment; it excludes `--workspace` and the
  *   model pair (neither can change after creation); `--approve` PATCHes the mode.
  * - `--title` names the Session (the manual rename the Web App's "Rename chat" does —
@@ -62,7 +64,7 @@ import {
   renameSession,
   resolveWorkspace,
 } from "../server-session.js";
-import { SessionStream, watchTask } from "../server-task.js";
+import { SessionStream, commandHold, watchTask } from "../server-task.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
@@ -250,11 +252,14 @@ export function registerRunCommand(run: Command, t: Messages): void {
             connectionLabel(client.conn),
           )}\n`,
         );
+        // The full id, before the wait: whoever started the command can open or address the
+        // Session while it works.
+        out.write(`${dim(t.run.sessionLine(session.sessionId))}\n`);
       }
 
       // Subscribe BEFORE posting so no early frame is missed; the first task_state is
       // the authoritative snapshot.
-      const stream = new SessionStream(client, session.sessionId, t);
+      const stream = new SessionStream(client, session.sessionId, t, commandHold());
       const renderer = json ? undefined : new StreamRenderer(out, t);
       const texts: string[] = [];
       let interrupted = false;

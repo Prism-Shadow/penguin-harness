@@ -189,7 +189,7 @@ POST …/sessions/:sessionId/approvals/:toolCallId   {"decision": "allow" | "den
 - 不带 `wait` 时，立即返回列表。带上它时，列表为空就挂起请求：有调用进入等待即作答，时间到则返回空列表，调用方离开时关闭。`wait` 被限制在 1–60 之间；不是整数时返回 `400`。
 - 子 Agent 的调用带着 `origin` 出现在列表里，通过主 Session 的 id 回答。
 - 引擎执行的每次调用都有一条 `approval_decision` 记录，自动判定的也不例外：`allow`、`deny`，或命令策略否决时的 `forbidden`。所以程序看到一个已完成、尚无决定的 `tool_call` 时，可以一直查询该资源，直到每次调用都有了决定。
-- 会话取消归档后，Web App 也能回答同一次调用，以先到的回答为准。服务器不设超时。
+- 在 Web App 中打开该会话也能回答同一次调用，以先到的回答为准。服务器不设超时。
 - Cookie 门在 `GET /api/sessions/:sessionId/approvals` 列出同样的调用，在 `POST /api/sessions/:sessionId/approvals/:toolCallId` 回答它们。
 
 ## 运行的结果

@@ -392,13 +392,14 @@ export function splitPage<T>(fetched: T[], pageSize: number): { items: T[]; hasM
  * The list a Session belongs to — the same rule the server's `category` filter applies, so
  * filtered fetching and client rendering can never disagree. A `subagent` Session (its
  * parent's Agent panel opens it) and a `company` Session (company mode's own views list it)
- * are in none. Otherwise the server's `archived` decides: it is the listing rule's answer
- * already — the user archived the Session, or a program opened it and nobody kept it — so the
- * archive page lists it, and every other row is the sidebar's.
+ * are in none. Otherwise the server's own `category` decides: `archived` once the user put it
+ * away, `background` when a program opened it and nobody took it into the sidebar, else `active`.
+ *
+ * compat(1.0): a machine on an older version sends no `category` and says `archived` of both.
  */
 export function sessionCategory(s: SessionInfo): SessionCategory | null {
   if (s.source === "company" || s.source === "subagent") return null;
-  return s.archived ? "archived" : "active";
+  return s.category ?? (s.archived ? "archived" : "active");
 }
 
 /**
@@ -423,7 +424,7 @@ export function matchesSessionQuery(s: SessionInfo, query: string): boolean {
 }
 
 /** The list categories, in the order the counts carry them. */
-const ALL_CATEGORIES: readonly SessionCategory[] = ["active", "archived"];
+const ALL_CATEGORIES: readonly SessionCategory[] = ["active", "background", "archived"];
 
 /** One workspace-mode group's aggregated server counts: exact totals plus which Agents hold rows of each category. */
 export interface GroupCounts {
@@ -449,8 +450,8 @@ export function aggregateWorkspaceCounts(
       let group = out.get(key);
       if (!group) {
         group = {
-          totals: { active: 0, archived: 0 },
-          agents: { active: [], archived: [] },
+          totals: { active: 0, background: 0, archived: 0 },
+          agents: { active: [], background: [], archived: [] },
         };
         out.set(key, group);
       }

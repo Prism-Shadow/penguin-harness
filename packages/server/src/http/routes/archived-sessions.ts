@@ -1,12 +1,14 @@
 /**
- * The archive page's routes, under the current user (`/api/me/archived-sessions`), so what they
- * list is by construction what this user may see: every archived Session of every Project they
- * own or are a member of (services/archived-sessions-service.ts).
+ * The routes of the archive and background-chats pages, under the current user
+ * (`/api/me/archived-sessions`), so what they list is by construction what this user may see:
+ * every archived — or, with `list=background`, background — Session of every Project they own or
+ * are a member of (services/archived-sessions-service.ts).
  *
  *   GET  /groups      the groups (one Workspace of one Project each) with their counts;
  *                     `servers=here` or `servers=machines` answers one side alone
  *   GET  /            one group's page, newest activity first, by cursor
- *   POST /unarchive   unarchive explicit ids, or every archived row a filter matches
+ *   POST /unarchive   take into the sidebar explicit ids, or every row a filter matches
+ *   POST /archive     archive them the same way; `stop` stops the ones at work
  *   POST /delete      delete them the same way
  *
  * A group chosen whole (Select all) is a filter carrying the snapshot its count was read at
@@ -21,6 +23,7 @@ import type { Context } from "hono";
 import { isValidId } from "@prismshadow/penguin-core";
 import type {
   ArchivedSessionGroupServers,
+  ArchivedSessionList,
   ArchivedSessionSource,
   ArchivedSessionsBatch,
   ArchivedSessionsQuery,
@@ -34,6 +37,7 @@ import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   badRequest,
   listingViewOfRequest,
+  optionalBoolean,
   parseActivityCursor,
   parseNonNegativeInt,
   readJson,
@@ -53,6 +57,9 @@ const ARCHIVED_SOURCES: readonly ArchivedSessionSource[] = [
   "workbench",
 ];
 
+/** The lists these routes page through. */
+const LISTS: readonly ArchivedSessionList[] = ["archived", "background"];
+
 /** Longest title query accepted. */
 const QUERY_MAX = 200;
 
@@ -68,8 +75,8 @@ const projectNotFound = () =>
 
 /**
  * The filter every archive query shares, read from an object (the query string or a batch's
- * `filter`): `q` (a title substring, at most 200 characters), `source` (one of the archive sources) and
- * `projectId` (a Project the user can open, checked by the service).
+ * `filter`): `q` (a title substring, at most 200 characters), `source` (one of the archive sources),
+ * `list` (`archived`, or `background`) and `projectId` (a Project the user can open, checked by the service).
  */
 function parseQuery(raw: Record<string, unknown>): ArchivedSessionsQuery {
   const query: ArchivedSessionsQuery = {};
@@ -83,6 +90,12 @@ function parseQuery(raw: Record<string, unknown>): ArchivedSessionsQuery {
       throw badRequest(`source must be one of ${ARCHIVED_SOURCES.join(" / ")}.`);
     }
     query.source = raw.source as ArchivedSessionSource;
+  }
+  if (raw.list !== undefined) {
+    if (!LISTS.includes(raw.list as ArchivedSessionList)) {
+      throw badRequest(`list must be one of ${LISTS.join(" / ")}.`);
+    }
+    query.list = raw.list as ArchivedSessionList;
   }
   if (raw.projectId !== undefined) {
     if (typeof raw.projectId !== "string" || !isValidId(raw.projectId)) throw projectNotFound();
@@ -141,7 +154,10 @@ function parseExclude(raw: unknown): string[] {
 
 /** A batch's body: `{sessionIds}` (1–500 ids) or `{filter}`, exactly one of them, and an optional `machineId`. */
 async function parseBatch(c: Context<AppEnv>): Promise<ArchivedSessionsBatch> {
-  const body = await readJson(c);
+  return batchOf(await readJson(c));
+}
+
+function batchOf(body: Record<string, unknown>): ArchivedSessionsBatch {
   const machine = body.machineId === undefined ? {} : { machineId: parseMachineId(body.machineId) };
   return { ...parseTarget(body), ...machine };
 }
@@ -221,6 +237,16 @@ export function archivedSessionsRoutes(deps: ArchivedSessionsRouteDeps): Hono<Ap
   app.post("/unarchive", async (c) =>
     c.json(await deps.service.unarchive(callerOf(c), await parseBatch(c))),
   );
+
+  app.post("/archive", async (c) => {
+    const body = await readJson(c);
+    return c.json(
+      await deps.service.archive(callerOf(c), {
+        ...batchOf(body),
+        ...(optionalBoolean(body, "stop") === true ? { stop: true } : {}),
+      }),
+    );
+  });
 
   app.post("/delete", async (c) =>
     c.json(await deps.service.delete(callerOf(c), await parseBatch(c))),

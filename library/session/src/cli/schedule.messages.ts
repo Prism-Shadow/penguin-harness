@@ -41,6 +41,8 @@ export interface ScheduleText {
     disabled(): string;
     /** Period column for a one-off task (no period configured). */
     oneShot(): string;
+    /** Status of a task whose bound Session is archived: its fires are skipped. */
+    sessionArchived(): string;
     /** Target column when the schedule creates a new session each firing. */
     newSession(): string;
     empty(projectId: string): string;
@@ -83,6 +85,7 @@ export const scheduleEn: ScheduleText = {
     enabled: () => "on",
     disabled: () => "off",
     oneShot: () => "once",
+    sessionArchived: () => "session archived",
     newSession: () => "new session",
     empty: (projectId) => `No scheduled tasks in project ${projectId}.`,
     colName: () => "NAME",
@@ -122,6 +125,7 @@ export const scheduleZh: ScheduleText = {
     enabled: () => "开",
     disabled: () => "关",
     oneShot: () => "一次性",
+    sessionArchived: () => "会话已归档",
     newSession: () => "新建会话",
     empty: (projectId) => `Project ${projectId} 没有定时任务。`,
     colName: () => "名称",

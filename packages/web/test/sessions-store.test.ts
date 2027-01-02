@@ -217,7 +217,7 @@ const serverRecent = (
           ? -1
           : 0;
 
-const zeroCounts = (): SessionCategoryCounts => ({ active: 0, archived: 0 });
+const zeroCounts = (): SessionCategoryCounts => ({ active: 0, background: 0, archived: 0 });
 
 /** One page request as the batch endpoint carries it. */
 type BatchEntry = SessionBatchPageRequest;
@@ -323,7 +323,7 @@ function session(sessionId: string, over: Partial<SessionInfo> = {}): SessionInf
 const row = (sessionId: string, createdAt: string, agentId = "a1") =>
   session(sessionId, { agentId, createdAt, lastActiveAt: createdAt });
 
-const COUNTS = { active: 1, archived: 1 };
+const COUNTS = { active: 1, background: 0, archived: 1 };
 
 const page = (
   sessions: SessionInfo[],
@@ -332,7 +332,7 @@ const page = (
 ): SessionsResponse =>
   ({
     sessions,
-    counts: { active, archived: 0 },
+    counts: { active, background: 0, archived: 0 },
     ...(workspaceCounts === undefined ? {} : { workspaceCounts }),
   }) as SessionsResponse;
 

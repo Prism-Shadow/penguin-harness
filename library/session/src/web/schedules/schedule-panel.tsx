@@ -71,8 +71,12 @@ const REFRESH_MS = 30_000;
 
 /** The row's leading state glyph; an invalid file wears the info circle in the danger tone, its reason in the tooltip. */
 function StateGlyph({ item }: { item: ScheduleItem }) {
-  const glyph = scheduleGlyph(item.status);
-  const name = S.schedule.statusNames[item.status] ?? item.status;
+  // An armed task whose conversation is archived does not fire: it wears the pause.
+  const blocked = item.status === "active" && item.blockedReason !== undefined;
+  const glyph = blocked ? "pause" : scheduleGlyph(item.status);
+  const name = blocked
+    ? S.schedule.sessionArchived
+    : (S.schedule.statusNames[item.status] ?? item.status);
   const tone =
     glyph === "play" ? toneInk.success : glyph === "alert" ? toneInk.danger : toneInk.muted;
   // The state marks: a filled play for an armed task, pause bars, a check for the settled states.

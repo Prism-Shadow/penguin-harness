@@ -7,14 +7,15 @@
  * All agents of the project unless `--agent-id` narrows it (the API lists per agent, so
  * the command iterates GET /agents then per-agent sessions). Columns: short id (the
  * 8-hex tail the other session commands accept as a fragment), agent, title,
- * running/idle, last active, workspace tail. Archived sessions appear only with `-a`.
+ * running/idle, last active, workspace tail. Background and archived sessions appear only with
+ * `-a`, and their state says which they are.
  * `--days <n>` keeps sessions whose lastActiveAt falls within the last n calendar days
  * (today is day 1, so `--days 2` covers yesterday and today — the `cost --days`
  * calendar semantics); it combines with `-a` and `--json`.
  * Docs: /docs/cli § "penguin session ls".
  */
 import type { Command } from "commander";
-import type { SessionInfo, Messages } from "@prismshadow/penguin-server/cli";
+import type { SessionCategory, SessionInfo, Messages } from "@prismshadow/penguin-server/cli";
 import {
   resolveAgentId,
   resolveConnection,
@@ -66,7 +67,7 @@ export function registerLsCommand(session: Command, t: Messages): void {
         all.push(...(await listAgentSessions(client, projectId, agentId)));
       }
       const rows = all
-        .filter((s) => opts.all === true || !s.archived)
+        .filter((s) => opts.all === true || listCategory(s) === "active")
         .filter((s) => sinceMs === undefined || Date.parse(s.lastActiveAt) >= sinceMs)
         .sort(compareSessionActivity);
 
@@ -79,7 +80,11 @@ export function registerLsCommand(session: Command, t: Messages): void {
         return;
       }
       const stateText = (s: SessionInfo): string =>
-        s.status === "idle" ? t.ls.stateIdle() : t.ls.stateRunning();
+        [
+          s.status === "idle" ? t.ls.stateIdle() : t.ls.stateRunning(),
+          ...(listCategory(s) === "background" ? [t.ls.background()] : []),
+          ...(listCategory(s) === "archived" ? [t.ls.archived()] : []),
+        ].join(" · ");
       process.stdout.write(
         renderTable(
           [
@@ -101,6 +106,11 @@ export function registerLsCommand(session: Command, t: Messages): void {
         ),
       );
     });
+}
+
+/** The list a Session is in; a server from before `category` tells only archived from the rest. */
+function listCategory(s: SessionInfo): SessionCategory {
+  return s.category ?? (s.archived ? "archived" : "active");
 }
 
 /** Last path segment of the workspace (enough to tell rows apart at a glance). */

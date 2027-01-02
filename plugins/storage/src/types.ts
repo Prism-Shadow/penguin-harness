@@ -154,7 +154,7 @@ export interface StorageCleanupResult {
 }
 
 /** Which Sessions the Trace list holds, by the listing rule. */
-export type StorageSessionListing = "all" | "active" | "archived";
+export type StorageSessionListing = "all" | "active" | "background" | "archived";
 
 /** How the Trace list is ordered: largest first, or least recently active first. */
 export type StorageSessionSort = "size" | "age";
@@ -181,7 +181,8 @@ export interface StorageSessionRow {
   title: string | null;
   createdAt: string;
   lastActiveAt: string;
-  archived: boolean;
+  /** The list it is in: the sidebar, Background chats or Archived chats. */
+  listing: Exclude<StorageSessionListing, "all">;
   /** A Task, a compaction or queued input is under way: the page does not offer it. */
   running: boolean;
   /** Its Trace files' bytes, from the Trace index. */

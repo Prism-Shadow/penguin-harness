@@ -10,12 +10,12 @@
  * - Grouping by Workspace merges Agents on one path (newest Session first, newest group first),
  *   folds every temporary Workspace into one trailing group per machine, keeps one path on two
  *   machines apart, and keeps every row it is given in its group.
- * - A Session's list follows the server's `archived` (already the listing rule's answer): an
- *   archived row is the archive page's, every other row the sidebar's — a kept program's row
+ * - A Session's list follows the server's answer: an archived row is the archive page's, a
+ *   background row the background page's, every other row the sidebar's — a kept program's row
  *   included; a subagent or company Session is in no list, whatever its marks. The sidebar
  *   draws only its own rows, and never an organization's.
  * - The auto-opened "last conversation" is the most recently active row of the sidebar (ties by
- *   id), never an archived (a program's unkept run included), a subagent or a company one.
+ *   id), never an archived, a background, a subagent or a company one.
  * - A page fetched with one extra row reports whether the server has more, never showing it.
  * - Server counts sum per Workspace across Agents (recording which Agents hold each category)
  *   and stay apart per machine; the newest stamp per group survives aggregation.
@@ -282,6 +282,12 @@ describe("sessionCategory (the list a Session belongs to = the server's list fil
     expect(sessionCategory(session("/srv/a", at, { source: "cli" }))).toBe("active");
   });
 
+  it("lists a background Session apart from the archive, as the server says", () => {
+    const row = session("/srv/a", at, { source: "cli" });
+    expect(sessionCategory({ ...row, category: "background" })).toBe("background");
+    expect(isSidebarRow({ ...row, category: "background" })).toBe(false);
+  });
+
   it.each(["user", "api", "schedule", "cli"] as const)(
     "lists an archived %s Session on the archive page",
     (source) => {
@@ -370,7 +376,7 @@ describe("splitPage (limit+1 fetch trick)", () => {
 });
 
 describe("aggregateWorkspaceCounts (per-group exact server share)", () => {
-  const zero = { active: 0, archived: 0 };
+  const zero = { active: 0, background: 0, archived: 0 };
 
   it("sums each Workspace path across Agents and records which Agents hold each category", () => {
     const byAgent = new Map<string, Record<string, SessionCategoryCounts>>([
@@ -385,12 +391,12 @@ describe("aggregateWorkspaceCounts (per-group exact server share)", () => {
     ]);
     const groups = aggregateWorkspaceCounts(byAgent);
     expect(groups.get("/srv/alpha")).toEqual({
-      totals: { active: 3, archived: 2 },
-      agents: { active: ["agent_a", "agent_b"], archived: ["agent_b"] },
+      totals: { active: 3, background: 0, archived: 2 },
+      agents: { active: ["agent_a", "agent_b"], background: [], archived: ["agent_b"] },
     });
     expect(groups.get("/srv/beta")).toEqual({
       totals: { ...zero, archived: 3 },
-      agents: { active: [], archived: ["agent_a"] },
+      agents: { active: [], background: [], archived: ["agent_a"] },
     });
     // A group only in another Workspace never appears — its content can't surface elsewhere.
     expect(groups.has("/srv/gamma")).toBe(false);
@@ -410,7 +416,7 @@ describe("aggregateWorkspaceCounts (per-group exact server share)", () => {
     expect(groups.size).toBe(1);
     expect(groups.get(TEMP_WORKSPACE_GROUP_KEY)).toEqual({
       totals: { ...zero, active: 3, archived: 1 },
-      agents: { active: ["agent_a"], archived: ["agent_a"] },
+      agents: { active: ["agent_a"], background: [], archived: ["agent_a"] },
     });
   });
 
@@ -605,10 +611,10 @@ describe("aggregateWorkspaceLatest (per-group newest-Session stamp)", () => {
 });
 
 describe("completeWorkspaceGroups (every Workspace counted with a conversation is a group, placed by recency)", () => {
-  const zero = { active: 0, archived: 0 };
+  const zero = { active: 0, background: 0, archived: 0 };
   const counted = (totals: Partial<SessionCategoryCounts>) => ({
     totals: { ...zero, ...totals },
-    agents: { active: [], archived: [] },
+    agents: { active: [], background: [], archived: [] },
   });
 
   it("reads a machine-qualified count key as that machine's directory, not as a path", () => {

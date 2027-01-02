@@ -11,7 +11,8 @@
  * - Given an already archived conversation, an unkept `api` Session, a subagent Session and an
  *   organization's Session in A, none is counted or changed.
  * - Given a program's Session the user kept in A, it is archived again.
- * - Given a running conversation in A, it is archived and still running afterwards.
+ * - Given a running conversation in A, the archive is a 409 `session_running` that archives none of
+ *   the group; with `stop`, its run is stopped and the group archived.
  * - Given an archive, each archived Session is announced once as `session_archived` to the
  *   Project's owner and members and to nobody else; a Workspace with nothing active answers
  *   `done: 0` and announces nothing.
@@ -181,9 +182,10 @@ describe("POST /api/projects/:projectId/sessions/archive", () => {
     expect(await listed(AGENT, "archived", a)).toEqual([kept]);
   });
 
-  it("archives a running conversation without stopping it", async () => {
+  it("asks before it stops a running conversation, and archives all of the group once told to", async () => {
     const a = "/tmp/wsarch-running";
     const running = await seed(a);
+    const idle = await seed(a);
     t.deps.manager.adopt(
       t.deps.sessionsRepo.findById(running)!,
       fakeSession(running, {
@@ -196,11 +198,19 @@ describe("POST /api/projects/:projectId/sessions/archive", () => {
     await t.deps.manager.startTask(running, [userText("long job")]);
     await waitFor(() => t.deps.manager.statusOf(running) === "running");
 
-    expect(await archived(owner, a)).toBe(1);
+    const refused = await archive(owner, { workspaceGroup: a });
+    expect(refused.status).toBe(409);
+    expect(((await refused.json()) as { error: unknown }).error).toMatchObject({
+      code: "session_running",
+      details: { running: "1" },
+    });
     expect(t.deps.manager.statusOf(running)).toBe("running");
-    expect(await listed(AGENT, "archived", a)).toEqual([running]);
-    t.deps.manager.abortTask(running);
-    await waitFor(() => t.deps.manager.statusOf(running) !== "running");
+    expect(await listed(AGENT, "archived", a)).toEqual([]);
+
+    const stopped = await archive(owner, { workspaceGroup: a, stop: true });
+    expect((await stopped.json()) as SessionsArchiveResponse).toEqual({ done: 2 });
+    expect(t.deps.manager.statusOf(running)).toBe("idle");
+    expect(await listed(AGENT, "archived", a)).toEqual([running, idle].sort());
   });
 
   it("announces each archived Session once to the owner and members and to nobody else", async () => {
@@ -264,10 +274,10 @@ describe("POST /api/projects/:projectId/sessions/archive", () => {
       );
       return ((await res.json()) as SessionsResponse).workspaceCounts?.[a];
     };
-    expect(await counts()).toEqual({ active: 0, archived: 2 });
+    expect(await counts()).toEqual({ active: 0, background: 0, archived: 2 });
 
     expect((await owner.patch(`/api/sessions/${first}`, { archived: false })).status).toBe(200);
-    expect(await counts()).toEqual({ active: 1, archived: 1 });
+    expect(await counts()).toEqual({ active: 1, background: 0, archived: 1 });
   });
 
   it("archives the temporary Workspaces' conversations for `temp`, and no named Workspace's", async () => {

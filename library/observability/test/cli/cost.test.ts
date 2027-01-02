@@ -37,6 +37,7 @@ const en: CostMessages = {
     httpError: (status, code, message) => `http error ${status} ${code} ${message}`,
     noDefaultModel: () => "no default model",
     modelCredentialMissing: () => "no api key",
+    sessionArchived: () => "archived",
     sessionNotFound: (ref, projectId) => `no session ${ref} in ${projectId}`,
     sessionAmbiguous: (ref, candidates) => `session ${ref} is ambiguous: ${candidates.join(", ")}`,
     streamLost: (detail) => `stream lost: ${detail}`,

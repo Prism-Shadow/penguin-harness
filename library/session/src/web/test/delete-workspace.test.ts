@@ -99,13 +99,13 @@ describe("deleting a Workspace group", () => {
         method: "POST",
         machine: MACHINE,
         path: "/api/projects/p/sessions/archive",
-        body: { workspaceGroup: "/srv/app" },
+        body: { workspaceGroup: "/srv/app", stop: true },
       },
       {
         method: "POST",
         machine: MACHINE,
         path: "/api/projects/p/sessions/archive",
-        body: { workspaceGroup: "temp" },
+        body: { workspaceGroup: "temp", stop: true },
       },
     ]);
   });

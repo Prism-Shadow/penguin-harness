@@ -47,6 +47,7 @@ export type HostSettingsSectionKey =
   | "general"
   | "appearance"
   | "shortcuts"
+  | "background"
   | "archived"
   | "account"
   | "proxy"
@@ -94,8 +95,9 @@ const SECTION_RULES: readonly SectionRule[] = [
   { key: "appearance", group: "personal", order: 30, visible: () => true },
   // Keyboard shortcuts are the account's, and apply in every session of it.
   { key: "shortcuts", group: "personal", order: 40, visible: () => true },
-  // The conversations not in the sidebar — archived by hand, or opened by a program and not
-  // kept — across every Project the user can open: theirs in every session.
+  // The conversations not in the sidebar, across every Project the user can open: those a program
+  // opened and nobody kept, and those archived by hand. Theirs in every session.
+  { key: "background", group: "personal", order: 45, visible: () => true },
   { key: "archived", group: "personal", order: 50, visible: () => true },
   // The desktop shell's own window has no password to change; a password-established
   // session against the same server still does. Same predicate as the old menu row.

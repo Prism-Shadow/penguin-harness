@@ -30,7 +30,7 @@ const P = "password123";
 
 /** One group's block in the sidebar, located by its label. */
 const groupBlock = (sidebar, label) =>
-  sidebar.locator('div[class*="relative pt-2.5"]').filter({ hasText: label });
+  sidebar.locator('div[class^="relative pt-"]').filter({ hasText: label });
 
 test("a Workspace formed by its conversations is renamed, deleted, and comes back when one is unarchived", async ({
   page,
@@ -84,7 +84,8 @@ test("a Workspace formed by its conversations is renamed, deleted, and comes bac
 
   const openMenu = async (label) => {
     const block = groupBlock(sidebar, label);
-    await block.hover();
+    // The heading shows its menu while the pointer is on it, not on the rows below.
+    await block.getByText(label, { exact: true }).hover();
     await block.getByRole("button", { name: "工作区选项" }).click();
   };
 

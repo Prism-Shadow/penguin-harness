@@ -3,7 +3,7 @@
  * Sessions of the Projects the user can open, by size or by last activity, the choice, and the
  * delete — the archive page's batch delete, the one way a Session is deleted.
  *
- * - The list is read for the filters (an Agent, archived or not, last active more than N days
+ * - The list is read for the filters (an Agent, which list it is in, last active more than N days
  *   ago, the order); only the newest read lands, and the rows shown stay until it does. The
  *   server lists at most 500 and says when more matched.
  * - A running Session is listed but cannot be chosen. A read that opens with everything chosen

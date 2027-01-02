@@ -113,7 +113,7 @@ export function PagedDialog<K extends string>({
           ref={railRef}
           label={title}
           orientation="responsive"
-          className="shrink-0 border-b border-line-muted p-2 sm:w-44 sm:overflow-y-auto sm:border-b-0 sm:border-r sm:p-3"
+          className="shrink-0 border-b border-line-muted p-2 sm:w-52 sm:overflow-y-auto sm:border-b-0 sm:border-r sm:p-3"
         >
           {groups.map((group) => (
             <div key={group.key} className="contents sm:mt-3 sm:block sm:first:mt-0">

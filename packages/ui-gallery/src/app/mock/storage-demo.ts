@@ -289,7 +289,7 @@ function build(store: DemoStore): StorageDemo {
       title,
       createdAt: ago(days + 2),
       lastActiveAt: ago(days),
-      archived: days > 30,
+      listing: days > 30 ? "archived" : "active",
       running: false,
       traceBytes: sizeOf(`s-x${i + 1}`, 180 * MB),
       ...(i % 3 === 0 ? {} : { scratchpadBytes: sizeOf(`p-x${i + 1}`, 90 * MB) }),
@@ -470,7 +470,7 @@ function rowOf(store: DemoStore, demo: StorageDemo, s: SessionInfo): StorageSess
     title: s.title ?? null,
     createdAt: s.createdAt,
     lastActiveAt: s.lastActiveAt,
-    archived: s.archived === true,
+    listing: s.category ?? "active",
     running: s.status !== "idle",
     traceBytes: sizeOf(s.sessionId, 140 * MB),
     ...(s.hasTrace ? { scratchpadBytes: sizeOf(`p-${s.sessionId}`, 60 * MB) } : {}),
@@ -492,7 +492,7 @@ export function storageSessions(store: DemoStore, query: URLSearchParams): Stora
     (row) =>
       (projectId === null || row.projectId === projectId) &&
       (agentId === null || row.agentId === agentId) &&
-      (listing === "all" || (listing === "archived") === row.archived) &&
+      (listing === "all" || listing === row.listing) &&
       (before === null || Date.parse(row.lastActiveAt) < before),
   );
   const size = (row: StorageSessionRow) => row.traceBytes + (row.scratchpadBytes ?? 0);

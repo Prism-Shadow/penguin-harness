@@ -3,8 +3,8 @@
  * user's two marks, so nothing on disk is rewritten to move a Session between lists.
  *
  * - A person's conversation is active until the user archives it.
- * - A Session a program opened (api / schedule / cli) is archived with nothing written.
- * - Once the user unarchives it (the keep mark), it is active; archived again, it is archived.
+ * - A Session a program opened (api / schedule / cli) is in the background with nothing written.
+ * - Once the user keeps it, it is active; once the user archives it, it is archived.
  * - A subagent or company Session is in no list, whatever marks its row carries.
  * - A row whose Trace has not been read yet (no source known) is active, as a person's would be.
  */
@@ -23,11 +23,10 @@ describe("the listing rule", () => {
   });
 
   it.each(["api", "schedule", "cli"] as const)(
-    "files a %s Session away with nothing written, until the user keeps it",
+    "lists a %s Session in the background until the user keeps or archives it",
     (source) => {
-      expect(listCategory(source, unmarked)).toBe("archived");
+      expect(listCategory(source, unmarked)).toBe("background");
       expect(listCategory(source, kept)).toBe("active");
-      // Archived again by the user: the archive mark replaced the keep mark.
       expect(listCategory(source, archived)).toBe("archived");
     },
   );

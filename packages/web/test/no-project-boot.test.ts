@@ -54,7 +54,7 @@ function server(listed: () => (typeof PROJECT)[]) {
           agentId,
           ok: true,
           sessions: [],
-          counts: { active: 0, archived: 0 },
+          counts: { active: 0, background: 0, archived: 0 },
         })),
       });
     }

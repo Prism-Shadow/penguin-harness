@@ -51,8 +51,11 @@ export type {
   RunStart,
   RuntimeEntry,
   RuntimeSession,
+  SessionAttachment,
   RuntimeSubagentResolution,
   SessionBackgroundTasks,
+  SessionHolder,
+  SessionHoldTable,
   SwitchModelOpts,
 } from "./session.js";
 export type {
@@ -66,6 +69,7 @@ export type {
   SessionServerEvent,
   SessionCreatedEvent,
   SessionArchivedEvent,
+  SessionAttachmentEvent,
   SessionDeletedEvent,
   SessionTitleEvent,
   SessionStateEvent,

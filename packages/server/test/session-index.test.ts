@@ -511,8 +511,8 @@ describe("session-index", () => {
       });
       const counted = await list(`?order=activity&limit=1&before=${below}&counts=1${scope}`);
       expect(counted.sessions.map((s) => s.sessionId)).toEqual(["session-act-a4"]);
-      expect(counted.counts).toEqual({ active: 5, archived: 1 });
-      expect(counted.workspaceCounts?.[alpha]).toEqual({ active: 4, archived: 1 });
+      expect(counted.counts).toEqual({ active: 5, background: 0, archived: 1 });
+      expect(counted.workspaceCounts?.[alpha]).toEqual({ active: 4, background: 0, archived: 1 });
       // Groups are still placed by their newest CREATION, not by the walk's first row.
       expect(counted.workspaceLatest).toEqual({
         [alpha]: "2026-07-05T08:00:00.000Z",

@@ -1,7 +1,9 @@
 /**
- * The archive page's state (Settings › Archived chats): the groups the server counts, the rows
+ * The state of the two pages of conversations that are not in the sidebar — Settings › Archived
+ * chats and › Background chats, one store each (`list`): the groups the server counts, the rows
  * each shown group has loaded, the selection, and the actions that move Sessions out of the
- * archive — unarchive, which returns them to the sidebar, and delete.
+ * list — unarchive, which takes them into the sidebar, archive (the background page's), which
+ * first asks when some are at work, and delete.
  *
  * - The groups come first (one request, with their counts); then each shown group's first page.
  *   Groups show twenty at a time, and a group shows one page of ten rows at a time
@@ -35,6 +37,7 @@ import type { Failure } from "@prismshadow/penguin-ui";
 import type {
   ArchivedSessionGroup,
   ArchivedSessionGroupsResponse,
+  ArchivedSessionList,
   ArchivedSessionSource,
   ArchivedSessionsBatch,
   ArchivedSessionsQuery,
@@ -45,6 +48,7 @@ import type {
 import * as api from "@prismshadow/penguin-web/internal";
 import { isPageSource } from "@prismshadow/amsp/records";
 import {
+  ApiError,
   apiErrorText,
   activityKeyOf,
   failureOf,
@@ -224,12 +228,6 @@ export function targetCount(state: ArchiveState, target: ArchiveTarget): number 
   return target.kind === "ids" ? target.ids.length : selectedCount(state);
 }
 
-const query = (filters: ArchiveFilters): ArchivedSessionsQuery => ({
-  ...(filters.q.trim() !== "" ? { q: filters.q.trim() } : {}),
-  ...(filters.source !== null ? { source: filters.source } : {}),
-  ...(filters.projectId !== null ? { projectId: filters.projectId } : {}),
-});
-
 export interface ArchiveStoreState extends ArchiveState {
   /** Reads everything again under `filters` (a new query or filter starts over). */
   load: (filters: ArchiveFilters) => Promise<void>;
@@ -247,6 +245,11 @@ export interface ArchiveStoreState extends ArchiveState {
   toggleGroup: (key: string) => void;
   clearSelection: () => void;
   unarchive: (target: ArchiveTarget) => Promise<boolean>;
+  /**
+   * Archives the target. Sessions at work are not stopped unasked: without `stop` the answer is
+   * how many of them are at work and those stay, the rest archived; with it, all are stopped.
+   */
+  archive: (target: ArchiveTarget, stop?: boolean) => Promise<{ done: boolean; running: number }>;
   remove: (target: ArchiveTarget) => Promise<boolean>;
   /**
    * Hears the user channel: a change to what the archive lists refreshes the page soon; a run
@@ -264,7 +267,7 @@ export interface ArchiveStoreState extends ArchiveState {
 export function touchesArchive(ev: ServerEvent): boolean {
   if (ev.type === "machine_event") return touchesArchive(ev.event);
   if (ev.type === "session_archived" || ev.type === "session_deleted") return true;
-  // What a program opens is archived from the start: it may be one of this page's rows now.
+  // What a program opens is in the background from the start: it may be one of the rows now.
   return (
     ev.type === "session_created" &&
     (ev.source === "api" ||
@@ -277,7 +280,15 @@ export function touchesArchive(ev: ServerEvent): boolean {
 
 export function createArchiveStore(
   onError: (message: string, error: unknown) => void = () => undefined,
+  list: ArchivedSessionList = "archived",
 ) {
+  const query = (filters: ArchiveFilters): ArchivedSessionsQuery => ({
+    ...(list === "archived" ? {} : { list }),
+    ...(filters.q.trim() !== "" ? { q: filters.q.trim() } : {}),
+    ...(filters.source !== null ? { source: filters.source } : {}),
+    ...(filters.projectId !== null ? { projectId: filters.projectId } : {}),
+  });
+  const LIST_FAILURE = { what: `${list} conversations could not be listed` };
   /** Invalidates the answers of a read (a load or a refresh) that a newer one replaced. */
   let gen = 0;
   /** Invalidates a page turn's answer: only a new query or filter, or the page closing, does. */
@@ -356,9 +367,7 @@ export function createArchiveStore(
               if (g !== gen) return;
               const now = get().rows.get(key);
               if (now !== undefined) setRows(key, { ...now, loading: false });
-              set({
-                error: failureOf(err, { what: "archived conversations could not be listed" }),
-              });
+              set({ error: failureOf(err, LIST_FAILURE) });
             }
           });
         }),
@@ -417,7 +426,7 @@ export function createArchiveStore(
         local = await api.listArchivedSessionGroups(filters, "here");
       } catch (err) {
         if (g !== gen) return;
-        set({ error: failureOf(err, { what: "archived conversations could not be listed" }) });
+        set({ error: failureOf(err, LIST_FAILURE) });
         if (get().groups === null) set({ groups: [], total: 0 });
         return;
       }
@@ -690,6 +699,34 @@ export function createArchiveStore(
       clearSelection: () => set({ selection: NO_SELECTION }),
 
       unarchive: (target) => act(target, (batch) => api.unarchiveSessions(batch)),
+
+      archive: async (target, stop = false) => {
+        set({ busy: true });
+        let running = 0;
+        try {
+          const held = heldIds(target);
+          for (const batch of batchesOf(target)) {
+            try {
+              await api.archiveSessions({ ...batch, ...(stop ? { stop: true } : {}) });
+            } catch (err) {
+              // That batch has some at work and none of it was archived: the caller asks once for
+              // all of them, and acts again on what is still chosen.
+              if (!(err instanceof ApiError) || err.code !== "session_running" || stop) throw err;
+              running += Number(err.details?.running ?? 1);
+            }
+          }
+          if (running > 0) return { done: false, running };
+          dropRows(held);
+          if (target.kind === "selection") set({ selection: NO_SELECTION });
+          return { done: true, running: 0 };
+        } catch (err) {
+          onError(apiErrorText(err), err);
+          return { done: false, running: 0 };
+        } finally {
+          set({ busy: false });
+          await get().refresh();
+        }
+      },
 
       // A delete that left files on disk names them; the Sessions are deleted either way.
       remove: (target) =>

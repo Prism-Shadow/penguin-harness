@@ -33,7 +33,10 @@ import type {
   ModelRefDto,
   PendingFollowUpInfo,
   PendingSteeringInfo,
+  SessionAttachment,
   SessionBackgroundTasks,
+  SessionCategory,
+  SessionHolder,
   SessionInfo,
   SessionResponse,
   SessionSandbox,
@@ -51,7 +54,9 @@ export type {
   ModelRefDto,
   PendingFollowUpInfo,
   PendingSteeringInfo,
+  SessionAttachment,
   SessionBackgroundTasks,
+  SessionHolder,
   SessionInfo,
   SessionResponse,
   SessionSandbox,
@@ -129,7 +134,12 @@ export abstract class SessionDrivers {
 export interface RunStarter {
   startQueuedFollowUp(sessionId: string): Promise<void>;
   startBackgroundNoticeTask(sessionId: string): Promise<void>;
+  /** Who holds the Session changed (a hold can end after the generation that took it is gone). */
+  holdChanged?(sessionId: string): void;
 }
+
+/** The holds on Sessions, by Session id: each open waiting stream's token and who it is. */
+export type SessionHoldTable = Map<string, Map<string, SessionHolder | null>>;
 
 /** AgentState: the mechanism AgentStateStore implements — the Session runtime's in-memory state, data only. */
 @Interface()
@@ -141,6 +151,8 @@ export abstract class AgentState {
   abstract readonly deletingAgents: Set<string>;
   abstract readonly deletingSessions: Set<string>;
   abstract readonly agentGenerations: Map<string, number>;
+  /** Who holds which Session (the platform library's session-holds.ts); absent on a state an older generation made. */
+  abstract holds?: SessionHoldTable;
   /** The live fragment log. */
   abstract readonly liveTail: LiveTail;
   /** The generation working on this state right now; every generation points it at itself when it takes the state over. */
@@ -539,6 +551,8 @@ export interface ScheduleEntry {
   def: ScheduleDefinition;
   state: ScheduleStateRow;
   queued: boolean;
+  /** The Session it is bound to is archived: its fires are skipped until that is unarchived. */
+  sessionArchived?: boolean;
 }
 
 /** SessionOrigins: the mechanism SessionSources implements. */

@@ -63,7 +63,9 @@ penguin run -m <message> [options]
 | `--json` | 打印最终的 `{sessionId, status, text}` 对象，取代渲染后的流。`status` 取 `completed`、`aborted` 或 `failed`；失败的 Task 另附 `error: {code, message}`，取自结束它的那条记录。`text` 拼接主 Session 的 助手文本消息，压缩摘要不计在内；运行继续到后台回报开启的 Task 时，`text` 取最后这个 Task 的文本。 | — |
 | `--server <url>` | 目标服务器；见[服务器连接](#服务器连接)。 | — |
 
-`run` 创建的每个 Session 都是 CLI 会话（`source: "cli"`），按规则归档：Web App 把它列在[设置 › 已归档对话](/settings#已归档对话)中，而不是 Agent 的对话之间，在那里取消归档后它会留在侧边栏。同样，取消归档之前，`penguin session ls` 只有加 `-a` 才显示它。`penguin chat` 创建的是普通对话。旧版评估 Skill 传入的 `--source benchmark` 仍被接受，但会被忽略并给出提示。
+`run` 创建的每个 Session 都是 CLI 会话（`source: "cli"`），是后台对话：Web App 把它列在[设置 › 后台对话](/settings#后台对话)中，而不是 Agent 的对话之间，在那里选择**在侧栏显示**后它进入侧边栏。同样，在此之前 `penguin session ls` 只有加 `-a` 才显示它。`run` 等待期间持有这个 Session：Session 是附着的，若 `run` 在某段对话里启动，就附着于那段对话；`run` 结束或让出后，Session 变为分离。带 `--background` 时从一开始就是分离的。
+
+`run` 等待时，会在回答之前打印一行 `session <session_id>`，启动它的一方在运行期间就能指明这个 Session。`--json` 不打印这一行。`penguin chat` 创建的是普通对话。旧版评估 Skill 传入的 `--source benchmark` 仍被接受，但会被忽略并给出提示。
 
 `--timeout` 到时后，`run` 打印目前已渲染的内容和一行暗色的仍在运行提示（附 session id），然后退出 0，不中止 Task。`--json` 下则打印 `{sessionId, status: "running", text}`。`--timeout 0` 在 POST 完成后立即返回，`--json` 下打印 `{sessionId, status: "running"}`，不含 `text`。对目标模式运行，最终 JSON 对象里的 `status` 就是目标结果。
 
@@ -154,7 +156,7 @@ penguin session subagents [session_id] [options]
 
 ### penguin session ls
 
-列出 Project 的 Session，按最近活跃时间倒序，默认覆盖所有 Agent，用 `--agent-id` 可只看一个。子 Agent 与公司模式的 Session 不在其中，它们由父会话的 Agent 面板和公司模式打开。各列依次为：短 id（即 8 位十六进制尾部，其他命令可以把它当作片段使用）、Agent、标题、运行中/空闲、最近活跃时间和 Workspace 路径的末段。已归档的 Session 只有加 `-a` 才显示：包括你归档的，以及在 Web App 中取消归档之前由程序打开的 Session，例如 `run` 创建的 Session、Agent API 的会话和定时任务新开的 Session。
+列出 Project 的 Session，按最近活跃时间倒序，默认覆盖所有 Agent，用 `--agent-id` 可只看一个。子 Agent 与公司模式的 Session 不在其中，它们由父会话的 Agent 面板和公司模式打开。各列依次为：短 id（即 8 位十六进制尾部，其他命令可以把它当作片段使用）、Agent、标题、运行中/空闲、最近活跃时间和 Workspace 路径的末段。有两类只有加 `-a` 才显示，状态列会写明是哪一类：`background`，由程序打开、你还没有放进侧边栏的 Session，例如 `run` 创建的 Session、Agent API 的会话和定时任务新开的 Session；`archived`，你归档的 Session。已归档的 Session 不会运行：在其中执行 `session input`、`run --session` 或 `chat --resume` 会失败并说明原因。
 
 ```bash
 penguin session ls [options]
@@ -163,7 +165,7 @@ penguin session ls [options]
 | 选项 | 说明 | 默认值 |
 | --- | --- | --- |
 | `--project-id <id>` / `--agent-id <id>` | 范围。不带 `--agent-id` 时列出 Project 的所有 Agent。 | 见[全局约定](#全局约定) |
-| `-a, --all` | 包含已归档的 Session。 | — |
+| `-a, --all` | 包含后台与已归档的 Session。 | — |
 | `--days <n>` | 只列出最近 n 个自然日内有活动的 Session。今天算第 1 天，所以 `--days 2` 覆盖昨天和今天，与 `cost --days` 一致。可与 `-a` 和 `--json` 组合。 | — |
 | `--json` / `--server <url>` | 见[全局约定](#全局约定)。 | — |
 
@@ -448,7 +450,7 @@ penguin schedule update <name> [options]
 penguin schedule rm <name> [--project-id <id>] [--agent-id <id>] [--json] [--server <url>]
 ```
 
-`penguin schedule ls` 列出所有 Agent 的定时任务，用 `--agent-id` 可只看一个。各列为：Agent、名称、是否启用、开始时间、周期（一次性任务显示 `once`）、目标（绑定的 Session 短 id，或 `new session`）、上次触发时间，以及每个非 active 状态的标记（`expired`、`done`、`missed` 或 `invalid`）。无法解析的定时任务文件也会列出，并标记 `invalid`。已完成、已错过和已过期的任务会由服务端归档，随即从列表中消失，见[结束的任务会归档](/schedules#结束的任务会归档)。
+`penguin schedule ls` 列出所有 Agent 的定时任务，用 `--agent-id` 可只看一个。各列为：Agent、名称、是否启用、开始时间、周期（一次性任务显示 `once`）、目标（绑定的 Session 短 id，或 `new session`）、上次触发时间，以及每个非 active 状态的标记（`expired`、`done`、`missed` 或 `invalid`）；绑定的 Session 已归档、任务因此跳过触发时也会标明。无法解析的定时任务文件也会列出，并标记 `invalid`。已完成、已错过和已过期的任务会由服务端归档，随即从列表中消失，见[结束的任务会归档](/schedules#结束的任务会归档)。
 
 `add`、`update` 和 `rm` 走 API，由 API 写入定时任务的 TOML 文件。文件始终是唯一事实来源，CLI 是经过校验的写入方——模型配置和 vault 都遵循这一模式：更新经由系统接口，校验发生在接口层，手工编辑依然可行。API 错误原样打印，Agent 立即得到校验结果，不必像手工编辑那样等下一轮对账。
 

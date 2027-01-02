@@ -71,6 +71,9 @@ export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSea
   /** Session pending delete confirmation (null = none). */
   const [deletingSession, setDeletingSession] = useState<SessionInfo | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
+  /** A Session at work whose archive waits for the user's word that it may be stopped (null = none). */
+  const [archivingSession, setArchivingSession] = useState<SessionInfo | null>(null);
+  const [archivingBusy, setArchivingBusy] = useState(false);
   /** Parked draft conversation pending delete confirmation (null = none). */
   const [deletingDraft, setDeletingDraft] = useState<DraftSessionEntry | null>(null);
   /** Parked draft conversations of this user × Project, newest first (reactive module store). */
@@ -104,6 +107,10 @@ export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSea
     setDeletingSession,
     deletingBusy,
     setDeletingBusy,
+    archivingSession,
+    setArchivingSession,
+    archivingBusy,
+    setArchivingBusy,
     deletingDraft,
     setDeletingDraft,
     draftEntries,

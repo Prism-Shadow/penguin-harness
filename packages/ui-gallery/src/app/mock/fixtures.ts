@@ -112,6 +112,17 @@ import {
 import type { Lang } from "./types";
 import type { ModelRef } from "./transcripts";
 
+/** The list fields of a Session the user archived, and of a program's Session nobody kept. */
+export const ARCHIVED = {
+  archived: true,
+  category: "archived",
+  attachment: "archived",
+} as const satisfies Partial<SessionInfo>;
+const BACKGROUND = {
+  category: "background",
+  attachment: "detached",
+} as const satisfies Partial<SessionInfo>;
+
 // ---------------------------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------------------------
@@ -798,14 +809,12 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
       IDS.agents.docs,
       L("迁移旧索引", "Migrate the old index"),
       ago(20),
-      {
-        archived: true,
-      },
+      ARCHIVED,
     ),
-    // A program's Session nobody kept: archived by the listing rule.
+    // A program's Session nobody kept: a background conversation.
     session(IDS.sessions.schedule, IDS.agents.docs, L("每晚同步", "Nightly sync"), ago(0, 420), {
       source: "schedule",
-      archived: true,
+      ...BACKGROUND,
     }),
     session(
       IDS.sessions.subagent,
@@ -822,13 +831,13 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
       L("评估 CASE-001", "Evaluate CASE-001"),
       ago(3),
       {
-        // A Test Session the evaluation launched through `penguin run`: archived until kept.
+        // A Test Session the evaluation launched through `penguin run`: in the background until kept.
         source: "cli",
-        archived: true,
+        ...BACKGROUND,
         workspace: `/home/demo/.penguin/data/projects/${IDS.project}/agents/${IDS.agents.docs}/workspaces/case-001`,
       },
     ),
-    // A `penguin run` Session the user unarchived: kept in the sidebar, wearing its CLI glyph.
+    // A `penguin run` Session the user took into the sidebar: kept in the sidebar, wearing its CLI glyph.
     session(
       IDS.sessions.kept,
       IDS.agents.docs,
@@ -882,7 +891,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
       lastActiveAt: iso(rsi.endedAt),
     }),
     // Its evaluator subagents, which its tool cards open, and the Test Sessions they ran with
-    // `penguin run`: CLI Sessions, archived until kept.
+    // `penguin run`: CLI Sessions, in the background until kept.
     ...IDS.sessions.evaluators.map((id, i) =>
       session(id, IDS.agents.general, rsiEvaluatorTitle(lang, i), rsi.startedAt + 54_000, {
         workspace: RSI_WORKSPACE,
@@ -894,7 +903,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
       session(id, IDS.agents.docs, rsiTestTitle(lang, i), rsi.startedAt + 61_000, {
         workspace: rsiTestWorkspace(i),
         source: "cli",
-        archived: true,
+        ...BACKGROUND,
         lastActiveAt: iso(rsi.startedAt + 61_000 + RSI_ROUND.cases[i]!.after.durationMs),
       }),
     ),

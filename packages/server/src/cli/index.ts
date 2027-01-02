@@ -137,6 +137,7 @@ export type {
   PluginCliCommandsResponse,
   PluginLibraryResponse,
   SessionCreateResponse,
+  SessionCategory,
   SessionInfo,
   SessionResponse,
   SessionsResponse,

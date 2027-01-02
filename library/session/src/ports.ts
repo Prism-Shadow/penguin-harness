@@ -9,6 +9,7 @@ import type {
   ModelRefDto,
   RuntimeSession,
   SessionBackgroundTasks,
+  SessionHolder,
   SessionStatus,
 } from "./session.js";
 import type { SessionRow } from "./repos/sessions.js";
@@ -19,6 +20,7 @@ export type {
   ProjectSummary,
   SessionApprovalsEvent,
   SessionArchivedEvent,
+  SessionAttachmentEvent,
   SessionBackgroundEvent,
   SessionCreatedEvent,
   SessionDeletedEvent,
@@ -43,6 +45,10 @@ export abstract class SessionRuntimes {
   abstract pendingFollowUpCount(sessionId: string): number;
   abstract backgroundTasksOf(sessionId: string): SessionBackgroundTasks | undefined;
   abstract pendingModel(sessionId: string): ModelRefDto | undefined;
+  /** Whether a command that waits for the Session holds it right now. */
+  abstract isHeld(sessionId: string): boolean;
+  /** The conversation whose command holds it; null when nobody does, or a person's own terminal. */
+  abstract holderOf(sessionId: string): SessionHolder | null;
   abstract noticeModelConfigEdit(projectId: string): Promise<void>;
 }
 

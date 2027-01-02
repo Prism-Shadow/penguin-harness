@@ -354,7 +354,7 @@ A value above the model's window is accepted, with a note that the window's size
 
 ## Organize the conversation list
 
-The sidebar lists the Project's active conversations. Archived ones, including the conversations a program opens, are listed under [Settings › Archived chats](/settings#archived-chats) instead; see [Archived conversations](#archived-conversations). **Search chats** filters the titles of the conversations already loaded.
+The sidebar lists the Project's active conversations. The ones a program opens are listed under [Settings › Background chats](/settings#background-chats), and the ones you put away under [Settings › Archived chats](/settings#archived-chats); see [Attached, detached and archived conversations](#attached-detached-and-archived-conversations). **Search chats** filters the titles of the conversations already loaded.
 
 In **List options** (the sliders icon at the top of the list):
 
@@ -371,7 +371,7 @@ A group shows ten conversations at a time. **Show N more chats** reveals ten mor
 
 - Point at a row to swap its last-active time for two buttons: **Archive** and **More** (…). Tabbing to either one shows it too.
 - Right-click the row, long-press it on a touch screen, press Shift+F10, or select **More** to open its menu: **Pin**, **Rename chat**, **Remote control** (see [Remote control](/remote-control)), **Archive**, **Copy Session ID** and **Delete chat**. Esc, a click elsewhere or scrolling the list closes it.
-- **Archive** moves the conversation out of the sidebar to [Archived chats](/settings#archived-chats). Every row in the sidebar is an active conversation, so there is no **Unarchive** here. A conversation on a connected machine has no **Archive**: the Archived chats page lists this server's conversations only.
+- **Archive** moves the conversation out of the sidebar to [Archived chats](/settings#archived-chats), and the conversation runs no more. If it is working, you are asked first, and its run is stopped. Every row in the sidebar is an active conversation, so there is no **Unarchive** here. A conversation on a connected machine has no **Archive**: the Archived chats page lists this server's conversations only.
 - **Delete chat** asks for confirmation. Deleting removes the conversation's messages and Trace for good, along with its subagent Sessions.
 
 The right-click menu replaces the browser's own menu only on conversation rows and in the Files panel. A pinned conversation sorts to the top of its group, and pins are remembered per Project in the browser.
@@ -388,25 +388,36 @@ The right-click menu replaces the browser's own menu only on conversation rows a
 | Pin | The conversation is pinned |
 | Remote control icon | A messaging connection is enabled for the conversation |
 | Alarm clock | A scheduled task bound to the conversation will still fire; see [Scheduled tasks](/schedules) |
-| Plug, calendar or `>_` prompt | A conversation a program opened, in the sidebar because you unarchived it: what opened it, the Agent API, a scheduled task's run or `penguin run`. Point at the mark to see which |
+| Plug, calendar or `>_` prompt | A conversation a program opened, in the sidebar because you kept it there: what opened it, the Agent API, a scheduled task's run or `penguin run`. Point at the mark to see which |
 
 The background-task mark does not depend on the others: an idle conversation whose dev server is still running keeps it, and it disappears as soon as the last task ends, without a refresh.
 
-### Archived conversations
+### Attached, detached and archived conversations
 
-A conversation is archived when you archive it, or when a program opened it and you have not unarchived it. A program's conversations are archived from the start:
+A conversation is in one of three states:
+
+| State | What it means | Can it run |
+| --- | --- | --- |
+| Attached | Somebody holds it: you, for a conversation in the sidebar, or a command that waits for it, such as a `penguin run` an agent started and has not left | Yes |
+| Detached | It runs by itself and nobody waits for it, such as `penguin run --background`, a scheduled task or a call of the Agent API | Yes |
+| Archived | You put it away | No |
+
+Conversations a program opens are background conversations from the start:
 
 - those an external program opens through the [Agent API](/agent-api);
 - the new Session a scheduled task opens on each run;
 - the Sessions `penguin run` creates, including the Test Sessions an evaluation starts for every case and run.
 
+They are listed under [Settings › Background chats](/settings#background-chats), while they run and after they end. Open one there to read it, follow it and type in it; a line above the composer says that it is a background chat, with **Keep in sidebar**, which puts it in the sidebar for good.
+
 Archived conversations are listed under [Settings › Archived chats](/settings#archived-chats), where you can search and filter them, and unarchive or delete them one at a time or in batches.
 
-- Unarchiving brings a conversation back to the sidebar. One that a program opened then stays there through its later runs, until you archive it again.
-- A program can keep working in an archived conversation: an Agent API call or a scheduled task continues it, and it stays archived.
+- An archived conversation never runs. A message, a retry or a compaction in it is refused, from the Web App, `penguin session input`, the Agent API or a workbench alike. A scheduled task bound to it skips its runs, a chat app connected to it gets an answer that says how to go on, and its subagents take no message either.
+- Archiving a conversation that is working asks first, then stops its run, its subagents and its background commands, and drops the messages queued in it.
+- Unarchiving brings a conversation back to the sidebar, and it can run again. What was stopped or skipped is not made up.
 - Archiving the conversation on screen takes you to a new chat, as **New chat** does.
 - Opening an archived conversation's link shows only its title, its last-active time and its source (**User** for one you started), with "This chat is archived. Unarchive it to read it; it returns to the sidebar.", an **Unarchive** button and a **Delete** icon. Its messages are not loaded, and it has no composer or side panels. **Unarchive** loads the conversation in place and puts it back in the sidebar; **Delete** asks first.
-- Subagent Sessions are listed neither in the sidebar nor under Archived chats. Open one from its parent conversation's Agents panel with **Jump to this session**. While the parent is archived, its Agents panel is not shown, so its subagents are out of reach until you unarchive the parent.
+- Subagent Sessions are listed neither in the sidebar nor under Background chats or Archived chats. Open one from its parent conversation's Agents panel with **Jump to this session**. While the parent is archived, its Agents panel is not shown, so its subagents are out of reach until you unarchive the parent.
 - Company mode's desk and ticket Sessions are not listed in either place, in either mode: they are listed only in [company mode](/company-mode)'s own views.
 - **Last conversation**, the conversation that opens after you delete the one on screen, and [Task completion notifications](/settings#general) consider only the conversations in the sidebar.
 

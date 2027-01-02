@@ -33,9 +33,9 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   expect(put.ok(), "put models").toBeTruthy();
 
   const agents = await (await page.request.get(`${BASE}/api/projects/${projectId}/agents`)).json();
-  // The project ships with exactly one builtin agent: default_agent.
+  // The project ships with two builtin agents: the default one and the system Agent.
   const agentIds = agents.agents.map((a) => a.agentId);
-  expect(agentIds).toEqual(["default_agent"]);
+  expect(agentIds.sort()).toEqual(["default_agent", "system_agent"]);
   const agentId = "default_agent";
 
   // Approval defaults to allow-all; this test verifies the manual approval flow, so specify always-ask explicitly.
@@ -393,7 +393,7 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   // Its URL shows the archived stub, which deletes it after asking.
   await page.goto(`${BASE}/chat/${throwawayId}`);
   await expect(
-    page.getByText("这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。"),
+    page.getByText("这个对话已归档，不会再运行。取消归档后可以查看内容并继续，它会回到左侧列表。"),
   ).toBeVisible();
   await page.getByRole("button", { name: "删除对话" }).click();
   await page.getByRole("button", { name: "删除", exact: true }).click();

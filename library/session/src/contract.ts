@@ -16,8 +16,11 @@ import type { SkippedPath, SkippedPaths } from "@prismshadow/penguin-library-htt
 
 export type MessagingChannel = "feishu" | "telegram" | "qq" | "wechat";
 
-/** Session grouping category: active (normal) vs archived. */
-export type SessionCategory = "active" | "archived";
+/**
+ * The list a Session is in: `active` (the sidebar), `background` (a program opened it and the
+ * user has not taken it into the sidebar) or `archived` (the user put it away).
+ */
+export type SessionCategory = "active" | "background" | "archived";
 
 /** Session totals per category. */
 export type SessionCategoryCounts = Record<SessionCategory, number>;
@@ -215,8 +218,12 @@ export interface SessionPatchRequest {
    * `true` archives (clears the keep mark); `false` unarchives and writes the keep mark, so a
    * background Session stays in the sidebar through later runs. Announced as `session_archived`.
    * 409 `session_not_listed` on a `subagent` or `company` Session, which is in no list.
+   * An archived Session never runs: archiving one at work needs `stop` as well (else 409
+   * `session_running`, and nothing in the request is stored).
    */
   archived?: boolean;
+  /** With `archived: true`: stop the Session's runs, waiting messages, subagents and background commands first. */
+  stop?: boolean;
   /** Manual rename; non-empty string, overrides the auto-generated title. */
   title?: string;
 }
@@ -438,6 +445,11 @@ export interface SessionsBatchResponse {
 export interface SessionsArchiveRequest {
   /** The group's path, or the merged temporary group's sentinel (`temp`) — the list's `workspaceGroup`. */
   workspaceGroup: string;
+  /**
+   * Stops what the group's Sessions are doing first. Without it, 409 `session_running`
+   * (`details.running` the number) when any is at work, and none is archived.
+   */
+  stop?: boolean;
 }
 
 export interface SessionsArchiveResponse {
@@ -609,6 +621,19 @@ export interface ModelRefDto {
   modelId: string;
 }
 
+/**
+ * A Session's state, by who holds it: `attached` — a conversation or a command that waits for it
+ * does (a person's conversation, one taken into the sidebar, a subagent under its parent);
+ * `detached` — it runs by itself, or did, and nobody holds it; `archived` — the user put it away,
+ * and it never runs.
+ */
+export type SessionAttachment = "attached" | "detached" | "archived";
+
+/** The conversation whose waiting command holds a Session. */
+export interface SessionHolder {
+  sessionId: string;
+}
+
 /** From packages/server (api/types.ts): one Session as the list and the single GET serve it. The contract names it, so the type lives with the contract. */
 export interface SessionInfo {
   sessionId: string;
@@ -644,9 +669,9 @@ export interface SessionInfo {
   /**
    * What kind of conversation this is, read from core session_meta — the single source of
    * truth (the DB stores no source). With the user's marks it decides where the Session is
-   * listed (`archived`): a `user` Session is in the sidebar until archived; an `api`,
-   * `schedule`, `cli` or `workbench` Session is archived until the user keeps it, and in the sidebar marked
-   * with its source once kept; a `subagent` or `company` Session is in no list — its parent's
+   * listed (`category`): a `user` Session is in the sidebar until archived; an `api`,
+   * `schedule`, `cli` or `workbench` Session is a background one until the user keeps it, and in
+   * the sidebar marked with its source once kept; a `subagent` or `company` Session is in no list — its parent's
    * Agent panel and company mode's own views open them. A Trace head that records no source
    * (written before it was required) reads as `company` for a row the organization runtime
    * opened (`client: "org"`), else as `user`; so does such a row before its first run. Absent
@@ -679,13 +704,27 @@ export interface SessionInfo {
   /** Whether a Trace record exists (a Task has been started). */
   hasTrace: boolean;
   /**
-   * Whether the Session is archived — the listing rule's answer, never the bare mark: the user
-   * archived it, or a program opened it (source `api`, `schedule`, `cli` or `workbench`) and the user has
-   * not kept it. An archived Session is left out of the sidebar and listed on the archive page
-   * (`/api/me/archived-sessions`). Always false for a `subagent` or `company` Session, which is
-   * in no list.
+   * Whether the user archived the Session: it is listed on the archive page and never runs
+   * (every start answers 409 `session_archived`). Always false for a `subagent` or `company`
+   * Session, which is in no list.
    */
   archived: boolean;
+  /**
+   * The list the Session is in, as the listing rule answers it (listing.ts). Absent for a
+   * `subagent` or `company` Session, which is in none, and from a server that predates the
+   * field (a machine's), where `archived` alone tells the sidebar's rows from the rest.
+   */
+  category?: SessionCategory;
+  /**
+   * Who holds the Session (see {@link SessionAttachment}); it says nothing about whether it
+   * works right now (`status`). Absent from a server that predates the field.
+   */
+  attachment?: SessionAttachment;
+  /**
+   * The conversation whose waiting command (`penguin run`, `penguin session input`) holds this
+   * Session. Absent when nobody holds it, or a person's own terminal does.
+   */
+  heldBy?: SessionHolder;
   /**
    * Absolute path of the session's latest Trace file (the current context shard); absent
    * when no Trace exists yet. Populated on the **single-session GET only** — list rows omit
@@ -764,7 +803,12 @@ export interface ScheduleItem {
   provider?: string;
   status: ScheduleStatus;
   invalidReason?: string;
-  /** Next scheduled fire time (ISO 8601); unset when done/missed/invalid/disabled. */
+  /**
+   * Why its fires are skipped although the task is sound: the Session it is bound to is archived,
+   * and an archived Session never runs. Gone once that is unarchived; skipped fires are not made up.
+   */
+  blockedReason?: "session_archived";
+  /** Next scheduled fire time (ISO 8601); unset when done/missed/invalid/disabled/blocked. */
   nextFireAt?: string;
   /** Most recent actual fire time (ISO 8601). */
   lastFiredAt?: string;
@@ -812,17 +856,22 @@ export interface ScheduleUpsertRequest {
 }
 
 /**
- * The archive page's source filter: `user` is a conversation archived by hand (source
- * `user`, or a row whose Trace has not been read yet); the other three are what a program
- * opened. `subagent` and `company` Sessions are never archived, so never listed.
+ * The pages' source filter: `user` is a person's conversation (source `user`, or a row whose
+ * Trace has not been read yet), which only the archive holds; the others are what a program
+ * opened. `subagent` and `company` Sessions are in no list, so never here.
  */
 export type ArchivedSessionSource = "user" | "api" | "schedule" | "cli" | "workbench";
+
+/** Which conversations a query is about: those the user archived, or the background ones. */
+export type ArchivedSessionList = "archived" | "background";
 
 /** Query of GET /api/me/archived-sessions/groups, and the part every archive query shares. */
 export interface ArchivedSessionsQuery {
   /** Case-insensitive substring of the title (the DB title, else the Trace's first-prompt title); at most 200 characters. */
   q?: string;
   source?: ArchivedSessionSource;
+  /** Absent: `archived`. */
+  list?: ArchivedSessionList;
   /** One Project the user can open (404 `project_not_found` otherwise); absent = every Project they own or are a member of. */
   projectId?: string;
 }
@@ -853,7 +902,7 @@ export interface ArchivedSessionGroup {
   projectName: string;
   /** The Workspace path, as the sidebar groups it; `temp` for the merged temporary Workspaces. */
   workspace: string;
-  /** Archived Sessions in the group matching the query. */
+  /** Sessions of the asked list in the group matching the query. */
   count: number;
   /** The newest `lastActiveAt` in the group — the order the groups come in, newest first. */
   latest: string;
@@ -867,6 +916,8 @@ export interface ArchivedSessionGroup {
 
 /** GET /api/me/archived-sessions/groups. */
 export interface ArchivedSessionGroupsResponse {
+  /** The list the groups are of; a server that predates background conversations sends none. */
+  list?: ArchivedSessionList;
   groups: ArchivedSessionGroup[];
   /** Sum of the groups' counts. */
   total: number;
@@ -894,6 +945,13 @@ export type ArchivedSessionsBatch = (
   { sessionIds: string[] } | { filter: ArchivedSessionsBatchFilter }
 ) & { machineId?: string };
 
+/**
+ * POST /api/me/archived-sessions/archive: with `stop`, what the Sessions are doing is stopped
+ * first; without it, 409 `session_running` (`details.running` the number) when any is at work,
+ * and none is archived.
+ */
+export type ArchiveSessionsRequest = ArchivedSessionsBatch & { stop?: boolean };
+
 /** A batch's filter: the archive query, one group's Workspace, and the snapshot it was counted at. */
 export interface ArchivedSessionsBatchFilter extends ArchivedSessionsQuery {
   workspace?: string;
@@ -906,10 +964,10 @@ export interface ArchivedSessionsBatchFilter extends ArchivedSessionsQuery {
   exclude?: string[];
 }
 
-/** POST /api/me/archived-sessions/unarchive and /delete. */
+/** POST /api/me/archived-sessions/unarchive, /archive and /delete. */
 export interface ArchivedSessionsBatchResponse {
   /**
-   * Sessions acted on. Unarchive counts only the ones that were archived. Delete counts every
+   * Sessions acted on. Unarchive and archive count only the ones they moved. Delete counts every
    * named one; a filter's delete leaves a running Session alone (it is not aborted) and does not
    * count it.
    */
@@ -1021,6 +1079,7 @@ export type SessionServerEvent =
 export type SessionServiceEvent =
   | SessionCreatedEvent
   | SessionArchivedEvent
+  | SessionAttachmentEvent
   | SessionDeletedEvent
   | SessionTitleEvent
   | SessionStateEvent
@@ -1052,6 +1111,20 @@ export type SessionArchivedEvent = {
   projectId: string;
   agentId: string;
   archived: boolean;
+};
+
+/**
+ * A Session's state, or who holds it, changed: a waiting command took hold of it or let go, the
+ * user archived or unarchived it. The fields are the row's own as they stand after the change
+ * (`SessionInfo.attachment`, `heldBy`). To the Project's users.
+ */
+export type SessionAttachmentEvent = {
+  type: "session_attachment";
+  sessionId: string;
+  projectId: string;
+  agentId: string;
+  attachment: SessionAttachment;
+  heldBy?: SessionHolder;
 };
 
 /**
