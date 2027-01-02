@@ -132,6 +132,8 @@ import type { MachineBuildReader, MachineBuildWriter } from "./ports.js";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { machinesRoutes } from "./routes.js";
 import { machinesProxy } from "./proxy.js";
+import { MachineScopes, type ResolvedMachineScope } from "./machine-scopes.js";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import { MachineAnswers } from "./answer-cache.js";
 import type { ProxyTarget } from "./proxy.js";
 import { machineHistory } from "./history-routes.js";
@@ -452,6 +454,8 @@ export interface MachinesEffects {
    * image build then fails at its last step.
    */
   writeBuild?: MachineBuildWriter;
+  /** Persistent SQLite WAL `ScopeNodes` capability (`web.db`) for durable `scopeId <-> machineId` mapping. */
+  scopeNodes?: ScopeNodes;
 }
 
 /** The id of the entry standing for the machine this server runs on. */
@@ -574,6 +578,7 @@ export class MachinesService {
   readonly #effects: MachinesEffects;
   readonly #assets: () => string | null;
   readonly #machineId: string;
+  readonly #scopes: MachineScopes | null;
   /** Which installation on each machine this instance reaches — its profile's (layout.ts). */
   readonly #layout: RemoteLayout;
   /** Jobs waiting their turn, in order; the running one has left this list. */
@@ -673,6 +678,14 @@ export class MachinesService {
       ...effects,
     };
     this.#passwords = new SshPasswords(path.join(dataRoot, "machines"));
+    const existingMachineIds = repo
+      .all()
+      .map((row) => row.machineId)
+      .filter((id): id is string => id !== null);
+    this.#scopes =
+      this.#effects.scopeNodes !== undefined
+        ? new MachineScopes(this.#effects.scopeNodes, machineId, existingMachineIds)
+        : null;
     // A held connection that drops is a machine to bring back; one that comes up is news.
     this.#unwatch = this.#effects.watchSessions((address, up) => {
       this.#changed();
@@ -813,6 +826,7 @@ export class MachinesService {
       id: LOCAL_MACHINE_ID,
       alias: os.hostname(),
       machineId: this.#machineId,
+      ...(this.#scopes !== null ? { scopeId: this.#scopes.localScopeId() } : {}),
       // The build this process carries, not the package's release number: a hot-pushed
       // server runs `0.2.9+hmr.<hash>`, and that is what it would install elsewhere, so it
       // is what "this server" must say of itself — or the fleet reads as behind the wrong thing.
@@ -846,6 +860,9 @@ export class MachinesService {
         id,
         alias,
         machineId: row?.machineId ?? null,
+        ...(this.#scopes !== null
+          ? { scopeId: row?.machineId == null ? null : this.#scopes.scopeIdForMachine(row.machineId) }
+          : {}),
         installed:
           row?.version == null ? null : { version: row.version, at: row.installedAt ?? "" },
         local: false,
@@ -1211,6 +1228,21 @@ export class MachinesService {
     return this.#rowFor(machineId) !== null;
   }
 
+  /** This server's authoritative SQLite WAL `scopeId` (`/machines/<ownId>`), or null if no `ScopeNodes` was wired. */
+  localScopeId(): number | null {
+    return this.#scopes?.localScopeId() ?? null;
+  }
+
+  /** Authoritative SQLite WAL `scopeId` for `machineId`, or null if no `ScopeNodes` was wired. */
+  scopeIdForMachine(machineId: string | null): number | null {
+    return this.#scopes?.scopeIdForMachine(machineId) ?? null;
+  }
+
+  /** Resolves an authoritative `scopeId` directly against SQLite WAL `ScopeNodes`. */
+  resolveScopeId(scopeId: number): ResolvedMachineScope | null {
+    return this.#scopes?.resolveScopeId(scopeId) ?? null;
+  }
+
   /**
    * What the proxy needs to forward a request to a machine addressed by its OWN id: a dial
    * through the connection, the port its server is on over there, a session there, and when
@@ -1357,6 +1389,7 @@ export class MachinesService {
    */
   #rememberMachineId(address: string, machineId: string | null): void {
     if (machineId === null) return;
+    this.#scopes?.scopeIdForMachine(machineId);
     const known = this.repo.get(address)?.machineId ?? null;
     if (known === machineId) return;
     if (known === null) {
@@ -4024,6 +4057,12 @@ export abstract class Machines {
 
   abstract proxyTarget(machineId: string): Promise<ProxyTarget | null>;
 
+  abstract localScopeId(): number | null;
+
+  abstract scopeIdForMachine(machineId: string | null): number | null;
+
+  abstract resolveScopeId(scopeId: number): ResolvedMachineScope | null;
+
   /**
    * The machines a Project uses that this server installed on and knows by id, each with a
    * client to its own API while it is connected (null otherwise) — for a page of this server
@@ -4180,7 +4219,16 @@ export function machinesServerProxyRoutes(
     (machineId) => machines.proxyTarget(machineId),
     (machineId, outcome) => machines.noteApiSeen(machineId, outcome),
     (line) => console.log(line),
-    shared,
+    {
+      ...shared,
+      resolveMachineId: (ref) => {
+        if (/^[1-9]\d*$/.test(ref)) {
+          const resolved = machines.resolveScopeId(Number(ref));
+          return resolved !== null && !resolved.local ? resolved.machineId : null;
+        }
+        return ref;
+      },
+    },
   );
   app.all("*", async (c) => {
     if (!c.var.user.isAdmin) {

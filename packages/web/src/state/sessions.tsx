@@ -98,7 +98,7 @@ import {
   readMachineAgents,
   subscribeMachineAgentsChanged,
 } from "../lib/machine-agent-lists";
-import { setTerminalMachines } from "@prismshadow/penguin-library-terminal/web/terminal-machines";
+import { setTerminalSources } from "@prismshadow/penguin-library-terminal/web/terminal-list";
 import { noteLocalShown, useLocalShown } from "../lib/local-first";
 import { machineIdOf } from "../lib/workspace-machines";
 import {
@@ -1891,6 +1891,12 @@ export function SessionsProvider({
     return {
       held: ids(installed.filter(isHeld)),
       offline: ids(installed.filter((machine) => !isHeld(machine))),
+      terminalScopes: installed
+        .filter(isHeld)
+        .filter((machine): machine is typeof machine & { machineId: string; scopeId: number } =>
+          typeof machine.scopeId === "number",
+        )
+        .map((machine) => ({ machineId: machine.machineId, scopeId: machine.scopeId })),
       /**
        * machineId → its ssh alias. What the list is FOR: a Workspace group from another machine
        * is named with the alias that reaches it, and an alias is the only part of a machine a
@@ -1903,15 +1909,12 @@ export function SessionsProvider({
   const machineIdsKey = machineFacts.held.join(",");
   const offlineMachineIdsKey = machineFacts.offline.join(",");
   const machineLabelsJson = JSON.stringify(machineFacts.labels);
-  // The terminal list asks the same machines, from a module-scope timer with no React context to
-  // read them from (lib/terminal-machines.ts). Told "none" out loud when there is no account: it
-  // waits for this word before it may drop a tab whose terminal is gone, and a user who can never
-  // read the machine list would otherwise keep every dead tab in their dock forever
-  // (library/terminal/src/web/terminal-list.ts).
+  const terminalScopesJson = JSON.stringify(machineFacts.terminalScopes);
   useEffect(() => {
     if (!machines.settled) return;
-    setTerminalMachines(machineIdsKey === "" ? [] : machineIdsKey.split(","));
-  }, [machines.settled, machineIdsKey]);
+    setTerminalSources(machineFacts.terminalScopes);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [machines.settled, terminalScopesJson]);
   /**
    * machineId → its own Agent ids, as JSON for the same reason the keys above are strings.
    * What the list is FOR: a Session started on a machine's own Agent is listed by nobody

@@ -155,6 +155,12 @@ export interface MachineInfo {
    * machine, so a change of id is a change of machine.
    */
   machineId: string | null;
+  /**
+   * Authoritative SQLite WAL `ScopeNodes` integer `scope_id` for this server/machine
+   * (`/machines/<machineId>` in `web.db`), stable across restarts and hot swaps. Null until
+   * the remote machine has reported its `machineId`.
+   */
+  scopeId?: number | null;
   /** The host this server itself runs on. Always present, always installed, never a target. */
   local: boolean;
   /**

@@ -1,16 +1,21 @@
-import { terminalUrl } from "./terminal-machines";
+export type TerminalTarget = string | number | null;
+
+export function terminalApiUrl(path: string, target?: TerminalTarget): string {
+  if (target == null || !path.startsWith("/api")) return path;
+  return `/server/${encodeURIComponent(String(target))}${path}`;
+}
 
 /**
- * Every terminal round-trip goes through here, and so is addressed to the machine that holds
- * the terminal it names (lib/terminal-machines.ts). `server` is for the one call with no id
- * to route by: creating a terminal names its machine before the terminal exists.
+ * Every terminal round-trip goes through here. Local calls omit `server` (or pass `null`);
+ * remote calls pass the server-authoritative `scopeId` (or explicit `machineId` on pinned URLs)
+ * and the hub resolves `/server/<scopeId>/api/…` against SQLite WAL `ScopeNodes`.
  */
 async function request(
   path: string,
   init?: RequestInit,
-  server?: string | null,
+  server?: TerminalTarget,
 ): Promise<Response> {
-  return fetch(terminalUrl(path, server), {
+  return fetch(terminalApiUrl(path, server), {
     credentials: "same-origin",
     ...init,
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
@@ -75,7 +80,7 @@ function httpError(
 export async function fetchJson<T>(
   path: string,
   init?: RequestInit,
-  server?: string | null,
+  server?: TerminalTarget,
 ): Promise<T> {
   const res = await request(path, init, server);
   if (!res.ok) throw httpError(path, init, res, await res.text());
@@ -86,7 +91,7 @@ export async function fetchJson<T>(
 export async function probeJson<T>(
   path: string,
   init?: RequestInit,
-  server?: string | null,
+  server?: TerminalTarget,
 ): Promise<T | null> {
   const res = await request(path, init, server);
   if (res.status === 404) return null;

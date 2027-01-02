@@ -34,7 +34,7 @@ const SEP = "@";
 export interface RemoteTerminalRef {
   id: string;
   ownerUserId: string;
-  remote: { machineId: string; terminalId: string };
+  remote: { machineId: string; scopeId?: number; terminalId: string };
 }
 
 /**
@@ -44,7 +44,7 @@ export interface RemoteTerminalRef {
  */
 export type RelayTerminal = Opaque<"TerminalSession", { ownerUserId: string }>;
 
-/** `<terminalId>@<machineId>@<userId>`, or null for an ordinary (local) id. */
+/** `<terminalId>@<scopeId|machineId>@<userId>`, or null for an ordinary (local) id. */
 export function parseRemoteTerminalRef(id: string): RemoteTerminalRef | null {
   let text = id;
   try {
@@ -54,8 +54,17 @@ export function parseRemoteTerminalRef(id: string): RemoteTerminalRef | null {
   }
   const parts = text.split(SEP);
   if (parts.length !== 3 || parts.some((p) => p === "")) return null;
-  const [terminalId, machineId, ownerUserId] = parts as [string, string, string];
-  return { id: text, ownerUserId, remote: { machineId, terminalId } };
+  const [terminalId, target, ownerUserId] = parts as [string, string, string];
+  const scopeId = /^[1-9]\d*$/.test(target) ? Number(target) : undefined;
+  return {
+    id: text,
+    ownerUserId,
+    remote: {
+      machineId: target,
+      ...(scopeId !== undefined && Number.isSafeInteger(scopeId) ? { scopeId } : {}),
+      terminalId,
+    },
+  };
 }
 
 export const isRemoteTerminalRef = (session: object): session is RemoteTerminalRef =>
@@ -270,7 +279,16 @@ export class TerminalRelay implements RemoteTerminals {
       session,
       url,
       {
-        proxyTarget: (machineId) => this.machines.proxyTarget(machineId),
+        proxyTarget: (machineId) => {
+          if (session.remote.scopeId !== undefined) {
+            const resolved = this.machines.resolveScopeId(session.remote.scopeId);
+            if (resolved === null || resolved.local || resolved.machineId === null) {
+              return Promise.resolve(null);
+            }
+            return this.machines.proxyTarget(resolved.machineId);
+          }
+          return this.machines.proxyTarget(machineId);
+        },
         isAdmin: (userId) => this.auth.isAdmin(userId),
       },
       log,

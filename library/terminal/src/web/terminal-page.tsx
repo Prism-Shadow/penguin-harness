@@ -28,7 +28,6 @@ import { useCallback, useMemo, useState } from "react";
 import { ConfirmModal, GlyphIcon, ICONS, ICON_SIZE } from "@prismshadow/penguin-ui";
 import { S, useCoarsePointer } from "@prismshadow/penguin-web/internal";
 import { useVisualViewportHeight } from "./use-visual-viewport-height";
-import { rememberTerminalMachine } from "./terminal-machines";
 import { useTerminalChrome } from "./terminal-appearance";
 import { killTerminal } from "./terminal-list";
 import {
@@ -87,23 +86,27 @@ async function attachOrCreate(
   // 1. An explicit id wins (a deep link). A dead-but-not-yet-reaped
   //    terminal is still returned so the user sees its final screen and exit status.
   if (params.id) {
-    // Seeded before the probe, so this and every later call about it — attach, resize,
-    // kill — address the machine that holds it.
-    rememberTerminalMachine(params.id, params.machine);
-    const existing = await probeJson<TerminalInfo>(`/api/terminals/${params.id}`).catch(() => null);
+    const existing = await probeJson<TerminalInfo>(
+      `/api/terminals/${encodeURIComponent(params.id)}`,
+      undefined,
+      params.machine,
+    ).catch(() => null);
     if (existing) return existing;
-  } else {
-    // 2. Bare visit: reattach to this page's previous terminal when it is still alive.
+  } else if (params.machine === null) {
+    // 2. Bare local visit: reattach to this page's previous local terminal when it is still alive.
     const storedId = localStorage.getItem(STORAGE_KEY);
     if (storedId) {
-      rememberTerminalMachine(storedId, params.machine);
-      const stored = await probeJson<TerminalInfo>(`/api/terminals/${storedId}`).catch(() => null);
+      const stored = await probeJson<TerminalInfo>(
+        `/api/terminals/${encodeURIComponent(storedId)}`,
+        undefined,
+        null,
+      ).catch(() => null);
       if (stored?.alive) return stored;
     }
   }
 
   // 3. Create afresh from the URL's cwd/name — on the machine the cwd is a path ON.
-  const created = await fetchJson<TerminalInfo>(
+  return fetchJson<TerminalInfo>(
     "/api/terminals",
     {
       method: "POST",
@@ -116,8 +119,6 @@ async function attachOrCreate(
     },
     params.machine,
   );
-  rememberTerminalMachine(created.id, params.machine);
-  return created;
 }
 
 export function TerminalPage() {
@@ -137,12 +138,9 @@ export function TerminalPage() {
 
   const ensure = useCallback(
     async (cols: number, rows: number): Promise<TerminalInfo> => {
-      const terminal = await attachOrCreate(
-        parseTerminalParams(window.location.search),
-        cols,
-        rows,
-      );
-      localStorage.setItem(STORAGE_KEY, terminal.id);
+      const parsed = parseTerminalParams(window.location.search);
+      const terminal = await attachOrCreate(parsed, cols, rows);
+      if (parsed.machine === null) localStorage.setItem(STORAGE_KEY, terminal.id);
       writeIdToUrl(terminal.id);
       return terminal;
     },
@@ -152,7 +150,9 @@ export function TerminalPage() {
 
   /** "New terminal": drop the current session and recreate from cwd/name (id removed). */
   const restart = useCallback(() => {
-    localStorage.removeItem(STORAGE_KEY);
+    if (parseTerminalParams(window.location.search).machine === null) {
+      localStorage.removeItem(STORAGE_KEY);
+    }
     const url = new URL(location.href);
     url.searchParams.delete("id");
     history.replaceState(history.state, "", url);
@@ -180,9 +180,9 @@ export function TerminalPage() {
   const killConfirmed = useCallback(async () => {
     if (!info) return;
     setConfirmKill(false);
-    await killTerminal(info.id);
+    await killTerminal(info.id, params.machine);
     window.close();
-  }, [info]);
+  }, [info, params.machine]);
 
   const statusText =
     status === "exited" && detail
@@ -243,6 +243,7 @@ export function TerminalPage() {
         onStatus={onStatus}
         onInfo={setInfo}
         onCloseRequest={info ? () => setConfirmKill(true) : undefined}
+        server={params.machine}
         className="min-h-0 flex-1 overflow-hidden px-2 py-1"
       />
       <ConfirmModal

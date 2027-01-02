@@ -87,6 +87,7 @@ export {
   refreshTerminals,
   subscribeTerminals,
   terminalApiSupported,
+  terminalScopeOf,
   terminalsOf,
   watchTerminals,
 } from "@prismshadow/penguin-library-terminal/web";

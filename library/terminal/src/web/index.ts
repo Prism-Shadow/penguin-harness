@@ -25,12 +25,15 @@ export {
   noteTerminalReowned,
   noteTerminalTitle,
   refreshTerminals,
+  setTerminalSources,
   subscribeTerminals,
   terminalApiSupported,
   terminalListComplete,
+  terminalScopeOf,
   terminalSourceAnswered,
   terminalsOf,
   watchTerminals,
+  type TerminalSource,
 } from "./terminal-list";
 export {
   HttpStatusError,

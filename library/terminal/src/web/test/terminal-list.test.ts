@@ -37,7 +37,6 @@ async function modules() {
   stubLocalStorage();
   return {
     list: await import("@prismshadow/penguin-library-terminal/web"),
-    machines: await import("@prismshadow/penguin-web/internal"),
   };
 }
 
@@ -52,33 +51,33 @@ describe("the terminal list", () => {
   it("lists every live shell of every source, asks each once per refresh, and kills a machine's shell there", async () => {
     const world = terminalWorld({
       here: [{ id: "here-1" }, { id: "here-exited", alive: false }],
-      machines: { M1: [{ id: "m1-1" }] },
+      machines: { "7": [{ id: "m1-1" }] },
     });
-    const { list, machines } = await modules();
-    machines.setTerminalMachines(["M1"]);
+    const { list } = await modules();
+    list.setTerminalSources([{ machineId: "M1", scopeId: 7 }]);
 
     await Promise.all([list.refreshTerminals(), list.refreshTerminals()]);
     expect(listed(list)).toEqual(["here-1", "m1-1"]);
     expect(world.requests(null, "GET")).toHaveLength(1);
-    expect(world.requests("M1", "GET")).toHaveLength(1);
+    expect(world.requests("7", "GET")).toHaveLength(1);
 
     await list.killTerminal("m1-1");
-    expect(world.requests("M1", "DELETE").map((r) => r.path)).toEqual(["/api/terminals/m1-1"]);
+    expect(world.requests("7", "DELETE").map((r) => r.path)).toEqual(["/api/terminals/m1-1"]);
     expect(world.requests(null, "DELETE")).toEqual([]);
     expect(listed(list)).toEqual(["here-1"]);
   });
 
   it("leaves out a machine that does not answer and says the list is short, and keeps the list when this server does not answer", async () => {
-    const world = terminalWorld({ here: [{ id: "here-1" }], machines: { M1: [{ id: "m1-1" }] } });
-    const { list, machines } = await modules();
-    machines.setTerminalMachines(["M1"]);
+    const world = terminalWorld({ here: [{ id: "here-1" }], machines: { "7": [{ id: "m1-1" }] } });
+    const { list } = await modules();
+    list.setTerminalSources([{ machineId: "M1", scopeId: 7 }]);
 
-    world.unreachable("M1");
+    world.unreachable("7");
     await list.refreshTerminals();
     expect(listed(list)).toEqual(["here-1"]);
     expect(list.terminalListComplete()).toBe(false);
 
-    world.unreachable("M1", false);
+    world.unreachable("7", false);
     await list.refreshTerminals();
     expect(listed(list)).toEqual(["here-1", "m1-1"]);
     expect(list.terminalListComplete()).toBe(true);
@@ -89,24 +88,25 @@ describe("the terminal list", () => {
   });
 
   it("says which sources it heard from, and tells its listeners when that changes", async () => {
-    const world = terminalWorld({ here: [{ id: "here-1" }], machines: { M1: [] } });
-    const { list, machines } = await modules();
-    machines.setTerminalMachines(["M1"]);
+    const world = terminalWorld({ here: [{ id: "here-1" }], machines: { "7": [] } });
+    const { list } = await modules();
+    list.setTerminalSources([{ machineId: "M1", scopeId: 7 }]);
     expect(list.terminalSourceAnswered("M1")).toBe(false);
 
     await list.refreshTerminals();
     expect(list.terminalSourceAnswered(null)).toBe(true);
     expect(list.terminalSourceAnswered("M1")).toBe(true);
+    expect(list.terminalSourceAnswered(7)).toBe(true);
 
     const heard = vi.fn();
     const stop = list.watchTerminals(heard);
-    world.unreachable("M1");
+    world.unreachable("7");
     await list.refreshTerminals();
     expect(list.terminalSourceAnswered("M1")).toBe(false);
     expect(heard).toHaveBeenCalled();
 
-    world.unreachable("M1", false);
-    machines.setTerminalMachines([]);
+    world.unreachable("7", false);
+    list.setTerminalSources([]);
     await list.refreshTerminals();
     expect(list.terminalSourceAnswered("M1")).toBe(false);
     expect(list.terminalSourceAnswered(null)).toBe(true);
@@ -115,11 +115,11 @@ describe("the terminal list", () => {
 
   it("lists this server's shells while a quiet machine is out, and gives the machine up after its wait", async () => {
     vi.useFakeTimers();
-    const world = terminalWorld({ here: [{ id: "here-1" }], machines: { M1: [{ id: "m1-1" }] } });
-    const { list, machines } = await modules();
-    machines.setTerminalMachines(["M1"]);
+    const world = terminalWorld({ here: [{ id: "here-1" }], machines: { "7": [{ id: "m1-1" }] } });
+    const { list } = await modules();
+    list.setTerminalSources([{ machineId: "M1", scopeId: 7 }]);
 
-    world.quiet("M1");
+    world.quiet("7");
     const round = list.refreshTerminals();
     await vi.waitFor(() => expect(listed(list)).toEqual(["here-1"]));
     expect(list.terminalListComplete()).toBe(false);
@@ -127,7 +127,7 @@ describe("the terminal list", () => {
     await round;
 
     world.add(null, { id: "here-2" });
-    world.quiet("M1", false);
+    world.quiet("7", false);
     await list.refreshTerminals();
     expect(listed(list)).toEqual(["here-1", "here-2", "m1-1"]);
     expect(list.terminalListComplete()).toBe(true);

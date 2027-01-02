@@ -113,6 +113,10 @@
       "types": "./dist/machine-api.d.ts",
       "import": "./dist/machine-api.js"
     },
+    "./machine-scopes": {
+      "types": "./dist/machine-scopes.d.ts",
+      "import": "./dist/machine-scopes.js"
+    },
     "./machine-sockets": {
       "types": "./dist/machine-sockets.d.ts",
       "import": "./dist/machine-sockets.js"
@@ -289,6 +293,7 @@
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
     "@prismshadow/penguin-library-project": "workspace:*",
+    "@prismshadow/penguin-library-scope": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
