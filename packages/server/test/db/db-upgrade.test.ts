@@ -52,6 +52,7 @@ import { MODEL_SCHEMA } from "@prismshadow/penguin-library-model";
 import { OBSERVABILITY_SCHEMA } from "@prismshadow/penguin-library-observability";
 import { ORGANIZATION_SCHEMA } from "@prismshadow/penguin-library-organization";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
+import { PLUGIN_SCHEMA } from "@prismshadow/penguin-library-plugin/schema";
 import { PROJECTS_SCHEMA } from "@prismshadow/penguin-library-project";
 import { SCOPE_SCHEMA } from "@prismshadow/penguin-library-scope";
 import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
@@ -67,6 +68,7 @@ import { createTestApp, restartTestApp } from "../helpers.js";
 const ALL_PLATFORM_SCHEMAS: readonly DbSchema[] = [
   AUTH_SCHEMA,
   SETTINGS_SCHEMA,
+  PLUGIN_SCHEMA,
   PROJECTS_SCHEMA,
   MODEL_SCHEMA,
   OBSERVABILITY_SCHEMA,

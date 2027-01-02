@@ -57,7 +57,7 @@ import type {
 import { effectivePluginTable, isValidId } from "@prismshadow/penguin-core";
 import type { Users } from "@prismshadow/penguin-library-principal";
 import type { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
-import type { SessionDrivers, SessionIndex } from "@prismshadow/penguin-library-session";
+import type { PluginSessionDrivers, PluginSessionIndex } from "./ports.js";
 import type {
   PluginCliCommandOutputFile,
   PluginCliCommandRunRequest,
@@ -413,9 +413,9 @@ function parseInputFiles(value: unknown): Map<string, CliCommandFile> {
 export interface PluginCliCommandRouteDeps {
   commands: PluginCliCommands;
   access: Pick<Access, "requireProjectAccess" | "canAccess">;
-  sessions: Pick<SessionIndex, "findById">;
+  sessions: Pick<PluginSessionIndex, "findById">;
   users: Pick<Users, "findById">;
-  drivers: Pick<SessionDrivers, "runDriverOf">;
+  drivers: Pick<PluginSessionDrivers, "runDriverOf">;
 }
 
 export function pluginCliCommandRoutes(deps: PluginCliCommandRouteDeps): Hono<AppEnv> {

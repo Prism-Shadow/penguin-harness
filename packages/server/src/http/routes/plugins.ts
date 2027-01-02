@@ -14,6 +14,10 @@ import type { Clock, Config, Hmr } from "../../hmr/capabilities.js";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
+import {
+  migrateWorkbenches,
+  serializeAgentWorkbenches,
+} from "@prismshadow/penguin-library-workbench/migrate";
 import type { AgentStateHistory } from "@prismshadow/penguin-library-agent-state";
 import { pluginUninstallWorkbenches } from "../../plugin/platform-ports.js";
 import type { Sessions as ManagerIface } from "@prismshadow/penguin-library-platform/session-manager";
@@ -92,8 +96,11 @@ export class PluginRoutes {
       agentConfigService: this.agentConfig,
       manager: this.manager,
       library: this.library,
-      historyStore: this.historyStore,
-      workbenches: pluginUninstallWorkbenches(this.workbenches),
+      workbenches: {
+        ...pluginUninstallWorkbenches(this.workbenches),
+        serialize: serializeAgentWorkbenches,
+        migrate: (dir: string) => migrateWorkbenches(dir, this.historyStore),
+      },
       reloadIfLive: this.workbenches.reloadIfLive.bind(this.workbenches),
       modules: this.pluginModules,
       docsSync: this.docsSync,

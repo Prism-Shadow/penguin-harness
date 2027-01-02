@@ -70,6 +70,7 @@ import { isFrameHost } from "./workbenches/frame-origin.js";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { WEB_APP_CSP } from "@prismshadow/penguin-library-http/page-csp";
 import { serveFile } from "@prismshadow/penguin-library-http/static-files";
+import type { WebFiles } from "@prismshadow/penguin-library-http/ui-runtime";
 import { AMSP_PREFIX, amspAllowOrigin } from "./amsp/cors.js";
 import { mintApiToken, storeApiToken } from "@prismshadow/penguin-library-auth/api-token";
 import type { Identity } from "@prismshadow/penguin-library-terminal/identity";
@@ -704,7 +705,7 @@ function safeDecodePath(raw: string): string | null {
 }
 
 /** Where static hosting reads a request's bytes from, resolved fresh per request. */
-export type WebSource = { kind: "mem"; files: Map<string, Buffer> } | { kind: "dir"; dir: string };
+export type WebSource = WebFiles;
 
 async function resolveWebAsset(
   source: WebSource,

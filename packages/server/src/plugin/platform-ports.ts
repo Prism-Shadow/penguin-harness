@@ -49,7 +49,7 @@ export function ensurePluginPlatformPorts(): void {
   });
 }
 
-/** The workbench service behind the uninstall port: `notFound` tells its own 404 from a failure. */
+/** The workbench service behind the plugin routes' port: `notFound` tells its own 404 from a failure. */
 export function pluginUninstallWorkbenches(
   workbenches: Pick<Workbenches, "remove">,
 ): PluginUninstallWorkbenches {

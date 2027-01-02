@@ -108,14 +108,6 @@
       "import": "./dist/languages-service.js"
     },
     "./package.json": "./package.json",
-    "./plugin-module-preinstalls": {
-      "types": "./dist/plugin-module-preinstalls.d.ts",
-      "import": "./dist/plugin-module-preinstalls.js"
-    },
-    "./plugin-module-requests": {
-      "types": "./dist/plugin-module-requests.d.ts",
-      "import": "./dist/plugin-module-requests.js"
-    },
     "./project-data-migrations": {
       "types": "./dist/project-data-migrations.d.ts",
       "import": "./dist/project-data-migrations.js"
@@ -135,14 +127,6 @@
     "./repos/background-images": {
       "types": "./dist/repos/background-images.d.ts",
       "import": "./dist/repos/background-images.js"
-    },
-    "./repos/plugin-module-preinstalls": {
-      "types": "./dist/repos/plugin-module-preinstalls.d.ts",
-      "import": "./dist/repos/plugin-module-preinstalls.js"
-    },
-    "./repos/plugin-module-requests": {
-      "types": "./dist/repos/plugin-module-requests.d.ts",
-      "import": "./dist/repos/plugin-module-requests.js"
     },
     "./repos/project-data-migrations": {
       "types": "./dist/repos/project-data-migrations.d.ts",

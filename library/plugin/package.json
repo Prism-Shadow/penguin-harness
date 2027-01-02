@@ -153,6 +153,10 @@
       "types": "./dist/plugin-modules.d.ts",
       "import": "./dist/plugin-modules.js"
     },
+    "./schema": {
+      "types": "./dist/schema.d.ts",
+      "import": "./dist/schema.js"
+    },
     "./plugin-modules-service": {
       "types": "./dist/plugin-modules-service.d.ts",
       "import": "./dist/plugin-modules-service.js"
@@ -336,15 +340,12 @@
     "@prismshadow/penguin-hmr": "workspace:*",
     "@prismshadow/penguin-library-agent-state": "workspace:*",
     "@prismshadow/penguin-library-auth": "workspace:*",
+    "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-log": "workspace:*",
-    "@prismshadow/penguin-library-messaging": "workspace:*",
     "@prismshadow/penguin-library-principal": "workspace:*",
     "@prismshadow/penguin-library-project": "workspace:*",
-    "@prismshadow/penguin-library-session": "workspace:*",
-    "@prismshadow/penguin-library-setting": "workspace:*",
     "@prismshadow/penguin-library-sys": "workspace:*",
-    "@prismshadow/penguin-library-workbench": "workspace:*",
     "commander": "^13.0.0",
     "fflate": "^0.8.3",
     "hono": "^4.13.24",

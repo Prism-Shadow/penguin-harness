@@ -27,11 +27,11 @@
 import type { CliCommandCaller } from "@prismshadow/penguin-core/cli";
 import type { Users } from "@prismshadow/penguin-library-principal";
 import type { Access } from "@prismshadow/penguin-library-project";
-import type { SessionDrivers } from "@prismshadow/penguin-library-session";
+import type { PluginSessionDrivers } from "./ports.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 
 export interface SessionDriverDeps {
-  drivers: Pick<SessionDrivers, "runDriverOf">;
+  drivers: Pick<PluginSessionDrivers, "runDriverOf">;
   users: Pick<Users, "findById">;
   access: Pick<Access, "canAccess">;
 }

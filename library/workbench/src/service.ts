@@ -122,12 +122,12 @@ import { normalizeLegacyHarnessTable } from "./workbench-compat.js";
 import { containedFile } from "@prismshadow/penguin-library-sys/files";
 import { ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
+import type { WebFiles } from "@prismshadow/penguin-library-http/ui-runtime";
 import {
   installUiTypes,
   openUiRuntime,
   requireUiRuntime,
   type UiRuntime,
-  type WebFiles,
 } from "./ui-runtime.js";
 import {
   type VersionAuthor,

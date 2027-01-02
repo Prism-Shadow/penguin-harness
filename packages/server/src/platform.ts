@@ -57,6 +57,7 @@ import { QQScanTransportProvider } from "@prismshadow/penguin-library-messaging/
 import { WeChatTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-connector";
 import { WeChatScanTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import { PluginConfig, PluginConfigProvider } from "@prismshadow/penguin-library-plugin/config";
+import type { PluginSettingsStore } from "@prismshadow/penguin-library-plugin/ports";
 import {
   PluginConfigAdmin,
   PluginConfigPage,
@@ -209,6 +210,7 @@ import type { Errors } from "@prismshadow/penguin-library-observability";
 import { TraceIndex, Traces } from "@prismshadow/penguin-library-trace/trace";
 import { AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import { FileReveal } from "./mechanisms/workspace.js";
+import type { ProjectDataMigrations, Settings } from "@prismshadow/penguin-library-setting";
 import {
   Auth,
   AuthSchema,
@@ -402,13 +404,23 @@ export class ProjectsModule {}
 })
 export class SessionRuntimeModule {}
 
+/** Bridges the server's `Settings` capability onto the plugin domain's `PluginSettingsStore` port. */
+@Module()
+class PluginSettingsStoreAdapter {
+  @Use() private readonly settings!: Settings;
+  @Provide() store!: PluginSettingsStore;
+  setup() {
+    this.store = this.settings;
+  }
+}
+
 /**
  * Plugin configuration as a group of its own, beside the settings it is stored in: a plugin
  * that stands in for the settings group replaces the store, not the schema-and-watch layer
  * over it, and a plugin's manifest names this module as where `PluginConfig` comes from.
  */
 @Module({
-  children: [PluginConfigProvider, PluginConfigPage],
+  children: [PluginSettingsStoreAdapter, PluginConfigProvider, PluginConfigPage],
   exports: [PluginConfig, PluginConfigAdmin],
 })
 export class PluginConfigModule {}
