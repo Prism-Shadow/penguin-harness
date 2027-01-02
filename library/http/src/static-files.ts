@@ -8,7 +8,7 @@
  *   `@remix-run/response/file` (`ETag`, `Last-Modified`, `If-None-Match`, `If-Modified-Since`,
  *   `If-Range`, `Range`, `206`, `416`, `304`, `HEAD`).
  */
-import type { Stats } from "node:fs";
+import { constants as fsConstants, type Stats } from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { etag } from "etag";
@@ -21,6 +21,8 @@ import { createFileResponse } from "@remix-run/response/file";
 
 type FileLike = Parameters<typeof createFileResponse>[0];
 
+const DISK_OPEN_FLAGS =
+  process.platform === "win32" ? "r" : fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK ?? 0);
 const STREAM_CHUNK_BYTES = 64 * 1024;
 const COMPRESS_THRESHOLD_BYTES = 1024;
 const NO_TRANSFORM_RE = /(?:^|,)\s*no-transform\s*(?:,|$)/i;
@@ -31,6 +33,7 @@ const BODY_ONLY_HEADERS = new Set([
   "content-encoding",
   "transfer-encoding",
 ]);
+const ERROR_SKIP_HEADERS = new Set([...BODY_ONLY_HEADERS, "cache-control", "expires", "vary"]);
 
 const MIME_OVERRIDES: Readonly<Record<string, string>> = {
   ".svg": "image/svg+xml",
@@ -51,9 +54,12 @@ export function mimeTypeFor(filePath: string): string {
   return MIME_OVERRIDES[ext] ?? getMimeType(filePath) ?? "application/octet-stream";
 }
 
-/** Weak stat validator backed by `etag` (shared by disk responses and workspace preconditions). */
-export function diskFileEtag(stat: Pick<Stats, "size" | "mtime" | "ctime" | "ino">): string {
-  return etag(stat, { weak: true });
+/**
+ * Weak size+mtime validator matching `@remix-run/response/file`'s weak ETag format
+ * (`W/"<size>-<mtimeMs>"`), shared by disk responses and workspace write preconditions.
+ */
+export function diskFileEtag(stat: { size: number; mtimeMs: number }): string {
+  return `W/"${stat.size}-${Math.round(stat.mtimeMs)}"`;
 }
 
 const memEtags = new WeakMap<Buffer, string>();
@@ -115,10 +121,12 @@ function headerValue(headers: Record<string, string>, lowerName: string): string
 function mergeExtraHeaders(
   out: Headers,
   extra: Record<string, string>,
-  includeBodyHeaders: boolean,
+  mode: "body" | "not-modified" | "error",
 ): void {
+  const skip =
+    mode === "body" ? null : mode === "not-modified" ? BODY_ONLY_HEADERS : ERROR_SKIP_HEADERS;
   for (const [k, v] of Object.entries(extra)) {
-    if (!includeBodyHeaders && BODY_ONLY_HEADERS.has(k.toLowerCase())) continue;
+    if (skip?.has(k.toLowerCase())) continue;
     out.set(k, v);
   }
 }
@@ -226,7 +234,7 @@ export async function serveFile(
       IfNoneMatch.from(c.req.header("if-none-match") ?? null).matches(weakTag)
     ) {
       const out = new Headers({ ETag: weakTag });
-      mergeExtraHeaders(out, extra, false);
+      mergeExtraHeaders(out, extra, "not-modified");
       return new Response(null, { status: 304, headers: out });
     }
     const file = new File([new Uint8Array(target.bytes)], path.basename(target.name), {
@@ -239,13 +247,17 @@ export async function serveFile(
       cacheControl,
     });
     const out = new Headers(res.headers);
-    out.set("ETag", weakTag);
     if (res.status === 200) {
+      out.set("ETag", weakTag);
       out.set("Content-Type", contentType);
-      mergeExtraHeaders(out, extra, true);
+      mergeExtraHeaders(out, extra, "body");
       alignHeadLength(c, out, noTransform);
+    } else if (res.status === 304) {
+      out.set("ETag", weakTag);
+      mergeExtraHeaders(out, extra, "not-modified");
     } else {
-      mergeExtraHeaders(out, extra, false);
+      out.set("Cache-Control", "no-store");
+      mergeExtraHeaders(out, extra, "error");
     }
     return new Response(res.body, { status: res.status, headers: out });
   }
@@ -253,7 +265,7 @@ export async function serveFile(
   let fh: fsp.FileHandle;
   let stat: Stats;
   try {
-    fh = await fsp.open(target, "r");
+    fh = await fsp.open(target, DISK_OPEN_FLAGS);
     try {
       stat = await fh.stat();
     } catch (err) {
@@ -289,14 +301,23 @@ export async function serveFile(
   }
   if (!consumed()) await closeOnce();
 
-  const out = new Headers(res.headers);
-  if (res.status === 200 || res.status === 206) {
-    out.set("Content-Type", contentType);
-    mergeExtraHeaders(out, extra, true);
-    if (res.status === 200) alignHeadLength(c, out, noTransform);
-  } else {
-    if (res.status === 416) out.set("Accept-Ranges", "bytes");
-    mergeExtraHeaders(out, extra, false);
+  try {
+    const out = new Headers(res.headers);
+    if (res.status === 200 || res.status === 206) {
+      out.set("Content-Type", contentType);
+      mergeExtraHeaders(out, extra, "body");
+      if (res.status === 200) alignHeadLength(c, out, noTransform);
+    } else if (res.status === 304) {
+      mergeExtraHeaders(out, extra, "not-modified");
+    } else {
+      out.set("Cache-Control", "no-store");
+      if (res.status === 416) out.set("Accept-Ranges", "bytes");
+      mergeExtraHeaders(out, extra, "error");
+    }
+    return new Response(res.body, { status: res.status, headers: out });
+  } catch (err) {
+    await res.body?.cancel().catch(() => undefined);
+    await closeOnce();
+    throw err;
   }
-  return new Response(res.body, { status: res.status, headers: out });
 }

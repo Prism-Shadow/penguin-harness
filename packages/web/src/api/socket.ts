@@ -945,25 +945,25 @@ export class ApiSocket {
       }
       this.#calls.delete(id);
       clearTimeout(pending.deadline);
-      let raw: string;
+      let body: unknown = null;
       try {
-        raw = state.parts.join("");
+        const raw = state.parts.join("");
+        const rawType = state.headers["content-type"];
+        const contentType = typeof rawType === "string" ? rawType : "";
+        if (raw !== "") {
+          if (contentType.includes("json")) {
+            try {
+              body = JSON.parse(raw);
+            } catch {
+              body = raw;
+            }
+          } else {
+            body = raw;
+          }
+        }
       } catch (err) {
         pending.reject(err instanceof Error ? err : new Error(String(err)));
         return;
-      }
-      const contentType = state.headers["content-type"] ?? "";
-      let body: unknown = null;
-      if (raw !== "") {
-        if (contentType.includes("json")) {
-          try {
-            body = JSON.parse(raw);
-          } catch {
-            body = raw;
-          }
-        } else {
-          body = raw;
-        }
       }
       pending.resolve({ status: state.status, headers: state.headers, body });
       return;

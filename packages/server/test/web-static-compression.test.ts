@@ -61,6 +61,6 @@ describe("static compression", () => {
     });
     expect(badRange.status).toBe(416);
     expect(badRange.headers.get("accept-ranges")).toBe("bytes");
-    expect(badRange.headers.get("cache-control")).toContain("immutable");
+    expect(badRange.headers.get("cache-control")).toBe("no-store");
   });
 });
