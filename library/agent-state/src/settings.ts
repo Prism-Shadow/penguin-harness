@@ -7,13 +7,13 @@
  * `agent-state-gitcl`). Selecting a built-in engine whose plugin is not yet enabled enables it
  * automatically on save.
  */
-import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import { PluginConfig } from "@prismshadow/penguin-library-plugin/config";
+import { Bind, Component, Module, Use } from "@prismshadow/penguin-core/kernel";
+import type { PluginConfig } from "@prismshadow/penguin-library-plugin/config";
 import type { SettingsGroupStatus } from "@prismshadow/penguin-library-plugin/config-page";
-import { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
+import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type { PluginConfigNotice } from "@prismshadow/penguin-library-plugin/types";
-import type { AgentStateEngines } from "@prismshadow/penguin-library-workbench/engines";
-import { DEFAULT_PREFERRED_ENGINE } from "@prismshadow/penguin-library-workbench/ports";
+import type { AgentStateEngines } from "./engines.js";
+import { DEFAULT_PREFERRED_ENGINE } from "./engines.js";
 
 export const AGENT_STATE_HISTORY_GROUP = "agent-state-history";
 
@@ -152,3 +152,10 @@ export class AgentStateHistorySettingsStatus {
     };
   }
 }
+
+/** Agent State Git engine preference settings group and live engine status reporter. */
+@Module({
+  children: [AgentStateHistorySettings, AgentStateHistorySettingsStatus],
+  exports: [],
+})
+export class AgentStateHistorySettingsModule {}

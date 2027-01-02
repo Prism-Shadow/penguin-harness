@@ -33,6 +33,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { Hono } from "hono";
 import type { Context } from "hono";
+import { serveFile } from "@prismshadow/penguin-library-http/static-files";
 import {
   CHAT_APPROVAL_MODES,
   THINKING_LEVEL_NAMES,
@@ -1166,12 +1167,6 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     // reached through no link is served (containedFile), the same 404 otherwise.
     const filePath = resolveScratchpadFile(dir, fileName) && (await containedFile(dir, fileName));
     if (!filePath) throw new HttpError(404, "file_not_found", "File does not exist.");
-    let bytes: Buffer;
-    try {
-      bytes = await fs.readFile(filePath);
-    } catch {
-      throw new HttpError(404, "file_not_found", "File does not exist.");
-    }
     // SECURITY BOUNDARY — do not extend casually. This map is an allowlist of types that are
     // safe to hand a browser inline from the App's own origin, and it is the only reason the
     // bytes below (arbitrary user uploads and Agent-written temp files) cannot become stored
@@ -1196,23 +1191,20 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       ".webm": "audio/webm",
     };
     const mime = MIME_BY_EXT[path.extname(fileName).toLowerCase()];
-    return c.body(new Uint8Array(bytes), 200, {
-      "content-type": mime ?? "application/octet-stream",
-      // nosniff: the composer's file attachments land in this same directory, so the bytes
-      // here are arbitrary user content served from the App's own origin — without it a
-      // browser could sniff an `application/octet-stream` upload back into HTML and run it
-      // same-origin (the same defense workspace file reads apply).
-      "x-content-type-options": "nosniff",
-      // Second, independent layer for everything that fell off the allowlist: the only reason
-      // this endpoint is fetched inline is the conversation's <img> and <audio> tags, so anything that is
-      // not one of those images is served as a download and never renders as a document —
-      // nosniff alone would be the whole defense otherwise.
-      ...(mime === undefined
-        ? {
-            "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
-          }
-        : {}),
-      "cache-control": "private, max-age=31536000, immutable",
+    return serveFile(c, filePath, {
+      onNotFound: () => {
+        throw new HttpError(404, "file_not_found", "File does not exist.");
+      },
+      headers: {
+        "Content-Type": mime ?? "application/octet-stream",
+        "X-Content-Type-Options": "nosniff",
+        ...(mime === undefined
+          ? {
+              "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+            }
+          : {}),
+        "Cache-Control": "private, max-age=31536000, immutable",
+      },
     });
   });
 

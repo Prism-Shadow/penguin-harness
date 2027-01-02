@@ -32,6 +32,7 @@ import {
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { ThemeStore } from "./theme-store.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { mimeTypeFor } from "@prismshadow/penguin-library-http/static-files";
 import type { ThemePackImportResponse, ThemePacksResponse } from "./types.js";
 
 export interface ThemeRouteDeps {
@@ -46,14 +47,6 @@ export const THEME_FILE_HEADERS: Readonly<Record<string, string>> = {
   "Cache-Control": "private, max-age=31536000, immutable",
   "Content-Security-Policy": "sandbox; default-src 'none'",
   "Cross-Origin-Resource-Policy": "same-origin",
-};
-
-const CONTENT_TYPES: Readonly<Record<string, string>> = {
-  css: "text/css; charset=utf-8",
-  woff2: "font/woff2",
-  svg: "image/svg+xml",
-  png: "image/png",
-  webp: "image/webp",
 };
 
 function requireAdmin(c: Context<AppEnv>): void {
@@ -125,9 +118,8 @@ export function themeRoutes(deps: ThemeRouteDeps): Hono<AppEnv> {
     }
     const body = rel === "" ? null : await deps.store.served(id, rel);
     if (body === null) throw new HttpError(404, "not_found", "The pack serves no such file.");
-    const type = CONTENT_TYPES[rel.slice(rel.lastIndexOf(".") + 1)] ?? "application/octet-stream";
     return new Response(new Uint8Array(body), {
-      headers: { "Content-Type": type, ...THEME_FILE_HEADERS },
+      headers: { "Content-Type": mimeTypeFor(rel), ...THEME_FILE_HEADERS },
     });
   });
 

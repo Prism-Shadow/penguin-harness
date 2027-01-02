@@ -24,14 +24,24 @@ import {
   Use,
   type ClassCtx,
   type Slot,
+  type Opaque,
 } from "@prismshadow/penguin-core/kernel";
 import type { GitEngine, GitEngineSource } from "@prismshadow/penguin-core/plugin";
 import type { Paths } from "@prismshadow/penguin-library-http/host-ports";
 import type { Log } from "@prismshadow/penguin-library-log";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 
-import { DEFAULT_PREFERRED_ENGINE } from "./ports.js";
+import { AgentStateRepo, agentStateRepoDir } from "./repo.js";
+export const DEFAULT_PREFERRED_ENGINE = "agent-state-gix";
+export type VersionStore = Pick<
+  AgentStateRepo,
+  "commitPath" | "removePath" | "history" | "extractAt" | "filesAt"
+>;
 
-export { DEFAULT_PREFERRED_ENGINE };
+@Interface()
+export abstract class AgentStateHistory {
+  abstract open(agentDir: string): Opaque<"VersionStore", VersionStore>;
+}
 
 export interface AgentStateEnginesSlots {
   /** One engine: its name here, its source bound by the contributor. */
@@ -174,10 +184,12 @@ export class EngineChoice implements AgentStateEngines {
 export class AgentStateHistoryModule {
   @Use() private readonly paths!: Paths;
   @Use() private readonly log!: Log;
+  @Use() private readonly clock!: Clock;
+  @Provide() history!: AgentStateHistory;
   @Provide() engines!: AgentStateEngines;
 
   setup({ contributions }: ClassCtx) {
-    this.engines = new EngineChoice(
+    const engines = new EngineChoice(
       (contributions.engines ?? []).map((c) => ({
         id: c.id,
         name: c.data.name as string,
@@ -185,5 +197,15 @@ export class AgentStateHistoryModule {
       })),
       { root: this.paths.root, log: (line) => this.log.info(line) },
     );
+    this.engines = engines;
+    this.history = {
+      open: (dir) =>
+        new AgentStateRepo({
+          gitdir: agentStateRepoDir(dir),
+          clock: this.clock,
+          log: (line) => this.log.info(line),
+          engine: engines.current(),
+        }),
+    };
   }
 }

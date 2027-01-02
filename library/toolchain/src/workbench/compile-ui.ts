@@ -24,10 +24,8 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { keepDeclarationFiles } from "@prismshadow/penguin-library-http/declaration-files";
-import { BUILD_DIR, describe, WorkbenchCompileError } from "./compile.js";
-import { UI_DIR, type WorkbenchFolder } from "./store.js";
-import { installUiTypes, type UiRuntime } from "./ui-runtime.js";
+import { keepDeclarationFiles } from "../declaration-files.js";
+import { BUILD_DIR, UI_DIR, describe, WorkbenchCompileError } from "./compile.js";
 
 /** The compiler handle this module drives: the `typescript` package as the host loads it. */
 type TypeScript = typeof import("typescript");
@@ -68,8 +66,9 @@ function realOr(dir: string): string {
  */
 export function compileWorkbenchUi(
   ts: TypeScript,
-  folder: WorkbenchFolder,
-  runtime: UiRuntime,
+  folder: { dir: string; files: readonly string[]; revision: string },
+  typesDir: string,
+  provided: string[],
 ): UiBuild {
   const { dir } = folder;
   const uiDir = path.join(dir, UI_DIR);
@@ -87,9 +86,7 @@ export function compileWorkbenchUi(
   });
   if (twins.length > 0) throw new WorkbenchCompileError(twins.join("\n"));
 
-  const typesDir = installUiTypes(dir, runtime);
   const typesReal = realOr(typesDir);
-  const provided = Object.keys(runtime.manifest.imports);
   const target = path.join(dir, BUILD_DIR, folder.revision, UI_DIR);
   const staging = `${target}.${process.pid}.tmp`;
   const options: import("typescript").CompilerOptions = {

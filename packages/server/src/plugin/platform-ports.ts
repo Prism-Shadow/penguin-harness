@@ -13,7 +13,17 @@ import { profileFromEnv } from "@prismshadow/penguin-library-machine/profile";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import { WorkbenchNotFound } from "@prismshadow/penguin-library-workbench/errors";
 import platformTable from "../ifaces.json" with { type: "json" };
-import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
+import { Component, type IfaceTable } from "@prismshadow/penguin-core/kernel";
+import type { WorkbenchPlatformTable } from "@prismshadow/penguin-library-workbench/ports";
+
+const ifaces = platformTable as unknown as IfaceTable;
+
+@Component()
+export class WorkbenchPlatformTableProvider implements WorkbenchPlatformTable {
+  table(): IfaceTable {
+    return ifaces;
+  }
+}
 
 let bound = false;
 
@@ -23,7 +33,7 @@ export function ensurePluginPlatformPorts(): void {
   bound = true;
   bindPluginPlatformPorts({
     unpackedAssetsDir,
-    platformIfaceTable: platformTable as unknown as IfaceTable,
+    platformIfaceTable: ifaces,
     isDevProfile: () => profileFromEnv(process.env) === "dev",
   });
 }

@@ -15,7 +15,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { strFromU8 } from "fflate";
-import { isWindowsReservedName } from "@prismshadow/penguin-core";
+import { assertNoLegacyKitData, isWindowsReservedName } from "@prismshadow/penguin-core";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
 import {
   MAX_ARCHIVE_FILES,
@@ -24,10 +24,10 @@ import {
   assertSafeEntryPath,
   unzipBounded,
 } from "@prismshadow/penguin-library-http/skill-import-limits";
-import { CONTROL_CHARACTER, specialEntries } from "@prismshadow/penguin-library-http/zip-entries";
-import { HARNESS_DIR } from "./compile.js";
-import { removeLeftovers } from "./leftovers.js";
-import { isGitName } from "./repo.js";
+import { CONTROL_CHARACTER } from "@prismshadow/penguin-library-http/zip-entries";
+import { HARNESS_DIR } from "./harness-types.js";
+import { removeLeftovers } from "@prismshadow/penguin-library-agent-state";
+import { isGitName } from "@prismshadow/penguin-library-agent-state";
 import {
   STATE_FILE,
   TMP_SUFFIX,
@@ -155,11 +155,16 @@ function assertDistinct(rels: Iterable<string>, prefix: string): void {
  * special entries are refused (fflate would hand a link back as a file holding its target); every
  * file is checked before anything is returned, so a refusal writes nothing.
  */
-export function parseWorkbenchArchive(archive: Buffer): WorkbenchArchive {
+export async function parseWorkbenchArchive(archive: Buffer): Promise<WorkbenchArchive> {
   const zip = new Uint8Array(archive);
   let entries: Record<string, Uint8Array>;
   try {
-    entries = unzipBounded(zip);
+    entries = await unzipBounded(zip, {
+      rejectSpecial: (name) =>
+        badRequest(
+          `A workbench holds regular files only; this entry is a link or a special file: ${name}`,
+        ),
+    });
   } catch (err) {
     if (err instanceof HttpError) throw err;
     throw badRequest("dataBase64 is not a valid zip archive.");
@@ -169,12 +174,6 @@ export function parseWorkbenchArchive(archive: Buffer): WorkbenchArchive {
     if (CONTROL_CHARACTER.test(name)) {
       throw badRequest(`Invalid zip entry path (control character): ${JSON.stringify(name)}`);
     }
-  }
-  const special = specialEntries(zip);
-  if (special.length > 0) {
-    throw badRequest(
-      `A workbench holds regular files only; this entry is a link or a special file: ${special[0]}`,
-    );
   }
   const files = Object.entries(entries).filter(([name]) => !name.endsWith("/"));
   if (files.length === 0) throw badRequest("The zip archive contains no files.");
@@ -382,7 +381,7 @@ async function removeSource(dir: string, rel: string): Promise<void> {
 
 /**
  * Where an import stages its archive: `.archive.penguin-tmp-<id>-<12 hex>` beside the folders. A
- * dot entry, so never a workbench id: neither the listing nor the watcher sees it.
+ * dot entry, so never a workbench id: the listing skips it.
  */
 const STAGING_PREFIX = `.archive${TMP_SUFFIX}-`;
 
@@ -403,6 +402,7 @@ export async function writeWorkbenchSource(
   files: ReadonlyMap<string, Uint8Array>,
 ): Promise<void> {
   const removals = await planRemovals(dir, files);
+  await assertNoLegacyKitData(dir);
   const base = path.dirname(dir);
   await removeLeftovers(base, STAGING_PREFIX);
   await fs.mkdir(base, { recursive: true });
