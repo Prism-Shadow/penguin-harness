@@ -17,12 +17,12 @@
  * option a, pending the user's choice: `promptModeOffers` is the one place that decides it).
  */
 import { useCallback, useMemo, useRef, useState } from "react";
+import type { IconRef } from "@prismshadow/penguin-library-http/types";
 import type {
   AgentPluginsInstallResponse,
-  IconRef,
   PluginItem,
   PluginLibraryResponse,
-} from "@prismshadow/penguin-library-plugin/types";
+} from "@prismshadow/penguin-server/api";
 import {
   api,
   localizedText,
