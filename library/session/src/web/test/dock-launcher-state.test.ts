@@ -12,6 +12,8 @@
  *   and survives a throwing storage.
  * - A drag tracks the pointer inside the bounds, rubberbands past the ends, pulls off the edge
  *   only a damped distance, and settles back inside on release.
+ * - A ball that covers a control goes to the free height nearest the place the user chose; one
+ *   that covers nothing stays, and so does one with no free height to go to.
  * - The fan spreads its entries evenly over one circle left of the ball, widening only where the
  *   arc is trimmed near the body's top or bottom, keeping every entry inside and apart.
  */
@@ -28,6 +30,7 @@ import {
   LAUNCHER_SIZE,
   LAUNCHER_Y_KEY,
   clampLauncherTop,
+  clearLauncherTop,
   dragPosition,
   fanLayout,
   launcherHiddenVersion,
@@ -325,5 +328,51 @@ describe("fan layout", () => {
     const pair = fanLayout(MIDDLE, TALL, 2);
     expect(pair.map(angleOf)).toEqual([expect.closeTo(0, 6), expect.closeTo(Math.PI, 6)]);
     expect(fanLayout(MIDDLE, TALL, 0)).toEqual([]);
+  });
+});
+
+describe("out of the way of controls", () => {
+  const REACH = LAUNCHER_SIZE + LAUNCHER_CAPTION_HEIGHT;
+  const covers = (top: number, o: { top: number; bottom: number }) =>
+    top < o.bottom && top + REACH > o.top;
+
+  it("stays where it covers nothing, also away from the chosen place", () => {
+    expect(clearLauncherTop(100, 300, BODY, [{ top: 400, bottom: 440 }])).toBe(100);
+  });
+
+  it("goes to the nearer side of the control it covers", () => {
+    const button = { top: 300, bottom: 336 };
+    const above = clearLauncherTop(240, 240, BODY, [button]);
+    const below = clearLauncherTop(320, 320, BODY, [button]);
+    expect(above).toBeLessThan(240);
+    expect(below).toBeGreaterThan(320);
+    expect(covers(above, button) || covers(below, button)).toBe(false);
+  });
+
+  it("goes back to the chosen place when that is free", () => {
+    expect(clearLauncherTop(100, 300, BODY, [{ top: 120, bottom: 160 }])).toBe(300);
+  });
+
+  it("passes over a gap it does not fit in", () => {
+    const controls = [
+      { top: 200, bottom: 290 },
+      { top: 340, bottom: 420 },
+    ];
+    const top = clearLauncherTop(250, 250, BODY, controls);
+    expect(top).not.toBe(250);
+    expect(controls.some((o) => covers(top, o))).toBe(false);
+  });
+
+  it("takes a tight gap rather than stay on a control", () => {
+    const controls = [
+      { top: 0, bottom: 200 },
+      { top: 200 + REACH + 4, bottom: BODY },
+    ];
+    expect(covers(clearLauncherTop(260, 260, BODY, controls), controls[1]!)).toBe(false);
+  });
+
+  it("stays with no height free, and never leaves the body", () => {
+    expect(clearLauncherTop(250, 250, BODY, [{ top: 20, bottom: BODY - 20 }])).toBe(250);
+    expect(clearLauncherTop(20, 20, BODY, [{ top: 60, bottom: BODY - 40 }])).toBe(20);
   });
 });

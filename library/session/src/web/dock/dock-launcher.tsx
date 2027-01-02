@@ -18,7 +18,8 @@
  * let go; Esc, a press elsewhere or a scroll folds the fan.
  *
  * Mounted inside the chat body, the region between the toolbar and the composer: clamping
- * to its own container is what keeps it off both, and its right edge is the chat column's
+ * to its own container is what keeps it off both, and launcher-dodge.ts keeps it off the
+ * transcript's controls on a phone; its right edge is the chat column's
  * (the dock row's, while the dock is hidden). The position is written to the node directly
  * — a transform driven by two spring drivers — rather than through React state, because a
  * drag moves it every frame. The decisions live in dock-launcher-state.ts; the ball and the
@@ -75,6 +76,7 @@ import {
   subscribeLauncherHidden,
   writeLauncherRatio,
 } from "./dock-launcher-state";
+import { useLauncherDodge } from "./launcher-dodge";
 import { LAUNCHER_EDGE_INSET, LAUNCHER_GUTTER, LAUNCHER_GUTTER_VAR } from "./launcher-geometry";
 
 /** Movement that turns a press into a drag (px); under it the press is a click. */
@@ -172,6 +174,25 @@ function FloatingLauncher({
       drivers.current?.y.dispose();
     },
     [],
+  );
+
+  // Below the phone breakpoint the ball slides off the controls it would cover.
+  const dodge = useLauncherDodge({
+    rootRef,
+    ballRef,
+    y: drivers.current.y,
+    bodyHeight: () => space.current.bodyHeight,
+    chosenTop: () => launcherTopFromRatio(ratioRef.current, space.current.bodyHeight),
+    busy: () => draggingRef.current || fanNow.current !== null,
+    reducedMotion: () => reducedMotionRef.current,
+  });
+  /** Where the ball belongs in a body of this height: out of the way if it had to go, else where the user put it. */
+  const restingTop = useCallback(
+    (bodyHeight: number) =>
+      dodge.away.current === null
+        ? launcherTopFromRatio(ratioRef.current, bodyHeight)
+        : clampLauncherTop(dodge.away.current, bodyHeight),
+    [dodge.away],
   );
 
   // --------------------------------------------------------------------------------- fan
@@ -311,9 +332,10 @@ function FloatingLauncher({
       )
         return;
       if (height !== previous.bodyHeight && !draggingRef.current) {
-        d.y.set(launcherTopFromRatio(ratioRef.current, height));
+        d.y.set(restingTop(height));
       }
       space.current = { bodyHeight: height, bodyWidth: width, listHeight };
+      dodge.look.current();
       if (fanNow.current?.phase === "open") {
         setFan({ ...space.current, phase: "open", top: d.y.value });
       }
@@ -329,7 +351,7 @@ function FloatingLauncher({
       viewport?.removeEventListener("resize", place);
       viewport?.removeEventListener("scroll", place);
     };
-  }, [setFan]);
+  }, [setFan, restingTop, dodge.look]);
 
   // -------------------------------------------------------------------------------- drag
 
@@ -337,28 +359,32 @@ function FloatingLauncher({
    * Lets go of the ball: back onto the edge and inside the body. A completed drag stores
    * where it landed; an abandoned gesture (pointercancel) returns to the stored spot.
    */
-  const settle = useCallback((persist: boolean) => {
-    draggingRef.current = false;
-    setDragging(false);
-    const d = drivers.current;
-    if (!d) return;
-    const bodyHeight = space.current.bodyHeight;
-    let top: number;
-    if (persist) {
-      top = clampLauncherTop(d.y.value, bodyHeight);
-      ratioRef.current = launcherRatioFromTop(top, bodyHeight);
-      writeLauncherRatio(ratioRef.current);
-    } else {
-      top = launcherTopFromRatio(ratioRef.current, bodyHeight);
-    }
-    if (reducedMotionRef.current) {
-      d.y.set(top);
-      d.x.set(0);
-      return;
-    }
-    d.y.animateTo(top, SPRING_DEFAULT);
-    d.x.animateTo(0, SPRING_MOMENTUM);
-  }, []);
+  const settle = useCallback(
+    (persist: boolean) => {
+      draggingRef.current = false;
+      setDragging(false);
+      const d = drivers.current;
+      if (!d) return;
+      const bodyHeight = space.current.bodyHeight;
+      let top: number;
+      if (persist) {
+        top = clampLauncherTop(d.y.value, bodyHeight);
+        ratioRef.current = launcherRatioFromTop(top, bodyHeight);
+        writeLauncherRatio(ratioRef.current);
+        dodge.away.current = null;
+      } else {
+        top = restingTop(bodyHeight);
+      }
+      if (reducedMotionRef.current) {
+        d.y.set(top);
+        d.x.set(0);
+        return;
+      }
+      d.y.animateTo(top, SPRING_DEFAULT);
+      d.x.animateTo(0, SPRING_MOMENTUM);
+    },
+    [restingTop, dodge.away],
+  );
 
   const dragProps = usePointerDrag<{ startTop: number; clientX: number; clientY: number }>({
     threshold: DRAG_THRESHOLD,
