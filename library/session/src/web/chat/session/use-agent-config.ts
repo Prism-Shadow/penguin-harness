@@ -1,17 +1,10 @@
 /**
- * What the open conversation reads off its Agent: the installed Skills (the composer's skill
- * dropdown), and the configured thinking level and compaction threshold, re-read on focus.
+ * What the open conversation reads off its Agent's config: the thinking level and the compaction
+ * threshold, re-read on focus.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
 import { toastSuccess } from "@prismshadow/penguin-ui";
-import {
-  S,
-  api,
-  configuredCompactionLimit,
-  humanizeTokens,
-  toastApiError,
-} from "@prismshadow/penguin-web/internal";
+import { S, api, humanizeTokens, toastApiError } from "@prismshadow/penguin-web/internal";
 import { type AgentConfigRefresher, createAgentConfigRefresher } from "../agent-config-refresh";
 
 /**
@@ -25,36 +18,15 @@ export function useAgentConfig(
   selectedAgentId: string | null,
   selectedAgentMachine: string | null,
 ) {
-  // Skills installed on the session's Agent (candidates for the input area's skill dropdown):
-  // fetched keyed on the session's Agent; on switch, cleared first (which also clears the input
-  // area's selection) before refetching; a failed fetch is silently treated as no skills.
-  // Clearing preserves reference identity (an already-empty array isn't replaced), matching
-  // draft-view's convention.
-  const [agentSkills, setAgentSkills] = useState<SkillMetadataItem[]>([]);
-  useEffect(() => {
-    setAgentSkills((prev) => (prev.length > 0 ? [] : prev));
-    if (!projectId || !selectedAgentId) return;
-    let cancelled = false;
-    api
-      .getAgentSkills(projectId, selectedAgentId, selectedAgentMachine)
-      .then((res) => {
-        if (!cancelled) setAgentSkills(res.skills);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, selectedAgentId]);
-
   // Two readouts come off the session Agent's config, via the same agent-config endpoint the
   // draft picker uses. The configured thinking level ("" = unset/loading) is what the in-session
   // picker DISPLAYS while the user hasn't picked a level (auto-follow — sending still omits the
   // level until touched, see turnThinkingLevel). The configured compaction threshold is the
   // basis the composer's context ring fills against, and the number its small-window notice is
-  // judged against. A failed fetch leaves both unset (the picker shows an em dash until picked;
-  // the ring falls back to the model window and the notice stays down).
+  // judged against; null is automatic. A failed fetch leaves both unset (the picker shows an em
+  // dash until picked; the ring falls back to the model window and the notice stays down).
   const [agentThinkingLevel, setAgentThinkingLevel] = useState("");
-  const [compactionLimit, setCompactionLimit] = useState<number | undefined>(undefined);
+  const [compactionLimit, setCompactionLimit] = useState<number | null | undefined>(undefined);
   // Cleared on an Agent switch only. A plain refresh must not blank values that are about to
   // come back unchanged: doing that inside the fetch effect would flash the thinking picker's
   // em dash and drop the ring to the window basis on every refetch.
@@ -75,7 +47,7 @@ export function useAgentConfig(
       () => api.getAgentConfig(projectId, selectedAgentId, selectedAgentMachine),
       (res) => {
         setAgentThinkingLevel(res.config.model?.thinkingLevel ?? "");
-        setCompactionLimit(configuredCompactionLimit(res.config.compaction?.maxContextLength));
+        setCompactionLimit(res.config.compaction?.maxContextLength ?? null);
       },
     );
     agentConfigRefresher.current = refresher;
@@ -98,7 +70,7 @@ export function useAgentConfig(
    * the value the user typed.
    */
   const onChangeCompactionLimit = useCallback(
-    async (maxContextLength: number): Promise<void> => {
+    async (maxContextLength: number | null): Promise<void> => {
       if (!projectId || !selectedAgentId) return;
       try {
         await api.putAgentConfig(
@@ -111,11 +83,15 @@ export function useAgentConfig(
         toastApiError(e);
         throw e;
       }
-      setCompactionLimit(configuredCompactionLimit(maxContextLength));
+      setCompactionLimit(maxContextLength);
       agentConfigRefresher.current?.refresh(true);
-      toastSuccess(S.chat.contextThresholdSaved(humanizeTokens(maxContextLength)));
+      toastSuccess(
+        maxContextLength === null
+          ? S.chat.contextThresholdSavedAutomatic
+          : S.chat.contextThresholdSaved(humanizeTokens(maxContextLength)),
+      );
     },
     [projectId, selectedAgentId, selectedAgentMachine],
   );
-  return { agentSkills, agentThinkingLevel, compactionLimit, onChangeCompactionLimit };
+  return { agentThinkingLevel, compactionLimit, onChangeCompactionLimit };
 }

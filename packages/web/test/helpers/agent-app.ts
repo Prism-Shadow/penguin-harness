@@ -235,6 +235,8 @@ function applyUpdate(res: AgentConfigResponse, update: AgentConfigUpdateRequest)
       ? { ...(config[key] as object | undefined), ...(value as object) }
       : value;
   }
+  const compaction = config.compaction as { maxContextLength?: number | null } | undefined;
+  if (compaction?.maxContextLength === null) delete compaction.maxContextLength;
   return {
     ...res,
     agentsMd: update.agentsMd ?? res.agentsMd,

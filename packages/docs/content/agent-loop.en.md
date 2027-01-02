@@ -117,7 +117,7 @@ What the carry-over contains depends on how far the turn had got:
 | Case | When | Carry-over |
 | --- | --- | --- |
 | A | The model's output had completed: the turn's `tool_call`s were committed | Tool results are re-sent as structured `tool_call_output`s; a call interrupted while it ran has its own `aborted` result, holding the output so far and the interruption note. Calls that got no result get an `[interrupted: tool aborted by user]` placeholder, keeping `tool_call`/output pairing strictly intact. |
-| B | The model's output was incomplete | The whole turn is flattened into one `[turn_aborted]` user text carrying whatever partial output existed. |
+| B | The model's output was incomplete | The whole turn is flattened into one `[turn_aborted]` user text carrying whatever partial output existed. The input's images follow it, unless the request failed because its input could not be assembled or the provider denied it (`denied`). |
 
 An interruption that lands before the Request is issued keeps the input as-is as carry-over, without flattening it, so multimodal input is not lost.
 
@@ -296,6 +296,8 @@ A request the provider refuses as sent (`rejected`) on a context that has alread
 
 It hands off only when the refusal is `rejected`, the context has completed a turn, the Session can open a context (an SDK embedder that wired no compaction ends the run as before), and the run has taken fewer than 3 such hand-offs. The threshold and `compaction.mode` play no part: with the threshold switched off, and in `discard` mode, a refusal still hands off, since the note costs no model call and the alternative is a Session no request can be made on. A resumed context counts its completed turns from the Trace, so a replayed history the provider refuses is handed off too.
 
+One refusal is answered before any of this. When Claude says that a thinking block is bound to a different conversation, something in front of it has changed since. The same request then goes once more without the thinking of earlier turns, within the same attempt. Texts, calls and outputs stay. Only a second refusal is a refusal here.
+
 It never hands off on `denied`, `auth`, `unsupported`, `invalid_input` or a `retryable` failure; on the first request of a context (a fresh Session, or the request right after any compaction, hand-off or model switch), so a second refusal in a row ends the run with the provider's error; or on a fourth refusal in one run. An input holding images takes the image rule first; refused again without them, it hands off. A compaction's own requests have their ladder instead (see [When no summary can be had](#when-no-summary-can-be-had)). When the next context cannot be opened, the span ends `fatal`, the context is kept and the run ends with `compaction_failure`, as for any compaction.
 
 What you see: one retry line ("[Retried]: attempt 2/10 sent (the provider rejected the request, HTTP 400)"), no error, a **Compacted** row whose status mark names the refusal first and then says too little room was left for compaction, and a notice above the composer that leads with the provider's own words, with **Details** for the whole message, then gives the fix, with **Open agent settings**; the CLI's completion line says the same, and the cost center records an expected `context_refused` row. The fix is one of two numbers: correct the model's context window, or lower the agent's compaction threshold (see [When the provider refuses a request](/configuration#when-the-provider-refuses-a-request)).
@@ -381,7 +383,7 @@ Three triggers exist, recorded as `compaction_begin.reason`:
 
 A refused request's hand-off is recorded with reason `context` too, but it is no trigger of these settings: it happens whatever they say, threshold off and `discard` mode included (see [A refused request hands off](#a-refused-request-hands-off)).
 
-The effective context threshold for the `context` trigger is the smaller of `maxContextLength` (default 256000) and the model's `context_window` minus a reserve: an eighth of the window, at least 8192 and at most 32768 tokens. The reserve is the room a compaction needs under the window for the triggering turn's pending outputs, the Prompt, the summary it writes and a margin. A 32k local vLLM therefore compacts at 24,576 and a 200k-window model at 175,000, while a window of 288,768 or more fires at the configured 256000. An entry without a usable `context_window` — unset, or below 4096 — derives from an assumed 128000 window, i.e. 112,000.
+The effective context threshold for the `context` trigger is the smaller of `maxContextLength` and the model's `context_window` minus a reserve: an eighth of the window, at least 8192 and at most 32768 tokens. The reserve is the room a compaction needs under the window for the triggering turn's pending outputs, the Prompt, the summary it writes and a margin. A 32k local vLLM therefore compacts at 24,576 and a 200k-window model at 175,000, while a window of 288,768 or more fires at 256,000. An agent that sets no `compaction.max_context_length`, as every new one, counts as 256000 here: its threshold is automatic, and a number of its own replaces the 256000. An entry without a usable `context_window` — unset, or below 4096 — derives from an assumed 128000 window, i.e. 112,000.
 
 Two modes exist:
 
@@ -473,6 +475,8 @@ A summary of a paragraph or two cannot carry a plan, a decision log or a draft, 
 - An interruption mid-round aborts the running tool and answers every open call, so the old context stays pairable; files already written stay in the scratchpad, which lives as long as the Session.
 
 Inside the `[context_summary]` block the summary is followed by a blank line and one line naming the Trace file of the compacted context, `Trace file of the compacted context (JSONL, one record per line): <path>`; with no Trace (an SDK embedder that writes none) the block holds the summary alone. The line gives the path and the format, not how to query the file. That is the business of the `trace-lookup` Skill, from the built-in plugin of the same name: a `default_agent` has it preinstalled when it is initialized, and any other Agent, a `default_agent` initialized before the plugin existed included, has it once it is picked at creation or installed from the plugin library. Without it the line is still a usable path; neither the line nor the hand-off note names the Skill, and a model switch's `[model_switch_from]` block names its Trace file the same way. The line is part of the next context's opening, so it never changes a running context's prefix; resume rebuilds it from the replayed file's own path, and a fork rewrites it, with the hand-off file paths, to the fork's own copies.
+
+When background commands or subagents are still running, a list of them with their `process_id` or `subagent_id` stands between the summary and that line, so the model can still reach them. After a restart of the server these ids are no longer valid: what they named ended with the process.
 
 ### When no summary can be had
 

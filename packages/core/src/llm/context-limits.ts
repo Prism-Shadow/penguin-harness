@@ -32,16 +32,17 @@ import type { AmspRecord } from "@prismshadow/amsp/records";
  * no derivation can protect a window it doesn't know about.
  *
  * Not {@link DEFAULT_MAX_CONTEXT_LENGTH}, the compaction-threshold default below — a separate
- * number that happens to concern the same axis. The seeded threshold sits above this
+ * number that happens to concern the same axis. The automatic threshold sits above this
  * assumption, so an entry without a usable `context_window` effectively compacts at
  * `DEFAULT_CONTEXT_WINDOW − compactionReserve(DEFAULT_CONTEXT_WINDOW)` (112000).
  */
 export const DEFAULT_CONTEXT_WINDOW = 128000;
 
 /**
- * Seeded `compaction.max_context_length`: the context-token threshold newly created Agents
- * start with, and the value {@link effectiveMaxContextLength}'s callers substitute for an Agent
- * whose config carries none. Set high on purpose, because the model's own `context_window` is
+ * The automatic compaction threshold: the value {@link effectiveMaxContextLength}'s callers
+ * substitute for an Agent whose config carries no `compaction.max_context_length`, which is how
+ * new Agents start. It is never written to a config, where nothing would tell it from the
+ * owner's own number. Set high on purpose, because the model's own `context_window` is
  * the backstop: the effective threshold is the smaller of this value and the window minus
  * {@link compactionReserve}, taken at use. A window with no room for this value plus that
  * reserve therefore decides the trigger point, so a small-window model still compacts inside
@@ -50,12 +51,9 @@ export const DEFAULT_CONTEXT_WINDOW = 128000;
  * {@link DEFAULT_CONTEXT_WINDOW}, which is a different number from this one and must not be
  * conflated with it.
  *
- * Lives beside the derivation rather than with the rest of the seeded config, so that both
- * halves of the threshold rule — the default and the cap applied to it — reach a browser
+ * Lives beside the derivation, so that both halves of the threshold rule reach a browser
  * bundle through one dependency-free module: the web app draws the composer's context ring
  * against this same effective threshold and must not re-derive either number.
- *
- * Persisted per-agent in system_config.yaml — existing agents keep their stored value.
  */
 export const DEFAULT_MAX_CONTEXT_LENGTH = 256000;
 
@@ -96,7 +94,7 @@ export const COMPACTION_RESERVE_MAX = 32768;
  * Room under the window a compaction needs: the turn's pending outputs, the Prompt, the margin,
  * and output for a sectioned summary and hand-off files rather than the floor (the compaction
  * request runs through the same per-request clamp as any other). On a 32768 window this makes
- * compaction fire at 24576 instead of never — the seeded default threshold
+ * compaction fire at 24576 instead of never — the automatic threshold
  * ({@link DEFAULT_MAX_CONTEXT_LENGTH}, 256000) sits far outside such a window, so without this cap
  * the window's hard limit would always be hit first.
  */

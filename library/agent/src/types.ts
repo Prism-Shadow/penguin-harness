@@ -51,6 +51,7 @@ export interface AgentModelConfigDto {
 }
 
 export interface AgentCompactionConfigDto {
+  /** Absent: automatic, derived from the window of the model each Session runs. */
   maxContextLength?: number;
   maxSessionTurns?: number;
   mode?: "summarize" | "discard";
@@ -66,6 +67,11 @@ export interface AgentCompactionConfigDto {
   /** The note a context opens with when no summary could be had (`handoff_note`); effective value like `maxRounds`. A blank one gives the quoted data alone. */
   handoffNote?: string;
 }
+
+/** The writable half: `maxContextLength: null` removes the stored value, back to automatic. */
+export type AgentCompactionConfigUpdate = Omit<AgentCompactionConfigDto, "maxContextLength"> & {
+  maxContextLength?: number | null;
+};
 
 /** Memory config. All fields report effective values (a config with no `memory` section reads as enabled with the built-in prompts, matching core); the prompts are edited on the Memory tab. */
 export interface AgentMemoryConfigDto {
@@ -188,7 +194,7 @@ export interface AgentConfigUpdateRequest {
     systemPrompt?: string;
     maxTurns?: number;
     model?: AgentModelConfigDto;
-    compaction?: AgentCompactionConfigDto;
+    compaction?: AgentCompactionConfigUpdate;
     memory?: Partial<AgentMemoryConfigDto>;
     /** Only the writable half of the DTO — the template facts (templateHasPlaceholder / legacySectionPresent) are computed, never written. */
     vault?: { enabled?: boolean; prompt?: string };

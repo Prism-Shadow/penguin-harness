@@ -76,9 +76,10 @@ export interface TracePosition {
 export interface SessionContextResponse extends SessionContextParts {
   /**
    * Occupancy (tokens) at which this Session's next Request triggers context compaction: the
-   * Agent's configured `compaction.max_context_length`, capped by what the model's context window
-   * leaves room for. Null when compaction is disabled, when the Agent's config could not be read,
-   * or when the derived threshold is not below the window — nothing to mark inside the gauge.
+   * Agent's configured `compaction.max_context_length`, or the automatic one, capped by what the
+   * model's context window leaves room for. Null when compaction is disabled, when the Agent's
+   * config could not be read, or when the derived threshold is not below the window — nothing to
+   * mark inside the gauge.
    */
   compactionThreshold: number | null;
 }

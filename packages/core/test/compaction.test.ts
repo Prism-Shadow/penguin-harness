@@ -2867,6 +2867,41 @@ describe("compaction tool rounds", () => {
     expect(opening).toContain(oldPath);
   });
 
+  it("the summary's opening names the background work still running, by the ids that reach it", async () => {
+    const command = { pid: 1, cwd: "/tmp/ws", startedAt: 0 };
+    const llm2 = new ScriptedLLM([{ messages: [assistantText("answer two"), usage(20, 330)] }]);
+    const engine = new ContextEngine({
+      llm: new ScriptedLLM([
+        { messages: [assistantText("answer one"), usage(150, 150)] },
+        { messages: [assistantText("[summary]the gist[/summary]"), usage(160, 310)] },
+      ]),
+      environment: {
+        ...fakeEnvironment,
+        listBackgroundCommands: () => [
+          { ...command, processId: "proc-1", cmd: "npm run dev", running: true },
+          { ...command, processId: "proc-2", cmd: "npm test", running: false },
+        ],
+        listBackgroundSubagents: () => [
+          { sessionId: "s1", subagentId: "subagent-1", running: true },
+          { sessionId: "s2", subagentId: "subagent-2", running: false },
+          { sessionId: "s3", subagentId: "subagent-3", running: true, nested: true },
+        ],
+      },
+      compaction: settings(),
+      openNextContext: () => ({ llm: llm2 }),
+    });
+
+    await collect(engine.run([userText("task one")], { approve: allowAll }));
+    await collect(engine.run([userText("task two")], { approve: allowAll }));
+
+    expect(textOf(llm2.calls[0]![0]!)).toBe(
+      buildContextSummaryText(
+        "the gist\n\nStill running in the background as this was written:\n" +
+          '- command, process_id "proc-1": npm run dev\n- subagent, subagent_id "subagent-1"',
+      ),
+    );
+  });
+
   it("a call the gate refuses is answered with the gate's reason and never approved or run", async () => {
     const llm1 = new ScriptedLLM(
       [

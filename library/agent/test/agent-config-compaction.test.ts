@@ -7,6 +7,8 @@
  * - A blank text is kept blank, as the prompt's is: it means "no line" for the reminder and the
  *   quoted data alone for the note, so it never reads back as the default.
  * - Tool rounds are an integer of 0 or more; anything else is refused with nothing written.
+ * - A new Agent stores no context threshold. A null removes one, comments kept; a save that does
+ *   not name it leaves it.
  * - Restoring the defaults brings the built-in values back.
  */
 import fs from "node:fs/promises";
@@ -148,5 +150,24 @@ describe("the compaction's rounds and texts on the Agent config route", () => {
       reminder: DEFAULT_COMPACTION_REMINDER,
       handoff_note: DEFAULT_COMPACTION_HANDOFF_NOTE,
     });
+  });
+
+  it("stores no context threshold for a new Agent, and removes one when told null", async () => {
+    const put = async (compaction: Record<string, unknown>) =>
+      expect(
+        (await world.client("alice").put(configUrl(), { config: { compaction } })).status,
+      ).toBe(200);
+    expect(await storedCompaction()).not.toHaveProperty("max_context_length");
+    await put({ maxContextLength: null });
+
+    await fs.appendFile(configFile(), "# keep this comment\n", "utf8");
+    await put({ maxContextLength: 600_000 });
+    await put({ mode: "discard" });
+    expect((await read()).config.compaction?.maxContextLength).toBe(600_000);
+
+    await put({ maxContextLength: null });
+    expect((await read()).config.compaction?.maxContextLength).toBeUndefined();
+    expect(await storedCompaction()).not.toHaveProperty("max_context_length");
+    expect(await fs.readFile(configFile(), "utf8")).toContain("# keep this comment");
   });
 });

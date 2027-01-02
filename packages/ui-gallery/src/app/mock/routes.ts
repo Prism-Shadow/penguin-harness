@@ -1024,6 +1024,8 @@ router
             ? { ...(previous as Record<string, unknown>), ...(value as Record<string, unknown>) }
             : value;
       }
+      const compaction = next.compaction as { maxContextLength?: number | null } | undefined;
+      if (compaction?.maxContextLength === null) delete compaction.maxContextLength;
       current.config = next as unknown as AgentConfigResponse["config"];
       const agent = agentOf(ctx);
       if (typeof config.name === "string") agent.name = config.name;

@@ -330,10 +330,22 @@ describe("applyKernelUpdate", () => {
     expect(written.compaction?.handoff_note).toBeUndefined();
   });
 
+  it("removes the threshold an untouched runtime tab was seeded with, so the Agent is automatic", async () => {
+    const seeded = mutableConfig(defaultSystemConfig());
+    seeded.kernel_version = "2026-12-18";
+    seeded.compaction = { max_context_length: 256000, ...defaultSystemConfig().compaction };
+    await seedConfig(seeded);
+
+    expect((await update()).advanced).toEqual(["runtime"]);
+    expect((await readConfig()).compaction).not.toHaveProperty("max_context_length");
+  });
+
   it("applies the 32000 ceiling on explicit kernel update and preserves custom budgets", async () => {
     const untouched = mutableConfig(defaultSystemConfig());
     untouched.kernel_version = "2026-12-10";
     (untouched.model as Record<string, unknown>).max_tokens = 128000;
+    // Agents of that generation were seeded with the threshold too.
+    untouched.compaction = { max_context_length: 256000, ...defaultSystemConfig().compaction };
     await seedConfig(untouched);
     expect((await readConfig()).model?.max_tokens).toBe(128000);
 

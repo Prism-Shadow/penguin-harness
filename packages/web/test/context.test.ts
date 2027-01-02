@@ -8,7 +8,6 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_CONTEXT_WINDOW,
   MIN_COMPACTION_THRESHOLD,
-  configuredCompactionLimit,
   contextFillBasis,
   modelWindowBelowCompactionLimit,
   resolveContextWindow,
@@ -42,15 +41,6 @@ describe("resolveContextWindow", () => {
   });
 });
 
-describe("configuredCompactionLimit", () => {
-  it("passes a configured threshold through and fills in core's seeded default for none", () => {
-    expect(configuredCompactionLimit(120000)).toBe(120000);
-    expect(configuredCompactionLimit(undefined)).toBe(256000);
-    // "Off" is a configured value like any other and must not be replaced by the default.
-    expect(configuredCompactionLimit(0)).toBe(0);
-  });
-});
-
 describe("contextFillBasis", () => {
   it("is the threshold, not the window, when the window has room for it", () => {
     // The case the ring exists for: a 1M-window model whose Agent compacts at 128k.
@@ -60,6 +50,11 @@ describe("contextFillBasis", () => {
   it("is the window minus the compaction reserve when the threshold does not fit", () => {
     // A 32k window reserves its floor of 8192 tokens.
     expect(contextFillBasis(256000, 32768)).toBe(24576);
+  });
+
+  it("is 256,000, or what a smaller window leaves room for, when the Agent sets no threshold", () => {
+    expect(contextFillBasis(null, 1000000)).toBe(256000);
+    expect(contextFillBasis(null, 200000)).toBe(175000);
   });
 
   it("derives from the assumed default window when the model has none", () => {

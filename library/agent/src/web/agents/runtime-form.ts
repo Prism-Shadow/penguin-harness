@@ -9,9 +9,9 @@
  * slipping past the leave guard as "no change".
  *
  * The server takes each number as an integer that is > 0 or exactly -1, except the compaction's
- * tool rounds, which are any integer of 0 or more (0 allows none). It cannot drop a stored
- * override: blanking a box that holds a saved value is therefore an error, not a request to go
- * back to the default.
+ * tool rounds, which are any integer of 0 or more (0 allows none). A blank context threshold is
+ * a value of its own, automatic, saved as null. No other stored override can be dropped: blanking
+ * a box that holds one is an error, not a request to go back to the default.
  *
  * The three texts — the compaction prompt, the per-round reminder and the hand-off note — compare
  * exactly, whitespace included, and a blank one is a value of its own (no reminder; the quoted
@@ -19,6 +19,7 @@
  */
 import type {
   AgentCompactionConfigDto,
+  AgentCompactionConfigUpdate,
   AgentConfigDto,
   AgentConfigUpdateRequest,
   AgentModelConfigDto,
@@ -110,6 +111,7 @@ export function runtimeErrors(
   for (const field of RUNTIME_NUMBER_FIELDS) {
     if (!changed(draft, baseline, field)) continue;
     const value = runtimeNumberOf(draft[field]);
+    if (value === undefined && field === "maxContextLength") continue;
     if (value === undefined) errors[field] = "cannotClear";
     else if (typeof value !== "number" || !accepts(field, value)) errors[field] = "invalid";
   }
@@ -143,9 +145,11 @@ export function runtimeUpdateOf(
   if (timeoutMs !== undefined) model.timeoutMs = timeoutMs;
   if (Object.keys(model).length > 0) config.model = model;
 
-  const compaction: AgentCompactionConfigDto = {};
+  const compaction: AgentCompactionConfigUpdate = {};
   const maxContextLength = number("maxContextLength");
   if (maxContextLength !== undefined) compaction.maxContextLength = maxContextLength;
+  else if (draft.maxContextLength.trim() === "" && changed(draft, baseline, "maxContextLength"))
+    compaction.maxContextLength = null;
   const maxSessionTurns = number("maxSessionTurns");
   if (maxSessionTurns !== undefined) compaction.maxSessionTurns = maxSessionTurns;
   if (draft.mode !== "" && draft.mode !== baseline.mode) {

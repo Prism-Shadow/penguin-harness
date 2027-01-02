@@ -2,8 +2,6 @@ import {
   ApiError,
   S,
   api,
-  configuredCompactionLimit,
-  humanizeTokens,
   latestConversation,
   machineForSession,
   noteSessionSeen,
@@ -21,7 +19,6 @@ import { handOverSession } from "../session-handover";
 import { readSessionUsage } from "./session-usage-read";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 
 import { latestTaskHasSubagent, taskStartCount } from "../agent-topology";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
@@ -42,10 +39,10 @@ import {
   reownTerminals,
 } from "../../dock";
 import { advancePanelTaskScope, createPanelTaskScope } from "../panel-task-scope";
-import { type AgentConfigRefresher, createAgentConfigRefresher } from "../agent-config-refresh";
 import { exitedProcessIds, reportableProcessFailure } from "../process-list";
 import { PROCESS_POLL_MS, STAT_PATHS_PER_REQUEST } from "./main-chat-helpers";
 import type { useMainChatTranscript } from "./main-chat-transcript";
+import { useAgentConfig } from "./use-agent-config";
 
 /** Exact consecutive main ChatPage statements 76..128; called once, in original order. */
 export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscript>) {
@@ -220,76 +217,10 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // skill dropdown); a switch clears them, which also clears the input area's selection.
   const { skills: agentSkills } = useAgentSkills(projectId, selectedAgentId, selectedAgentMachine);
 
-  // Two readouts come off the session Agent's config, via the same agent-config endpoint the
-  // draft picker uses. The configured thinking level ("" = unset/loading) is what the in-session
-  // picker DISPLAYS while the user hasn't picked a level (auto-follow — sending still omits the
-  // level until touched, see turnThinkingLevel). The configured compaction threshold is the
-  // basis the composer's context ring fills against, and the number its small-window notice is
-  // judged against. A failed fetch leaves both unset (the picker shows an em dash until picked;
-  // the ring falls back to the model window and the notice stays down).
-  const [agentThinkingLevel, setAgentThinkingLevel] = useState("");
-  const [compactionLimit, setCompactionLimit] = useState<number | undefined>(undefined);
-  // Cleared on an Agent switch only. A plain refresh must not blank values that are about to
-  // come back unchanged: doing that inside the fetch effect would flash the thinking picker's
-  // em dash and drop the ring to the window basis on every refetch.
-  useEffect(() => {
-    setAgentThinkingLevel("");
-    setCompactionLimit(undefined);
-  }, [projectId, selectedAgentId]);
-  // Re-read on focus as well as on an Agent switch: the threshold is edited on another page, so
-  // the value this composer holds can go stale under it. Routing to the settings page and back
-  // remounts this page and refetches anyway; the focus listener covers the other tab editing the
-  // same Agent. (`models` has no such refresh — a model entry is not edited mid-conversation the
-  // way a threshold is, and it already listens for its own change event.) The listener starts the
-  // read itself rather than bumping state: see agent-config-refresh.ts for what that saves.
-  const agentConfigRefresher = useRef<AgentConfigRefresher | null>(null);
-  useEffect(() => {
-    if (!projectId || !selectedAgentId) return;
-    const refresher = createAgentConfigRefresher(
-      () => api.getAgentConfig(projectId, selectedAgentId, null),
-      (res) => {
-        setAgentThinkingLevel(res.config.model?.thinkingLevel ?? "");
-        setCompactionLimit(configuredCompactionLimit(res.config.compaction?.maxContextLength));
-      },
-    );
-    agentConfigRefresher.current = refresher;
-    refresher.refresh();
-    const onFocus = () => refresher.refresh();
-    window.addEventListener("focus", onFocus);
-    return () => {
-      window.removeEventListener("focus", onFocus);
-      refresher.dispose();
-      if (agentConfigRefresher.current === refresher) agentConfigRefresher.current = null;
-    };
-  }, [projectId, selectedAgentId]);
-  /**
-   * Commits the threshold the context panel's cutter proposed, then re-reads the Agent config
-   * this page holds so the ring, the cutter and the small-window notice all move together.
-   *
-   * Compaction settings are re-read by the engine at every compaction checkpoint, so this
-   * applies to the conversation on screen without waiting for a rotation — which is what the
-   * toast says. Rejecting rather than swallowing the failure is what keeps the dialog open on
-   * the value the user typed.
-   */
-  const onChangeCompactionLimit = useCallback(
-    async (maxContextLength: number): Promise<void> => {
-      if (!projectId || !selectedAgentId) return;
-      try {
-        await api.putAgentConfig(
-          projectId,
-          selectedAgentId,
-          { config: { compaction: { maxContextLength } } },
-          null,
-        );
-      } catch (e) {
-        toastApiError(e);
-        throw e;
-      }
-      setCompactionLimit(configuredCompactionLimit(maxContextLength));
-      agentConfigRefresher.current?.refresh(true);
-      toastSuccess(S.chat.contextThresholdSaved(humanizeTokens(maxContextLength)));
-    },
-    [projectId, selectedAgentId],
+  const { agentThinkingLevel, compactionLimit, onChangeCompactionLimit } = useAgentConfig(
+    projectId,
+    selectedAgentId,
+    selectedAgentMachine,
   );
 
   // The Session list is paged: a deep-linked Session (old bookmark, cross-page jump) may sit
@@ -865,9 +796,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     liveSpawn,
     agentSkills,
     agentThinkingLevel,
-    setAgentThinkingLevel,
     compactionLimit,
-    setCompactionLimit,
     onChangeCompactionLimit,
     routeSessionOwner,
     machineNameOf,
