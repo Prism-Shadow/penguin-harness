@@ -102,7 +102,7 @@
     },
     "./web": "./src/web/index.ts",
     "./web/terminal-http": "./src/web/terminal-http.ts",
-    "./web/terminal-machines": "./src/web/terminal-machines.ts",
+    "./web/terminal-list": "./src/web/terminal-list.ts",
     "./web/*": "./src/web/*"
   },
   "scripts": {

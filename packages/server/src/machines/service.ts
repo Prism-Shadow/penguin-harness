@@ -12,6 +12,7 @@ import { Bind, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { Access, Projects } from "@prismshadow/penguin-library-project";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { ServerEvent } from "../api/types.js";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import type { Users } from "@prismshadow/penguin-library-principal";
@@ -96,6 +97,7 @@ export class MachinesModule {
   @Use() private readonly liveStreams!: LiveStreams;
   @Use() private readonly auth!: Auth;
   @Use() private readonly errors!: Errors;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   /** The Trace analysis the hub computes over its copy of a machine's file (history-routes.ts). */
   @Use() private readonly traces?: Traces;
   /** This server's Projects: an analysis is priced here only for a Project it has config for. */
@@ -170,6 +172,7 @@ export class MachinesModule {
         announce: () => toAdmins({ type: "machines_changed" }),
         historyCache,
         answers,
+        scopeNodes: this.scopeNodes,
       },
       () => this.hmr.assetsDir(),
     );

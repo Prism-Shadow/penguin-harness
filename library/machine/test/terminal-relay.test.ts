@@ -37,6 +37,16 @@ describe("remote terminal references", () => {
     expect(isRemoteTerminalRef(ref!)).toBe(true);
   });
 
+  it("parses numeric <terminalId>@<scopeId>@<userId> with scopeId", () => {
+    const ref = parseRemoteTerminalRef("t-1@42@admin");
+    expect(ref).toEqual({
+      id: "t-1@42@admin",
+      ownerUserId: "admin",
+      remote: { machineId: "42", scopeId: 42, terminalId: "t-1" },
+    });
+    expect(isRemoteTerminalRef(ref!)).toBe(true);
+  });
+
   it("is null for a plain local id, and for anything half-spelled", () => {
     expect(parseRemoteTerminalRef("6f4861fc-d64e-48d3-afad-89e1108e3e55")).toBeNull();
     expect(parseRemoteTerminalRef("t@m")).toBeNull();

@@ -22,7 +22,6 @@ import type { DockPanelHandle } from "@prismshadow/penguin-library-session/web/d
 import type { SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
 import { TerminalPanel } from "@prismshadow/penguin-library-terminal/web";
 import * as list from "@prismshadow/penguin-library-terminal/web";
-import * as machines from "@prismshadow/penguin-library-terminal/web/terminal-machines";
 import { S } from "../src/lib/strings";
 import { ThemeProvider } from "../src/state/theme";
 import { button, click, mount, run, settle, unmountAll, waitFor } from "./helpers/dom";
@@ -143,7 +142,7 @@ afterEach(async () => {
   silent.clear();
   spawnFails = false;
   vi.restoreAllMocks();
-  machines.forgetTerminalMachines();
+  list.setTerminalSources([]);
   // Background re-reads land against this test's servers, not the next one's.
   await list.refreshTerminals();
 });
@@ -225,11 +224,11 @@ describe("the terminal panel", () => {
 
   it("keeps the group available after its last shell exits, including a partial list refresh", async () => {
     const fake = stubFetch(answer);
-    machines.setTerminalMachines(["M"]);
+    list.setTerminalSources([{ machineId: "M", scopeId: 2 }]);
     await conversationWith([{ id: "only", seq: 1 }]);
     const { close } = await renderPanel();
     held.set(null, []);
-    silent.add("M");
+    silent.add("2");
     await run(() => list.refreshTerminals());
     expect(close).not.toHaveBeenCalled();
     silent.clear();

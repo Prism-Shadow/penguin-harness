@@ -16,7 +16,6 @@ import type { SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
 import {
   S,
   onCommand,
-  rememberTerminalMachine,
   terminalFailureText,
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
@@ -28,6 +27,7 @@ import {
   noteTerminalReowned,
   refreshTerminals,
   terminalApiSupported,
+  terminalScopeOf,
   terminalsOf,
   watchTerminals,
 } from "@prismshadow/penguin-web/internal-hub";
@@ -215,6 +215,8 @@ export async function createShell(
   // The machine is named explicitly: there is no terminal id yet for the routing rule to
   // read, which is the one call in this feature that cannot use it.
   const machine = group ? group.machineId : conversation.machineId;
+  const scopeId = terminalScopeOf(machine);
+  const target = scopeId ?? machine;
   const workspace = group ? (group.workspace ?? null) : conversation.workspace;
   const projectId = group?.projectId ?? conversation.projectId;
   if (reuseSession && !projectId) return false;
@@ -227,7 +229,7 @@ export async function createShell(
         method: "POST",
         ...(reuseSession ? {} : { body: JSON.stringify({ cwd, sessionId }) }),
       },
-      machine,
+      target,
     );
   try {
     let created: TerminalInfo;
@@ -240,8 +242,7 @@ export async function createShell(
       // the shell on a different computer from the conversation it belongs to.
       created = await create(HOME_CWD);
     }
-    rememberTerminalMachine(created.id, machine);
-    noteTerminalCreated(created);
+    noteTerminalCreated({ ...created, scopeId: scopeId ?? null });
     // Only into the docks it was asked from: the user may have moved to another conversation
     // while the shell started. It is that conversation's own either way, and its panel lists it.
     setShownShell(created.id, group ? terminalSelectionScope(group) : sessionId);
@@ -284,6 +285,7 @@ export async function reownTerminals(fromSessionId: string, toSessionId: string)
         const info = await fetchJson<TerminalInfo>(
           `/api/terminals/${encodeURIComponent(terminal.id)}`,
           { method: "PATCH", body: JSON.stringify({ sessionId: toSessionId }) },
+          terminal.scopeId ?? null,
         );
         noteTerminalReowned(terminal.id, info.sessionId ?? toSessionId);
       } catch (err) {

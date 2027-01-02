@@ -1,28 +1,18 @@
 /**
  * The user's live terminals, as a tiny module-level store. Every shell the user has is in
- * here, each filed under the conversation that opened it (`sessionId`): a conversation's
- * terminal panel lists exactly its own (terminalsOf) — never another conversation's, machine's
- * or Project's.
- *
- * The server is the source of truth (`GET /api/terminals`, alive only); this store decides
- * *when* to look. There is no push channel for terminal lifecycle yet, so:
- * - every dock lifecycle step that can change the list calls refreshTerminals() directly
- *   (create, reattach, kill, exit);
- * - while anyone is subscribed, a slow poll plus a window-focus refresh catch changes this
- *   tab cannot see (a shell exiting on its own, terminals opened from another window).
+ * here, each filed under the conversation that opened it (`sessionId`) and the server scope it
+ * lives on (`scopeId` from `ScopeNodes`, `null` for this server): a conversation's terminal
+ * panel lists exactly its own (`terminalsOf`) — never another conversation's, machine's or
+ * Project's.
  */
 import type { TerminalInfo } from "./terminal-view";
-import { probeSession, ANSWER_TIMEOUT_MS, apiUrl } from "@prismshadow/penguin-web/internal";
-import { machineForTerminal, rememberTerminalMachine, terminalSources, terminalUrl } from "./terminal-machines";
+import { probeSession, ANSWER_TIMEOUT_MS } from "@prismshadow/penguin-web/internal";
+import { terminalApiUrl, type TerminalTarget } from "./terminal-http";
 
 /**
  * Shell titles usually open with a `user@host` marker (bash and zsh default title
  * strings). The host says nothing useful in a single-server UI and eats the tab's width,
  * so it is dropped at display time only — the stored title stays untouched.
- *
- * The host part must exclude `:` explicitly: in a spaceless title like
- * `user@host:~/work`, a greedy `\S+` would swallow the path along with the host and leave
- * nothing of the title at all.
  */
 export function displayTitle(title: string | null | undefined): string {
   return (title ?? "")
@@ -31,16 +21,18 @@ export function displayTitle(title: string | null | undefined): string {
     .trim();
 }
 
+export interface TerminalSource {
+  readonly scopeId: number;
+  readonly machineId: string;
+}
+
 const POLL_MS = 30_000;
 
-/** Raw live list as the server reports it (creation order). */
+/** Raw live list as the servers report it (creation order), each stamped with its `scopeId`. */
 let raw: TerminalInfo[] = [];
-/**
- * Bumped by every change this window makes to the list itself — a shell it created, a shell it
- * refiled under another conversation. A list fetched across such a change misses or misfiles
- * that shell, so it is neither shown nor allowed to prune: it would drop the very tab the change
- * just made (see refreshTerminals).
- */
+/** Remote server scopes published from `MachinesResponse.machines` (authoritative `ScopeNodes` IDs). */
+let remoteSources: readonly TerminalSource[] = [];
+/** Bumped by every local mutation (create, reown, kill) so a predating list does not overwrite it. */
 let localChanges = 0;
 /** Stable snapshot (same reference until contents change) for useSyncExternalStore. */
 let terminals: TerminalInfo[] = [];
@@ -52,26 +44,17 @@ const watchers = new Set<() => void>();
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 /** True once the server answered 404 for the terminal API (an older runtime). */
 let unsupported = false;
-/**
- * Whether the list on hand is every source's answer. A machine that did not answer one round
- * (a connection being re-held) leaves its shells out of it, which is not their end.
- */
+/** Whether the last list read heard from every configured source. */
 let complete = false;
-/** Which sources the last whole round heard from: asked and answered. */
-let heard = new Map<string | null, boolean>();
+/** Which scopeIds (`null` = this server) answered the last whole round. */
+let heard = new Map<number | null, boolean>();
 
-/**
- * Terminals the user just asked to kill, excluded from refresh results while the shell is
- * still winding down (a DELETE only signals; `alive` flips when the pty exits a moment
- * later). Without this, the reconciling refresh would resurrect the tab the user just
- * closed. Entries clear when the server stops listing the id, or after a deadline.
- */
-const pendingKills = new Map<string, number>();
+const pendingKills = new Map<string, { deadline: number; scopeId: number | null }>();
 
 function isPendingKill(id: string): boolean {
-  const deadline = pendingKills.get(id);
-  if (deadline === undefined) return false;
-  if (Date.now() > deadline) {
+  const entry = pendingKills.get(id);
+  if (entry === undefined) return false;
+  if (Date.now() > entry.deadline) {
     pendingKills.delete(id);
     return false;
   }
@@ -91,6 +74,27 @@ function notify(): void {
   for (const listener of [...listeners, ...watchers]) listener();
 }
 
+/** Publishes the connected remote machines' authoritative `ScopeNodes` `scopeId`s from `MachinesResponse`. */
+export function setTerminalSources(next: readonly TerminalSource[]): void {
+  const same =
+    next.length === remoteSources.length &&
+    next.every(
+      (item, index) =>
+        item.scopeId === remoteSources[index]?.scopeId &&
+        item.machineId === remoteSources[index]?.machineId,
+    );
+  if (same) return;
+  remoteSources = [...next];
+  notify();
+}
+
+/** Resolves a target (`null` = local, `number` = scopeId, `string` = machineId from session scope) to a scopeId. */
+export function terminalScopeOf(target: TerminalTarget): number | null | undefined {
+  if (target === null) return null;
+  if (typeof target === "number") return target;
+  return remoteSources.find((source) => source.machineId === target)?.scopeId;
+}
+
 /** Live title update from the attached client's own xterm (OSC parsed locally). */
 export function noteTerminalTitle(id: string, title: string): void {
   if (!raw.some((t) => t.id === id && (t.title ?? "") !== title)) return;
@@ -102,33 +106,24 @@ export function liveTerminals(): TerminalInfo[] {
   return terminals;
 }
 
-/**
- * A conversation's own live shells, on the machine it runs on, in creation order. Only an owner
- * the server named counts: a shell from a server that reports none (an older build on a
- * machine) belongs to no conversation's list until that server is updated.
- */
-export function terminalsOf(sessionId: string, machineId: string | null): TerminalInfo[] {
+/** A conversation's own live shells on `target`, in creation order. */
+export function terminalsOf(sessionId: string, target: TerminalTarget): TerminalInfo[] {
+  const scope = terminalScopeOf(target);
+  if (scope === undefined) return [];
   return terminals.filter(
-    (t) => t.alive && t.sessionId === sessionId && machineForTerminal(t.id) === machineId,
+    (t) => t.alive && t.sessionId === sessionId && (t.scopeId ?? null) === scope,
   );
 }
 
-/**
- * Whether the last list read heard from every source, so a shell missing from it has really
- * gone — what the terminal panel waits for before it closes over a last shell that ended.
- */
+/** Whether the last list read heard from every source. */
 export function terminalListComplete(): boolean {
   return complete;
 }
 
-/**
- * Whether the last whole round asked `source` (null: this server) and heard back from it. A machine
- * out of reach — one the list no longer asks, or one that did not answer — is not heard: the list
- * says nothing about which shells it holds, so its absence from the list is not their end, and
- * nothing is started there on the list's word.
- */
-export function terminalSourceAnswered(source: string | null): boolean {
-  return heard.get(source) === true;
+/** Whether the last whole round asked `target` (`null`: this server) and heard back from it. */
+export function terminalSourceAnswered(target: TerminalTarget): boolean {
+  const scope = terminalScopeOf(target);
+  return scope !== undefined && heard.get(scope) === true;
 }
 
 /** Whether this server serves the terminal API at all (false on an older runtime). */
@@ -136,29 +131,19 @@ export function terminalApiSupported(): boolean {
   return !unsupported;
 }
 
-/** Re-reads the list from the server; concurrent calls share one request. */
+/** Re-reads the list from this server and each remote scopeId; concurrent calls share one round. */
 export function refreshTerminals(): Promise<void> {
   if (inflight) return inflight;
   const changesAtStart = localChanges;
   let stale = false;
   inflight = (async () => {
     try {
-      // Every source, this server first: a terminal is a pty on ONE machine's kernel, so
-      // the list is not one server's answer. A machine that does not answer contributes
-      // nothing and its terminals are simply not listed this round — which is right, since
-      // a pane whose bytes cannot arrive is not a pane anyone can use.
-      const sources = terminalSources();
-      /** Each source's answer as it lands: its shells, or null when it did not answer. */
-      const parts = new Map<string | null, { terminals: TerminalInfo[] } | null>();
-      const ask = async (source: string | null) => {
+      const scopes: (number | null)[] = [null, ...remoteSources.map((source) => source.scopeId)];
+      const parts = new Map<number | null, { terminals: TerminalInfo[] } | null>();
+      const ask = async (scopeId: number | null) => {
         const giveUp = new AbortController();
-        // How long a machine's list is waited for — the API socket's own wait for an answer. A
-        // machine that holds its connection but answers nothing is given up on here, and its
-        // shells are left out of that round, as an unreachable machine's are. The wait is read
-        // here rather than at module scope: the host's dock code imports this half, so a
-        // top-level read of the hub's constant would close a cycle and read it too early.
-        const timer = source === null ? null : setTimeout(() => giveUp.abort(), ANSWER_TIMEOUT_MS);
-        const res = await fetch(apiUrl("/api/terminals", source), {
+        const timer = scopeId === null ? null : setTimeout(() => giveUp.abort(), ANSWER_TIMEOUT_MS);
+        const res = await fetch(terminalApiUrl("/api/terminals", scopeId), {
           credentials: "same-origin",
           signal: giveUp.signal,
         })
@@ -170,93 +155,83 @@ export function refreshTerminals(): Promise<void> {
           res !== null && res.ok
             ? ((await res.json().catch(() => null)) as { terminals: TerminalInfo[] } | null)
             : null;
-        parts.set(source, part);
-        return { source, res };
+        parts.set(scopeId, part);
+        return { scopeId, res };
       };
-      // This server first; the machines once its shells are on screen.
+
       const here = (await ask(null)).res;
-      // 404 means the route does not exist at all: the running runtime predates the
-      // terminal API. Under hot update the Web App and the runtime can be different
-      // versions by design, so the UI has to notice rather than offer a dead control.
-      // Asked of THIS server only — a machine on an older build says nothing about the
-      // control this page offers.
       if (here?.status === 404 && !unsupported) {
         unsupported = true;
         notify();
         return;
       }
-      // This poll is often the only request an idle window still makes, so it is the
-      // first thing to see a session that was revoked meanwhile. It goes through the raw
-      // fetch rather than the api client, so nothing has told the app yet — the probe
-      // does, and the window lands on the sign-in page (api/session-probe.ts).
       if (here?.status === 401) {
         void probeSession();
         return;
       }
-      if (here === null || !here.ok) return; // server unreachable or refusing: keep the last list
+      if (here === null || !here.ok) return;
       unsupported = false;
-      /**
-       * The list from the answers in hand, in source order. A machine still out keeps the
-       * shells it had until its own answer lands.
-       */
-      const listFrom = (out: ReadonlySet<string | null>): TerminalInfo[] => {
-        const terminals: TerminalInfo[] = [];
-        for (const source of sources) {
-          if (out.has(source)) {
-            terminals.push(...raw.filter((t) => machineForTerminal(t.id) === source));
+
+      const listFrom = (
+        out: ReadonlySet<number | null>,
+        answeredScopes: ReadonlySet<number | null>,
+      ): TerminalInfo[] => {
+        const next: TerminalInfo[] = [];
+        for (const scopeId of scopes) {
+          if (out.has(scopeId)) {
+            next.push(...raw.filter((t) => (t.scopeId ?? null) === scopeId));
             continue;
           }
-          for (const terminal of parts.get(source)?.terminals ?? []) {
-            terminals.push(terminal);
-            // Where it lives, so the two calls about it — attach and kill — reach that
-            // machine. Rebuilt by the very list that displays them.
-            rememberTerminalMachine(terminal.id, source);
+          for (const terminal of parts.get(scopeId)?.terminals ?? []) {
+            next.push(scopeId === null ? { ...terminal, scopeId: null } : { ...terminal, scopeId });
           }
         }
-        const listed = new Set(terminals.map((t) => t.id));
-        for (const id of pendingKills.keys()) {
-          if (!listed.has(id)) pendingKills.delete(id); // fully gone: nothing left to hide
+        const listed = new Set(next.map((t) => t.id));
+        for (const [id, pending] of pendingKills) {
+          if (!listed.has(id) && answeredScopes.has(pending.scopeId)) pendingKills.delete(id);
         }
-        return terminals.filter((t) => t.alive && !isPendingKill(t.id));
+        return next.filter((t) => t.alive && !isPendingKill(t.id));
       };
-      /** Shows a list unless this window changed it since the round began (see below). */
-      const show = (live: TerminalInfo[], answeredAll: boolean): boolean => {
-        // This window created or refiled a shell while the list was on its way: the answer
-        // predates that, so it would take the new shell out of the panel (or file it under the
-        // old conversation) until the next poll. Ask again instead (below, once this request is
-        // no longer the one in flight).
+
+      const show = (
+        out: ReadonlySet<number | null>,
+        answeredScopes: ReadonlySet<number | null>,
+        answeredAll: boolean,
+      ): boolean => {
         stale = localChanges !== changesAtStart;
         if (stale) return false;
-        // A short answer (a machine still being re-held after a restart answers nothing yet)
-        // is displayed as it is: a pane whose bytes cannot arrive is not usable yet, but
-        // nothing acts on its strength (terminalListComplete), and the next complete refresh
-        // restores the rest.
+        const live = listFrom(out, answeredScopes);
         const flipped = answeredAll !== complete;
         complete = answeredAll;
         commit(live);
         if (flipped) notify();
         return true;
       };
-      // This server's shells are shown the moment it answers: a machine still out never holds
-      // them back.
-      const machines = sources.filter((source): source is string => source !== null);
-      if (machines.length > 0 && !show(listFrom(new Set(machines)), false)) return;
-      const answers = await Promise.all(machines.map(ask));
+
+      const remotes = scopes.filter((scopeId): scopeId is number => scopeId !== null);
+      if (remotes.length > 0 && !show(new Set(remotes), new Set([null]), false)) return;
+      const answers = await Promise.all(remotes.map(ask));
       const whole = answers.every((a) => a.res !== null && a.res.ok);
-      if (!show(listFrom(new Set()), whole)) return;
+      const nextHeard = new Map<number | null, boolean>([[null, true]]);
+      const answeredScopes = new Set<number | null>([null]);
+      for (const a of answers) {
+        const ok = a.res !== null && a.res.ok;
+        nextHeard.set(a.scopeId, ok);
+        if (ok) answeredScopes.add(a.scopeId);
+      }
+      const prevFingerprint = fingerprint;
+      if (!show(new Set(), answeredScopes, whole)) return;
       const before = heard;
-      heard = new Map(sources.map((source) => [source, parts.get(source) != null]));
-      // Who was heard can change with nothing listed changing (a machine with no shells coming
-      // back, one the list stopped asking); the panels that wait on it are told all the same.
+      heard = nextHeard;
       const asked = new Set([...before.keys(), ...heard.keys()]);
-      if ([...asked].some((source) => before.get(source) !== heard.get(source))) notify();
+      const heardChanged = [...asked].some((scopeId) => before.get(scopeId) !== heard.get(scopeId));
+      if (heardChanged && fingerprint === prevFingerprint) notify();
     } catch {
       // Network hiccup: the next poll/focus refresh will catch up.
     } finally {
       inflight = null;
     }
   })().then(async () => {
-    // A stale answer asks again, and whoever awaited this round waits for that one.
     if (stale) await refreshTerminals();
   });
   return inflight;
@@ -264,11 +239,6 @@ export function refreshTerminals(): Promise<void> {
 
 const onFocus = (): void => void refreshTerminals();
 
-/**
- * Hears every change of the list and of the API's support without asking the server for
- * anything: for a feed that is followed for good (the panel registry's `offered`), which
- * must not keep a poll running on pages that show no terminal.
- */
 export function watchTerminals(listener: () => void): () => void {
   watchers.add(listener);
   return () => {
@@ -293,33 +263,36 @@ export function subscribeTerminals(listener: () => void): () => void {
   };
 }
 
-/**
- * A terminal the user just created (the POST response in hand): into the list right away,
- * so the count/tabs react to the user's own action instantly rather than after a re-fetch.
- */
+/** Records a newly created terminal immediately so tabs/counts react before the reconciling poll. */
 export function noteTerminalCreated(info: TerminalInfo): void {
   localChanges += 1;
-  if (raw.some((t) => t.id === info.id)) return;
-  commit([...raw, info]);
+  const scopeId = info.scopeId ?? null;
+  const normalized = { ...info, scopeId };
+  const index = raw.findIndex((t) => t.id === info.id && (t.scopeId ?? null) === scopeId);
+  if (index !== -1) {
+    commit(raw.map((t, i) => (i === index ? normalized : t)));
+    return;
+  }
+  commit([...raw, normalized]);
 }
 
-/** A shell this window just refiled under another conversation (the PATCH answer in hand). */
+/** Updates a terminal's owning conversation in place (PATCH answer in hand). */
 export function noteTerminalReowned(id: string, sessionId: string | null): void {
   localChanges += 1;
   commit(raw.map((t) => (t.id === id ? { ...t, sessionId } : t)));
 }
 
-/**
- * Kills a terminal. Optimistic: the user's intent is immediate, so the entry leaves the
- * list (count, tabs, badge) before the server round-trip; delayed refreshes reconcile once
- * the pty has actually exited, with `pendingKills` keeping the dying shell from
- * reappearing in between.
- */
-export async function killTerminal(id: string): Promise<void> {
-  pendingKills.set(id, Date.now() + 10_000);
+/** Kills a terminal optimistically and sends DELETE to its `scopeId` (or explicit target). */
+export async function killTerminal(id: string, target?: TerminalTarget): Promise<void> {
+  localChanges += 1;
+  const listedScope = raw.find((t) => t.id === id)?.scopeId ?? null;
+  const resolved = target !== undefined ? target : listedScope;
+  const pendingScope =
+    typeof resolved === "number" ? resolved : resolved === null ? null : listedScope;
+  pendingKills.set(id, { deadline: Date.now() + 10_000, scopeId: pendingScope });
   commit(raw.filter((t) => t.id !== id));
   try {
-    await fetch(terminalUrl(`/api/terminals/${encodeURIComponent(id)}`), {
+    await fetch(terminalApiUrl(`/api/terminals/${encodeURIComponent(id)}`, resolved), {
       method: "DELETE",
       credentials: "same-origin",
     });

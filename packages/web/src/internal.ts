@@ -431,15 +431,6 @@ export * from "@prismshadow/penguin-library-agent/web";
 export * from "@prismshadow/penguin-library-model/web";
 export * from "@prismshadow/penguin-library-project/web";
 export * from "@prismshadow/penguin-library-trace/web";
-export {
-  forgetTerminalMachines,
-  machineForTerminal,
-  rememberTerminalMachine,
-  setTerminalMachines,
-  terminalIdInPath,
-  terminalSources,
-  terminalUrl,
-} from "@prismshadow/penguin-library-terminal/web/terminal-machines";
 
 // Leaf bindings consumed by the moved schedules/skills/ai-create/admin web halves:
 export * from "./lib/install-scope";

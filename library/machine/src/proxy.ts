@@ -63,7 +63,12 @@ export function parseProxyPath(pathname: string): ProxyPath | null {
   const rest = pathname.slice(SERVER_PROXY_PREFIX.length);
   const slash = rest.indexOf("/");
   if (slash <= 0) return null;
-  const machineId = decodeURIComponent(rest.slice(0, slash));
+  let machineId: string;
+  try {
+    machineId = decodeURIComponent(rest.slice(0, slash));
+  } catch {
+    return null;
+  }
   const remotePath = rest.slice(slash);
   if (!remotePath.startsWith("/api/") && remotePath !== "/api") return null;
   return { machineId, remotePath };
@@ -325,14 +330,32 @@ export function machinesProxy(
     events?: MachineEventHub;
     history?: Pick<MachineHistory, "answer">;
     answers?: MachineAnswers;
+    /** Resolves a numeric `scopeId` (from `/server/<scopeId>/api/…`) to its canonical `machineId`. */
+    resolveMachineId?: (id: string) => string | null;
   } = {},
 ): (request: Request, caller?: HistoryCaller) => Promise<Response | null> {
   const relay = new MachineSocketRelay(log, shared);
   const { answers } = shared;
   return async (request, caller) => {
     const url = new URL(request.url);
-    const path = parseProxyPath(url.pathname);
-    if (path === null) return null;
+    const parsed = parseProxyPath(url.pathname);
+    if (parsed === null) return null;
+    const machineId = shared.resolveMachineId
+      ? shared.resolveMachineId(parsed.machineId)
+      : parsed.machineId;
+    if (machineId === null) {
+      return Response.json(
+        {
+          error: {
+            code: "not_connected",
+            message: `No live forward to ${parsed.machineId}; connect to it first.`,
+          },
+        },
+        { status: 503 },
+      );
+    }
+    const path: ProxyPath =
+      machineId === parsed.machineId ? parsed : { machineId, remotePath: parsed.remotePath };
     // A machine Session's history is the hub's to answer, from its copy of the machine's
     // lines, whether or not the machine is connected right now; the rest goes on below.
     const own = (await shared.history?.answer(request, path, caller)) ?? null;

@@ -28,7 +28,6 @@ import { apiError, json, stubFetch, type FetchRequest } from "./helpers/fetch";
 let dock: typeof import("@prismshadow/penguin-library-session/web/dock/dock-state");
 let terminal: typeof import("@prismshadow/penguin-library-session/web/dock/dock-terminal");
 let list: typeof import("@prismshadow/penguin-library-terminal/web");
-let machines: typeof import("@prismshadow/penguin-library-terminal/web/terminal-machines");
 let commands: typeof import("../src/lib/shortcuts/dispatcher");
 
 beforeAll(async () => {
@@ -41,7 +40,6 @@ beforeAll(async () => {
   dock = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
   terminal = await import("@prismshadow/penguin-library-session/web/dock/dock-terminal");
   list = await import("@prismshadow/penguin-library-terminal/web");
-  machines = await import("@prismshadow/penguin-library-terminal/web/terminal-machines");
   commands = await import("../src/lib/shortcuts/dispatcher");
 });
 
@@ -109,8 +107,7 @@ beforeEach(() => {
   held = new Map();
   created = 0;
   listGate = null;
-  machines.forgetTerminalMachines();
-  machines.setTerminalMachines([]);
+  list.setTerminalSources([]);
 });
 
 afterEach(async () => {
@@ -122,8 +119,8 @@ afterEach(async () => {
 
 describe("which shells a conversation's panel lists and starts", () => {
   it("a local conversation reads the list, then starts its own shell here, never a machine one's", async () => {
-    machines.setTerminalMachines(["M"]);
-    held.set("M", [{ id: "machine-shell", sessionId: "session-on-machine" }]);
+    list.setTerminalSources([{ machineId: "M", scopeId: 2 }]);
+    held.set("2", [{ id: "machine-shell", sessionId: "session-on-machine" }]);
     const fake = stubFetch(answer);
     const local = openConversation(null, "/work/local");
 
@@ -179,20 +176,24 @@ describe("which shells a conversation's panel lists and starts", () => {
 
   it("a machine conversation starts its shell on its machine, falling back to home there", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    list.setTerminalSources([{ machineId: "M", scopeId: 2 }]);
     const fake = stubFetch(answer);
     const remote = openConversation("M", "/gone");
 
     await terminal.createShell();
 
     expect(writes(fake)).toMatchObject([
-      { method: "POST", machine: "M", body: { cwd: "/gone", sessionId: remote } },
-      { method: "POST", machine: "M", body: { cwd: "~", sessionId: remote } },
+      { method: "POST", machine: "2", body: { cwd: "/gone", sessionId: remote } },
+      { method: "POST", machine: "2", body: { cwd: "~", sessionId: remote } },
     ]);
-    expect(machines.machineForTerminal("created-1")).toBe("M");
+    expect(terminal.ownTerminals().map((t) => ({ id: t.id, scopeId: t.scopeId }))).toEqual([
+      { id: "created-1", scopeId: 2 },
+    ]);
     expect(terminal.shownTerminalId()).toBe("created-1");
   });
 
   it("opens another Session's group without creating or selecting shells in the current conversation", async () => {
+    list.setTerminalSources([{ machineId: "M", scopeId: 2 }]);
     const fake = stubFetch(answer);
     openConversation();
     const group = {
@@ -206,13 +207,17 @@ describe("which shells a conversation's panel lists and starts", () => {
     expect(writes(fake)).toEqual([]);
     await terminal.createShell(group);
     expect(writes(fake)).toMatchObject([
-      { machine: "M", body: { sessionId: "sibling", cwd: "/sandbox" } },
+      { machine: "2", body: { sessionId: "sibling", cwd: "/sandbox" } },
     ]);
     expect(terminal.shownTerminalId()).toBeNull();
     expect(terminal.shownTerminalId(group)).toBe("created-1");
   });
 
   it("keeps the selected shell independent for the same Session id on two machines", async () => {
+    list.setTerminalSources([
+      { machineId: "M", scopeId: 2 },
+      { machineId: "N", scopeId: 3 },
+    ]);
     stubFetch(answer);
     const first = { projectId: "project", machineId: "M", sessionId: "same", agentId: "agent" };
     const second = { ...first, machineId: "N" };
@@ -293,10 +298,10 @@ describe("where no Session owns the docks", () => {
 
 describe("keeping shells with their owner", () => {
   it("a self-healed conversation refiles its shells on their own machines and goes on listing them", async () => {
-    machines.setTerminalMachines(["M"]);
+    list.setTerminalSources([{ machineId: "M", scopeId: 2 }]);
     const fake = stubFetch(answer);
     const before = openConversation();
-    held.set("M", [{ id: "on-machine", sessionId: before }]);
+    held.set("2", [{ id: "on-machine", sessionId: before }]);
     held.set(null, [
       { id: "here", sessionId: before },
       { id: "not-mine", sessionId: "another-session" },
@@ -312,7 +317,7 @@ describe("keeping shells with their owner", () => {
       expect.arrayContaining([
         expect.objectContaining({
           method: "PATCH",
-          machine: "M",
+          machine: "2",
           path: "/api/terminals/on-machine",
           body: { sessionId: after },
         }),

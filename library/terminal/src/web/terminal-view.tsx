@@ -26,8 +26,7 @@ import { openTerminalStream } from "./terminal-stream";
 import { LinkClickTracker, openTerminalLink, positionFromPointer } from "./terminal-links";
 import { terminalUrlProvider } from "./terminal-url-provider";
 import { writeClipboard, useCoarsePointer, useTheme, currentPlatform, keymap, terminalClipboardAction, terminalKeyAction, useAuth } from "@prismshadow/penguin-web/internal";
-import { machineForTerminal } from "./terminal-machines";
-import { probeJson } from "./terminal-http";
+import { probeJson, type TerminalTarget } from "./terminal-http";
 import { TerminalKeyBar, type TerminalControl } from "./terminal-keybar";
 import {
   NO_MODIFIERS,
@@ -69,6 +68,8 @@ export interface TerminalInfo {
    * — a machine on an older build — which says nothing about the owner either way.
    */
   sessionId?: string | null;
+  /** Authoritative SQLite WAL `ScopeNodes` `scopeId` for remote terminals (`null`/absent = this server). */
+  scopeId?: number | null;
 }
 
 /**
@@ -151,15 +152,20 @@ export function terminalTheme(dark: boolean): ITheme {
 }
 
 /**
- * Always THIS server's stream. A pty on a machine is named in the id instead of the path —
- * `<terminalId>@<machineId>@<userId>` — and this server's platform relays the socket through
- * the connection it holds (server: machines/terminal-relay.ts). The user id is what the
- * runtime's owner check reads; naming anyone else is refused there.
+ * Always THIS server's stream. A pty on a remote server is named by its authoritative `scopeId`
+ * (or explicit pinned machine id) in the id instead of the path — `<terminalId>@<scopeId>@<userId>` —
+ * and this server's platform resolves `scopeId` via SQLite WAL `ScopeNodes` and relays the socket
+ * through the connection it holds (server: machines/terminal-relay.ts).
  */
-function streamUrl(id: string, cols: number, rows: number, userId: string): string {
+function streamUrl(
+  id: string,
+  target: TerminalTarget | undefined,
+  cols: number,
+  rows: number,
+  userId: string,
+): string {
   const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-  const machine = machineForTerminal(id);
-  const ref = machine === null ? id : `${id}@${machine}@${userId}`;
+  const ref = target == null ? id : `${id}@${target}@${userId}`;
   return `${scheme}//${location.host}/api/terminals/${ref}/stream?cols=${cols}&rows=${rows}`;
 }
 
@@ -179,6 +185,8 @@ export interface TerminalViewProps {
    * kill-then-close-window; with no handler the key goes to the shell like any other.
    */
   onCloseRequest?: () => void;
+  /** Explicit server target for a pinned standalone `/terminal?machine=…` page. */
+  server?: TerminalTarget;
   className?: string;
 }
 
@@ -188,6 +196,7 @@ export function TerminalView({
   onInfo,
   onTitle,
   onCloseRequest,
+  server,
   className,
 }: TerminalViewProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -215,8 +224,8 @@ export function TerminalView({
   }, [terminalDark]);
   // Kept in refs so the (intentionally once-per-mount) effect always calls the latest
   // callbacks without re-running when a parent re-renders with a new closure.
-  const callbacks = useRef({ ensure, onStatus, onInfo, onTitle, onCloseRequest });
-  callbacks.current = { ensure, onStatus, onInfo, onTitle, onCloseRequest };
+  const callbacks = useRef({ ensure, onStatus, onInfo, onTitle, onCloseRequest, server });
+  callbacks.current = { ensure, onStatus, onInfo, onTitle, onCloseRequest, server };
 
   useEffect(() => {
     const host = hostRef.current;
@@ -587,18 +596,24 @@ export function TerminalView({
        * the first attach, the heartbeat and every reattach. This view only says what a
        * frame means and what a status looks like.
        */
+      let terminalTarget: TerminalTarget = null;
       const connection = new TerminalConnection({
         first: async () => {
           const terminal = await callbacks.current.ensure(term.cols, term.rows);
+          terminalTarget = terminal.scopeId ?? callbacks.current.server ?? null;
           callbacks.current.onInfo?.(terminal);
           return terminal.id;
         },
         // A reattach that finds no terminal has nothing to come back to: the shell exited
         // and was reaped while this page was away.
         recheck: async (id) =>
-          (await probeJson<TerminalInfo>(`/api/terminals/${encodeURIComponent(id)}`)) !== null,
+          (await probeJson<TerminalInfo>(
+            `/api/terminals/${encodeURIComponent(id)}`,
+            undefined,
+            terminalTarget,
+          )) !== null,
         open: (id, handlers) =>
-          openTerminalStream(streamUrl(id, term.cols, term.rows, userId), handlers),
+          openTerminalStream(streamUrl(id, terminalTarget, term.cols, term.rows, userId), handlers),
         onFrame: (frame, parsed) => {
           switch (frame.opcode) {
             // The restore stream is self-contained (reset + clear + repaint + cursor), so

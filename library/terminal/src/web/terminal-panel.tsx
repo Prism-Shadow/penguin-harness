@@ -158,7 +158,11 @@ export function TerminalPanel({
 
   // A shell's × ends the shell itself (server-side) — an easy mis-click beside its tab, so it
   // confirms first.
-  const [confirmKill, setConfirmKill] = useState<{ id: string; label: string } | null>(null);
+  const [confirmKill, setConfirmKill] = useState<{
+    id: string;
+    label: string;
+    scopeId?: number | null;
+  } | null>(null);
   const items: PanelTabItem[] = shells.map((info, index) => ({
     key: info.id,
     label: shellLabel(info, index + 1),
@@ -173,12 +177,16 @@ export function TerminalPanel({
   }));
   const askKill = (id: string): void => {
     const item = items.find((candidate) => candidate.key === id);
-    if (item !== undefined) setConfirmKill({ id, label: item.label });
+    if (item !== undefined) {
+      const scopeId = shells.find((s) => s.id === id)?.scopeId;
+      setConfirmKill({ id, label: item.label, ...(scopeId !== undefined ? { scopeId } : {}) });
+    }
   };
   const killConfirmed = (): void => {
     if (confirmKill === null) return;
+    const { id, scopeId } = confirmKill;
     setConfirmKill(null);
-    void killTerminal(confirmKill.id);
+    void killTerminal(id, scopeId);
   };
 
   // The terminal.close keys inside the shown shell take the ×'s path, confirmation included —

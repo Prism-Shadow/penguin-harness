@@ -250,7 +250,8 @@ export class DemoStore {
       (candidate) =>
         candidate.machineId === machineId ||
         candidate.id === machineId ||
-        candidate.alias === machineId,
+        candidate.alias === machineId ||
+        (candidate.scopeId != null && String(candidate.scopeId) === machineId),
     );
     if (machine?.local) return this;
     if (!machine?.machineId || !machine.api || (!cached && machine.connection === null)) {

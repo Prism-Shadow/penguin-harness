@@ -18,7 +18,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { TerminalView, probeJson, type TerminalInfo, type TerminalStatus } from "./terminal-view";
-import { noteTerminalTitle, refreshTerminals } from "./terminal-list";
+import { liveTerminals, noteTerminalTitle, refreshTerminals } from "./terminal-list";
 
 export interface TerminalViewState {
   status: TerminalStatus;
@@ -81,9 +81,14 @@ function setViewState(id: string, patch: Partial<TerminalViewState>): void {
 /** Attach-only ensure: pane logic creates terminals; the pool only ever attaches by id. */
 function attachById(id: string) {
   return async (): Promise<TerminalInfo> => {
-    const info = await probeJson<TerminalInfo>(`/api/terminals/${encodeURIComponent(id)}`);
+    const scopeId = liveTerminals().find((t) => t.id === id)?.scopeId ?? null;
+    const info = await probeJson<TerminalInfo>(
+      `/api/terminals/${encodeURIComponent(id)}`,
+      undefined,
+      scopeId,
+    );
     if (!info) throw new Error("Terminal no longer exists.");
-    return info;
+    return scopeId === null ? info : { ...info, scopeId };
   };
 }
 
