@@ -1006,6 +1006,10 @@ export const en: Strings = {
     notificationsUnsupported: "This browser does not support system notifications.",
     notificationsNotAllowedHere:
       "You turned notifications on elsewhere, but this browser can't show them yet. Turn this on, then choose Allow when your browser asks.",
+    autoUpdateCheck: "Check for updates automatically",
+    autoUpdateCheckInfo:
+      "The desktop app looks for a new version shortly after it starts and every 6 hours after that. It never downloads one on its own. Turned off, it makes no connection for updates by itself; the Check for updates button in About still works.",
+    autoUpdateCheckHeld: "Turned off by the environment variable PENGUIN_UPDATE_CHECK=off",
     trayIcon: "Tray icon",
     trayIconInfo:
       "The desktop app keeps an icon in the system tray — the Windows notification area, the macOS menu bar, the Linux tray — for as long as it runs: click it to come back to the window, right-click it to start a session or quit. On by default; turning it off removes the icon at once, no restart, and closing the window then no longer hides it, so the app stays in the Dock on macOS and quits on Windows and Linux.",

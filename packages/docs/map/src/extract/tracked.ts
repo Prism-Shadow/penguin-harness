@@ -13,5 +13,5 @@ export const trackedFiles = (repo: string): string[] => [
   ),
 ];
 
-/** `packages/docs/map/cli-help.json`: a command's words -> the characters its `--help` prints. */
+/** `packages/docs/map/cli-help.json`: a command's words -> the tokens its `--help` prints. */
 export const HELP_FILE = "packages/docs/map/cli-help.json";

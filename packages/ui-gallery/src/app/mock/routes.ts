@@ -3045,6 +3045,7 @@ router
   .post("/api/desktop/update/check", () => notFound("Desktop updater"))
   .post("/api/desktop/update/download", () => notFound("Desktop updater"))
   .post("/api/desktop/update/install", () => notFound("Desktop updater"))
+  .put("/api/desktop/update/auto-check", () => notFound("Desktop updater"))
   .get("/api/desktop/tray", (): DesktopTrayStatusResponse => ({ status: null }))
   .put("/api/desktop/tray", () => empty())
   .post("/api/desktop/privacy-settings", () => notFound("Desktop mode"))

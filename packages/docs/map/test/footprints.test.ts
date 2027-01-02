@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Workspace } from "../src/extract/workspaces";
 import { buildFootprints, measureSkills } from "../src/footprints";
+import { countTokens } from "../src/tokens";
 import type { MapNode, NodeKind, Tree, TreeEntry, WrittenNode } from "../src/types";
 
 const text = (value: string) => ({ zh: value, en: value });
@@ -167,7 +168,7 @@ describe("what a capability consists of", () => {
       '---\nname: draw\ndescription: "Draw it"\n---\n中文 ok\n',
     );
     write("plugins/kit/skills/draw/scripts/run.mjs", "draw();");
-    write("plugins/kit/skills/draw/reference/pens.md", "12345");
+    write("plugins/kit/skills/draw/reference/pens.md", "Two pens.");
     const { chat, errors } = build(
       {},
       {
@@ -180,9 +181,9 @@ describe("what a capability consists of", () => {
       {
         id: "skills/draw",
         name: "draw",
-        always: "- `draw` — Draw it\n".length,
-        used: "中文 ok\n".length,
-        further: 5,
+        always: countTokens("- `draw` — Draw it\n"),
+        used: countTokens("中文 ok\n"),
+        further: countTokens("Two pens."),
       },
     ]);
     expect(errors).toEqual([]);

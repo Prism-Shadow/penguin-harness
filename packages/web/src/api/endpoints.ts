@@ -243,6 +243,7 @@ import type {
   UpdateProfileResponse,
   DesktopTrayPatch,
   DesktopTrayStatusResponse,
+  DesktopUpdateAutoCheckRequest,
   HostCommand,
   HostCommandsResponse,
   HookArchiveInstallRequest,
@@ -2809,6 +2810,13 @@ export const desktopUpdateDownload = () =>
 
 export const desktopUpdateInstall = () =>
   apiFetch<void>("/api/desktop/update/install", { method: "POST", body: {} });
+
+/** The switch for the shell's automatic release check; the shell saves it and pushes its state back. */
+export const setDesktopUpdateAutoCheck = (enabled: boolean) =>
+  apiFetch<void>("/api/desktop/update/auto-check", {
+    method: "PUT",
+    body: { enabled } satisfies DesktopUpdateAutoCheckRequest,
+  });
 
 // ---------------------------------------------------------------------------
 // Company mode: organizations (one wrapper per route of routes/organizations.ts)
