@@ -1,11 +1,8 @@
 /**
- * Server-authoritative `scopeId <-> machineId` table backed directly by `ScopeNodes`
- * (`scope_inodes` / `scope_dentries` in `web.db`, SQLite WAL).
+ * `scopeId <-> machineId` addressing over `ScopeNodes` (`/machines/<machineId>` in `web.db`).
  *
- * Every server (this server's own `machineId` and every known remote machine's `machineId`)
- * lives under `/machines/<machineId>`. Because `ScopeNodes` queries SQLite WAL directly
- * without an in-process dcache, integer `scopeId` values never drift across restarts or hot
- * swaps.
+ * `ScopeNodes` queries SQLite WAL directly (no in-process dcache), so integer `scopeId`
+ * values remain stable across restarts and hot swaps.
  */
 import {
   Directory,
@@ -15,46 +12,12 @@ import {
 
 const MACHINES = "machines";
 const machinesDirectory = new Directory();
-const SQLITE_BUSY_RETRIES = 4;
 
 export interface ResolvedMachineScope {
   readonly scopeId: number;
   /** Remote machine id, or `null` when `local` is true. */
   readonly machineId: string | null;
   readonly local: boolean;
-}
-
-function isValidScopeSegment(name: string): boolean {
-  return (
-    name.length > 0 &&
-    name !== "." &&
-    name !== ".." &&
-    !name.includes("/") &&
-    !name.includes("\0") &&
-    !/[\uD800-\uDFFF]/u.test(name)
-  );
-}
-
-function isSqliteBusyError(err: unknown): boolean {
-  if (!(err instanceof Error)) return false;
-  const errcode = (err as { errcode?: unknown }).errcode;
-  // SQLITE_BUSY = 5; extended codes such as SQLITE_BUSY_SNAPSHOT (517) share low byte 5.
-  if (typeof errcode === "number" && (errcode & 0xff) === 5) return true;
-  const code = (err as { errstr?: unknown; code?: unknown }).errstr ?? (err as { code?: unknown }).code;
-  return /SQLITE_BUSY|database(?: table)? is locked/i.test(`${typeof code === "string" ? code : ""} ${err.message}`);
-}
-
-function retryBusy<T>(op: () => T): T {
-  let lastErr: unknown;
-  for (let attempt = 0; attempt <= SQLITE_BUSY_RETRIES; attempt += 1) {
-    try {
-      return op();
-    } catch (err) {
-      if (!isSqliteBusyError(err) || attempt === SQLITE_BUSY_RETRIES) throw err;
-      lastErr = err;
-    }
-  }
-  throw lastErr;
 }
 
 export class MachineScopes {
@@ -69,11 +32,9 @@ export class MachineScopes {
   ) {
     this.#scopeNodes = scopeNodes;
     this.#ownMachineId = ownMachineId;
-    this.#dir = retryBusy(() => scopeNodes.register(MACHINES, machinesDirectory));
+    this.#dir = scopeNodes.register(MACHINES, machinesDirectory);
     this.scopeIdForMachine(null);
-    for (const id of existingMachineIds) {
-      if (isValidScopeSegment(id)) this.scopeIdForMachine(id);
-    }
+    for (const id of existingMachineIds) this.scopeIdForMachine(id);
   }
 
   localScopeId(): number {
@@ -83,7 +44,7 @@ export class MachineScopes {
   scopeIdForMachine(machineId: string | null): number {
     const key =
       machineId === null || machineId === this.#ownMachineId ? this.#ownMachineId : machineId;
-    return this.#dir.walk([key])?.id ?? retryBusy(() => this.#dir.create(key)).id;
+    return this.#dir.walk([key])?.id ?? this.#dir.create(key).id;
   }
 
   resolveScopeId(scopeId: number): ResolvedMachineScope | null {
