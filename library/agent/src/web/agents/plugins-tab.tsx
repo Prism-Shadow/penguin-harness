@@ -203,7 +203,7 @@ export function PluginsTab({
   useEffect(() => {
     void reread();
     const off = section?.subscribe((project, agent) => {
-      if (project === projectId && agent === agentId) void reread();
+      if (project === projectId && (!agent || agent === agentId)) void reread();
     });
     return () => {
       asked.current++;

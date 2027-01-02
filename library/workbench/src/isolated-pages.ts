@@ -1,9 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
-import path from "node:path";
 import { Hono, type Context } from "hono";
 import { sign, verify } from "hono/jwt";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import { mimeTypeFor } from "@prismshadow/penguin-library-http/static-files";
 import type { Workbenches } from "./mechanism.js";
 
 // This ticket authorizes fixed UI assets, never a
@@ -11,7 +11,6 @@ import type { Workbenches } from "./mechanism.js";
 export function isolatedPages(
   workbenches: Workbenches,
   site: (c: Context<AppEnv>, partition: string) => { parent: string; origin: string | null },
-  mime: Record<string, string>,
 ) {
   const secret = randomBytes(32).toString("hex");
   const assets = new Hono<AppEnv>();
@@ -81,10 +80,7 @@ export function isolatedPages(
     }
     const file = await workbenches.uiFile(data.project, data.agent, data.id, name, true);
     if (!file || file.compiled) return c.notFound();
-    c.header(
-      "Content-Type",
-      mime[path.extname(file.path).toLowerCase()] ?? "application/octet-stream",
-    );
+    c.header("Content-Type", mimeTypeFor(file.path));
     return c.body(await fs.readFile(file.path));
   });
   return { open, assets };

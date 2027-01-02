@@ -13,7 +13,7 @@ import { workbenchesBase } from "../api";
  * for its in-repo Self-Evolution Workbench, is left out: there is nothing to draw it with.
  */
 import { useEffect } from "react";
-import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
+import type { WorkbenchInfo } from "../../workbench";
 import { apiUrl } from "@prismshadow/penguin-web/internal";
 
 export type WorkbenchTab = {
@@ -49,8 +49,11 @@ export const WORKBENCH_UPDATED_EVENT = "penguin:workbench-updated";
 
 export interface WorkbenchUpdatedDetail {
   machineId?: string | null;
+  /** True on an aggregate machine-stream resync: listeners for remote machines should refresh. */
+  allMachines?: boolean;
   projectId: string;
-  agentId: string;
+  /** Omitted on a project-wide resync (all Agents in `projectId` should refresh). */
+  agentId?: string;
 }
 
 /**
@@ -195,7 +198,7 @@ export function useInstallManifest(
   return href;
 }
 
-export function onWorkbenchUpdate(notify: (projectId: string, agentId: string) => void) {
+export function onWorkbenchUpdate(notify: (projectId: string, agentId?: string) => void) {
   const changed = (event: Event) => {
     const { projectId, agentId } = (event as CustomEvent<WorkbenchUpdatedDetail>).detail;
     notify(projectId, agentId);

@@ -15,7 +15,7 @@
 import { rowOf } from "@prismshadow/penguin-web/test-helpers/agent-plugins";
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
+import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import { toastStore } from "@prismshadow/penguin-ui";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { downloadsStore, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";

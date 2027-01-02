@@ -1,11 +1,12 @@
 /**
  * The mocked API covers every endpoint the Web App calls: the app's own endpoint wrappers
  * (`packages/web/src/api/endpoints.ts`), those a feature keeps beside itself (any
- * `features/<name>/api.ts`), and those a shipped plugin's web half exports (`api` on its `./web`
- * entry, from the generated list) — the last two calling through the plugin face onto the app's
- * network layer — are imported with the network layer swapped, as the gallery swaps it, and every
- * one is called against the mock. Nothing is listed by hand: a wrapper a feature or a plugin adds
- * is checked as soon as it is in the Web App. An endpoint the mock does not
+ * `features/<name>/api.ts`), those a domain library keeps for its web half (any
+ * `library/<name>/src/web/api.ts`), and those a shipped plugin's web half exports (`api` on its
+ * `./web` entry, from the generated list) — the latter calling through the plugin face onto the
+ * app's network layer — are imported with the network layer swapped, as the gallery swaps it, and
+ * every one is called against the mock. Nothing is listed by hand: a wrapper a library, feature or
+ * plugin adds is checked as soon as it is in the Web App. An endpoint the mock does not
  * route answers with the `gallery_unmocked` code and nothing else does, so that code — and a
  * handler that throws anything but the app's `ApiError` — is what fails here. The URL helpers
  * (file content, downloads) are checked the same way through the fetch path.
@@ -46,11 +47,23 @@ const FEATURE_APIS = import.meta.glob<Record<string, unknown>>("../../web/src/fe
   eager: true,
 });
 
+/** Every library's own web wrappers, by file. */
+const LIBRARY_APIS = import.meta.glob<Record<string, unknown>>(
+  "../../../library/*/src/web/api.ts",
+  { eager: true },
+);
+
 /** The wrapper modules, by the name a gap is reported under. */
 const WRAPPER_MODULES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   endpoints: api,
   ...Object.fromEntries(
     Object.entries(FEATURE_APIS).map(([file, exports]) => [file.split("/").at(-2)!, exports]),
+  ),
+  ...Object.fromEntries(
+    Object.entries(LIBRARY_APIS).map(([file, exports]) => [
+      `library/${file.split("/").at(-4)!}`,
+      exports,
+    ]),
   ),
   ...Object.fromEntries(
     pluginWebModules.flatMap((entry) =>

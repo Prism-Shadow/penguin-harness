@@ -15,8 +15,8 @@ function Describe-Certificate($cert) {
 @{ status = [int]$sig.Status; path = $sig.Path; signer = (Describe-Certificate $sig.SignerCertificate); timestamp = (Describe-Certificate $sig.TimeStamperCertificate) } | ConvertTo-Json -Depth 4 -Compress
 `;
 
-// Build-time trust is a valid Authenticode signature plus a timestamp, with no identity pin.
-// The certificate facts are reported for the release log, never compared.
+// Both the signing tool and packaged files need a valid timestamped signature.
+// The hook also checks the signing tool's bytes against the reviewed SHA-256.
 function verifyWindowsSignature(file, { allowUnsigned = false } = {}) {
   const failure = () => new Error(`Windows signature acceptance failed: ${path.basename(file)}`);
   if (!path.isAbsolute(file) || file.includes("\0") || !process.env.SystemRoot) throw failure();

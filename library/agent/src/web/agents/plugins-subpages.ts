@@ -76,7 +76,7 @@ export interface AgentPluginSection {
   key: Extra;
   Page: ComponentType<SectionProps>;
   load: (projectId: string, agentId: string, machineId: string | null) => Promise<SectionData>;
-  subscribe: (notify: (projectId: string, agentId: string) => void) => () => void;
+  subscribe: (notify: (projectId: string, agentId?: string) => void) => () => void;
   importTitle: string;
   systemDescription: string;
   glyph: string;

@@ -75,6 +75,8 @@ const READS_BESIDE = [
   // The landing site shows the RFCs, the changelog and more: every file counts.
   [/^packages\/landing$/, [""]],
   [/^packages\/ui-gallery$/, ["assets/", "CHANGELOG"]],
+  // The app shows the logo kit's mark.
+  [/^packages\/web$/, ["assets/logo/"]],
 ];
 
 /** Pages: what one reads outside every package is of no concern to a build that reads the page. */

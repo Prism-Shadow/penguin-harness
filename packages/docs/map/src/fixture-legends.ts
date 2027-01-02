@@ -99,36 +99,36 @@ const ENTRIES: Record<LegendId, LegendEntry[]> = {
     disk("machines", "machines/", 0),
   ],
   cli: [
-    command("browser", 910, { exec: 1_179, type: 1_084, click: 1_002, open: 558 }),
-    command("agent", 702, { create: 1_060, export: 1_186, import: 673, ls: 361 }),
-    command("tools", 1_322, { t2i: 1_091, i2t: 513, search: 382 }),
-    command("session", 1_256, { input: 936, log: 835, ls: 612 }),
-    command("schedule", 793, { add: 1_521, ls: 443, rm: 453 }),
-    command("plugin", 1_812, { install: 848, list: 455 }),
-    command("run", 2_154),
-    command("chat", 1_672),
-    command("cost", 699),
-    command("project", 226, { ls: 334 }),
+    command("browser", 608, { exec: 261, type: 253, click: 239, open: 148 }),
+    command("agent", 160, { create: 228, export: 276, import: 153, ls: 86 }),
+    command("tools", 282, { t2i: 269, i2t: 129, search: 96 }),
+    command("session", 236, { input: 217, log: 196, ls: 146 }),
+    command("schedule", 155, { add: 364, ls: 107, rm: 110 }),
+    command("plugin", 314, { install: 193, list: 107 }),
+    command("run", 449),
+    command("chat", 337),
+    command("cost", 185),
+    command("project", 55, { ls: 78 }),
   ],
   skills: [
     plugin("agent-development", {
-      "penguin-plugin": 74_876,
-      "unified-llm-api": 27_660,
-      "agent-initialization": 15_220,
+      "penguin-plugin": 18_071,
+      "unified-llm-api": 6_915,
+      "agent-initialization": 3_508,
     }),
-    plugin("browser-automation", { "browser-automation": 16_943 }),
-    plugin("multimodal-tools", { "deep-research": 11_819, "multimodal-tools": 4_727 }),
-    plugin("task-manager", { "task-manager": 3_074 }),
+    plugin("browser-automation", { "browser-automation": 4_140 }),
+    plugin("multimodal-tools", { "deep-research": 2_782, "multimodal-tools": 1_169 }),
+    plugin("task-manager", { "task-manager": 804 }),
     {
       ...entry("prompt", "system_prompt", 0, [
         {
-          ...entry("prompt/template", "Base prompt", 13_000),
+          ...entry("prompt/template", "Base prompt", 2_412),
           title: { zh: "基础提示词", en: "Base prompt" },
         },
         {
-          ...entry("prompt/skills", "List of Skills", 400, [
-            entry("prompt/skills/penguin-sdk", "penguin-sdk", 1_075),
-            entry("prompt/skills/browser-automation", "browser-automation", 818),
+          ...entry("prompt/skills", "List of Skills", 88, [
+            entry("prompt/skills/penguin-sdk", "penguin-sdk", 233),
+            entry("prompt/skills/browser-automation", "browser-automation", 177),
           ]),
           title: { zh: "Skill 列表", en: "List of Skills" },
         },
@@ -144,6 +144,7 @@ export const fixtureLegends: Legend[] = (Object.keys(ENTRIES) as LegendId[]).map
     id,
     total: entries.reduce((all, { size }) => all + size, 0),
     ...(id === "data" && { measured: "2026-12-22" }),
+    ...(["cli", "skills"].includes(id) && { encoding: "o200k_base" }),
     entries,
   };
 });
