@@ -180,6 +180,36 @@ test("listing badges reserve their bounds through slow and failed artwork", asyn
   }
 });
 
+for (const colorScheme of ["light", "dark"]) {
+  test(`the listings keep their own colours (${colorScheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await speak(page, "en");
+    for (const site of ["https://api.producthunt.com/widgets/**", "https://watcha.cn/api/**"])
+      await page.route(site, (route) =>
+        route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="250" height="54"><rect width="250" height="54" fill="rgb(20,160,90)"/></svg>',
+        }),
+      );
+    await page.goto("/");
+    for (const name of ["PenguinHarness on Product Hunt", "PenguinHarness Watcha badge"]) {
+      const badge = page.getByRole("link", { name }).first().locator("img");
+      await expect(badge).toBeVisible();
+      const picture = (await badge.screenshot()).toString("base64");
+      const painted = await page.evaluate(async (data) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${data}`;
+        await image.decode();
+        const canvas = new OffscreenCanvas(image.width, image.height);
+        const context = canvas.getContext("2d");
+        context.drawImage(image, 0, 0);
+        return [...context.getImageData(image.width / 2, image.height / 2, 1, 1).data.slice(0, 3)];
+      }, picture);
+      expect(painted).toEqual([20, 160, 90]);
+    }
+  });
+}
+
 for (const [width, height, most, gap] of [
   [1440, 900, 0.6, 48],
   [1024, 768, 0.64, 48],

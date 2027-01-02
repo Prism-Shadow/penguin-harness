@@ -124,18 +124,6 @@ html:not(.dark) .opening-name img {
 .opening-badges {
   width: 24.75rem;
   max-width: 100%;
-  opacity: 0.88;
-  transition:
-    opacity 150ms,
-    filter 150ms;
-}
-/* On paper the score is green, louder than the page's own button. */
-html:not(.dark) .opening-badges:not(:hover, :focus-within) > :last-child {
-  filter: grayscale(1);
-}
-.opening-badges:hover,
-.opening-badges:focus-within {
-  opacity: 1;
 }
 .opening .opening-models {
   margin-top: 1rem;
