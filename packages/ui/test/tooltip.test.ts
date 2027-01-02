@@ -29,6 +29,8 @@
  *   then nothing is asked about: a panel is not one line.
  * - Given a `<Tooltip>` wrapper or a title that scrolls its own tail into view
  *   (`data-tooltip-owned`), then no full-text hint is added inside it.
+ * - Given a command inside a `<Tooltip>`, when the pointer rests directly on the shortened
+ *   command or on text inside it, then the wrapper alone shows the command.
  * - The whole text shows in the code panel for a monospace line (a path), the text panel
  *   otherwise, and a blank line asks for nothing.
  * - A menu row's label asks for the right side, so its whole text stands beside the menu rather
@@ -309,6 +311,14 @@ describe("a shortened line with no hint of its own", () => {
     const wrapped = node("span", plain, [node("span", ellipsis)], [TOOLTIP_OWNED_ATTR]);
     const row = node("button", plain, [wrapped, node("span", ellipsis)]);
     expect(shortenedLines(row, styleOf)?.lines).toEqual([row.children[1]]);
+  });
+
+  it("leaves a shortened command to its tooltip even when hovered directly", () => {
+    const text = node("span", plain);
+    const command = node("span", ellipsis, [text]);
+    node("span", plain, [command], [TOOLTIP_OWNED_ATTR]);
+    expect(shortenedLines(command, styleOf)).toBeNull();
+    expect(shortenedLines(text, styleOf)).toBeNull();
   });
 
   it("shows the whole text in the code panel for a monospace line, the text panel otherwise", () => {
