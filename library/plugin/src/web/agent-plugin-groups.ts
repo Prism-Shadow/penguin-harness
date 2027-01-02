@@ -42,7 +42,7 @@ import type {
   PluginItem,
   SkillMetadataItem,
 } from "@prismshadow/penguin-library-plugin/types";
-import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
+import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import { installsOf } from "./agent-installs";
 import { agentInstallable, pluginComplete, type AgentInstalls } from "./plugin-status";
 
