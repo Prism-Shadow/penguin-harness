@@ -100,6 +100,7 @@ import type {
   AgentsResponse,
 } from "../src/api/types.js";
 import nodeFs from "node:fs";
+import { strToU8, zipSync } from "fflate";
 import git from "isomorphic-git";
 import type { GitEngine, GitEngineSource } from "@prismshadow/penguin-core/plugin";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
@@ -964,6 +965,7 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
 describe("editing a workbench", { timeout: 30_000 }, () => {
   let t: TestApp;
   let owner: ReturnType<typeof apiClient>;
+  let cookie: string;
   /** The case's own Agent's workbenches, and the demo folder in it the case edits. */
   let base: string;
   let dir: string;
@@ -975,7 +977,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
   beforeAll(async () => {
     const log = (line: string) => logged.push(line);
     t = await createTestApp({ durableDatabase: true, log, plugins: await testGitEnginePlugins() });
-    const { cookie } = await provisionUser(t.app, "owner");
+    ({ cookie } = await provisionUser(t.app, "owner"));
     owner = apiClient(t.app, cookie);
     const created = await owner.post("/api/projects", { projectId: PROJECT, name: "wf" });
     expect(created.status, await created.text()).toBe(201);
@@ -1006,6 +1008,141 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
   const versions = async (): Promise<WorkbenchVersion[]> =>
     ((await (await owner.get(`${base}/demo/history`)).json()) as { versions: WorkbenchVersion[] })
       .versions;
+
+  it("compiles again after a start only when something changed", { timeout: 120_000 }, async () => {
+    const { revision } = (await list())[0]!;
+    const out = path.join(dir, ".build", revision);
+    const entry = path.join(out, "index.js");
+    const compiled = async () => (await fs.stat(entry)).mtimeMs;
+    /** What a hot push brought. */
+    let assetsDir: string | undefined;
+    const compiles = async (): Promise<boolean> => {
+      const before = await compiled();
+      const log = (line: string) => logged.push(line);
+      t = await restartTestApp(t, { log, assetsDir, plugins: await testGitEnginePlugins() });
+      owner = apiClient(t.app, cookie);
+      expect((await list())[0]).toMatchObject({ revision, error: null });
+      return (await compiled()) !== before;
+    };
+    expect(await compiles()).toBe(false);
+    assetsDir = path.join(t.root, "pushed");
+    expect(await compiles()).toBe(true);
+    // The server ended while it compiled: the stamp is written last.
+    await fs.rm(path.join(out, "stamp"));
+    expect(await compiles()).toBe(true);
+    await fs.writeFile(entry, "");
+    expect(await compiles()).toBe(true);
+
+    const before = await compiled();
+    await reload();
+    expect(await compiled()).not.toBe(before);
+  });
+
+  it(
+    "compiles at each start when it reads more than its own source",
+    {
+      timeout: 120_000,
+    },
+    async () => {
+      // Beside the folder, so no revision covers it.
+      const shared = path.join(path.dirname(dir), "shared", "types.d.ts");
+      await fs.mkdir(path.dirname(shared), { recursive: true });
+      await fs.writeFile(shared, "export interface Row { id: string }\n");
+      const source = `import type { Row } from "../shared/types.js";\n${indexSource("hello")}
+export const row: Row = { id: "x" };\n`;
+      await fs.writeFile(path.join(dir, "index.ts"), source);
+      expect((await list())[0]!.error).toBeNull();
+      await fs.writeFile(shared, "export interface Row { id: number }\n");
+      const start = async () => {
+        const log = (line: string) => logged.push(line);
+        t = await restartTestApp(t, { log, plugins: await testGitEnginePlugins() });
+        owner = apiClient(t.app, cookie);
+        return (await list())[0]!;
+      };
+      expect((await start()).error).toContain("TS2322");
+
+      // Neither a package of its own.
+      await fs.writeFile(path.join(dir, "index.ts"), indexSource("hello"));
+      await fs.mkdir(path.join(dir, "node_modules"));
+      const { revision, error } = await reload();
+      expect(error).toBeNull();
+      const entry = path.join(dir, ".build", revision, "index.js");
+      const { mtimeMs } = await fs.stat(entry);
+      await start();
+      expect((await fs.stat(entry)).mtimeMs).not.toBe(mtimeMs);
+    },
+  );
+
+  it(
+    "records no version while a file can't be read, and names it in the log",
+    { skip: liveEngine === null },
+    async () => {
+      const notes = path.join(dir, "notes.txt");
+      await fs.writeFile(notes, "what I know");
+      await list();
+      const before = await versions();
+      await fs.writeFile(path.join(dir, "index.ts"), indexSource("bonjour"));
+      const { readFile } = fs;
+      const spy = vi
+        .spyOn(fs, "readFile")
+        .mockImplementation(((at: string, ...rest: []) =>
+          at === notes
+            ? Promise.reject(new Error(`EACCES: ${at}`))
+            : readFile(at, ...rest)) as typeof fs.readFile);
+      try {
+        expect((await reload()).error).toBeNull();
+        expect(await versions()).toEqual(before);
+        expect(logged.join("\n")).toContain("version not recorded: could not read notes.txt");
+
+        // Going back would lose the edit, which no version holds.
+        const back = await owner.post(`${base}/demo/rollback`, { revision: before[0]!.revision });
+        expect(back.status).toBe(409);
+        expect(await back.text()).toContain("Could not read notes.txt");
+        const zip = zipSync({
+          "demo/package.json": await fs.readFile(path.join(dir, "package.json")),
+          "demo/index.ts": strToU8(indexSource("uploaded")),
+        });
+        const dataBase64 = Buffer.from(zip).toString("base64");
+        const upload = await owner.post(`${base}/archive`, { dataBase64, overwrite: true });
+        expect(upload.status).toBe(409);
+        expect(await fs.readFile(path.join(dir, "index.ts"), "utf8")).toBe(indexSource("bonjour"));
+      } finally {
+        spy.mockRestore();
+      }
+      // Readable again: the edit gets its version first.
+      const back = await owner.post(`${base}/demo/rollback`, { revision: before[0]!.revision });
+      expect(back.status, await back.text()).toBe(200);
+      expect(await versions()).toHaveLength(before.length + 2);
+    },
+  );
+
+  it(
+    "records the version once the file that can't be read is deleted",
+    { skip: liveEngine === null },
+    async () => {
+      const [{ revision }] = (await list()) as [WorkbenchInfo];
+      const swap = path.join(dir, "swap.txt");
+      await fs.writeFile(swap, "x");
+      await fs.writeFile(path.join(dir, "index.ts"), indexSource("bonjour"));
+      const { readFile } = fs;
+      const spy = vi
+        .spyOn(fs, "readFile")
+        .mockImplementation(((at: string, ...rest: []) =>
+          at === swap
+            ? Promise.reject(new Error(`EACCES: ${at}`))
+            : readFile(at, ...rest)) as typeof fs.readFile);
+      let edited: WorkbenchInfo;
+      try {
+        edited = await reload();
+        expect((await versions())[0]!.revision).toBe(revision);
+        await fs.rm(swap);
+      } finally {
+        spy.mockRestore();
+      }
+      expect((await list())[0]!.revision).toBe(edited.revision);
+      expect((await versions())[0]!.revision).toBe(edited.revision);
+    },
+  );
 
   it("keeps one loaded instance for concurrent first reads", async () => {
     const results = await Promise.all(Array.from({ length: 4 }, () => list()));
@@ -1736,6 +1873,9 @@ describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
       ).toEqual([]);
       expect(countReservations(t)).toBe(0);
 
+      const known = () => wb(t).known("owner_lifetime-wb", "helper");
+      expect(known()).toEqual([]);
+
       // 2. Restart on the same durable web.db: listing/looking up the disabled workbench still writes 0 reservations.
       t = await restartTestApp(t);
       owner = apiClient(t.app, login.cookie);
@@ -1763,6 +1903,8 @@ describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
         firstId,
       );
       expect(countReservations(t)).toBe(1);
+
+      expect(known()).toEqual([{ id: "demo", name: expect.any(String), pageId: firstId }]);
 
       // 3b. Reload failing inside create() keeps the serving Page ID in list/shortcuts with 0 new rows.
       const failingSrc = (msg: string) =>
@@ -1814,8 +1956,11 @@ describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
         greeting: "hello",
       });
 
+      expect(known()).toMatchObject([{ pageId: firstId }]);
+
       // 3c. Disabling drops firstId; failing initial boot on re-enable burns a new row but omits pageId everywhere.
       expect((await owner.put(`${base}/demo/enabled`, { enabled: false })).status).toBe(200);
+      expect(known()).toEqual([]);
       await fs.writeFile(path.join(dir, "index.ts"), failingSrc("boot boom"));
       const reenable = (
         (await (await owner.put(`${base}/demo/enabled`, { enabled: true })).json()) as {

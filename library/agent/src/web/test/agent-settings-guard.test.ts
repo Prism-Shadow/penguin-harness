@@ -10,6 +10,7 @@
  * - A clean tab never asks — typing the stored text back included.
  * - A saved tab leaves without asking: Save writes at once, with no question first, and the
  *   stored answer becomes what the tab is compared with.
+ * - What is typed while a tab saves stays, unsaved, the old text typed back included.
  * - The Memory prompts ask too, and so do the Skills, Vault and Schedules prompts, untracked
  *   before.
  * - A name typed for a new API key asks; the key row's own Cancel drops it without asking.
@@ -125,6 +126,21 @@ describe("leaving a dirty Agent settings tab", () => {
     await click(button(en.agent.tabRuntime));
     expect(promptOpen()).toBe(false);
     expect(whereIs(router)).toBe(`${PAGE}?tab=runtime`);
+  });
+
+  it("the prompt tab keeps what is typed while it saves", async () => {
+    const { server } = await openTab("prompt");
+    await waitFor(() => document.querySelector("textarea") !== null);
+    const label = en.agent.systemPrompt;
+    await type(field(label), "You are a terse helper.");
+    server.hold();
+    await click(button(en.common.save));
+    await type(field(label), STORED_PROMPT);
+    await run(() => server.release());
+    await waitFor(() => !button(en.common.save).disabled);
+    expect(server.writes("/config")).toHaveLength(1);
+    expect(field(label).value).toBe(STORED_PROMPT);
+    expect(hasUnsaved()).toBe(true);
   });
 
   it.each([

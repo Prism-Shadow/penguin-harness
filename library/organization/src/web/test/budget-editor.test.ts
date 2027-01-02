@@ -4,6 +4,7 @@
  *
  * - Focus leaving the box writes nothing: only Enter or the check commits.
  * - Enter writes the typed amount, in USD whatever the reader's currency.
+ * - A currency that changes while the box is open leaves the box in the one it was opened in.
  * - A box holding another amount than the stored one counts as unsaved until it is cancelled,
  *   so leaving the page asks first; an untouched box does not.
  */
@@ -57,6 +58,23 @@ describe("the in-place budget editor", () => {
     await type(cny.box, "700");
     await dispatch(cny.box, new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(cny.onSave).toHaveBeenCalledWith(100);
+  });
+
+  it("writes the money that was typed after the reader's currency has changed", async () => {
+    const { editor, box, onSave, onCancel } = await openEditor("CNY");
+    await type(box, "700");
+    await editor.rerender(
+      h(BudgetEditor, {
+        initial: 50,
+        name: "Writer",
+        currency: "USD",
+        busy: false,
+        onSave,
+        onCancel,
+      }),
+    );
+    await dispatch(box, new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(onSave).toHaveBeenCalledWith(100);
   });
 
   it("counts an edited box as unsaved until it goes away, and an untouched one never", async () => {

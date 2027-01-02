@@ -6,11 +6,13 @@
  *
  * The header's menu is three short lines: pin the balance at the sidebar's bottom-left (beside
  * the user name), refresh it, and — not a row to choose — when it was read, or why the last read
- * failed. A balance that cannot be read is a muted dash, never red text: it is information about
- * an account, not an error the user made on this page.
+ * failed or was not made. A balance that cannot be read is a muted dash, never red text: it is
+ * information about an account, not an error the user made on this page. A group on an address of
+ * its own keeps the dash and the menu too: a balance pinned before it moved is unpinned there.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type ModelProviderInfo, providerInfo } from "../../model-catalog/index";
+import type { ProviderConnectionDto } from "@prismshadow/penguin-server/api";
 
 import { ChevronDown, Dropdown, Menu, MenuItem, ProviderLogo } from "@prismshadow/penguin-ui";
 import {
@@ -40,7 +42,7 @@ export const PINNED_BALANCE_REFRESH_MS = 5 * 60 * 1000;
 /**
  * What a balance reads as: the text shown — the amount in the display currency — the sentence
  * spoken behind it (the vendor's own figures and the read time, or why there is no balance),
- * and the balance menu's last line: when it was read, or why the read failed.
+ * and the balance menu's last line: when it was read, or why there is none.
  */
 export function balanceView(
   state: BalanceState | undefined,
@@ -68,6 +70,10 @@ export function balanceView(
       title: answer.available === false ? `${title} · ${S.models.balanceUnavailable}` : title,
       updated: S.models.balanceUpdatedAt(time),
     };
+  }
+  if (answer.error === "custom_base_url") {
+    const reason = S.models.balanceOwnAddress(label);
+    return { text: "—", title: reason, updated: reason };
   }
   const reason = S.models.balanceErrors[answer.error] ?? answer.message;
   const failed = S.models.balanceFailed(
@@ -107,23 +113,37 @@ export function BalanceMenu({
 
 /**
  * A group's balance in its header: the amount and a chevron, opening the balance menu, in the
- * header's one box (group-header.ts). Read once when the header mounts, again from the menu's
- * refresh, which skips the server's cache.
+ * header's one box (group-header.ts). Read once when the header mounts, and again, past the
+ * server's cache, from the menu's refresh and when the group's connection changes: the reading
+ * on screen is then another account's, or no longer one this group may ask for.
  */
 export function GroupBalance({
   projectId,
   provider,
+  connection,
 }: {
   projectId: string;
   provider: ModelProviderInfo;
+  /** The group's stored connection. */
+  connection: ProviderConnectionDto | undefined;
 }) {
   const state = useBalance(projectId, provider.id);
   const pinned = isPinned(usePinnedBalance(), projectId, provider.id);
   const { currency } = useTheme();
   const [open, setOpen] = useState(false);
+  const connected = JSON.stringify([
+    connection?.baseUrl,
+    connection?.clientType,
+    connection?.apiKeyMasked,
+    connection?.createdAt,
+  ]);
+  const asked = useRef<{ projectId: string; connected: string } | null>(null);
   useEffect(() => {
-    void requestBalance(projectId, provider.id);
-  }, [projectId, provider.id]);
+    const before = asked.current;
+    asked.current = { projectId, connected };
+    const changed = before?.projectId === projectId && before.connected !== connected;
+    void requestBalance(projectId, provider.id, changed);
+  }, [projectId, provider.id, connected]);
   const { text, title, updated } = balanceView(state, provider.label, currency);
   const refreshing = state?.loading === true && state.answer !== undefined;
   return (

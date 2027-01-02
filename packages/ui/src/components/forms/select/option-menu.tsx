@@ -24,7 +24,7 @@
  * layer would be covered by the overlay.
  */
 import { useId, useState } from "react";
-import { createPortal } from "react-dom";
+import { bodyPortal } from "../../overlays/body-portal/body-portal";
 import { ChevronDown } from "../../icons/marks/marks";
 import {
   ChoiceCheck,
@@ -130,7 +130,7 @@ export function OptionMenu<T extends string>({
       {open &&
         !disabled &&
         position &&
-        createPortal(
+        bodyPortal(
           <div
             ref={panelRef}
             role="listbox"
@@ -167,7 +167,6 @@ export function OptionMenu<T extends string>({
               </button>
             ))}
           </div>,
-          document.body,
         )}
     </>
   );

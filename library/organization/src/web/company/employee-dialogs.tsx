@@ -166,7 +166,9 @@ function HireForm({
   library,
 }: Omit<HireDialogProps, "open"> & { library: HirePluginItem[] | null }) {
   const { agents, reloadAgents } = useProject();
-  const { currency } = useTheme();
+  const { currency: shownCurrency } = useTheme();
+  /** The currency the form was opened in: a number typed never changes its money. */
+  const [currency] = useState(shownCurrency);
   const company = useCompany();
 
   /** Agents of the Project not yet in the organization; never the system Agent, which takes no work. */
@@ -539,7 +541,9 @@ export function EmployeeEditDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const { currency } = useTheme();
+  const { currency: shownCurrency } = useTheme();
+  /** The currency the edit was opened in: a number typed never changes its money. */
+  const [currency, setCurrency] = useState(shownCurrency);
   const managers = managerCandidates(employees, employee.agentId);
   /** The thinking-level edit's reading; null while it loads (or for the other edits). */
   const [levels, setLevels] = useState<ThinkingLevelReading | null>(null);
@@ -562,7 +566,8 @@ export function EmployeeEditDialog({
 
   useEffect(() => {
     if (edit === null) return;
-    setValue(opening);
+    setCurrency(shownCurrency);
+    setValue(edit === "budget" ? fromStoredUsd(employee.budget, shownCurrency) : opening);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [edit, employee]);
 

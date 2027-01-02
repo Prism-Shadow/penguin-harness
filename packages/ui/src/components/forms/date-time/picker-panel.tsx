@@ -20,7 +20,7 @@
  */
 import { useEffect } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { bodyPortal } from "../../overlays/body-portal/body-portal";
 import { FOCUSABLE_SELECTOR, nextFocusIndex } from "../../overlays/esc-layers/esc-layers";
 import type { PickerPanelState } from "./picker-trigger";
 
@@ -116,7 +116,7 @@ export function PickerPanel({
       )}
     </div>
   );
-  return createPortal(
+  return bodyPortal(
     sheet ? (
       <>
         <div
@@ -131,7 +131,6 @@ export function PickerPanel({
     ) : (
       panel
     ),
-    document.body,
   );
 }
 

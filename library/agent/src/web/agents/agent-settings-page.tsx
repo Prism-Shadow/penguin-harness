@@ -255,6 +255,18 @@ export function AgentSettingsPage() {
   const [errorRead, setErrorRead] = useState<Scoped<ReactNode> | null>(null);
   const error = scopedValue(errorRead, pageScope);
 
+  /** Which Agent the last write was stored for: a new object with every write. */
+  const lastStored = useRef<{ scope: string } | null>(null);
+  /** The server's answer to a write is the page's copy: what a part starts from when it is opened again. */
+  const adopt = useCallback(
+    (stored: AgentConfigResponse) => {
+      const scope = scopeKey(projectId, agentId, machineId);
+      if (scope === null) return;
+      lastStored.current = { scope };
+      setDataRead(scoped(scope, stored));
+    },
+    [projectId, agentId, machineId],
+  );
   const load = useCallback(
     (opts?: { keepStale?: boolean }) => {
       const scope = scopeKey(projectId, agentId, machineId);
@@ -266,9 +278,15 @@ export function AgentSettingsPage() {
       // left is never read as this one's.
       if (!opts?.keepStale) setDataRead(null);
       setErrorRead(null);
+      const before = lastStored.current;
       api
         .getAgentConfig(projectId, agentId, machineId)
-        .then((res) => setDataRead(scoped(scope, res)))
+        .then((res) => {
+          // Asked before a write and answered after it: the write's own answer is the newer one.
+          const now = lastStored.current;
+          if (opts?.keepStale && now !== before && now?.scope === scope) return;
+          setDataRead(scoped(scope, res));
+        })
         .catch((e: unknown) =>
           setErrorRead(
             scoped(scope, failureNode(e, { what: "an Agent's settings could not be loaded" })),
@@ -317,7 +335,7 @@ export function AgentSettingsPage() {
       if (!projectId || !agentId || scope === null) return null;
       try {
         const res = await api.putAgentConfig(projectId, agentId, update, machineId);
-        setDataRead(scoped(scope, res));
+        adopt(res);
         // Compaction is the one section core re-reads at every compaction checkpoint, so a save
         // that changed nothing else lands on a running conversation right away; everything else
         // still waits for that conversation's next context. The test is "only compaction", not
@@ -344,7 +362,7 @@ export function AgentSettingsPage() {
         return null;
       }
     },
-    [projectId, agentId, machineId, reloadAgents],
+    [projectId, agentId, machineId, reloadAgents, adopt],
   );
 
   // Switched away: nothing of the Agent renders, so no tab asks the new Project about it while
@@ -436,7 +454,11 @@ export function AgentSettingsPage() {
               <ToolsTab data={data} onSave={save} />
               {/* MCP Servers persist vault-style (immediately, own modals) — separate from the
                 builtin table's Save button, so it lives beside ToolsTab, not inside it. */}
-              <McpServersSection agentId={agentId} initial={data.config.mcpServers} />
+              <McpServersSection
+                agentId={agentId}
+                servers={data.config.mcpServers}
+                onStored={adopt}
+              />
             </div>
           )}
           {tab === "plugins" && (

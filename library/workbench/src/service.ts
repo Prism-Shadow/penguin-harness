@@ -83,6 +83,7 @@ import type {
   AppCenterShortcut,
   AppCenterUnavailable,
   WorkbenchTabIcon,
+  KnownWorkbench,
   WorkbenchInfo,
   WorkbenchInput,
   WorkbenchRecord,
@@ -132,6 +133,7 @@ import {
   readLoadStatus,
   writeLoadStatus,
 } from "./compile.js";
+import { buildEntry, isStamped, stampFile, writeStamp } from "./build-stamp.js";
 import { compileWorkbenchUi, hasTsxPages, type UiBuild } from "./compile-ui.js";
 import { checkWorkbenchIfaces, installHarnessTypes, readHarnessTable } from "./harness-types.js";
 import {
@@ -141,7 +143,13 @@ import {
 import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import { ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
-import { openUiRuntime, requireUiRuntime, type UiRuntime, type WebFiles } from "./ui-runtime.js";
+import {
+  installUiTypes,
+  openUiRuntime,
+  requireUiRuntime,
+  type UiRuntime,
+  type WebFiles,
+} from "./ui-runtime.js";
 import { isLinkedPlugin } from "./linked-plugin.js";
 import { AgentStateRepo, agentStateRepoDir } from "./repo.js";
 import type { AgentStateEngines } from "./engines.js";
@@ -474,7 +482,8 @@ export class WorkbenchService implements Workbenches {
   private async canonicalAgentId(projectId: string, agentId: string): Promise<string> {
     const dir = agentDir(this.paths.root, projectId, agentId);
     try {
-      const base = path.basename(await fs.promises.realpath(dir));
+      // In one go: a slow disk must not let a later request past an earlier one.
+      const base = path.basename(fs.realpathSync.native(dir));
       return base.toLowerCase() === agentId.toLowerCase() ? base : agentId;
     } catch {
       return agentId;
@@ -523,6 +532,14 @@ export class WorkbenchService implements Workbenches {
     }
     this.pruneMissing(projectId, agentId, folders);
     return out;
+  }
+
+  known(projectId: string, agentId: string): KnownWorkbench[] {
+    const prefix = key(projectId, agentId, "");
+    return [...this.pageIds].flatMap(([k, pageId]) => {
+      const live = k.startsWith(prefix) ? this.loaded.get(k) : undefined;
+      return live ? [{ id: live.folder.id, name: live.folder.pkg.name, pageId }] : [];
+    });
   }
 
   async one(
@@ -604,6 +621,8 @@ export class WorkbenchService implements Workbenches {
     agentId = await this.canonicalAgentId(projectId, agentId);
     const folder = await this.folder(projectId, agentId, workbenchId);
     if (!(await this.runs(projectId, agentId, folder))) throw new WorkbenchDisabled(folder.id);
+    // Asked for by hand: compiled in any case.
+    await fs.promises.rm(stampFile(folder), { force: true });
     return this.info(
       projectId,
       agentId,
@@ -829,6 +848,7 @@ export class WorkbenchService implements Workbenches {
         .catch(() => undefined)
         .then(async () => {
           if (this.removing.has(k)) throw new WorkbenchNotFound("no such workbench");
+          await this.keepCurrent(projectId, agentId, folder);
           await restoreSourceFromDir(folder, async (incoming) => {
             const extracted = await this.fromRepo(k, () =>
               this.repo(projectId, agentId).extractAt(repoPath(folder.id), revision, incoming, {
@@ -1159,6 +1179,8 @@ export class WorkbenchService implements Workbenches {
         const t = this.pending.get(k);
         if (t) clearTimeout(t);
         this.pending.delete(k);
+        const folder = await readFolder(path.join(base, id), id);
+        if (folder !== null) await this.keepCurrent(projectId, agentId, folder);
         await write();
       });
     this.queue.set(k, swap);
@@ -1558,6 +1580,9 @@ export class WorkbenchService implements Workbenches {
     let subscriptions: WorkbenchSubscriptions | null = null;
     /** Its compiled pages, emitted aside until the load has succeeded. */
     let pages: UiBuild | null = null;
+    /** What its output is made with, and whether the next start may load that again (./build-stamp.ts). */
+    let madeWith: unknown[];
+    let keep = false;
     /** Published into `this.pageIds` only once this boot succeeds. */
     let pageId: PageSource;
     // Read whether or not the load succeeds: what the files declare is not the serving instance's.
@@ -1565,47 +1590,51 @@ export class WorkbenchService implements Workbenches {
     try {
       const manifests = await readManifests(folder);
       const tabs = contributedTabs(manifests, uiBase(projectId, agentId, folder.id));
-      const ts = await loadTypeScript(this.hmr.assetsDir());
-      if (token.retired) throw new WorkbenchNotFound("no such workbench");
       const basePlatform = this.platformTable.table();
       const extraKeys = extraManifestIfaceKeys(manifests);
       const platform = extraKeys.length === 0 ? basePlatform : this.platformTable.table(extraKeys);
+      if (token.retired) throw new WorkbenchNotFound("no such workbench");
       // A new workbench takes its types from THIS harness; one that has them keeps them, and
-      // they are its side of the comparison below.
+      // they are its side of the comparison below. Its pages' types are always this server's.
       installHarnessTypes(folder.dir, basePlatform, [HOST_IFACE, MAIN_IFACE], this.clock.now());
-      const entry = compileWorkbench(
-        ts,
-        folder.dir,
-        folder.revision,
-        nodeTypesRoot(this.hmr.assetsDir()),
-      );
-      // Pages in TSX are the same load's second program, checked against the runtime this
-      // server serves them with; a folder of plain pages never touches the runtime.
-      if (hasTsxPages(folder.files)) {
-        pages = compileWorkbenchUi(ts, folder, requireUiRuntime(this.webFiles()));
+      const tsx = hasTsxPages(folder.files);
+      const runtime = tsx ? openUiRuntime(this.webFiles()) : null;
+      if (runtime !== null) installUiTypes(folder.dir, runtime);
+      const assets = this.hmr.assetsDir();
+      madeWith = [assets, platform, runtime?.manifest];
+      if (!(await isStamped(folder, madeWith))) {
+        const ts = await loadTypeScript(assets);
+        if (token.retired) throw new WorkbenchNotFound("no such workbench");
+        keep = compileWorkbench(ts, folder, nodeTypesRoot(assets));
+        // Pages in TSX are the same load's second program, checked against the runtime this
+        // server serves them with; a folder of plain pages never touches the runtime.
+        if (tsx) {
+          pages = compileWorkbenchUi(ts, folder, requireUiRuntime(this.webFiles()));
+          keep &&= pages.sourceOnly;
+        }
+        const written = readHarnessTable(folder.dir);
+        if (typeof written === "string") throw new Error(written);
+        const fit = checkWorkbenchIfaces(
+          ts,
+          folder.dir,
+          platform,
+          written,
+          normalizeLegacyHarnessTable(written, HOST_IFACE, MAIN_IFACE),
+          extraKeys.length === 0 ? [HOST_IFACE, MAIN_IFACE] : [],
+          ifaceQuestions(manifests),
+        );
+        // An interface the workbench names but holds no types for cannot be compared, and for a
+        // workbench that is a problem, not a pass.
+        const misfits = [
+          ...fit.uncompared.map(
+            (q) => `${q}: not among the types this workbench was written against`,
+          ),
+          ...fit.problems,
+        ];
+        if (misfits.length > 0) throw new Error(misfits.join("\n"));
       }
-      const written = readHarnessTable(folder.dir);
-      if (typeof written === "string") throw new Error(written);
-      const fit = checkWorkbenchIfaces(
-        ts,
-        folder.dir,
-        platform,
-        written,
-        normalizeLegacyHarnessTable(written, HOST_IFACE, MAIN_IFACE),
-        extraKeys.length === 0 ? [HOST_IFACE, MAIN_IFACE] : [],
-        ifaceQuestions(manifests),
-      );
-      // An interface the workbench names but holds no types for cannot be compared, and for a
-      // workbench that is a problem, not a pass.
-      const misfits = [
-        ...fit.uncompared.map(
-          (q) => `${q}: not among the types this workbench was written against`,
-        ),
-        ...fit.problems,
-      ];
-      if (misfits.length > 0) throw new Error(misfits.join("\n"));
       pageId = this.reservePageId(k);
-      const root = await loadDefs(manifests, entry, pageId);
+      const root = await loadDefs(manifests, buildEntry(folder), pageId);
       const own = new WorkbenchSubscriptions({
         channels: this.channels,
         statusOf: (sessionId) => this.runner.statusOf(sessionId),
@@ -1655,7 +1684,7 @@ export class WorkbenchService implements Workbenches {
         tabs,
         loadedAt,
         error: null,
-        uiBuild: pages === null ? null : folder.revision,
+        uiBuild: hasTsxPages(folder.files) ? folder.revision : null,
         appCenter,
       };
     } catch (err) {
@@ -1733,6 +1762,14 @@ export class WorkbenchService implements Workbenches {
       hints: hintsOf(next),
     });
     pruneBuilds(folder.dir, folder.revision);
+    // Not of files edited since they were read: the output could be of the later ones.
+    if (keep && (await readLoadedSource(folder)) !== null) {
+      await writeStamp(folder, madeWith).catch((err: unknown) =>
+        this.log.warn(
+          `${k}@${folder.revision}: compiled again at the next start: ${messageOf(err)}`,
+        ),
+      );
+    }
     if (folder.refused.length > 0) {
       this.log.warn(
         `${k}@${folder.revision}: not in its versions, git refuses the name: ${folder.refused.join(", ")}`,
@@ -1956,6 +1993,11 @@ export class WorkbenchService implements Workbenches {
   ): Promise<void> {
     const k = key(projectId, agentId, folder.id);
     try {
+      if (folder.unread.length > 0) {
+        // Said once; each look at the workbench asks again, as the file may be gone by then.
+        if (this.unrecorded.get(k)?.revision === folder.revision) return;
+        throw new Error(`could not read ${folder.unread.join(", ")}`);
+      }
       // Exactly the bytes that loaded: an edit since then is the next load's version.
       const files = await readLoadedSource(folder);
       if (files === null) {
@@ -1975,6 +2017,26 @@ export class WorkbenchService implements Workbenches {
       this.unrecorded.set(k, { revision: folder.revision, by });
       this.log.warn(`${k}@${folder.revision}: version not recorded: ${messageOf(err)}`);
     }
+  }
+
+  /**
+   * Before the source is replaced: an edit whose version is still missing gets it, and one that
+   * can have none, because a file can't be read, is not overwritten.
+   */
+  private async keepCurrent(
+    projectId: string,
+    agentId: string,
+    folder: WorkbenchFolder,
+  ): Promise<void> {
+    if (folder.unread.length > 0) {
+      throw new HttpError(
+        409,
+        "workbench_conflict",
+        `Could not read ${folder.unread.join(", ")}, so the current files are in no version and would be lost. Make it readable or delete it, then try again.`,
+      );
+    }
+    const left = this.unrecorded.get(key(projectId, agentId, folder.id));
+    if (left) await this.recordRevision(projectId, agentId, folder, left.by);
   }
 
   /** Serializes a deferred version retry on the same per-workbench queue as loads. */

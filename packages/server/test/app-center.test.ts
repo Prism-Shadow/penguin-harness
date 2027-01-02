@@ -77,10 +77,10 @@
  * Only the switch, the held load, the bad icons' hints, the bad colour icons' hints and the icon
  * row load workbenches, each on an Agent of its own, so listing the others never compiles them.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { agentStateDir } from "@prismshadow/penguin-core";
+import { agentDir, agentStateDir } from "@prismshadow/penguin-core";
 import type {
   AppCenterLayoutResponse,
   AppCenterResponse,
@@ -721,6 +721,29 @@ describe("the App Center", { timeout: 30_000 }, () => {
     const written = JSON.parse(await fs.readFile(path.join(dir, "package.json"), "utf8"));
     expect(written.penguin.appCenter).toEqual({ show: false });
     expect(await ids()).not.toContain(`${DEFAULTED}/quiet`);
+  });
+
+  it("shows a workbench hidden and shown again at once, also on a slow disk", async () => {
+    await writeWorkbench(t.root, DEFAULTED, "flip", packageJson({}), {
+      "index.ts": HANDLER,
+      "ui/index.html": "<h1>flip</h1>",
+    });
+    const flip = `/api/projects/${PROJECT}/agents/${DEFAULTED}/workbenches/flip/app-center`;
+    const agent = agentDir(t.root, PROJECT, DEFAULTED);
+    const { realpath } = fs;
+    let looks = 0;
+    const spy = vi.spyOn(fs, "realpath").mockImplementation((async (asked: string) => {
+      // The first request's look at the disk comes back after all of the second's.
+      if (asked === agent && ++looks === 1) await new Promise((r) => setTimeout(r, 500));
+      return realpath(asked);
+    }) as typeof fs.realpath);
+    try {
+      const both = [owner.patch(flip, { show: false }), owner.patch(flip, { show: true })];
+      expect((await Promise.all(both)).map((res) => res.status)).toEqual([200, 200]);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await ids()).toContain(`${DEFAULTED}/flip`);
   });
 
   it("lists explicitly hidden workbenches separately, including disabled ones, without showing or enabling them", async () => {

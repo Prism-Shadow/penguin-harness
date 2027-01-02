@@ -21,7 +21,6 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import type { OrgCalendarOutcome } from "@prismshadow/penguin-server/api";
 import type {
@@ -29,6 +28,7 @@ import type {
   OrgChartResponse,
 } from "@prismshadow/penguin-library-organization/types";
 import {
+  bodyPortal,
   Button,
   Card,
   ConfirmModal,
@@ -955,6 +955,7 @@ export function CalendarEventDialog({
           <Button
             size="sm"
             variant="primary"
+            loading={busy}
             disabled={busy || !form.dirty || !valid}
             onClick={() => void onSave(draft)}
           >
@@ -963,7 +964,8 @@ export function CalendarEventDialog({
         </>
       }
     >
-      <div className="space-y-3">
+      {/* While it is written nothing can be typed: a save that lands closes the form. */}
+      <div className="space-y-3" inert={busy}>
         {event !== undefined && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
             {event.nextFireAt !== undefined && (
@@ -1130,7 +1132,7 @@ function DayOverflow({
       </button>
       {open &&
         position &&
-        createPortal(
+        bodyPortal(
           <div
             ref={panelRef}
             id={panelId}
@@ -1162,7 +1164,6 @@ function DayOverflow({
             </div>
             <div className="space-y-1 overflow-y-auto p-1">{children(close)}</div>
           </div>,
-          document.body,
         )}
     </>
   );

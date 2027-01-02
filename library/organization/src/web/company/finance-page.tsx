@@ -195,7 +195,7 @@ const BUDGET_EDIT_SCOPE = "finance-budget";
 export function BudgetEditor({
   initial,
   name,
-  currency,
+  currency: shownCurrency,
   busy,
   onSave,
   onCancel,
@@ -209,6 +209,8 @@ export function BudgetEditor({
   onSave: (value: number | null) => void;
   onCancel: () => void;
 }) {
+  /** The currency the box was opened in: a number typed never changes its money. */
+  const [currency] = useState(shownCurrency);
   const stored = fromStoredUsd(initial, currency);
   const [text, setText] = useState(stored);
   useUnsavedChanges(text.trim() !== stored.trim(), {

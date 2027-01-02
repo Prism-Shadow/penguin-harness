@@ -500,7 +500,8 @@ mode, machines, workflows:
   bind `draft`/`patch`, compute inline `errors` from the draft, and render
   `<Button size="sm" variant="primary" disabled={!dirty || errors !== null || busy}>{S.common.save}</Button>`
   plus Cancel (a dialog) or Reset (`S.common.reset` on a page; `disabled={!dirty}`, no confirm).
-  After a successful save call `adopt(response)`; after a failed one do nothing — the draft stays
+  After a successful save call `adopt(response)`, which leaves what was typed since in the form,
+  unsaved; after a failed one do nothing — the draft stays
   dirty and the error sits under its field. Save writes at once: no "save changes?" confirm before
   an ordinary Save; a `ConfirmModal` precedes a save only when it overwrites or destroys something
   else (a file on disk, an imported snapshot, restoring defaults, a delete, a price change that
@@ -693,9 +694,10 @@ decides:
 
 ## Popups: portal, do not absolutely position
 
-Anything that overlays — a menu, a picker, an info popover — uses `usePortalPanel`
-(`@prismshadow/penguin-ui`) and `createPortal` to `document.body`, positioned `fixed`
-against viewport coordinates. An in-place absolute panel is a DOM descendant of its trigger, so any
+Anything that overlays — a menu, a picker, an info popover — uses `usePortalPanel` and `bodyPortal`
+(`@prismshadow/penguin-ui`), positioned `fixed` against viewport coordinates. `bodyPortal` draws it in
+`document.body` and hides it with its page: a left page stays in memory, and a bare `createPortal`
+leaves the overlay standing over the next one. An in-place absolute panel is a DOM descendant of its trigger, so any
 ancestor with `overflow-x-auto` clips it vertically (the CSS spec forces the visible axis to `auto`
 when the other is not visible), and auditing every call site's ancestor chain is not a plan.
 
