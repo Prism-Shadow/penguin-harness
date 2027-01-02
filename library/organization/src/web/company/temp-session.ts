@@ -8,7 +8,8 @@
  *
  * - Opening a session puts it at the top, or moves it there if it is already listed.
  * - An entry stays until the reader removes it: its own ✕, or the group's "Close all". Nothing
- *   else does — going elsewhere keeps it, a reload keeps it, and the list has no cap.
+ *   else does — going elsewhere keeps it, a reload keeps it, and the list has no cap. A removed
+ *   one stays removed through a reload of its own conversation, until it is opened again.
  * - A desk session is never listed: its desk row already names it.
  *
  * The list is kept in localStorage, one key per user, Project and organization: two people on
@@ -233,13 +234,28 @@ export function useTempSessions(
   return useSyncExternalStore(subscribe, read, read);
 }
 
-/** Adds a ticket session to the list, or moves it to the top. Whether a session is a desk is the sidebar's draw-time call (tempSessionRows filters by the live roster), so no desk ids are asked for here. The caller navigates to it. */
+/** How the tab loaded the page: the two facts read of it. */
+export type PageLoad = Pick<PerformanceNavigationTiming, "type" | "name">;
+
+/** Whether the page was reloaded while it showed this session, rather than opened on it. */
+export function reloadedOn(load: PageLoad | undefined, sessionId: string): boolean {
+  return load?.type === "reload" && new URL(load.name).pathname === chatPath(sessionId);
+}
+
+/** Nothing has been opened since the page loaded, so the next session may be the reload's own. */
+let justLoaded = true;
+
+/** Adds a ticket session to the list, or moves it to the top. A reload opens nothing: the session it comes back to is listed or not as storage says. Whether a session is a desk is the sidebar's draw-time call (tempSessionRows filters by the live roster), so no desk ids are asked for here. The caller navigates to it. */
 export function openTempSession(
   userId: string | null,
   projectId: string,
   orgId: string,
   entry: TempSessionEntry,
 ): void {
+  const load = performance.getEntriesByType("navigation")[0] as PageLoad | undefined;
+  const sameVisit = justLoaded && reloadedOn(load, entry.sessionId);
+  justLoaded = false;
+  if (sameVisit) return;
   store.open(tempSessionsKey(userId, projectId, orgId), entry);
 }
 
