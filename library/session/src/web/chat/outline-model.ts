@@ -155,16 +155,29 @@ export function buildOutline(items: readonly ChatItem[]): OutlineEntry[] {
 /**
  * Renders markdown-ish text down to a single truncated plain line for the entry previews:
  * fence lines drop (their code stays), images/links keep their label, block markers
- * (headings, quotes, list bullets) and emphasis characters strip, whitespace collapses.
+ * (headings, quotes, list bullets) and paired emphasis markers strip, whitespace collapses.
+ * Code keeps every character, and so does a name such as `max_turns` in the prose: an
+ * underscore or an asterisk that marks no emphasis is part of the text.
  * Deliberately lossy — this feeds a one-line preview, not a renderer.
  */
 export function previewText(md: string, max: number): string {
+  // Code steps aside while the markup goes, held by its index between two private-use characters.
+  const code: string[] = [];
+  const hold = (_: string, ...groups: string[]) => `\uE000${code.push(groups[1]!) - 1}\uE000`;
   let text = md
+    .replace(/^[ \t]*(```)[^\n`]*\n([\s\S]*?)(?:```[^\n]*|(?![\s\S]))/gm, hold)
+    .replace(/(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g, hold)
     .replace(/```[^\n]*/g, "")
+    .replace(/^[ \t]*\*(?:[ \t]*\*){2,}[ \t]*$/gm, "")
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/^[ \t]*(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+|\d+[.)][ \t]+)/gm, "")
-    .replace(/[*_`~]/g, "")
+    .replace(/`/g, "")
+    .replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, "$1")
+    .replace(/(?<!\*)\*(?=[^\s*])([^*]*[^\s*])\*(?!\*)/g, "$1")
+    .replace(/(?<![\p{L}\p{N}_])(__?)(?=[^\s_])([\s\S]*?[^\s_])\1(?![\p{L}\p{N}_])/gu, "$2")
+    .replace(/~~(?=\S)([\s\S]*?\S)~~/g, "$1")
+    .replace(/\uE000(\d+)\uE000/g, (_, index: string) => code[Number(index)] ?? "")
     .replace(/\s+/g, " ")
     .trim();
   if (text.length > max) text = `${text.slice(0, max).trimEnd()}…`;
