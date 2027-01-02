@@ -1126,6 +1126,18 @@ export class WorkbenchService implements Workbenches {
     for (const l of live) l.tree?.dispose();
   }
 
+  async releaseProject(projectId: string): Promise<void> {
+    const held = [this.watchers, this.pending, this.queue, this.loaded, this.unrecorded];
+    const agentIds = new Set<string>();
+    for (const map of held) {
+      for (const k of map.keys()) {
+        const [project, agentId] = k.split("/");
+        if (project === projectId && agentId !== undefined) agentIds.add(agentId);
+      }
+    }
+    await Promise.all([...agentIds].map((agentId) => this.releaseAgent(projectId, agentId)));
+  }
+
   async whileReleased<T>(projectId: string, agentId: string, work: () => Promise<T>): Promise<T> {
     agentId = await this.canonicalAgentId(projectId, agentId);
     const agentKey = `${projectId}/${agentId}`;
