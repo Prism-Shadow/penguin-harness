@@ -2,7 +2,7 @@
  * Orthogonal L1a HTTP file-response primitives (`library/http`):
  *
  * - `mimeTypeFor`: IANA MIME lookup (`hono/utils/mime` + source/text overrides);
- * - `diskFileEtag` / `bufferEtag`: RFC 9110 weak ETag validators backed by `etag`;
+ * - `bufferEtag`: RFC 9110 weak ETag validator backed by `etag`;
  * - `resolveSingleByteRange`: RFC 9110 single byte-range resolver backed by `@remix-run/headers/range`;
  * - `serveFile`: single-handle disk and in-memory HTTP file responder backed by
  *   `@remix-run/response/file` (`ETag`, `Last-Modified`, `If-None-Match`, `If-Modified-Since`,
@@ -52,14 +52,6 @@ const MIME_OVERRIDES: Readonly<Record<string, string>> = {
 export function mimeTypeFor(filePath: string): string {
   const ext = path.extname(filePath).toLowerCase();
   return MIME_OVERRIDES[ext] ?? getMimeType(filePath) ?? "application/octet-stream";
-}
-
-/**
- * Weak size+mtime validator matching `@remix-run/response/file`'s weak ETag format
- * (`W/"<size>-<mtimeMs>"`), shared by disk responses and workspace write preconditions.
- */
-export function diskFileEtag(stat: { size: number; mtimeMs: number }): string {
-  return `W/"${stat.size}-${Math.round(stat.mtimeMs)}"`;
 }
 
 const memEtags = new WeakMap<Buffer, string>();

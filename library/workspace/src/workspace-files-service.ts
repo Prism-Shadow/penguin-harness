@@ -29,7 +29,6 @@ export type {
   WorkspaceFileStream,
 };
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import { diskFileEtag } from "@prismshadow/penguin-library-http/static-files";
 import { badRequest } from "@prismshadow/penguin-library-http/validate";
 import { Component } from "@prismshadow/penguin-core/plugin";
 import { contentTypeForPath, MAX_UPLOAD_BYTES } from "./workspace-file-policy.js";
@@ -52,6 +51,15 @@ export const SEARCH_MAX_HITS = 200;
 export const SEARCH_MAX_ENTRIES = 20000;
 /** Longest accepted query: past this it is not a name any entry could carry, so refuse rather than walk the Workspace for it. */
 export const SEARCH_MAX_QUERY_LEN = 100;
+
+/**
+ * A file's version marker: the weak size+mtime validator the static asset route already
+ * mints (see app.ts) — the classic disk-file shape, and far cheaper than hashing every
+ * read. Opaque to clients: they get it from a read and hand it straight back on a write.
+ */
+function fileVersion(stat: { size: number; mtimeMs: number }): string {
+  return `W/"${stat.size}-${Math.round(stat.mtimeMs)}"`;
+}
 
 /**
  * A write precondition failed: the file is not the one the caller read. 409 rather than
@@ -300,7 +308,7 @@ export class WorkspaceFilesService implements WorkspaceFiles {
     try {
       const stat = await handle.stat();
       if (stat.isDirectory()) throw badRequest("path is a directory.");
-      if (ifVersion !== undefined && diskFileEtag(stat) !== ifVersion) throw fileChanged();
+      if (ifVersion !== undefined && fileVersion(stat) !== ifVersion) throw fileChanged();
     } finally {
       await handle.close();
     }
@@ -449,7 +457,7 @@ export class WorkspaceFilesService implements WorkspaceFiles {
       contentType: contentTypeForPath(file),
       scriptable: ext === ".html" || ext === ".htm" ? "html" : ext === ".svg" ? "svg" : false,
       ...(truncated ? { truncated: true } : {}),
-      version: diskFileEtag(stat),
+      version: fileVersion(stat),
     };
   }
 
@@ -492,7 +500,7 @@ export class WorkspaceFilesService implements WorkspaceFiles {
     return {
       fileName: path.basename(file),
       contentType: contentTypeForPath(file),
-      version: diskFileEtag(stat),
+      version: fileVersion(stat),
       size: stat.size,
       stream(start, end) {
         let position = start;
@@ -580,7 +588,7 @@ export class WorkspaceFilesService implements WorkspaceFiles {
     let written: Stats;
     try {
       if (conditional) {
-        if (diskFileEtag(await handle.stat()) !== ifVersion) throw fileChanged();
+        if (fileVersion(await handle.stat()) !== ifVersion) throw fileChanged();
         // O_TRUNC was withheld above so the check could run first; do it now, on the same
         // handle, immediately before the bytes go down.
         await handle.truncate(0);
@@ -594,7 +602,7 @@ export class WorkspaceFilesService implements WorkspaceFiles {
     // the version is read back once the handle is closed — the one a later read reports. lstat:
     // the path is not followed anywhere. Elsewhere the open handle's own stat is exact, with no
     // room for another writer between the bytes and the read.
-    return diskFileEtag(process.platform === "win32" ? await fs.lstat(file) : written);
+    return fileVersion(process.platform === "win32" ? await fs.lstat(file) : written);
   }
 
   /**
