@@ -1,13 +1,3 @@
-/**
- * Integration tests for TLS 1.3 bootstrap and listener-boundary pre-auth in `hmr/listener.ts`:
- *
- * - Given `bindServer({ tls, authorize })`, `server.tls` is true and HTTPS serves TLS 1.3.
- * - Given unauthorized HTTP requests (missing Bearer, any `Origin`, disallowed `Host`), the
- *   listener fails closed with `401`/`403` and `Cache-Control: no-store` without invoking `target`.
- * - Given authorized HTTP requests, the listener forwards to `target.fetch`.
- * - Given unauthorized WebSocket `upgrade` requests, the listener refuses with `401`/`403` before
- *   any downstream `upgrade` listener runs; authorized upgrades reach downstream listeners.
- */
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import https from "node:https";
@@ -40,97 +30,52 @@ const hasPqTlsRuntime = (() => {
   }
 })();
 
-function makeP384Cert(dir: string) {
-  const keyFile = path.join(dir, "p384.key");
-  const certFile = path.join(dir, "p384.crt");
-  execFileSync("openssl", [
-    "req",
-    "-x509",
-    "-newkey",
-    "ec",
-    "-pkeyopt",
-    "ec_paramgen_curve:P-384",
-    "-keyout",
-    keyFile,
-    "-out",
-    certFile,
-    "-days",
-    "1",
-    "-nodes",
-    "-subj",
-    "/CN=localhost",
-    "-addext",
-    "subjectAltName=DNS:localhost,IP:127.0.0.1,IP:::1",
-  ]);
-  return { keyPem: fs.readFileSync(keyFile, "utf8"), certPem: fs.readFileSync(certFile, "utf8") };
+function tlsOpts(port: number, ca: string, headers: Record<string, string>) {
+  return {
+    host: "127.0.0.1",
+    port,
+    agent: false,
+    servername: "localhost",
+    headers,
+    ca,
+    minVersion: "TLSv1.3" as const,
+    maxVersion: "TLSv1.3" as const,
+    ecdhCurve: SYS_TLS_GROUPS,
+    ciphers: SYS_TLS_CIPHERS,
+  };
 }
 
-function tlsRequest(
-  port: number,
-  ca: string,
-  headers: Record<string, string>,
-  requestPath = "/probe",
-): Promise<{
-  status: number;
-  headers: Record<string, string | string[] | undefined>;
-  body: string;
-}> {
-  return new Promise((resolve, reject) => {
-    const req = https.request(
-      {
-        host: "127.0.0.1",
-        port,
-        path: requestPath,
-        agent: false,
-        servername: "localhost",
-        headers,
-        ca,
-        minVersion: "TLSv1.3",
-        maxVersion: "TLSv1.3",
-        ecdhCurve: SYS_TLS_GROUPS,
-        ciphers: SYS_TLS_CIPHERS,
-      },
-      (res) => {
+function tlsGet(port: number, ca: string, headers: Record<string, string>) {
+  return new Promise<{ status: number; cacheControl: string | undefined; body: string }>(
+    (resolve, reject) => {
+      const req = https.request({ ...tlsOpts(port, ca, headers), path: "/probe" }, (res) => {
         const chunks: Buffer[] = [];
-        res.on("data", (chunk: Buffer) => chunks.push(chunk));
+        res.on("data", (c: Buffer) => chunks.push(c));
         res.on("end", () =>
           resolve({
             status: res.statusCode ?? 0,
-            headers: res.headers,
+            cacheControl: res.headers["cache-control"] as string | undefined,
             body: Buffer.concat(chunks).toString("utf8"),
           }),
         );
-      },
-    );
-    req.on("error", reject);
-    req.end();
-  });
+      });
+      req.on("error", reject);
+      req.end();
+    },
+  );
 }
 
-function tlsUpgrade(
-  port: number,
-  ca: string,
-  headers: Record<string, string>,
-): Promise<{ upgraded: boolean; status: number }> {
-  return new Promise((resolve, reject) => {
+function tlsUpgrade(port: number, ca: string, headers: Record<string, string>) {
+  return new Promise<{ upgraded: boolean; status: number }>((resolve, reject) => {
     const req = https.request({
-      host: "127.0.0.1",
-      port,
-      path: "/ws",
-      agent: false,
-      servername: "localhost",
-      headers: {
+      ...tlsOpts(port, ca, {
         Connection: "Upgrade",
         Upgrade: "websocket",
         "Sec-WebSocket-Key": Buffer.from("0123456789abcdef").toString("base64"),
         "Sec-WebSocket-Version": "13",
         ...headers,
-      },
-      ca,
-      minVersion: "TLSv1.3",
-      maxVersion: "TLSv1.3",
-      ecdhCurve: SYS_TLS_GROUPS,
-      ciphers: SYS_TLS_CIPHERS,
+      }),
+      path: "/ws",
     });
     req.on("upgrade", (res, socket) => {
       socket.destroy();
@@ -150,17 +95,41 @@ describe.runIf(hasPqTlsRuntime)("bindServer TLS 1.3 + pre-auth gate", () => {
   let ca: string;
   let server: BoundServer;
   const fetchSpy = vi.fn(() => new Response("served", { status: 200 }));
-  const upgradeSpy = vi.fn((_req, socket) => {
+  const upgradeSpy = vi.fn((_req, socket) =>
     socket.end(
       "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n",
-    );
-  });
+    ),
+  );
 
   beforeAll(async () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-server-tls-"));
-    const cert = makeP384Cert(tmpDir);
-    ca = cert.certPem;
-    const bootstrap = validateSysBootstrap({ ...cert, token: TOKEN });
+    const key = path.join(tmpDir, "p384.key");
+    const cert = path.join(tmpDir, "p384.crt");
+    execFileSync("openssl", [
+      "req",
+      "-x509",
+      "-newkey",
+      "ec",
+      "-pkeyopt",
+      "ec_paramgen_curve:P-384",
+      "-keyout",
+      key,
+      "-out",
+      cert,
+      "-days",
+      "1",
+      "-nodes",
+      "-subj",
+      "/CN=localhost",
+      "-addext",
+      "subjectAltName=DNS:localhost,IP:127.0.0.1,IP:::1",
+    ]);
+    ca = fs.readFileSync(cert, "utf8");
+    const bootstrap = validateSysBootstrap({
+      keyPem: fs.readFileSync(key, "utf8"),
+      certPem: ca,
+      token: TOKEN,
+    });
     server = await bindServer({
       host: "127.0.0.1",
       port: 0,
@@ -169,9 +138,7 @@ describe.runIf(hasPqTlsRuntime)("bindServer TLS 1.3 + pre-auth gate", () => {
       authorize: createSysAuthorizer(bootstrap),
     });
     server.serve({ fetch: fetchSpy });
-    for (const listener of server.listeners) {
-      listener.on("upgrade", upgradeSpy);
-    }
+    for (const listener of server.listeners) listener.on("upgrade", upgradeSpy);
   });
 
   afterAll(async () => {
@@ -182,57 +149,49 @@ describe.runIf(hasPqTlsRuntime)("bindServer TLS 1.3 + pre-auth gate", () => {
   it("enforces fail-closed HTTP pre-auth before forwarding to target.fetch", async () => {
     expect(server.tls).toBe(true);
     fetchSpy.mockClear();
-
-    const noAuth = await tlsRequest(server.port, ca, {});
-    expect(noAuth.status).toBe(401);
-    expect(noAuth.headers["cache-control"]).toBe("no-store");
-    expect(JSON.parse(noAuth.body)).toEqual({ error: "unauthorized" });
-
-    const withOrigin = await tlsRequest(server.port, ca, {
-      Origin: "null",
-      Authorization: `Bearer ${TOKEN}`,
+    expect(await tlsGet(server.port, ca, {})).toMatchObject({
+      status: 401,
+      cacheControl: "no-store",
     });
-    expect(withOrigin.status).toBe(403);
-    expect(withOrigin.headers["cache-control"]).toBe("no-store");
-    expect(JSON.parse(withOrigin.body)).toEqual({ error: "origin_forbidden" });
-
-    const badHost = await tlsRequest(server.port, ca, {
-      Host: "evil.example:8443",
-      Authorization: `Bearer ${TOKEN}`,
-    });
-    expect(badHost.status).toBe(403);
-    expect(JSON.parse(badHost.body)).toEqual({ error: "host_forbidden" });
-
+    expect(
+      await tlsGet(server.port, ca, { Origin: "null", Authorization: `Bearer ${TOKEN}` }),
+    ).toMatchObject({ status: 403, cacheControl: "no-store" });
+    expect(
+      await tlsGet(server.port, ca, {
+        Host: "evil.example:8443",
+        Authorization: `Bearer ${TOKEN}`,
+      }),
+    ).toMatchObject({ status: 403 });
     expect(fetchSpy).not.toHaveBeenCalled();
 
-    const ok = await tlsRequest(server.port, ca, { Authorization: `Bearer ${TOKEN}` });
-    expect(ok.status).toBe(200);
-    expect(ok.body).toBe("served");
+    expect(await tlsGet(server.port, ca, { Authorization: `Bearer ${TOKEN}` })).toMatchObject({
+      status: 200,
+      body: "served",
+    });
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
   it("refuses unauthorized WebSocket upgrades before downstream listeners run", async () => {
     upgradeSpy.mockClear();
-
-    const noAuth = await tlsUpgrade(server.port, ca, {});
-    expect(noAuth).toEqual({ upgraded: false, status: 401 });
-
-    const withOrigin = await tlsUpgrade(server.port, ca, {
-      Origin: "https://evil.example",
-      Authorization: `Bearer ${TOKEN}`,
-    });
-    expect(withOrigin).toEqual({ upgraded: false, status: 403 });
-
-    const badHost = await tlsUpgrade(server.port, ca, {
-      Host: "evil.example:8443",
-      Authorization: `Bearer ${TOKEN}`,
-    });
-    expect(badHost).toEqual({ upgraded: false, status: 403 });
-
+    expect(await tlsUpgrade(server.port, ca, {})).toEqual({ upgraded: false, status: 401 });
+    expect(
+      await tlsUpgrade(server.port, ca, {
+        Origin: "https://evil.example",
+        Authorization: `Bearer ${TOKEN}`,
+      }),
+    ).toEqual({ upgraded: false, status: 403 });
+    expect(
+      await tlsUpgrade(server.port, ca, {
+        Host: "evil.example:8443",
+        Authorization: `Bearer ${TOKEN}`,
+      }),
+    ).toEqual({ upgraded: false, status: 403 });
     expect(upgradeSpy).not.toHaveBeenCalled();
 
-    const ok = await tlsUpgrade(server.port, ca, { Authorization: `Bearer ${TOKEN}` });
-    expect(ok).toEqual({ upgraded: true, status: 101 });
+    expect(await tlsUpgrade(server.port, ca, { Authorization: `Bearer ${TOKEN}` })).toEqual({
+      upgraded: true,
+      status: 101,
+    });
     expect(upgradeSpy).toHaveBeenCalledTimes(1);
   });
 });

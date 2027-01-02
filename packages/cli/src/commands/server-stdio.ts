@@ -3,15 +3,7 @@
  *
  * Uses `@modelcontextprotocol/server` (`McpServer` + `StdioServerTransport`) so remote hubs
  * and local controllers share a standard, extensible stdio protocol (capability negotiation,
- * Zod schemas, structured outputs, cancellation) without inventing custom framing.
- *
- * Tools:
- * - `server_start`: spawns a detached server child whose stdout/stderr go to `<root>/server.log`,
- *   optionally streams one-shot TLS 1.3 bootstrap credentials over an anonymous stdin pipe (zero
- *   disk/argv/env leaks), and resolves the instant the child reports `bound` over Node IPC
- *   (before `bootProduct` loads SQLite/HMR/plugins — zero polling).
- * - `server_status`: returns the data root's live server state and machine id.
- * - `server_stop`: gracefully stops the server owning the data root.
+ * Zod input/output schemas, structured outputs, cancellation) without custom wire framing.
  */
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
@@ -26,23 +18,47 @@ import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 import type { Messages } from "@prismshadow/penguin-server/cli";
 import { resolveRootOption } from "@prismshadow/penguin-server/cli";
-import { liveServerLock } from "@prismshadow/penguin-server/lock";
 import { readMachineStatus } from "@prismshadow/penguin-server/machine-status";
 import { DEFAULT_HOST, DEFAULT_PORT, SERVE_CHILD_ENV, cliEntryFor } from "./serve.js";
 import { stopServer } from "./server-stop.js";
 
 const BIND_TIMEOUT_MS = 30_000;
+const LOG_TAIL_BYTES = 4096;
 
 const node = (command: CliCommandProgram): Command => command as Command;
 
 const BootstrapInputSchema = z.object({
   keyPem: z.string().min(1),
   certPem: z.string().min(1),
-  token: z.string().min(1),
-  allowedHosts: z.array(z.string().min(1)).optional(),
+  token: z.string().regex(/^[\x21-\x7e]{32,}$/, "token must be >= 32 printable ASCII chars"),
+  allowedHosts: z.array(z.string().min(1)).min(1).optional(),
 });
 
 export type BootstrapInput = z.infer<typeof BootstrapInputSchema>;
+
+const StartResultSchema = z.object({
+  ok: z.boolean(),
+  pid: z.number().optional(),
+  port: z.number().optional(),
+  tls: z.boolean().optional(),
+  error: z.string().optional(),
+  detail: z.string().optional(),
+});
+
+const StatusResultSchema = z.object({
+  running: z.boolean(),
+  port: z.number().nullable(),
+  pid: z.number().nullable(),
+  machineId: z.string().nullable(),
+});
+
+const StopResultSchema = z.object({
+  ok: z.boolean(),
+  pid: z.number().optional(),
+  detail: z.string().optional(),
+});
+
+export type StartDetachedResult = z.infer<typeof StartResultSchema>;
 
 export interface StartDetachedOptions {
   root: string;
@@ -54,10 +70,6 @@ export interface StartDetachedOptions {
   signal?: AbortSignal;
 }
 
-export type StartDetachedResult =
-  | { ok: true; pid: number; port: number; tls: boolean; alreadyRunning?: boolean }
-  | { ok: false; error: string; detail: string; pid?: number; port?: number };
-
 export interface ServerStdioDeps {
   defaultRoot: string;
   startDetached?: (opts: StartDetachedOptions) => Promise<StartDetachedResult>;
@@ -66,25 +78,27 @@ export interface ServerStdioDeps {
 }
 
 const ParentIpcMessageSchema = z.discriminatedUnion("type", [
-  z.object({
-    type: z.literal("bound"),
-    pid: z.number(),
-    port: z.number(),
-    tls: z.boolean(),
-  }),
+  z.object({ type: z.literal("bound"), pid: z.number(), port: z.number(), tls: z.boolean() }),
   z.object({
     type: z.literal("already-running"),
     owner: z.object({ pid: z.number(), port: z.number() }).nullable(),
   }),
 ]);
 
-function readLogTail(logPath: string, maxLines = 20): string {
+function readLogTail(logPath: string): string {
+  let fd: number | undefined;
   try {
-    const content = fs.readFileSync(logPath, "utf8").trim();
-    if (content === "") return "";
-    return content.split(/\r?\n/).slice(-maxLines).join("\n");
+    const size = fs.statSync(logPath).size;
+    if (size === 0) return "";
+    const length = Math.min(size, LOG_TAIL_BYTES);
+    const buf = Buffer.alloc(length);
+    fd = fs.openSync(logPath, "r");
+    fs.readSync(fd, buf, 0, length, size - length);
+    return buf.toString("utf8").trim().split(/\r?\n/).slice(-20).join("\n");
   } catch {
     return "";
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
   }
 }
 
@@ -109,39 +123,16 @@ function resolveLaunchSpec(opts: Pick<StartDetachedOptions, "host" | "port" | "b
     };
   }
   const serverEntry = fileURLToPath(import.meta.resolve("@prismshadow/penguin-server"));
-  return {
-    args: [serverEntry, ...bootstrapFlag],
-    extraEnv: {},
-  };
+  return { args: [serverEntry, ...bootstrapFlag], extraEnv: {} };
 }
 
 /**
  * Spawns a detached server child with logs directed to `<root>/server.log`, optional one-shot
- * bootstrap JSON piped into `child.stdin`, and waits on Node IPC for `bound` (zero polling).
+ * bootstrap JSON piped into `child.stdin`, and waits on Node IPC for `bound` or `already-running`.
  */
 export async function startDetachedServer(
   opts: StartDetachedOptions,
 ): Promise<StartDetachedResult> {
-  const existing = await liveServerLock(opts.root);
-  if (existing !== null) {
-    if (opts.bootstrap !== undefined) {
-      return {
-        ok: false,
-        error: "already_running",
-        pid: existing.pid,
-        port: existing.port,
-        detail: `Server is already running on port ${existing.port} (pid ${existing.pid}); cannot apply new bootstrap credentials.`,
-      };
-    }
-    return {
-      ok: true,
-      alreadyRunning: true,
-      pid: existing.pid,
-      port: existing.port,
-      tls: false,
-    };
-  }
-
   fs.mkdirSync(opts.root, { recursive: true });
   const logPath = path.join(opts.root, "server.log");
   const logFd = fs.openSync(logPath, "a");
@@ -182,14 +173,12 @@ export async function startDetachedServer(
       child.off("exit", onExit);
       child.off("error", onError);
       opts.signal?.removeEventListener("abort", onAbort);
-      if (result.ok) {
-        try {
-          if (child.connected) child.disconnect();
-        } catch {
-          // Child already disconnected its IPC side.
-        }
-        child.unref();
+      try {
+        if (child.connected) child.disconnect();
+      } catch {
+        // Child already disconnected its IPC side.
       }
+      child.unref();
       resolve(result);
     };
 
@@ -214,16 +203,18 @@ export async function startDetachedServer(
 
     const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
       const tail = readLogTail(logPath);
-      const why =
-        tail !== ""
-          ? tail
-          : `Server exited before binding (code=${code ?? "null"}, signal=${signal ?? "null"}).`;
-      finish({ ok: false, error: "exited", detail: why });
+      finish({
+        ok: false,
+        error: "exited",
+        detail:
+          tail !== ""
+            ? tail
+            : `Server exited before binding (code=${code ?? "null"}, signal=${signal ?? "null"}).`,
+      });
     };
 
-    const onError = (err: Error) => {
+    const onError = (err: Error) =>
       finish({ ok: false, error: "spawn_failed", detail: err.message });
-    };
 
     const onAbort = () => {
       child.kill("SIGTERM");
@@ -254,7 +245,7 @@ export async function startDetachedServer(
   });
 }
 
-function toolJson(payload: Record<string, unknown>, isError = false) {
+function toolJson<T extends Record<string, unknown>>(payload: T, isError = false) {
   return {
     content: [{ type: "text" as const, text: JSON.stringify(payload) }],
     structuredContent: payload,
@@ -285,6 +276,7 @@ export function createServerStdioMcp(deps: ServerStdioDeps): McpServer {
         machine: z.boolean().optional(),
         bootstrap: BootstrapInputSchema.optional(),
       }),
+      outputSchema: StartResultSchema,
     },
     async (args, extra) => {
       const result = await start({
@@ -303,14 +295,18 @@ export function createServerStdioMcp(deps: ServerStdioDeps): McpServer {
     "server_status",
     {
       description: "Read this data root's live server state and machine id.",
-      inputSchema: z.object({
-        root: z.string().min(1).optional(),
-      }),
+      inputSchema: z.object({ root: z.string().min(1).optional() }),
+      outputSchema: StatusResultSchema,
       annotations: { readOnlyHint: true },
     },
     async (args) => {
-      const state = await status(args.root ?? deps.defaultRoot);
-      return toolJson(state as unknown as Record<string, unknown>);
+      const s = await status(args.root ?? deps.defaultRoot);
+      return toolJson({
+        running: s.running,
+        port: s.port,
+        pid: s.pid,
+        machineId: s.machineId,
+      });
     },
   );
 
@@ -318,13 +314,19 @@ export function createServerStdioMcp(deps: ServerStdioDeps): McpServer {
     "server_stop",
     {
       description: "Gracefully stop the server owning this data root.",
-      inputSchema: z.object({
-        root: z.string().min(1).optional(),
-      }),
+      inputSchema: z.object({ root: z.string().min(1).optional() }),
+      outputSchema: StopResultSchema,
     },
     async (args) => {
       const result = await stop(args.root ?? deps.defaultRoot);
-      return toolJson(result as unknown as Record<string, unknown>, !result.ok);
+      return toolJson(
+        {
+          ok: result.ok,
+          ...(result.pid !== undefined ? { pid: result.pid } : {}),
+          ...(result.detail !== undefined ? { detail: result.detail } : {}),
+        },
+        !result.ok,
+      );
     },
   );
 

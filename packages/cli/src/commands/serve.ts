@@ -357,11 +357,15 @@ export function registerServerCommand(server: Command, t: CliMessages): void {
       "Read one-shot TLS 1.3 bootstrap credentials JSON from stdin and enforce pre-auth",
     )
     .action(async (opts: { port?: string; host?: string; bootstrapStdin?: boolean }) => {
-      const existing = await existingInstanceUrl(t);
-      if (existing !== null) {
-        process.stderr.write(t.serverAlreadyRunning(existing) + "\n");
-        process.exitCode = 1;
-        return;
+      // Spawned server children (`SERVE_CHILD_ENV=1`) defer root-lock enforcement to
+      // `@prismshadow/penguin-server` so IPC `already-running` reaches the parent launcher.
+      if (process.env[SERVE_CHILD_ENV] !== "1") {
+        const existing = await existingInstanceUrl(t);
+        if (existing !== null) {
+          process.stderr.write(t.serverAlreadyRunning(existing) + "\n");
+          process.exitCode = 1;
+          return;
+        }
       }
       await startServer(opts, t);
     });

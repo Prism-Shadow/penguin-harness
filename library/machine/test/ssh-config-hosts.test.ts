@@ -125,19 +125,15 @@ const CONFIG = [
 ].join("\n");
 
 describe("findHostBlock", () => {
-  it("reads back a block this app wrote, marker included, trailing blanks excluded", () => {
+  it("reads back a block this app wrote and flags ours=true", () => {
     expect(findHostBlock(CONFIG, "orchid-2")).toEqual({
-      start: 6,
-      end: 11,
       ours: true,
       entry: { alias: "orchid-2", hostName: "10.0.0.9", user: "k", port: 2222 },
     });
   });
 
-  it("finds a hand-written block but says it is not ours", () => {
+  it("finds a hand-written block with ours=false", () => {
     expect(findHostBlock(CONFIG, "lab")).toEqual({
-      start: 13,
-      end: 16,
       ours: false,
       entry: { alias: "lab", hostName: "lab.example.net" },
     });
@@ -156,8 +152,6 @@ describe("findHostBlock", () => {
       '  IdentityFile "~/.ssh/my key"',
     ].join("\n");
     expect(findHostBlock(cfg, "box")).toEqual({
-      start: 0,
-      end: 4,
       ours: false,
       entry: {
         alias: "box",

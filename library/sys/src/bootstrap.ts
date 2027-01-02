@@ -56,17 +56,12 @@ export function sysHttpsServerOptions(
   };
 }
 
-function parseHost(raw: string): { host: string; hostname: string; explicitPort: boolean } | null {
+function parseHost(raw: string): { host: string; hostname: string } | null {
   const lowered = raw.trim().toLowerCase();
   const url = URL.parse(`https://${lowered}`);
   if (url === null) return null;
-  const isExplicit443 = lowered === `${url.hostname}:443`;
-  if (lowered !== url.host && !isExplicit443) return null;
-  return {
-    host: isExplicit443 ? `${url.hostname}:443` : url.host,
-    hostname: url.hostname,
-    explicitPort: isExplicit443 || url.port !== "",
-  };
+  if (lowered !== url.host && lowered !== `${url.hostname}:443`) return null;
+  return { host: url.host, hostname: url.hostname };
 }
 
 export function normalizeAllowedHosts(raw: unknown): string[] {
@@ -150,9 +145,7 @@ export function createSysAuthorizer(
     const authority = parseHost(headers.host ?? "");
     const allowed =
       authority !== null &&
-      (allowedHosts.has(authority.host) ||
-        allowedHosts.has(authority.hostname) ||
-        (!authority.explicitPort && allowedHosts.has(`${authority.hostname}:443`)));
+      (allowedHosts.has(authority.host) || allowedHosts.has(authority.hostname));
     if (!allowed) {
       return { ok: false, status: 403, code: "host_forbidden" };
     }
