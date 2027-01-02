@@ -60,32 +60,6 @@ export function contentLines(content: string): string[] {
   return lines;
 }
 
-/** 1-based line number containing the character at `pos` (a newline belongs to the line it terminates). */
-function lineOfChar(content: string, pos: number): number {
-  let line = 1;
-  for (let i = 0; i < pos && i < content.length; i += 1) {
-    if (content.charCodeAt(i) === 10) line += 1;
-  }
-  return line;
-}
-
-/** Char offset where 1-based line `line` starts. */
-function lineStartOffset(content: string, line: number): number {
-  let current = 1;
-  for (let i = 0; i < content.length; i += 1) {
-    if (current === line) return i;
-    if (content.charCodeAt(i) === 10) current += 1;
-  }
-  return content.length;
-}
-
-/** Char offset just past the end of 1-based line `line` (including its terminating newline when present). */
-function lineEndOffset(content: string, line: number): number {
-  const start = lineStartOffset(content, line);
-  const nl = content.indexOf("\n", start);
-  return nl === -1 ? content.length : nl + 1;
-}
-
 export interface ReplacementDiff {
   /** Hunks in file order, each with the number of replacement occurrences it covers. */
   hunks: { hunk: DiffHunk; sites: number }[];
@@ -105,63 +79,65 @@ export function buildReplacementHunks(
   replaceAll: boolean,
   maxHunks: number,
 ): ReplacementDiff {
-  // Occurrence positions in the old content (non-overlapping, left to right).
-  const positions: number[] = [];
-  let idx = oldContent.indexOf(oldString);
-  while (idx !== -1) {
-    positions.push(idx);
-    if (!replaceAll) break;
-    idx = oldContent.indexOf(oldString, idx + oldString.length);
-  }
   const oldLines = contentLines(oldContent);
   const total = oldLines.length;
 
-  // Line range touched by each site, then merge sites whose context ranges touch.
-  const ranges = positions.map((pos) => {
-    const a1 = lineOfChar(oldContent, pos);
-    const a2 = lineOfChar(oldContent, pos + Math.max(0, oldString.length - 1));
-    return { a1, a2, sites: 1 };
-  });
-  const merged: { a1: number; a2: number; sites: number }[] = [];
-  for (const r of ranges) {
-    const last = merged[merged.length - 1];
-    if (last && r.a1 - DIFF_CONTEXT_LINES <= last.a2 + DIFF_CONTEXT_LINES) {
-      last.a2 = Math.max(last.a2, r.a2);
-      last.sites += r.sites;
+  // The places in file order, counting lines on the way: a replace_all can have thousands of
+  // them, so nothing here may start over from the top of the file. Places whose context ranges
+  // touch share a region, and the walk ends with the last region that will be shown.
+  const regions: { a1: number; a2: number; first: number; last: number; sites: number }[] = [];
+  let line = 1;
+  let newline = oldContent.indexOf("\n"); // The next one not counted in `line` yet
+  const lineAt = (pos: number): number => {
+    while (newline !== -1 && newline < pos) {
+      line += 1;
+      newline = oldContent.indexOf("\n", newline + 1);
+    }
+    return line;
+  };
+  for (
+    let at = oldContent.indexOf(oldString);
+    at !== -1;
+    at = replaceAll ? oldContent.indexOf(oldString, at + oldString.length) : -1
+  ) {
+    const last = at + Math.max(0, oldString.length - 1);
+    const a1 = lineAt(at);
+    const a2 = lineAt(last);
+    const region = regions[regions.length - 1];
+    if (region && a1 - DIFF_CONTEXT_LINES <= region.a2 + DIFF_CONTEXT_LINES) {
+      region.a2 = a2;
+      region.last = last;
+      region.sites += 1;
+    } else if (regions.length < maxHunks) {
+      regions.push({ a1, a2, first: at, last, sites: 1 });
     } else {
-      merged.push({ ...r });
+      break;
     }
   }
 
   const hunks: { hunk: DiffHunk; sites: number }[] = [];
   let lineDelta = 0; // Cumulative new-minus-old line shift from earlier hunks
-  for (const region of merged) {
-    if (hunks.length >= maxHunks) break;
+  for (const region of regions) {
     // Exact regional replacement: extract the affected whole-line region and re-apply.
-    const regionText = oldContent.slice(
-      lineStartOffset(oldContent, region.a1),
-      lineEndOffset(oldContent, region.a2),
-    );
+    const from = region.first === 0 ? 0 : oldContent.lastIndexOf("\n", region.first - 1) + 1;
+    const end = oldContent.indexOf("\n", region.last);
+    const regionText = oldContent.slice(from, end === -1 ? undefined : end + 1);
     const newRegionText = regionText.split(oldString).join(newString);
-    let minus = contentLines(regionText);
-    let plus = contentLines(newRegionText);
+    const before = contentLines(regionText);
+    const after = contentLines(newRegionText);
     // Shared leading/trailing lines become context instead of noise.
+    const shorter = Math.min(before.length, after.length);
     let leadShift = 0;
-    while (minus.length > 0 && plus.length > 0 && minus[0] === plus[0]) {
-      minus = minus.slice(1);
-      plus = plus.slice(1);
-      leadShift += 1;
-    }
+    while (leadShift < shorter && before[leadShift] === after[leadShift]) leadShift += 1;
     let tailShift = 0;
     while (
-      minus.length > 0 &&
-      plus.length > 0 &&
-      minus[minus.length - 1] === plus[plus.length - 1]
+      tailShift < shorter - leadShift &&
+      before.at(-1 - tailShift) === after.at(-1 - tailShift)
     ) {
-      minus = minus.slice(0, -1);
-      plus = plus.slice(0, -1);
       tailShift += 1;
     }
+    const minus = before.slice(leadShift, before.length - tailShift);
+    const plus = after.slice(leadShift, after.length - tailShift);
     const changeStart = region.a1 + leadShift; // First old line actually changed
     const changeEnd = region.a2 - tailShift;
     const preFrom = Math.max(1, changeStart - DIFF_CONTEXT_LINES);

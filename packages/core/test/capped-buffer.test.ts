@@ -39,6 +39,23 @@ describe("CappedTextBuffer", () => {
     expect(buf.drain()).toBe("[... 4 chars of earlier output dropped ...]\naabb");
   });
 
+  it("keeps the same tail and tally however small the pieces are", () => {
+    const text = "0123456789".repeat(20);
+    for (const size of [1, 3, 10, 200]) {
+      const buf = new CappedTextBuffer(25, "earlier output");
+      for (let i = 0; i < text.length; i += size) buf.append(text.slice(i, i + size));
+      expect(buf.drain()).toBe(`[... 175 chars of earlier output dropped ...]\n${text.slice(-25)}`);
+    }
+  });
+
+  it("takes line after line while it is full without copying itself each time", () => {
+    const buf = new CappedTextBuffer(1024 * 1024, "earlier output");
+    buf.append("x".repeat(1024 * 1024));
+    // At one copy of the buffer a line this would take far longer than a test may.
+    for (let i = 0; i < 100_000; i += 1) buf.append("GET /index.html 200\n");
+    expect(buf.drain()).toContain(`${100_000 * 20} chars of earlier output dropped`);
+  });
+
   it("clears text and tally after drain", () => {
     const buf = new CappedTextBuffer(2, "earlier output");
     buf.append("xyz"); // drop 1, keep "yz"

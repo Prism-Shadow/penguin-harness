@@ -34,6 +34,7 @@ export interface AtomicWriteOptions {
    * explicit chmod, which the umask does not mask, so `0o600` really is `0o600`.
    */
   mode?: number;
+  /** Once it fires, `target` stays as it is, unless the rename has already begun. */
   signal?: AbortSignal;
   /**
    * Write through a symlink standing at `target` — what a plain `writeFile` does, and what a
@@ -67,6 +68,9 @@ export async function atomicWriteFile(
       flush: true,
     });
     if (opts.mode !== undefined) await chmod(tmp, opts.mode);
+    // Asked again here, with nothing awaited in between: a disk may take long over the above, and
+    // by then the caller may be gone and `target` hold newer work.
+    opts.signal?.throwIfAborted();
     await rename(tmp, dest);
   } catch (err) {
     await rm(tmp, { force: true }).catch(() => undefined);

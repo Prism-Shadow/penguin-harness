@@ -49,11 +49,15 @@ export interface FsPort {
   readlink(target: string): Promise<string>;
   /** Creates the directory and its missing parents. */
   mkdir(target: string): Promise<void>;
-  /** Writes atomically (temp file + rename); `followSymlinks` lands the content where a link points (see atomic-write.ts). */
+  /**
+   * Writes atomically (temp file + rename); `followSymlinks` lands the content where a link
+   * points (see atomic-write.ts). When `signal` fires before the rename has begun, the write
+   * rejects and `target` stays as it is.
+   */
   writeFileAtomic(
     target: string,
     content: Buffer,
-    opts: { mode?: number; followSymlinks?: boolean },
+    opts: { mode?: number; followSymlinks?: boolean; signal?: AbortSignal },
   ): Promise<void>;
   /** Downloads `url` whole; `maxBytes` caps the body, a declared or actual size beyond it rejects with code `ETOOBIG`. */
   fetch(url: string, opts: { maxBytes: number; signal?: AbortSignal }): Promise<FsFetchResult>;
