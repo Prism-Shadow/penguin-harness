@@ -32,6 +32,7 @@ import {
   readsVaultReferences,
 } from "../environment/mcp/config.js";
 import { atomicWriteFile } from "../internal/atomic-write.js";
+import { modelVisiblePath } from "../internal/model-visible-path.js";
 import {
   assertPluginWorkbenchesInstallable,
   installPluginWorkbenches,
@@ -587,7 +588,7 @@ function vaultSection(config: VaultConfig | undefined, keys: string[] | undefine
  */
 function skillsSection(
   config: SkillsConfig | undefined,
-  skills: SkillMetadata[] | undefined,
+  skills: readonly AvailableSkill[] | undefined,
 ): string {
   if (config?.enabled === false || skills === undefined) return "";
   const promptText = config?.prompt ?? DEFAULT_SKILLS_PROMPT;
@@ -746,6 +747,12 @@ export async function removeSkill(
 export interface InstalledSkill extends SkillMetadata {
   /** `skills/<name>/icon.<ext>` (readInstalledIcon) — the plugin's icon for a library install, a custom one for a user-authored skill; omitted when there is none that reads clean (the frontend then draws the book glyph). */
   icon?: IconImage;
+}
+
+/** A Skill a Session can use: an installed one, or one found in its Workspace (./skill-discovery.ts). */
+export interface AvailableSkill extends InstalledSkill {
+  /** Absolute path of the `SKILL.md` of a Skill found in the Workspace; absent for an installed one. */
+  workspaceFile?: string;
 }
 
 /**
@@ -1245,11 +1252,19 @@ export async function listInstalledHooks(
 /**
  * Skill metadata section: the replacement value for `{{SKILL_METADATA}}`, one line per Skill in
  * the form `- \`name\` — description` (just the name when description is empty); an empty array
- * returns an empty string. The full body is read by the model on demand via shell.
+ * returns an empty string. A Skill from the Workspace also names its file, since the prompt's own
+ * words send the model to the installed ones. A `disable-model-invocation` Skill is left out: only
+ * the user selects it. The full body is read by the model on demand via shell.
  */
-export function skillMetadataSection(skills: SkillMetadata[]): string {
+export function skillMetadataSection(skills: readonly AvailableSkill[]): string {
   return skills
-    .map((s) => (s.description ? `- \`${s.name}\` — ${s.description}` : `- \`${s.name}\``))
+    .filter((s) => !s.disableModelInvocation)
+    .map((s) => {
+      const where = s.workspaceFile
+        ? ` (read \`${modelVisiblePath(s.workspaceFile)}\` directly)`
+        : "";
+      return `- \`${s.name}\`${where}${s.description ? ` — ${s.description}` : ""}`;
+    })
     .join("\n");
 }
 
@@ -1366,7 +1381,7 @@ export function assembleSystemPrompt(
   state: Pick<AgentState, "systemConfig" | "agentsMd"> & { agentId?: string },
   sessionEnvironment?: SessionEnvironmentValues,
   vaultKeys?: string[],
-  skillMetadata?: SkillMetadata[],
+  skillMetadata?: readonly AvailableSkill[],
   memory?: SessionMemory | null,
   scheduleNames?: string[],
 ): string {

@@ -8,6 +8,7 @@ description: 浏览插件，为 Agent 安装 Skill 和钩子包，为 Project �
 - **想给 Agent 添加新能力？** 见[浏览插件](#浏览插件)和[在 Agent 上安装插件](#在-agent-上安装插件)。
 - **有更新可装？** 见[更新已安装的插件](#更新已安装的插件)。
 - **想让 Agent 用上指定的 Skill？** 见[在对话中使用 Skill](#在对话中使用-skill)。
+- **想把 Skill 放在代码仓库里？** 见 [Workspace 中的 Skill](#workspace-中的-skill)。
 - **要管理某个 Agent 的 Skill 和钩子？** 见[管理 Agent 的 Skill](#管理-agent-的-skill) 和[钩子包](#钩子包)。
 - **要添加沙箱后端或其他服务端插件？** 见[服务端插件](#服务端插件)。
 - **想自己写 Skill？** 见[编写 Skill](#编写-skill)。
@@ -90,16 +91,27 @@ Agent 上已有同名、但不是这个插件装的 MCP Server 时，安装会�
 
 ## 在对话中使用 Skill
 
-Agent 能看到每个已安装 Skill 的名称和描述，任务需要时才读取 Skill 的完整指令。要确保 Agent 使用某个指定 Skill：
+Agent 能看到每个已安装 Skill 和 [Workspace 中的 Skill](#workspace-中的-skill) 的名称和描述，任务需要时才读取 Skill 的完整指令。要确保 Agent 使用某个指定 Skill：
 
 1. 在消息输入框点击**技能**，然后选择一个或多个 Skill。也可以输入 `/` 加 Skill 名称来选择。
 2. 输入任务内容，发送消息。
 
 选中的 Skill 以标签形式显示在文本上方，发出的消息会显示「使用技能：*name*」。如果只发送 Skill 不带任何文字，消息会变成「使用 *name* 技能」。消息提到某个 Skill 却没有给出任务时，Agent 会先询问你需要什么，再开始执行。
 
-**技能**菜单只列出当前 Agent 上已安装的 Skill，Task 运行期间不可用。
+**技能**菜单列出当前 Agent 上已安装的 Skill 和 Workspace 中的 Skill，Task 运行期间不可用。
 
 插件卡片上的**快捷调用**一步就能做到同样的事：打开一个新对话草稿，选好 Skill 并填入「使用 *name* 技能」，但不会发送。
+
+### Workspace 中的 Skill
+
+代码仓库可以自带 Skill，无需安装：放进 `.agents/skills/<name>/` 或 `.claude/skills/<name>/` 即可。Session 会读取 Workspace 以及它上面每一级目录中的这两个文件夹，直到 Git 根目录。不在 Git 仓库中时，只读取 Workspace 本身。
+
+- 同名 Skill 有多个时，使用离 Workspace 最近的一个，同一级里 `.agents` 优先于 `.claude`。同名的已安装 Skill 排在最后。
+- 文件夹名必须匹配 `^[A-Za-z0-9_-]+$`，frontmatter 必须有 `name`。`SKILL.md` 超过 5 MB、frontmatter 超过 4 KB，或者 Skill 文件夹或 `SKILL.md` 是符号链接时，会跳过这个 Skill。`.agents/skills` 和 `.claude/skills` 本身可以是链接。
+- 在系统提示词里，描述会合并成一行，超过 1,024 个字符的部分会截去。
+- frontmatter 中写了 `disable-model-invocation: true` 的 Skill 不会列进系统提示词，你仍然可以在对话中选中它。已安装的 Skill 也支持这个字段。
+
+这些 Skill 随仓库而来：打开不信任的仓库之前，先确认你允许其中的 Skill 指挥 Agent。
 
 ## 管理 Agent 的 Skill
 
@@ -107,7 +119,7 @@ Agent 能看到每个已安装 Skill 的名称和描述，任务需要时才读�
 
 - 每行显示一个 Skill 的名称、简短描述和版本，附两个操作：**打包导出**把 Skill 下载为 zip 文件，**卸载**删除 Skill 目录。
 - **启用技能**控制系统提示词中是否列出已安装的 Skill。关闭后，Agent 不知道存在哪些 Skill，但你在对话中选中的 Skill 仍然生效。这个开关和**技能提示词**只有 Project owner 能改。
-- **技能提示词**是系统提示词里介绍 Skill 列表的一段文字。其中的 `{{SKILL_METADATA}}` 占位符会展开为每个已安装 Skill 一行。
+- **技能提示词**是系统提示词里介绍 Skill 列表的一段文字。其中的 `{{SKILL_METADATA}}` 占位符会展开为每个 Skill 一行，Workspace 中的 Skill 还会附上 `SKILL.md` 的路径。
 
 要更新插件带来的 Skill，在**插件**子页面上该插件的那一行点击**更新**，或者到**插件市场**页面更新。两处都能从插件库安装插件。
 
@@ -480,9 +492,9 @@ Skill 的目录名是权威名称，必须匹配 `^[A-Za-z0-9_-]+$`，并覆盖 
 
 Skill 分两步加载：先加载索引，正文按需读取。
 
-- 系统提示词里的 `{{SKILLS}}` 占位符展开为**技能提示词**，其中的 `{{SKILL_METADATA}}` 占位符列出每个已安装 Skill 的名称和描述。**启用技能**关闭、或模板中没有 `{{SKILLS}}` 占位符时，什么都不注入。
+- 系统提示词里的 `{{SKILLS}}` 占位符展开为**技能提示词**，其中的 `{{SKILL_METADATA}}` 占位符列出每个 Skill 的名称和描述，包括已安装的和 Workspace 中的。**启用技能**关闭、或模板中没有 `{{SKILLS}}` 占位符时，什么都不注入。
 - 提示词要求模型先完整读取对应的 `SKILL.md`，再遵循 Skill。这里没有专门的 Skill 工具：读正文就是一次 `read_file` 或 shell 调用；参见[工具与审批](/tools)。
-- 在对话中选中 Skill 后，消息会以 `[use_skills]` 块开头，列出这些 Skill 的名称。显示旧 Trace 时，仍然识别早期的 `<use_skills>` 写法。
+- 在对话中选中 Skill 后，消息会以 `[use_skills]` 块开头，列出这些 Skill 的名称。其中有 Workspace 中的 Skill，或者有写了 `disable-model-invocation: true` 的 Skill 时，后面会附上一条说明，给出每个 `SKILL.md` 的路径。显示旧 Trace 时，仍然识别早期的 `<use_skills>` 写法。
 
 ### 安装与存储
 

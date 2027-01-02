@@ -130,7 +130,8 @@ let projectModels: ModelsResponse = MODELS;
  * the test settles); `models` its model table ({@link MODELS} by default); `role` the signed-in
  * user's role in it (owner by default). `plugins` is the plugin library and the hook packages the
  * Agent starts with; without it the plugin routes are not there. `account` is the signed-in
- * user's preferences as GET /api/me/prefs answers them (none by default). `extra` answers what
+ * user's preferences as GET /api/me/prefs answers them (none by default). `skills` names what the
+ * Agent offers in any Workspace (nothing by default). `extra` answers what
  * this world does not (another surface's routes, on any server), or passes with undefined.
  */
 export function draftWorld(
@@ -142,6 +143,7 @@ export function draftWorld(
     role?: ProjectRole;
     plugins?: { library: PluginItem[]; hooks: string[] };
     account?: UiPrefs;
+    skills?: string[];
     extra?: (request: FetchRequest) => Response | Promise<Response> | undefined;
   } = {},
 ): DraftWorld {
@@ -244,7 +246,10 @@ export function draftWorld(
         ],
       });
     }
-    if (path === `${project}/agents/${AGENT_ID}/skills`) return json({ skills: [] });
+    if (path === `${project}/agents/${AGENT_ID}/skills`) {
+      const skills = options.skills ?? [];
+      return json({ skills: skills.map((name) => ({ name, description: "", version: "" })) });
+    }
     if (options.plugins !== undefined && path === "/api/plugins") {
       return json({ groups: [{ id: "other", title: "Other", plugins: options.plugins.library }] });
     }

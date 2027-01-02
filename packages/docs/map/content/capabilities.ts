@@ -1207,15 +1207,20 @@ const builtin: MapNodeInput[] = [
     "skill/folder",
     t("文件夹自带的 Skill", "Skills in a folder"),
     t(
-      "新建 Agent 时，可以装上文件夹里已有的 Skill。",
-      "A new Agent can take the Skills a folder already holds.",
+      "对话直接用仓库里的；也可装给新 Agent。",
+      "A chat uses those of its repository; a new Agent can take them.",
     ),
     {
       code: [
         at(
-          "library/workspace/src/directory-skills.ts",
+          "packages/core/src/state/skill-discovery.ts",
           "查找仓库里的 Skill",
           "Finds the Skills in a repository",
+        ),
+        at(
+          "library/workspace/src/directory-skills.ts",
+          "装给新 Agent",
+          "Installs them on a new Agent",
         ),
       ],
     },

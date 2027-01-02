@@ -936,7 +936,8 @@ export class ContextEngine {
     this.steeringQueue = [];
     const messages: AmspRecord[] = [];
     for (const input of queued) {
-      messages.push(...(await steeringMessages(input, this.deps.foldInputImages)));
+      const { foldInputImages, annotateSteering } = this.deps;
+      messages.push(...(await steeringMessages(input, foldInputImages, annotateSteering)));
     }
     for (const record of messages) yield* this.emit(record);
     return messages;

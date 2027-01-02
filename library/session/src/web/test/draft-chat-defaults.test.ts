@@ -17,6 +17,11 @@
  *   to try again; the message sent after that starts in the Project's Workspace.
  * - Given the page left before they arrived, the next visit still starts in the Project's
  *   Workspace.
+ * - Given defaults still on their way, the Agent's Skills are not read for the Workspace that is
+ *   about to be replaced, only for the Project's; given defaults that cannot be read, the Agent's
+ *   Skills are offered all the same.
+ * - Given a Skill selected and another Workspace picked, the Skills are read again for it, and the
+ *   selected one, which is there too, goes out with the message.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
@@ -67,6 +72,12 @@ const page = () => document.body.textContent;
 const creates = (world: DraftWorld) =>
   world.creates().map((r) => (r.body as { workspace?: string }).workspace);
 
+/** Each read of the Agent's Skills so far: the Workspace it named. */
+const skillReads = (world: DraftWorld) =>
+  world.fetch.requests
+    .filter((r) => r.path.endsWith(`/agents/${AGENT_ID}/skills`))
+    .map((r) => r.query.get("workspace"));
+
 /** Defaults that arrive when the test says so. */
 function late() {
   let arrive: () => void = () => {};
@@ -77,8 +88,8 @@ function late() {
 }
 
 /** The draft page as a returning person finds it: its Agent known at once, its text in the box. */
-async function draftReady() {
-  saveDraft(DRAFT_KEY, { agentId: AGENT_ID, text: TEXT });
+async function draftReady(more: { workspace?: string; skills?: string[] } = {}) {
+  saveDraft(DRAFT_KEY, { agentId: AGENT_ID, text: TEXT, ...more });
   const router = await mountDraft();
   await waitFor(() => hasButton(S.chat.send) && !button(S.chat.send).disabled, 40);
   return router;
@@ -223,5 +234,39 @@ describe("a new conversation and its Project's defaults", () => {
     await click(button(S.chat.send));
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
     expect(creates(world)).toEqual(["/srv/default"]);
+  });
+
+  it("reads the Agent's Skills for the Project's Workspace, never for the one it replaces", async () => {
+    const { defaults, arrive } = late();
+    const world = draftWorld({ chatDefaults: () => defaults });
+    await draftReady();
+    await settle();
+    expect(skillReads(world)).toEqual([]);
+
+    await run(arrive);
+    await waitFor(() => skillReads(world).length > 0, 40);
+    await settle();
+    expect(skillReads(world)).toEqual(["/srv/default"]);
+  });
+
+  it("offers the Agent's Skills while the defaults cannot be read", async () => {
+    const world = draftWorld({ chatDefaults: () => apiError(503, "server_unavailable") });
+    fakeClock();
+    await draftReady();
+    await pass(12_000);
+    expect(skillReads(world)).toHaveLength(1);
+  });
+
+  it("keeps a selected Skill when another Workspace is picked that has it too", async () => {
+    const world = draftWorld({ skills: ["pdf"] });
+    const router = await draftReady({ workspace: "/srv/a", skills: ["pdf"] });
+    await settle();
+    await run(() => void router.navigate("/chat/new", { state: { workspace: "/srv/b" } }));
+    await settle();
+    expect(new Set(skillReads(world))).toEqual(new Set(["/srv/a", "/srv/b"]));
+
+    await click(button(S.chat.send));
+    await waitFor(() => world.tasks().length > 0, 40);
+    expect(JSON.stringify(world.tasks()[0]!.body)).toContain("skills: pdf");
   });
 });

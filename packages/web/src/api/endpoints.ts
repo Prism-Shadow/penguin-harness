@@ -2362,10 +2362,15 @@ export const getPluginReadme = (name: string, machineId: string | null = null) =
     server: machineId,
   });
 
-export const getAgentSkills = (projectId: string, agentId: string, machineId: string | null) =>
+export const getAgentSkills = (
+  projectId: string,
+  agentId: string,
+  machineId: string | null,
+  workspace?: string,
+) =>
   apiFetch<AgentSkillsResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}/skills`,
-    { server: machineId },
+    { server: machineId, query: { workspace: workspace || undefined } },
   ).then((r) => ({ ...r, skills: iconsOn(r.skills, machineId) }));
 
 export const getAgentHooks = (projectId: string, agentId: string, machineId: string | null) =>

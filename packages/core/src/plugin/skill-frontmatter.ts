@@ -25,6 +25,8 @@ export interface SkillMetadata {
    * skill the user wrote.
    */
   pluginVersion?: string;
+  /** `disable-model-invocation: true`: the system prompt does not list the Skill, a user can still select it. */
+  disableModelInvocation?: boolean;
 }
 
 /**
@@ -63,6 +65,9 @@ export function parseSkillFrontmatter(content: string): SkillMetadata | null {
     // An installed copy may carry either spelling; both are real versions (see parsePluginVersion).
     version: parsePluginVersion(version) !== null ? version : "",
     ...(pluginVersion !== undefined && pluginVersion !== "" ? { pluginVersion } : {}),
+    ...(fields["disable-model-invocation"]?.toLowerCase() === "true"
+      ? { disableModelInvocation: true }
+      : {}),
   };
 }
 

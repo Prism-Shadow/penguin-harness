@@ -46,23 +46,30 @@ export interface SkillsMessage {
   rest: string;
 }
 
-/** Builds a message body with a `[use_skills]` block: an empty list omits the block; with no body text only the block is returned (no trailing blank line). */
-export function buildSkillsMessage(names: string[], text: string): string {
+/**
+ * Builds a message body with a `[use_skills]` block: an empty list omits the block; with no body
+ * text only the block is returned (no trailing blank line). `note` is text for the model alone,
+ * kept in the block behind the names.
+ */
+export function buildSkillsMessage(names: string[], text: string, note?: string): string {
   if (names.length === 0) return text;
-  const block = markerBlock(MARKER_TAGS.useSkills, `skills: ${names.join(", ")}`);
+  const body = `skills: ${names.join(", ")}${note ? `\n${note}` : ""}`;
+  const block = markerBlock(MARKER_TAGS.useSkills, body);
   return text ? `${block}\n\n${text}` : block;
 }
 
-const SKILLS_PATTERNS = dualFormPatterns(MARKER_TAGS.useSkills, "\\nskills: ([^\\n]+)\\n");
+const SKILLS_BODY = "\\nskills: ([^\\n]+)\\n(?:[^\\n]*\\n)*?";
 
 /**
  * Inverse of `buildSkillsMessage`: recognizes a block only at **the start of the message**,
  * returning the skill names and the remaining body (a block appearing mid-body is plain
- * text). The `skills:` line is split on commas and trimmed; an empty list is not a block.
+ * text). The `skills:` line is split on commas and trimmed; an empty list is not a block. Lines
+ * behind it are a note to the model, left out.
  */
 export function parseSkillsMessage(text: string): SkillsMessage | null {
-  const m = matchDualForm(SKILLS_PATTERNS, text);
-  if (!m || m.index !== 0) return null;
+  // Sticky: only the start counts, and trying every place in a long text takes seconds.
+  const m = matchDualForm(dualFormPatterns(MARKER_TAGS.useSkills, SKILLS_BODY, "y"), text);
+  if (!m) return null;
   const skills = m[1]!
     .split(",")
     .map((s) => s.trim())

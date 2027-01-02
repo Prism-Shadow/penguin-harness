@@ -1,6 +1,6 @@
 /**
  * An Agent's installed Skills:
- *   GET      /api/projects/:p/agents/:a/skills            # installed list (any member)
+ *   GET      /api/projects/:p/agents/:a/skills            # installed list (any member); ?workspace= adds the Skills found there
  *   POST     /api/projects/:p/agents/:a/skills/template-placeholder  # insert/migrate the {{SKILLS}} placeholder (any member)
  *   POST     /api/projects/:p/agents/:a/skills/archive    # install one skill from an uploaded zip (any member)
  *   GET      /api/projects/:p/agents/:a/skills/:name/archive  # export one installed skill as a zip (any member)
@@ -18,6 +18,8 @@ import path from "node:path";
 import { strFromU8, zipSync } from "fflate";
 import { Hono } from "hono";
 import {
+  agentDir,
+  listAvailableSkills,
   listInstalledSkills,
   readInstalledIcon,
   removeSkill,
@@ -177,11 +179,19 @@ export function agentSkillsRoutes(deps: SkillsRouteDeps): Hono<AppEnv> {
   const listResponse = async (
     projectId: string,
     agentId: string,
-  ): Promise<AgentSkillsResponse> => ({
-    skills: (await listInstalledSkills(deps.config.root, projectId, agentId)).map((skill) =>
-      toSkillItem(skill, agentSkillIconRoute(projectId, agentId, skill.name)),
-    ),
-  });
+    workspace?: string,
+  ): Promise<AgentSkillsResponse> => {
+    const { root } = deps.config;
+    const skills =
+      workspace === undefined
+        ? await listInstalledSkills(root, projectId, agentId)
+        : await listAvailableSkills(agentDir(root, projectId, agentId), workspace);
+    return {
+      skills: skills.map((skill) =>
+        toSkillItem(skill, agentSkillIconRoute(projectId, agentId, skill.name)),
+      ),
+    };
+  };
 
   app.get("/", async (c) => {
     // Defensive id validation happens before any path construction: prevents path traversal for cross-Project privilege escalation.
@@ -189,7 +199,11 @@ export function agentSkillsRoutes(deps: SkillsRouteDeps): Hono<AppEnv> {
     const agentId = requireValidId(c, "agentId");
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
     await deps.agentConfigService.requireExists(projectId, agentId);
-    return c.json(await listResponse(projectId, agentId));
+    const workspace = c.req.query("workspace");
+    if (workspace !== undefined && !path.isAbsolute(workspace)) {
+      throw new HttpError(400, "workspace_not_found", "workspace must be an absolute path.");
+    }
+    return c.json(await listResponse(projectId, agentId, workspace));
   });
 
   // Insert (or migrate a legacy hardcoded # Skills section to) the {{SKILLS}} placeholder —

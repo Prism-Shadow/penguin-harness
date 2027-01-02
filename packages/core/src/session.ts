@@ -30,6 +30,8 @@ import {
 import {
   buildBackgroundTaskDoneMessage,
   buildModelSwitchMessage,
+  buildSkillsMessage,
+  parseSkillsMessage,
   stripLeadingMarkerBlocks,
 } from "@prismshadow/amsp/markers";
 import type {
@@ -212,6 +214,8 @@ export interface SessionConfig {
    * policy without the key applies no rule. Docs: /docs/configuration § "Command policy".
    */
   commandPolicy?: CommandPolicySource;
+  /** Tells the model where the Skills of a `[use_skills]` block are; null when it knows already. */
+  selectedSkillsNote?: (names: readonly string[]) => Promise<string | null>;
 }
 
 /** `Session.run` options: the engine's per-call options. */
@@ -457,6 +461,7 @@ export class Session {
   private userPromptHooks: readonly UserPromptHook[] = [];
   private spawnSubagent: HookSubagentSpawner | undefined;
   private readonly commandPolicy?: CommandPolicySource;
+  private readonly selectedSkillsNote: SessionConfig["selectedSkillsNote"];
   private metaWritten = false;
   /**
    * The image fold, bound to this Session's scratchpad — Session is the layer that knows both
@@ -513,6 +518,7 @@ export class Session {
     this.modelSwitch = config.modelSwitch;
     if (config.hooks) this.adoptHooks(config.hooks);
     if (config.commandPolicy) this.commandPolicy = config.commandPolicy;
+    this.selectedSkillsNote = config.selectedSkillsNote;
     this.bootstrap = config.bootstrap;
     this.cancelBootstrap = config.cancelBootstrap;
     // The engine itself is built by ensureReady() on the first run, once the bootstrap has
@@ -550,6 +556,11 @@ export class Session {
       // without it spends the rest of the Task heading further that way. Whether the images
       // stay as references is read when the fold runs — the model can change with the context.
       foldInputImages: (messages) => this.foldImages(messages),
+      annotateSteering: async (text) => {
+        const message = parseSkillsMessage(text);
+        const note = message && (await this.selectedSkillsNote?.(message.skills));
+        return note ? buildSkillsMessage(message.skills, message.rest, note) : text;
+      },
       // Background completion notices: the engine pulls from the Session's queue at every
       // input-assembly boundary (see pendingNotices for the exactly-once contract). This is
       // the steering delivery path — the notice joins a Task that already exists — so the
@@ -611,18 +622,17 @@ export class Session {
   }
 
   /**
-   * The user-prompt consult of one Prompt (the engine's `RunOptions.userPrompt` seam): runs
-   * the hooks due on every Prompt against the text of the user's own in `input`, and
-   * returns their records. Null — nothing to consult — when no such hook is installed or
-   * the input carries no user text without a sender: an input the harness, the server or a
-   * parent agent wrote is not a Prompt the user submitted.
+   * The user-prompt consult of one Prompt (the engine's `RunOptions.userPrompt` seam): says where
+   * the Skills it selects are, runs the hooks due on every Prompt against the text of the user's
+   * own in `input`, and returns the records of both. Null — nothing to consult — when the input
+   * carries no user text without a sender: an input the harness, the server or a parent agent
+   * wrote is not a Prompt the user submitted.
    */
   private async consultUserPromptHooks(
     input: AmspRecord[],
     signal?: AbortSignal,
   ): Promise<{ records: AmspRecord[] } | null> {
     const hooks = this.userPromptHooks.filter((h) => h.trigger !== "host");
-    if (hooks.length === 0) return null;
     const texts: string[] = [];
     for (const msg of input) {
       if (msg.type !== "model_msg" || (msg.origin && msg.origin.length > 0)) continue;
@@ -633,8 +643,12 @@ export class Session {
     }
     if (texts.length === 0) return null;
     const text = texts.join("\n");
+    const selected = parseSkillsMessage(text)?.skills;
+    const note = selected ? await this.selectedSkillsNote?.(selected) : null;
+    const records = note ? [userText(note, "harness")] : [];
+    if (hooks.length === 0) return { records };
     const tracePath = this.trace?.currentPath?.();
-    return runUserPromptHooks(hooks, {
+    const outcome = await runUserPromptHooks(hooks, {
       sessionId: this.sessionId,
       ...(tracePath !== undefined ? { tracePath } : {}),
       scratchpadDir: this.imagesDir,
@@ -643,6 +657,7 @@ export class Session {
       prompt: stripLeadingMarkerBlocks(text).trim() || text,
       ...(signal ? { signal } : {}),
     });
+    return { records: [...records, ...outcome.records] };
   }
 
   /**

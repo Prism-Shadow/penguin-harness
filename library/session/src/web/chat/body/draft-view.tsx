@@ -617,13 +617,19 @@ export function DraftView({
     [projectId, agentId, workspaceMachine],
   );
 
-  // Skills installed on the selected Agent, on the picked folder's machine (candidates for the
-  // input area's skills dropdown). `skillsLoaded` gates the example task, so its `[use_skills]`
-  // pinning does not depend on network timing.
+  // While the Project's defaults may still replace the Workspace, Skills are not read: the list of
+  // the folder being left would drop a preselected Skill that only the next one has.
+  const workspacePending =
+    !workspaceNamed && !touchedRef.current.workspace && !defaultsApplied && !defaultsFailed;
+
+  // Skills of the selected Agent and the picked Workspace, on the picked folder's machine
+  // (candidates for the input area's skills dropdown). `skillsLoaded` gates the example task, so
+  // its `[use_skills]` pinning does not depend on network timing.
   const { skills: agentSkills, loaded: skillsLoaded } = useAgentSkills(
     projectId,
-    resolvedAgentId,
+    workspacePending ? null : resolvedAgentId,
     workspaceMachine,
+    workspace,
   );
 
   // —— Auto-cache ——

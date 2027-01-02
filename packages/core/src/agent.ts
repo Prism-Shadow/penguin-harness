@@ -35,7 +35,7 @@ import {
   formatModelRef,
   getModel,
   listInstalledHooksFrom,
-  listInstalledSkillsFrom,
+  listAvailableSkills,
   listScheduleNamesFrom,
   loadAgentState,
   loadAgentVaultFrom,
@@ -49,6 +49,7 @@ import {
   relocatedSystemPrompt,
   relocatedWorkspace,
   sameModelRef,
+  selectedSkillsNote,
   sessionScratchpadDirFrom,
   systemConfigPath,
   systemConfigPathFrom,
@@ -819,7 +820,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       child || state.systemConfig.hooks?.enabled === false ? [] : await listInstalledHooksFrom(dir);
     let systemPrompt = opts.systemPrompt;
     if (systemPrompt === undefined) {
-      const installedSkills = await listInstalledSkillsFrom(dir);
+      const skills = await listAvailableSkills(dir, spec.workspaceDir);
       // Schedule task names for the {{SCHEDULES}} roster (names only; the files' contents are
       // the server-side scheduler's concern).
       const scheduleNames = await listScheduleNamesFrom(dir);
@@ -842,7 +843,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
             modelId: modelEntry.model_id,
           }),
           Object.keys(vault),
-          installedSkills,
+          skills,
           memory,
           scheduleNames,
         ),
@@ -1433,6 +1434,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       // set, on. Tool permissions need no seam of their own: Session.toolPermission
       // answers from the Environment's toolset, which each rotation re-equips.
       commandPolicy: rt.commandPolicy,
+      selectedSkillsNote: (names) => selectedSkillsNote(this.dir, spec.workspaceDir, names),
       ...extras,
     });
   }

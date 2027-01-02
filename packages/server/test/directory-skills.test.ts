@@ -38,7 +38,7 @@ import type { TestApp } from "./helpers.js";
 const itWithSymlinks = it.skipIf(!canCreateSymlink());
 
 const skillMd = (name: string, description = `${name} does a thing`) =>
-  `---\nname: ${name}\ndescription: ${description}\nversion: 2026.08.23.3\n---\n\nBody of ${name}.\n`;
+  `---\nname: ${name}\ndescription: ${description}\nversion: 2026.08.23.3\n---\n\n${`Body of ${name}.\n`.repeat(2000)}`;
 
 describe("directory skills api", () => {
   let t: TestApp;

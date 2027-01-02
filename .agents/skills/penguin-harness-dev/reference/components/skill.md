@@ -11,7 +11,8 @@ A folder of instructions an Agent reads when a task calls for it: how it is foun
 | `packages/core/src/plugin/skill-frontmatter.ts` | The tolerant reader of installed Skills |
 | `packages/skills/` | The strict reader and `validateSkillDir`, for the Skills we publish |
 | `library/plugin/src/routes/skills.ts` | List, zip import and export, uninstall |
-| `library/workspace/src/directory-skills*.ts` | Skills of a folder, `.agents/skills` before `.claude/skills` |
+| `packages/core/src/state/skill-discovery.ts` | The scan of a folder, `.agents/skills` before `.claude/skills`; the Skills of a Session's Workspace |
+| `library/workspace/src/directory-skills*.ts` | Installing Skills of a folder on an Agent |
 | `library/http/src/skill-import-limits.ts` | The caps of every upload of this kind |
 | `library/agent/src/web/skills/`, `web/agents/agent-skills.tsx` | The pick list, the sub-page of the Plugins tab |
 | `packages/web/src/lib/skill-use.ts` | Slash menu and chips; the `[use_skills]` block itself is in `packages/amsp` |
@@ -21,6 +22,8 @@ A folder of instructions an Agent reads when a task calls for it: how it is foun
 Reading
 - There is no Skill tool. The prompt holds one line per Skill, name and description; the model opens `SKILL.md` with `read_file`.
 - The list is made when a model context opens and does not change inside it. A new Skill shows in new chats at once and in an open one after its next compaction.
+- A Workspace's Skills are read up to the Git root. The nearest copy of a name wins, before an installed one.
+- `disable-model-invocation: true` leaves a Skill out of the prompt, not out of the menu.
 - `skills.enabled` off removes the list only. A Skill a person picks still works.
 - The folder's name is the Skill. When `name` in the frontmatter differs, the folder wins: the model would read a path that is not there.
 - A folder without `SKILL.md` is no Skill; broken frontmatter falls back to the folder's name. One bad Skill never hides the others.
@@ -45,7 +48,7 @@ Text
 
 ## Prove it
 
-- Core: `agent-skills.test.ts`; the reader: `packages/skills/test/`.
+- Core: `agent-skills.test.ts`, `skill-discovery.test.ts`; the reader: `packages/skills/test/`.
 - Server: `skills.test.ts`, `agent-skills.test.ts`, `directory-skills.test.ts`; library/http `skill-import-limits.test.ts`.
 - Web: `library/agent/src/web/test/skill-*.test.ts`, `library/session/src/web/test/skill-slash.test.ts`, `packages/web/e2e/skills.spec.mjs`.
 
