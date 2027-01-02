@@ -16,7 +16,7 @@
  */
 import type { ToneName } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
-import type { DiscountedPrice } from "./model-grouping";
+import type { DiscountedPrice } from "./model-pricing";
 
 /** Each group's tone, for the `Badge` a mark renders as. */
 export const TAG_TONE = {

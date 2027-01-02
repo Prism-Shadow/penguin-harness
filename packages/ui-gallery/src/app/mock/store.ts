@@ -9,7 +9,7 @@
  * language, and re-creatable for tests. Nothing here touches the DOM.
  */
 import type { ServerEvent, SessionInfo } from "@prismshadow/penguin-server/api";
-import type { VoicePolishSettings } from "@prismshadow/penguin-library-model/web/lib/tool-types";
+import type { VoicePolishSettings } from "@prismshadow/penguin-library-model/web/models/tool-types";
 import { ApiError } from "./errors";
 import { buildFixtures, DEFAULT_MODEL, effectiveOf } from "./fixtures";
 import type { DemoFixtures } from "./fixtures";

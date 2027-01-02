@@ -3,9 +3,9 @@ import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import { Segmented } from "@prismshadow/penguin-ui";
 import type { LocatedShortcut } from "./arrangement";
 import { S, localizedText, useDocumentTitle, usePaletteActions, useLocale, setSelectedAppPath } from "@prismshadow/penguin-web/internal";
-import { useInstallManifest, workbenchAppPath } from "../lib/workbench-tabs";
-import { pathWithAt } from "../lib/app-window-address";
-import { useWindowFrameAddress } from "../lib/frame-address";
+import { useInstallManifest, workbenchAppPath } from "../workbench-tabs";
+import { pathWithAt } from "../app-window-address";
+import { useWindowFrameAddress } from "../frame-address";
 
 import {
   useAppPageTab,

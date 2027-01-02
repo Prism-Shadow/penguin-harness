@@ -153,16 +153,16 @@
       "types": "./dist/workbench.d.ts",
       "import": "./dist/workbench.js"
     },
-    "./web/lib/app-center-path": "./src/web/lib/app-center-path.ts",
-    "./web/lib/host-history": "./src/web/lib/host-history.ts",
-    "./web/lib/app-window-address": "./src/web/lib/app-window-address.ts",
-    "./web/lib/app-marks": "./src/web/lib/app-marks.ts",
-    "./web/lib/frame-messages": "./src/web/lib/frame-messages.ts",
-    "./web/lib/frame-context": "./src/web/lib/frame-context.ts",
-    "./web/lib/frame-location": "./src/web/lib/frame-location.ts",
-    "./web/lib/frame-address": "./src/web/lib/frame-address.ts",
-    "./web/lib/workbench-tabs": "./src/web/lib/workbench-tabs.ts",
-    "./web/lib/workbench-theme": "./src/web/lib/workbench-theme.ts"
+    "./web/app-center-path": "./src/web/app-center-path.ts",
+    "./web/host-history": "./src/web/host-history.ts",
+    "./web/app-window-address": "./src/web/app-window-address.ts",
+    "./web/app-marks": "./src/web/app-marks.ts",
+    "./web/frame-messages": "./src/web/frame-messages.ts",
+    "./web/frame-context": "./src/web/frame-context.ts",
+    "./web/frame-location": "./src/web/frame-location.ts",
+    "./web/frame-address": "./src/web/frame-address.ts",
+    "./web/workbench-tabs": "./src/web/workbench-tabs.ts",
+    "./web/workbench-theme": "./src/web/workbench-theme.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

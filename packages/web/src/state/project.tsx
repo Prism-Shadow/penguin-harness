@@ -25,7 +25,7 @@ import { isCurrentProject, scoped, scopedValue, type Scoped } from "../lib/proje
 import { isConversationAgent, isSystemAgent } from "../lib/builtin-agents";
 import { rereadWhileEmpty } from "../lib/empty-project-reread";
 import { S } from "../lib/strings";
-import { WORKBENCH_UPDATED_EVENT, type WorkbenchUpdatedDetail } from "@prismshadow/penguin-library-workbench/web/lib/workbench-tabs";
+import { WORKBENCH_UPDATED_EVENT, type WorkbenchUpdatedDetail } from "@prismshadow/penguin-library-workbench/web/workbench-tabs";
 
 const PROJECT_KEY = "penguin.lastProjectId";
 const agentKey = (projectId: string) => `penguin.lastAgentId.${projectId}`;

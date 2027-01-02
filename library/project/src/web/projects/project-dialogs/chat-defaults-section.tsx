@@ -20,7 +20,7 @@ import * as api from "@prismshadow/penguin-web/internal";
 import { S, isConversationAgent, agentDisplayName, useProject, useAuth } from "@prismshadow/penguin-web/internal";
 import { toastApiError, failureNode } from "@prismshadow/penguin-web-plugin";
 import { ModelCatalogSelect, modelLabel, appliedLevel, modelDefaultLevel, offersThinkingChoice, pickerLevelLabel, pickerLevels, thinkingOnOffNames } from "@prismshadow/penguin-library-model/web";
-import { sameModelRef } from "@prismshadow/penguin-library-model/web/lib/model-grouping";
+import { sameModelRef } from "@prismshadow/penguin-library-model/web/model-grouping";
 import { clearDraftChatDefaults, clearDraftModelRef } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import { dispatchChatDefaultsChanged, type ChatDefaultsChangedDetail } from "@prismshadow/penguin-library-session/web/chat/chat-defaults-event";
 import { WorkspaceSelect } from "@prismshadow/penguin-library-workspace/web";

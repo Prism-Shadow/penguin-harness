@@ -22,8 +22,8 @@ import { MODEL_PROVIDERS, PENGUIN_GO_PROVIDER_ID } from "../../model-catalog/ind
 import { ModelSetupGuide } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, useAuth, useProject } from "@prismshadow/penguin-web/internal";
-import { onDefaultModelsRequest, onModelsChanged } from "../lib/default-models-request";
-import { dismissOnboarding, onboardingDismissed, onboardingStep, usableChatModel } from "../lib/model-onboarding";
+import { onDefaultModelsRequest, onModelsChanged } from "./default-models-request";
+import { dismissOnboarding, onboardingDismissed, onboardingStep, usableChatModel } from "./model-onboarding";
 import { ProjectDefaultModelsDialog } from "./default-models";
 import { connectPath } from "./connect-link";
 import { TOKENDANCE_PROVIDER_ID } from "./tokendance-banner";

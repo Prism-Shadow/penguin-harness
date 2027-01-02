@@ -49,7 +49,7 @@ import {
 } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import { toneInk } from "@prismshadow/penguin-web-plugin";
-import { appArtOfEntry, appIdOf } from "../lib/app-marks";
+import { appArtOfEntry, appIdOf } from "../app-marks";
 
 import type { GridApp, GridFolder, LocatedShortcut, Side } from "./arrangement";
 

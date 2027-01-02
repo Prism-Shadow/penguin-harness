@@ -8,7 +8,7 @@
  */
 import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import type { RunningShortcut } from "./running-apps";
-import { workbenchAppPath } from "@prismshadow/penguin-library-workbench/web/lib/workbench-tabs";
+import { workbenchAppPath } from "@prismshadow/penguin-library-workbench/web/workbench-tabs";
 
 export function shortcutOfWorkbench(
   projectId: string,

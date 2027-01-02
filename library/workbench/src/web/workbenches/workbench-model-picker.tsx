@@ -4,8 +4,8 @@ import { useWindowShown } from "@prismshadow/penguin-ui";
 import type { ModelRefDto, ModelsResponse } from "@prismshadow/penguin-server/api";
 import { api, rememberProject, S } from "@prismshadow/penguin-web/internal";
 import { effectiveThinkingLevel, ModelPickerModal, modelLabel, appliedLevel, isOnOffLadder, offersThinkingChoice, pickerLevelLabel, pickerLevels, thinkingOnOffNames } from "@prismshadow/penguin-library-model/web";
-import { CHAT_MODEL_MESSAGE, CHAT_MODEL_REPLY, OPEN_MODEL_SETTINGS_MESSAGE } from "../lib/workbench-tabs";
-import { sameModelRef } from "@prismshadow/penguin-library-model/web/lib/model-grouping";
+import { CHAT_MODEL_MESSAGE, CHAT_MODEL_REPLY, OPEN_MODEL_SETTINGS_MESSAGE } from "../workbench-tabs";
+import { sameModelRef } from "@prismshadow/penguin-library-model/web/model-grouping";
 
 type Choice = ModelRefDto & { label: string };
 type Request = { id: string; op: "choose" | "get"; current: ModelRefDto | null };

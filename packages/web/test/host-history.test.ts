@@ -16,7 +16,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NavigateFunction } from "react-router";
-import { openFullPage, returnToHostEntry } from "@prismshadow/penguin-library-workbench/web/lib/host-history";
+import { openFullPage, returnToHostEntry } from "@prismshadow/penguin-library-workbench/web/host-history";
 
 /** Installs the host's entries, the last one current, and records every traversal. */
 function hostEntries(paths: string[], { refuse = false } = {}): string[] {

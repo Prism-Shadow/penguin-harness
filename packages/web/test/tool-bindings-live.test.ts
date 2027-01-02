@@ -17,7 +17,7 @@ vi.mock("../src/api/endpoints", () => ({
   patchToolBinding: vi.fn(),
 }));
 import * as api from "../src/api/endpoints";
-import type { ToolBinding } from "@prismshadow/penguin-library-model/web/lib/tool-types";
+import type { ToolBinding } from "@prismshadow/penguin-library-model/web/models/tool-types";
 import { publishUserEvent } from "../src/lib/amsp/user-events";
 import { notifyPluginsChanged } from "../src/lib/project-change-events";
 import { boundToolModel, useToolBindings } from "../src/state/use-tool-bindings";

@@ -29,7 +29,7 @@ import {
 import type { ToneName } from "@prismshadow/penguin-ui";
 import ReactMarkdown from "react-markdown";
 import { S, formatTime, humanizeTokens } from "@prismshadow/penguin-web/internal";
-import { statusTone } from "../lib/status-tone";
+import { statusTone } from "./status-tone";
 import { updatedModel } from "@prismshadow/amsp";
 import { parseAudioFileReference } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp";

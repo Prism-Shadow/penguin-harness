@@ -48,8 +48,8 @@ import {
 import * as api from "@prismshadow/penguin-web/internal";
 import { agentDisplayName, useUpdateBadges, dismissTodo, refreshProjectTodos, S, useDocumentTitle, formatMoney, humanizeTokens, scoped, scopedValue, type Scoped, useProject, useTheme } from "@prismshadow/penguin-web/internal";
 import { failureNode } from "@prismshadow/penguin-web-plugin";
-import { useOpenedInProject } from "../lib/use-opened-in-project";
-import { compactCounts, compactSeries, isoDate, presetDefaultGranularity, presetRange, presetTsWindow, rangeDays, type EntityCounts, type RangePreset } from "../lib/usage-controls";
+import { useOpenedInProject } from "./use-opened-in-project";
+import { compactCounts, compactSeries, isoDate, presetDefaultGranularity, presetRange, presetTsWindow, rangeDays, type EntityCounts, type RangePreset } from "./usage-controls";
 import {
   catalogEntryFor,
   providerInfo,

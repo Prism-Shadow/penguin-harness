@@ -61,8 +61,8 @@ import {
 } from "@prismshadow/penguin-ui";
 
 import { S, formatPercent, humanizeTokens } from "@prismshadow/penguin-web/internal";
-import { NEUTRAL_SERIES } from "../lib/usage-controls";
-import { bucketAxisLabel, bucketFullLabel, foldEntitySeries, hitRateValues, rateSeries, sumCounts, type EntityCounts, type EntitySeries } from "../lib/usage-controls";
+import { NEUTRAL_SERIES } from "./usage-controls";
+import { bucketAxisLabel, bucketFullLabel, foldEntitySeries, hitRateValues, rateSeries, sumCounts, type EntityCounts, type EntitySeries } from "./usage-controls";
 import { RateLine } from "./rate-line";
 
 /** Empty state for a chart card (defaults to "no usage records yet"; the errors chart passes its own copy). */

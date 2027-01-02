@@ -22,7 +22,7 @@ import type { AppCenterShortcut, PluginItem } from "@prismshadow/penguin-server/
 import { toastStore } from "@prismshadow/penguin-ui";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { LegacyBenchmarkRedirect } from "@prismshadow/penguin-library-workbench/web/app-center/legacy-benchmark-redirect";
-import { windowAt } from "@prismshadow/penguin-library-workbench/web/lib/app-window-address";
+import { windowAt } from "@prismshadow/penguin-library-workbench/web/app-window-address";
 import { setActiveStrings } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ThemeProvider } from "../src/state/theme";

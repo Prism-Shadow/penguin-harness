@@ -22,7 +22,7 @@ import type {
 } from "@prismshadow/penguin-library-workbench";
 
 import { sessionWorkbenchAppKey, SYSTEM_AGENT_ID } from "@prismshadow/penguin-web/internal";
-import { locatedAppKey } from "../lib/app-center-path";
+import { locatedAppKey } from "../app-center-path";
 import type { SystemShortcut } from "@prismshadow/penguin-web/internal";
 
 /** A shortcut with the server it came from: absent `machineId` is this server. */

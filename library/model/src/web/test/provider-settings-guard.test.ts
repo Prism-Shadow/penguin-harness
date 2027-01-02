@@ -16,7 +16,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { createElement as h, Fragment } from "react";
 import type { ModelsResponse, ProviderConnectionDto } from "@prismshadow/penguin-server/api";
 import { setActiveStrings, zh, en, UnsavedPrompt } from "@prismshadow/penguin-web/internal";
-import { userProviderInfo } from "../lib/model-grouping";
+import { userProviderInfo } from "../model-grouping";
 import { ProviderSettingsDialog } from "@prismshadow/penguin-library-model/web/models/provider-settings-dialog";
 import { json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import {

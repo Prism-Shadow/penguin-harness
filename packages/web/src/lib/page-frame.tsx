@@ -16,14 +16,14 @@ import { useCallback, useEffect, useRef } from "react";
 import { documentLangFor, useLocale } from "../state/locale";
 import { useTheme } from "../state/theme";
 import { useFrameAudio } from "./frame-audio";
-import { stampFrameContext } from "@prismshadow/penguin-library-workbench/web/lib/frame-context";
-import { useFrameLocation, type FrameLocation } from "@prismshadow/penguin-library-workbench/web/lib/frame-location";
+import { stampFrameContext } from "@prismshadow/penguin-library-workbench/web/frame-context";
+import { useFrameLocation, type FrameLocation } from "@prismshadow/penguin-library-workbench/web/frame-location";
 import {
   forwardFrameKeys,
   PAGE_FRAME_SANDBOX,
   readDocumentTheme,
   themeWorkbenchFrame,
-} from "@prismshadow/penguin-library-workbench/web/lib/workbench-theme";
+} from "@prismshadow/penguin-library-workbench/web/workbench-theme";
 
 export interface PageFrameProps extends FrameLocation {
   src: string;

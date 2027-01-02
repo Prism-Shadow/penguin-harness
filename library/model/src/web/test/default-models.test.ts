@@ -14,10 +14,10 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
-import { MULTIMODAL_TOOLS_PACKAGE, type ToolBinding } from "../lib/tool-types";
-import { defaultChatModel } from "../lib/model-grouping";
-import { modelTags } from "../lib/model-tags";
-import { dismissOnboarding, onboardingDismissed, onboardingStep, type OnboardingStorage } from "../lib/model-onboarding";
+import { MULTIMODAL_TOOLS_PACKAGE, type ToolBinding } from "../models/tool-types";
+import { defaultChatModel } from "../model-grouping";
+import { modelTags } from "../model-tags";
+import { dismissOnboarding, onboardingDismissed, onboardingStep, type OnboardingStorage } from "../models/model-onboarding";
 import { usageTargets } from "@prismshadow/penguin-library-model/web/models/default-models";
 
 afterEach(() => setActiveStrings(zh));

@@ -54,7 +54,7 @@ import { useRestoreApp, useRunningApps } from "../src/lib/running-apps";
 import { useProject } from "../src/state/project";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "@prismshadow/penguin-library-workbench/web/lib/workbench-tabs";
+import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "@prismshadow/penguin-library-workbench/web/workbench-tabs";
 import { ThemeProvider } from "../src/state/theme";
 import {
   AGENT_ID,

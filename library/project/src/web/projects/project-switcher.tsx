@@ -14,7 +14,7 @@ import {
   SidebarSwitcherButton,
 } from "@prismshadow/penguin-ui";
 import { S, projectDisplayName, useProject } from "@prismshadow/penguin-web/internal";
-import { useOpenProjectSettings } from "../lib/project-settings-location";
+import { useOpenProjectSettings } from "./project-settings-location";
 import { CreateProjectDialog } from "./project-dialogs/create-project-dialog";
 export function ProjectSwitcher() {
   const { projects, noProjects, currentProject, setCurrentProjectId, reloadProjects } =

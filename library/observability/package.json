@@ -83,8 +83,8 @@
     "./web/usage/usage-page": "./src/web/usage/usage-page.tsx",
     "./web/usage/trend-chart": "./src/web/usage/trend-chart.tsx",
     "./web/usage/agent-label": "./src/web/usage/agent-label.ts",
-    "./web/lib/use-opened-in-project": "./src/web/lib/use-opened-in-project.ts",
-    "./web/lib/usage-controls": "./src/web/lib/usage-controls.ts"
+    "./web/usage/usage-controls": "./src/web/usage/usage-controls.ts",
+    "./web/usage/use-opened-in-project": "./src/web/usage/use-opened-in-project.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

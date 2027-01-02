@@ -32,8 +32,8 @@ import {
   rateRuns,
   rateSeries,
   sumCounts,
-} from "@prismshadow/penguin-library-observability/web/lib/usage-controls";
-import { SERIES_COLORS } from "@prismshadow/penguin-library-observability/web/lib/usage-controls";
+} from "@prismshadow/penguin-library-observability/web/usage/usage-controls";
+import { SERIES_COLORS } from "@prismshadow/penguin-library-observability/web/usage/usage-controls";
 
 const point = (over: Partial<UsageSeriesPoint>): UsageSeriesPoint => ({
   bucket: "2026-08-20",

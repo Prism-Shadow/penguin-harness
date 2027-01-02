@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "react-router";
 import { useProject } from "@prismshadow/penguin-web/internal";
-import { PROJECT_SETTINGS_PARAM } from "../lib/project-settings-location";
+import { PROJECT_SETTINGS_PARAM } from "./project-settings-location";
 import {
   ProjectSettingsDialog,
   TAB_ICON_PATHS,

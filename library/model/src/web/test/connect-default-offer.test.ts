@@ -29,7 +29,7 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import { Toaster, toastStore } from "@prismshadow/penguin-ui";
 import { setActiveStrings, zh, en, AuthProvider, LocaleProvider, ProjectProvider, ThemeProvider } from "@prismshadow/penguin-web/internal";
-import { onDefaultModelsRequest } from "../lib/default-models-request";
+import { onDefaultModelsRequest } from "../models/default-models-request";
 import { setPinnedBalance } from "@prismshadow/penguin-library-model/web/models/balance";
 import { ModelsPage } from "@prismshadow/penguin-library-model/web/models/models-page";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";

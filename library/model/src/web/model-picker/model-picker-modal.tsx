@@ -60,8 +60,8 @@ import {
   navRowClass,
 } from "@prismshadow/penguin-ui";
 import { S, rememberProject, useProjectIfAny } from "@prismshadow/penguin-web/internal";
-import { hasConfiguredKey, sameModelRef } from "../lib/model-grouping";
-import { loadModelGroupOrder } from "../lib/model-group-order";
+import { hasConfiguredKey, sameModelRef } from "../model-grouping";
+import { loadModelGroupOrder } from "../model-group-order";
 import {
   entryRow,
   groupShortcutIndex,

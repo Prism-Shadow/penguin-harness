@@ -5,7 +5,7 @@
  * Center window that draws an iframe keeps it (lib/frame-address.ts).
  */
 import { PageFrame } from "@prismshadow/penguin-web/internal";
-import { useWindowFrameAddress } from "../lib/frame-address";
+import { useWindowFrameAddress } from "../frame-address";
 
 export function FrameAppBody({
   appKey,

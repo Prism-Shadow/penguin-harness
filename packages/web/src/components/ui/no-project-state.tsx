@@ -4,7 +4,7 @@
  * the dialog the Project switcher opens. Never a skeleton: nothing is loading.
  */
 import { Button, EmptyState } from "@prismshadow/penguin-ui";
-import { useOpenCreateProject } from "@prismshadow/penguin-library-project/web/lib/project-create-location";
+import { useOpenCreateProject } from "@prismshadow/penguin-library-project/web/projects/project-create-location";
 import { S } from "../../lib/strings";
 
 export function NoProjectState() {

@@ -18,7 +18,7 @@ import {
   WORKBENCH_FRAME_ATTR,
   WORKBENCH_THEME_HREF,
   type WorkbenchTheme,
-} from "@prismshadow/penguin-library-workbench/web/lib/workbench-theme";
+} from "@prismshadow/penguin-library-workbench/web/workbench-theme";
 import { THEME_PACK_ATTR } from "../src/lib/theme-pack-links";
 
 const appRoot = (classes: string[], fontSize: string, attrs: Record<string, string> = {}) => ({

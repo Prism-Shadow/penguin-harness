@@ -10,7 +10,7 @@
  */
 import { createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
-import { useInstallManifest } from "@prismshadow/penguin-library-workbench/web/lib/workbench-tabs";
+import { useInstallManifest } from "@prismshadow/penguin-library-workbench/web/workbench-tabs";
 import { mount, unmountAll } from "./helpers/dom";
 
 const manifestHref = () =>

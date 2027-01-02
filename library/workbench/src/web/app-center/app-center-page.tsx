@@ -78,9 +78,9 @@ import {
 } from "@prismshadow/penguin-ui";
 import { api, agentSettingsPath, sessionAppPair, usePageWorkspace, launchApp, takeListedShortcuts, useRunningApps, localizedText, S, useSystemApps, useSystemAppNotes, useLocale, useProject, useAgentAvatarSrc, useAuth } from "@prismshadow/penguin-web/internal";
 import { toastApiError } from "@prismshadow/penguin-web-plugin";
-import { APP_CENTER_PATH, appWindowPath } from "../lib/app-center-path";
-import { windowEntryState, WINDOW_PARAM } from "../lib/app-window-address";
-import { openFullPage, returnToHostEntry } from "../lib/host-history";
+import { APP_CENTER_PATH, appWindowPath } from "../app-center-path";
+import { windowEntryState, WINDOW_PARAM } from "../app-window-address";
+import { openFullPage, returnToHostEntry } from "../host-history";
 
 import { AiCreateButtons, AiCreateModal } from "@prismshadow/penguin-library-agent/web/ai-create";
 import type { AiExample } from "@prismshadow/penguin-library-agent/web/ai-create";

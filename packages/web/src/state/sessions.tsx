@@ -80,7 +80,7 @@ import { probeSession } from "../api/session-probe";
 import { openMachineEvents, openUserEvents } from "../api/sse";
 import { publishMachinesChanged, useMachines } from "./machines";
 import type { UserEventHandler } from "./user-events";
-import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "@prismshadow/penguin-library-workbench/web/lib/workbench-tabs";
+import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "@prismshadow/penguin-library-workbench/web/workbench-tabs";
 import { publishUserEvent } from "../lib/amsp/user-events";
 import { mergeCounts, mostRecentFirst } from "../lib/session-merge";
 import {

@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { matchPath, useLocation, useNavigate } from "react-router";
-import { leaveWindow, pathWithAt, windowAt, windowInFront } from "@prismshadow/penguin-library-workbench/web/lib/app-window-address";
+import { leaveWindow, pathWithAt, windowAt, windowInFront } from "@prismshadow/penguin-library-workbench/web/app-window-address";
 import { parseSessionWorkbenchPage } from "./session-workbenches";
 import { closeApp, useRunningAppRecords } from "./running-apps";
 import { useSystemApps, systemAppFullPage } from "./system-apps";
@@ -29,7 +29,7 @@ import {
   dockPageId,
 } from "./session-app-dock";
 import { confirmClose } from "./dock-close-guard";
-import { openFullPage, returnToHostEntry } from "@prismshadow/penguin-library-workbench/web/lib/host-history";
+import { openFullPage, returnToHostEntry } from "@prismshadow/penguin-library-workbench/web/host-history";
 
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { getSession } from "../api/endpoints";

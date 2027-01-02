@@ -32,7 +32,7 @@ import {
 } from "@prismshadow/penguin-ui";
 
 import { formatMoney, formatMoneyAxis, type Currency } from "@prismshadow/penguin-web/internal";
-import { bucketAxisLabel, bucketFullLabel } from "../lib/usage-controls";
+import { bucketAxisLabel, bucketFullLabel } from "./usage-controls";
 import { Empty } from "./usage-charts";
 
 /**

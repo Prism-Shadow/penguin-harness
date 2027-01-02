@@ -20,21 +20,8 @@ import {
   effectivePricing,
   providerInfo,
 } from "@prismshadow/penguin-server/model-catalog";
-import {
-  cardPriceSlot,
-  discountedPrice,
-  groupModelRows,
-  hasConfiguredKey,
-  isFreeModel,
-  matchesQuery,
-  orderModelsLikeLibrary,
-  peakWindows,
-  promotedPricing,
-  turnPricing,
-  visibleChatModels,
-  type ModelCredentialRowLike,
-  type ModelRowLike,
-} from "@prismshadow/penguin-library-model/web/lib/model-grouping";
+import { groupModelRows, hasConfiguredKey, matchesQuery, orderModelsLikeLibrary, visibleChatModels, type ModelCredentialRowLike, type ModelRowLike } from "@prismshadow/penguin-library-model/web/model-grouping";
+import { cardPriceSlot, discountedPrice, isFreeModel, peakWindows, promotedPricing, turnPricing } from "@prismshadow/penguin-library-model/web/model-pricing";
 
 import { zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";

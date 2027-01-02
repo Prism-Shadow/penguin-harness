@@ -130,10 +130,11 @@ import {
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, cardBodyClick, useDocumentTitle, useProject, useAuth, useLocale, USD_TO_CNY, useTheme, Currency, humanizeTokens, useUpdateBadges, dismissTodo, refreshProjectTodos, useToolBindings, toastFailure, toldFailure, toldNode } from "@prismshadow/penguin-web/internal";
 import { ApiError, apiErrorText, formatDateTime, toneInk, toastApiError, failureNode } from "@prismshadow/penguin-web-plugin";
-import { allGroupKeys, discountedPrice, fractionOff, groupModelRows, isFreeModel, pickModalityPrices, sameModelRef, userProviderInfo } from "../lib/model-grouping";
-import { commitModelGroupOrder, loadModelGroupOrder, saveModelGroupOrder } from "../lib/model-group-order";
-import { TAG_TONE, inUseTag, modelTags } from "../lib/model-tags";
-import { notifyModelsChanged, requestDefaultModels } from "../lib/default-models-request";
+import { allGroupKeys, groupModelRows, sameModelRef, userProviderInfo } from "../model-grouping";
+import { discountedPrice, fractionOff, isFreeModel, pickModalityPrices } from "../model-pricing";
+import { commitModelGroupOrder, loadModelGroupOrder, saveModelGroupOrder } from "../model-group-order";
+import { TAG_TONE, inUseTag, modelTags } from "../model-tags";
+import { notifyModelsChanged, requestDefaultModels } from "./default-models-request";
 import { AiCreateModal, AiCreateButtons } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { clearDraftModelRef } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import { dispatchChatDefaultsChanged } from "@prismshadow/penguin-library-session/web/chat/chat-defaults-event";

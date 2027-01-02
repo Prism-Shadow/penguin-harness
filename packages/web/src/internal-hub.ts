@@ -60,12 +60,8 @@ export {
   thinkingOnOffNames,
   trailingCompaction,
 } from "@prismshadow/penguin-library-model/web";
-export {
-  defaultChatModel,
-  hasConfiguredKey,
-  sameModelRef,
-  turnPricing,
-} from "@prismshadow/penguin-library-model/web/lib/model-grouping";
+export { defaultChatModel, hasConfiguredKey, sameModelRef } from "@prismshadow/penguin-library-model/web/model-grouping";
+export { turnPricing } from "@prismshadow/penguin-library-model/web/model-pricing";
 export type {
   StagedThinkingSwitch,
   ThinkingRow,

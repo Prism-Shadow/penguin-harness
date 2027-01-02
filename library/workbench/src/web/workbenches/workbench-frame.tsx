@@ -23,11 +23,11 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { documentLangFor, useLocale, useTheme, useFrameAudio } from "@prismshadow/penguin-web/internal";
-import { forwardFrameKeys, PAGE_FRAME_SANDBOX, readDocumentTheme, themeWorkbenchFrame } from "../lib/workbench-theme";
-import { FILL_APP_MESSAGE, workbenchUiUrl, type WorkbenchTab } from "../lib/workbench-tabs";
-import { stampFrameContext } from "../lib/frame-context";
-import { useFrameLocation, type FrameLocation } from "../lib/frame-location";
-import { locatedAppKey } from "../lib/app-center-path";
+import { forwardFrameKeys, PAGE_FRAME_SANDBOX, readDocumentTheme, themeWorkbenchFrame } from "../workbench-theme";
+import { FILL_APP_MESSAGE, workbenchUiUrl, type WorkbenchTab } from "../workbench-tabs";
+import { stampFrameContext } from "../frame-context";
+import { useFrameLocation, type FrameLocation } from "../frame-location";
+import { locatedAppKey } from "../app-center-path";
 import { WorkbenchModelPicker } from "./workbench-model-picker";
 
 /** How long a page that never finishes loading stays hidden before it is shown as it is. */

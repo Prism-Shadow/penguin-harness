@@ -9,7 +9,7 @@
 import { modelCalledKeyless, modelEnvironment, providerInfo } from "../../model-catalog/index";
 import type { ModelEnvironment } from "../../model-catalog/index";
 import type { ProviderConnectionShape } from "@prismshadow/penguin-core/model-connection";
-import { PROTOCOL_CLIENT_TYPES, type ProtocolClientType } from "../lib/protocol-client-types";
+import { PROTOCOL_CLIENT_TYPES, type ProtocolClientType } from "./protocol-client-types";
 
 export { PROTOCOL_CLIENT_TYPES, type ProtocolClientType };
 

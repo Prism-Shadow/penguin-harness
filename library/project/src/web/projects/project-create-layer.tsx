@@ -5,7 +5,7 @@
  */
 import { useLocation, useNavigate } from "react-router";
 import { useProject } from "@prismshadow/penguin-web/internal";
-import { PROJECT_CREATE_PARAM } from "../lib/project-create-location";
+import { PROJECT_CREATE_PARAM } from "./project-create-location";
 import { CreateProjectDialog } from "./project-dialogs/create-project-dialog";
 
 export function ProjectCreateLayer() {
