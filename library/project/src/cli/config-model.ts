@@ -4,21 +4,12 @@
  * file through core's model/group operations.
  */
 import type { Command } from "commander";
+import type { ModelPricing, ModelRef } from "@prismshadow/penguin-core";
 import {
-  DEFAULT_PROJECT_ID,
-  type ModelPricing,
-  type ModelRef,
-  addModel,
   effectiveConnection,
-  formatModelRef,
-  getModel,
-  loadProjectConfig,
   providerConnectionShape,
-  removeModel,
-  setDefaultModel,
-  setProviderConnection,
-  setVisionModel,
-} from "@prismshadow/penguin-core";
+} from "@prismshadow/penguin-core/model-connection";
+import { DEFAULT_PROJECT_ID } from "@prismshadow/penguin-core/runtime-env";
 import { fastModeProtocol } from "@prismshadow/penguin-library-model/model-catalog/client-protocols";
 import {
   fixedClientType,
@@ -54,7 +45,11 @@ function parseFloatArg(value: string): number {
   return n;
 }
 
-/** The model subcommands of `penguin config`, registered under the given `model` node. */
+/**
+ * The model subcommands of `penguin config`, registered under the given `model` node. Each action
+ * loads the SDK it writes the config with first; registering, which every help page does, loads
+ * none.
+ */
 export function registerConfigModelCommand(model: Command, t: ConfigMessages): void {
   model
     .command("add")
@@ -87,6 +82,8 @@ export function registerConfigModelCommand(model: Command, t: ConfigMessages): v
         await addGroupConnection(opts, t);
         return;
       }
+      const { addModel, formatModelRef, getModel, loadProjectConfig } =
+        await import("@prismshadow/penguin-core");
       // Output cap: parseIntArg already rejects non-numbers; 0/negative must not reach the config either.
       const maxTokens: number | undefined = opts.maxTokens;
       if (maxTokens !== undefined && maxTokens <= 0) {
@@ -232,6 +229,7 @@ export function registerConfigModelCommand(model: Command, t: ConfigMessages): v
     .option("--project-id <id>", t.common.projectId, DEFAULT_PROJECT_ID)
     .option("--root <dir>", t.common.root)
     .action(async (opts) => {
+      const { formatModelRef, setDefaultModel } = await import("@prismshadow/penguin-core");
       const root = await resolveProjectRoot(opts.root);
       // --model-id takes the upstream id, paired with the required --provider as a
       // reference (no concatenation, no fuzzy matching); setDefaultModel raises an error
@@ -254,6 +252,7 @@ export function registerConfigModelCommand(model: Command, t: ConfigMessages): v
     .option("--project-id <id>", t.common.projectId, DEFAULT_PROJECT_ID)
     .option("--root <dir>", t.common.root)
     .action(async (opts) => {
+      const { formatModelRef, setVisionModel } = await import("@prismshadow/penguin-core");
       const root = await resolveProjectRoot(opts.root);
       // Paired reference semantics match `model default`; existence and vision=false semantics validation is handled by setVisionModel.
       const ref: ModelRef = { provider: opts.provider, model_id: opts.modelId };
@@ -272,6 +271,7 @@ export function registerConfigModelCommand(model: Command, t: ConfigMessages): v
     .option("--project-id <id>", t.common.projectId, DEFAULT_PROJECT_ID)
     .option("--root <dir>", t.common.root)
     .action(async (opts) => {
+      const { loadProjectConfig } = await import("@prismshadow/penguin-core");
       const root = await resolveProjectRoot(opts.root);
       const cfg = await loadProjectConfig(root, opts.projectId);
       // The groups' stored connections first, since the models' (provider) values come from
@@ -305,6 +305,8 @@ export function registerConfigModelCommand(model: Command, t: ConfigMessages): v
         await removeGroupConnection(opts, t);
         return;
       }
+      const { formatModelRef, getModel, loadProjectConfig, removeModel, setProviderConnection } =
+        await import("@prismshadow/penguin-core");
       const root = await resolveProjectRoot(opts.root);
       // Paired reference semantics match `model default` / `model vision`. removeModel is
       // idempotent, so whether a missing entry is worth reporting is decided here — same

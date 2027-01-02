@@ -5,7 +5,10 @@ import { sameEndpoint } from "../state/model-connection.js";
 
 export { listSupportedModels, type SupportedModel };
 
-const registry: SupportedModel[] = listSupportedModels();
+let cachedRegistry: SupportedModel[] | undefined;
+function getRegistry(): SupportedModel[] {
+  return (cachedRegistry ??= listSupportedModels());
+}
 
 /** The client a request to this model goes through, or undefined where nothing routes it. */
 export function modelClientFor(modelId: string, clientType?: string): string | undefined {
@@ -30,7 +33,7 @@ export function registryModel(
   const endpoint =
     baseUrl || (credentials && process.env[credentials.baseUrlEnv]) || credentials?.defaultBaseUrl;
   if (endpoint === undefined) return undefined;
-  return registry.find(
+  return getRegistry().find(
     (r) => r.model === modelId && r.client === client && sameEndpoint(r.base_url, endpoint),
   );
 }

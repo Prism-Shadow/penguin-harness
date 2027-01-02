@@ -15,7 +15,7 @@
  * the prompt owns the screen then.
  */
 import type { AmspRecord, ApprovalDecision, ToolCallPayload } from "@prismshadow/penguin-core";
-import { isPartialPayload } from "@prismshadow/penguin-core";
+import { isPartialPayload } from "@prismshadow/amsp/records";
 
 import type { MessagesResponse, SessionStatus } from "@prismshadow/penguin-server/api";
 import type { ServerClient, Messages } from "@prismshadow/penguin-server/cli";

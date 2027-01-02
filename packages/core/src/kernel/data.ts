@@ -13,7 +13,7 @@
  * and tuples elementwise, unions member-wise), and only LEAF string expressions —
  * primitives, literals, literal unions — go to arktype.
  */
-import { type } from "arktype";
+import { loadArktype } from "./arktype-lazy.js";
 import type { Json } from "./json.js";
 import { isJsonObject } from "./json.js";
 
@@ -176,6 +176,7 @@ function leafExtends(a: string, b: string): boolean {
   }
   let fits: boolean;
   try {
+    const { type } = loadArktype();
     fits = type.raw(a).extends(type.raw(b));
   } catch {
     fits = a === b;

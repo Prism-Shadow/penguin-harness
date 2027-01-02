@@ -19,12 +19,13 @@
  * a child is created. The booter orders it so; the check refuses the requirement here,
  * before any code runs, rather than letting it surface as a dependency cycle at boot.
  */
-import { type } from "arktype";
+import { loadArktype } from "./arktype-lazy.js";
 import type { Json } from "./json.js";
-import type { IfaceDecl, TableLike } from "./sig.js";
+import type { IfaceDecl, SlotDecl, TableLike } from "./sig.js";
 import { satisfies, tableOf } from "./sig.js";
 import type { Manifest } from "./manifest.js";
 import { formatIfaceKey, ifaceKey, splitSlotKey } from "./manifest.js";
+import { canFastValidate, validateDataDef } from "./validate-data.js";
 
 /** A manifest and its children, as the tree is declared. */
 export interface ManifestNode {
@@ -126,17 +127,55 @@ export function checkTree(
     for (const u of unknown) problems.push({ path: m.path, kind: "unknown-iface", ...u });
     provides[m.manifest.name] = byAlias;
   }
+  // Exact-declaration index: when a unique requirable provider declares the exact same
+  // table entry (`decl === required`), it wins without scanning every other module's shape.
+  const providersByDecl = new Map<IfaceDecl, string[]>();
+  for (const [from, offered] of Object.entries(provides)) {
+    const seen = new Set<IfaceDecl>();
+    for (const decl of Object.values(offered)) {
+      if (seen.has(decl)) continue;
+      seen.add(decl);
+      let list = providersByDecl.get(decl);
+      if (list === undefined) {
+        list = [];
+        providersByDecl.set(decl, list);
+      }
+      list.push(from);
+    }
+  }
+  const slotSchemaCache = new Map<SlotDecl, SlotValidator>();
+  const resolvedTable = tableOf(table);
   const ids = new Map<string, string>();
   for (const m of byName.values()) {
     const mf = m.manifest;
     for (const [alias, need] of Object.entries(mf.requires)) {
-      const required = tableOf(table).ifaces[ifaceKey(mf.name, need.iface)];
+      const required = resolvedTable.ifaces[ifaceKey(mf.name, need.iface)];
       if (required === undefined) {
         problems.push({ path: m.path, kind: "unknown-iface", alias, ref: need.iface });
         continue;
       }
       const requirable = (from: string) =>
         (m.visible.has(from) && !m.ancestors.has(from)) || from in published;
+      // Fast path: check exact declarations first. A unique exact declarer always wins
+      // (`declared.length === 1`), avoiding an O(candidates * interfaces) structural scan.
+      if (need.from !== undefined) {
+        if (requirable(need.from)) {
+          const offered = provides[need.from];
+          if (offered !== undefined && Object.values(offered).includes(required)) continue;
+        }
+      } else {
+        const exactProviders = providersByDecl.get(required);
+        if (exactProviders !== undefined) {
+          let exactCount = 0;
+          for (const from of exactProviders) {
+            if (from !== mf.name && requirable(from)) {
+              exactCount += 1;
+              if (exactCount > 1) break;
+            }
+          }
+          if (exactCount === 1) continue;
+        }
+      }
       const candidates =
         need.from !== undefined
           ? [need.from]
@@ -154,7 +193,7 @@ export function checkTree(
         if (offered === undefined) continue;
         let satisfied = false;
         for (const decl of Object.values(offered)) {
-          const gaps = satisfies(decl, required, table);
+          const gaps = satisfies(decl, required, resolvedTable);
           if (gaps.length === 0) {
             satisfied = true;
             if (decl === required) declared.push(from);
@@ -212,18 +251,21 @@ export function checkTree(
         problems.push({ path: m.path, kind: "no-such-slot", slotKey });
         continue;
       }
-      let schema: ((v: unknown) => unknown) | null = null;
-      try {
-        schema = slotSchema(inlineRefs(slot.data, tableOf(table).types));
-      } catch (err) {
-        problems.push({
-          path: m.path,
-          kind: "bad-contribution",
-          slotKey,
-          id: "*",
-          why: `slot schema is not an arktype definition: ${err instanceof Error ? err.message : String(err)}`,
-        });
-        continue;
+      let schema: SlotValidator | null = slotSchemaCache.get(slot) ?? null;
+      if (schema === null) {
+        try {
+          schema = slotSchema(inlineRefs(slot.data, resolvedTable.types));
+          slotSchemaCache.set(slot, schema);
+        } catch (err) {
+          problems.push({
+            path: m.path,
+            kind: "bad-contribution",
+            slotKey,
+            id: "*",
+            why: `slot schema is not an arktype definition: ${err instanceof Error ? err.message : String(err)}`,
+          });
+          continue;
+        }
       }
       for (const entry of entries) {
         const other = ids.get(entry.id);
@@ -233,14 +275,14 @@ export function checkTree(
           ids.set(entry.id, m.path);
         }
         const { id: _id, ...data } = entry;
-        const out = schema(data);
-        if (out instanceof type.errors) {
+        const why = schema(data);
+        if (why !== null) {
           problems.push({
             path: m.path,
             kind: "bad-contribution",
             slotKey,
             id: entry.id,
-            why: out.summary,
+            why,
           });
         }
       }
@@ -249,21 +291,33 @@ export function checkTree(
   return { problems, provides };
 }
 
-/**
- * A slot's contribution schema, parsed once per definition. arktype files every parse in a
- * registry that lives as long as the process and never shrinks, and every boot checks every
- * contribution: parsed afresh, each boot grew it (see leafExtends in ./data.ts).
- */
-const slotSchemas = new Map<string, (v: unknown) => unknown>();
+/** Validator returning `null` on success or a diagnostic summary string on failure. */
+type SlotValidator = (v: unknown) => string | null;
 
-function slotSchema(def: Json): (v: unknown) => unknown {
+/**
+ * A slot's contribution validator, cached once per definition. Standard structural definitions
+ * run through {@link validateDataDef} with zero `arktype` overhead; arktype-specific expressions
+ * fall back to `arktype` lazily and cache the compiled schema so its global registry never grows.
+ */
+const slotSchemas = new Map<string, SlotValidator>();
+
+function slotSchema(def: Json): SlotValidator {
   const key = JSON.stringify(def);
-  let schema = slotSchemas.get(key);
-  if (schema === undefined) {
-    schema = type.raw(def).onUndeclaredKey("reject");
-    slotSchemas.set(key, schema);
+  let validator = slotSchemas.get(key);
+  if (validator === undefined) {
+    if (canFastValidate(def)) {
+      validator = (v) => validateDataDef(def, v);
+    } else {
+      const { type } = loadArktype();
+      const compiled = type.raw(def).onUndeclaredKey("reject");
+      validator = (v) => {
+        const out = compiled(v);
+        return out instanceof type.errors ? out.summary : null;
+      };
+    }
+    slotSchemas.set(key, validator);
   }
-  return schema;
+  return validator;
 }
 
 /** A definition with its `$ref`s substituted, for arktype (which knows no references); a cycle stays a reference and parses as `unknown`. */

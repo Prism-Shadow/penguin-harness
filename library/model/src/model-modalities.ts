@@ -25,7 +25,10 @@ export interface ModelModalities {
   audioTranscription?: boolean;
 }
 
-const registry = listSupportedModels();
+let cachedRegistry: SupportedModel[] | undefined;
+function getRegistry(): SupportedModel[] {
+  return (cachedRegistry ??= listSupportedModels());
+}
 
 /** Only a registered relay inherits the official Gemini modalities. */
 function registeredModalities(modelId: string, client: string, baseUrl?: string) {
@@ -33,7 +36,8 @@ function registeredModalities(modelId: string, client: string, baseUrl?: string)
   let chat: SupportedModel | undefined = exact;
   if (exact?.client === "mmsp" && sameEndpoint(exact.base_url, PENGUIN_GO_BASE_URL)) {
     chat =
-      registry.find((row) => row.model === modelId && row.client === "google-official") ?? exact;
+      getRegistry().find((row) => row.model === modelId && row.client === "google-official") ??
+      exact;
   } else if (!exact && client === "google-official" && baseUrl) {
     // OpenCode Go serves Interactions on the endpoint MMSP lists under Google GenAI.
     const preset = catalogEntryFor("opencode-go", modelId);
@@ -64,8 +68,8 @@ export function modelModalities(
   // Tool bindings allow forwarding servers. This fallback cannot enable chat audio.
   const listed =
     chat ??
-    registry.find((row) => row.model === modelId && row.client === client) ??
-    (client === "mmsp" ? registry.find((row) => row.model === modelId) : undefined);
+    getRegistry().find((row) => row.model === modelId && row.client === client) ??
+    (client === "mmsp" ? getRegistry().find((row) => row.model === modelId) : undefined);
   return {
     client,
     ...(listed && { input: [...listed.input_modalities], output: [...listed.output_modalities] }),

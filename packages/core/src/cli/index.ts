@@ -5,7 +5,7 @@
  * A command is ONE contribution of a `@Component` (or `@Module`) class: the
  * `contributes` entry is its data half (the key and the one-line summary), and the
  * `@Bind(entry.id)` field is its code half — the same class shape the sandbox backends
- * are written with. Two hosts collect such contributions, each in its own module tree:
+ * are written with. Two hosts collect such contributions, each in its own process:
  *
  *   - The CLI's own commands are contributions to the CLI's `CliCommandsModule.commands`
  *     slot. The CLI bundle is the one that starts the server (a push carries it), so what
@@ -23,8 +23,10 @@
 import type { Opaque } from "../kernel/markers.js";
 import type { JsonObject } from "../kernel/json.js";
 
-/** A shipped plugin's commands, booted by the CLI from the plugin's `./cli` export (module.ts). */
+/** A shipped plugin's commands, which the CLI takes from the plugin's `./cli` export (module.ts). */
 export type * from "./module.js";
+/** How a host that runs commands in its own process collects them (contributed.ts). */
+export { contributedCommands, type ContributedCommand } from "./contributed.js";
 
 /** A command's one-line summary, one per language — what help prints. */
 export interface CliCommandSummary {

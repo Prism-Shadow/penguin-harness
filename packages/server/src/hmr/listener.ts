@@ -81,10 +81,11 @@ function listenOnAddress(
   current: () => PlatformFetchTarget | undefined,
   tlsOptions?: HttpsServerOptions,
   authorize?: SysAuthorizer,
+  fastUi?: (request: Request) => Promise<Response | null>,
 ): HttpServer {
   const server = serveHttp({
     // `env` carries the Node request: app.ts sets an event stream's idle timeout on its socket.
-    fetch: (request, env) => {
+    fetch: async (request, env) => {
       if (authorize !== undefined) {
         const check = authorize({
           origin: request.headers.get("origin"),
@@ -100,7 +101,13 @@ function listenOnAddress(
         delete (env as HttpBindings).incoming.headers[BOOTSTRAP_HEADER];
         request.headers.delete(BOOTSTRAP_HEADER);
       }
-      return current()?.fetch(request, env as HttpBindings) ?? startingResponse();
+      const live = current();
+      if (live !== undefined) return live.fetch(request, env as HttpBindings);
+      if (fastUi !== undefined) {
+        const early = await fastUi(request);
+        if (early !== null) return early;
+      }
+      return startingResponse();
     },
     hostname: address.host,
     port: address.port,
@@ -162,8 +169,15 @@ async function bindIpv6Companion(
   current: () => PlatformFetchTarget | undefined,
   tlsOptions?: HttpsServerOptions,
   authorize?: SysAuthorizer,
+  fastUi?: (request: Request) => Promise<Response | null>,
 ): Promise<HttpServer | null> {
-  const companion = listenOnAddress({ host: "::1", port }, current, tlsOptions, authorize);
+  const companion = listenOnAddress(
+    { host: "::1", port },
+    current,
+    tlsOptions,
+    authorize,
+    fastUi,
+  );
   const bound = await new Promise<boolean>((resolve) => {
     const onError = (err: NodeJS.ErrnoException) => {
       companion.off("listening", onListening);
@@ -190,6 +204,7 @@ export async function bindServer(
     root: string;
     tls?: HttpsServerOptions;
     authorize?: SysAuthorizer;
+    fastUi?: (request: Request) => Promise<Response | null>;
   },
 ): Promise<BoundServer> {
   const claim = await acquireRootOwner(options.root);
@@ -201,13 +216,25 @@ export async function bindServer(
   const listeners: HttpServer[] = [];
   let port: number;
   try {
-    const primary = listenOnAddress(options, current, options.tls, options.authorize);
+    const primary = listenOnAddress(
+      options,
+      current,
+      options.tls,
+      options.authorize,
+      options.fastUi,
+    );
     await once(primary, "listening");
     listeners.push(primary);
     port = (primary.address() as AddressInfo).port;
     owner.publish({ pid: process.pid, port, startedAt: new Date().toISOString() });
     if (options.host === "127.0.0.1" || options.host === "localhost") {
-      const companion = await bindIpv6Companion(port, current, options.tls, options.authorize);
+      const companion = await bindIpv6Companion(
+        port,
+        current,
+        options.tls,
+        options.authorize,
+        options.fastUi,
+      );
       if (companion !== null) listeners.push(companion);
     }
   } catch (error) {

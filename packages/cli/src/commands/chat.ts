@@ -50,7 +50,7 @@ import type {
   ThinkingLevelName,
   ToolCallPayload,
 } from "@prismshadow/penguin-core";
-import { buildInfo } from "@prismshadow/penguin-core";
+import { buildInfo } from "@prismshadow/penguin-core/runtime-env";
 
 import type { SessionInfo, Messages } from "@prismshadow/penguin-server/cli";
 import {
@@ -96,7 +96,7 @@ import {
 } from "../server-session.js";
 import { modelReadiness, modelReadinessNotice } from "../model-readiness.js";
 import { SessionView, type SessionViewOptions } from "../session-view.js";
-import { Bind, Component } from "@prismshadow/penguin-core/kernel";
+import { Bind, Component } from "@prismshadow/penguin-core/plugin";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
 /** The node the host located for a key, typed with this package's commander. */

@@ -299,6 +299,7 @@ export function agentRunDir(root: string, projectId: string, agentId: string): s
  * older build run on the same data root after a downgrade takes `<root>/projects` for that
  * Project's folder and writes its config and Agents into the folder holding every Project.
  */
+export { isWindowsReservedName } from "./reserved-names.js";
 export const RESERVED_PROJECT_IDS: readonly string[] = [PROJECTS_DIR_NAME];
 
 /**

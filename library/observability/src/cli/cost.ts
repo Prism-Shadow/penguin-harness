@@ -12,7 +12,7 @@
  * Docs: /docs/cli § "penguin cost".
  */
 import type { Command } from "commander";
-import { Bind, Component } from "@prismshadow/penguin-core/kernel";
+import { Bind, Component } from "@prismshadow/penguin-core/plugin";
 import type {
   CliCommandCode,
   CliCommandMessages,

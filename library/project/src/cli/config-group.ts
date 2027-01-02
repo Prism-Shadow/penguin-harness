@@ -4,14 +4,11 @@
  * connection flags, their patching, the group-id rule and the refusals both forms share are
  * defined here.
  */
+import type { ProjectConfig, ProviderConnectionPatch } from "@prismshadow/penguin-core";
 import {
-  type ProjectConfig,
-  type ProviderConnectionPatch,
   groupKeyReaches,
-  loadProjectConfig,
   providerConnectionShape,
-  setProviderConnection,
-} from "@prismshadow/penguin-core";
+} from "@prismshadow/penguin-core/model-connection";
 import {
   fixedClientType,
   fixedClientTypeRefuses,
@@ -100,6 +97,7 @@ export async function addGroupConnection(
   },
   t: ConfigMessages,
 ): Promise<void> {
+  const { loadProjectConfig, setProviderConnection } = await import("@prismshadow/penguin-core");
   const root = await resolveProjectRoot(opts.root);
   const group = String(opts.provider).trim();
   const rowOnly =
@@ -192,6 +190,7 @@ export async function removeGroupConnection(
   opts: { provider: string; projectId: string; root?: string },
   t: ConfigMessages,
 ): Promise<void> {
+  const { loadProjectConfig, setProviderConnection } = await import("@prismshadow/penguin-core");
   const root = await resolveProjectRoot(opts.root);
   const group = String(opts.provider).trim();
   const before = await loadProjectConfig(root, opts.projectId);

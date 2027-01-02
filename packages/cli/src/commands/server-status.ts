@@ -9,11 +9,10 @@
  * Docs: /docs/cli § "penguin server / penguin web".
  */
 import path from "node:path";
-import { readMachineStatus } from "@prismshadow/penguin-server/machine-status";
 import type { Command } from "commander";
 import type { Messages } from "@prismshadow/penguin-server/cli";
 import { resolveRootOption } from "@prismshadow/penguin-server/cli";
-import { Bind, Component } from "@prismshadow/penguin-core/kernel";
+import { Bind, Component } from "@prismshadow/penguin-core/plugin";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
 /** Fills in `penguin server status`, on the node the host located by the command's key. */
@@ -22,6 +21,7 @@ import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-cor
 const node = (command: CliCommandProgram): Command => command as Command;
 export function registerStatusCommand(status: Command, t: Messages): void {
   status.option("--root <dir>", t.common.root).action(async (opts: { root?: string }) => {
+    const { readMachineStatus } = await import("@prismshadow/penguin-server/machine-status");
     const root = resolveRootOption(opts.root);
     // PENGUIN_WEB_DB honored as everywhere else, or this reads an identity out of a
     // database the live server never writes to.

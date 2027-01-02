@@ -295,6 +295,281 @@ export interface IfaceCheckResult {
   uncompared: string[];
 }
 
+const label = (q: IfaceQuestion) => `${q.module}: ${q.direction}.${q.alias} '${q.key}'`;
+
+/** The questions both tables can answer, and a label for each one a side carries no copy for. */
+function comparable(
+  platform: IfaceTable,
+  consumer: IfaceTable,
+  questions: readonly IfaceQuestion[],
+): { asked: IfaceQuestion[]; uncompared: string[] } {
+  const uncompared: string[] = [];
+  const asked = questions.filter((q) => {
+    // Either side missing its copy means there is nothing to compare — and it is recorded,
+    // never answered from the other side's entry. Both are counted, so the log's tally is
+    // the number of questions that went unanswered rather than half of it.
+    if (platform.ifaces[q.key] === undefined || consumer.ifaces[q.key] === undefined) {
+      uncompared.push(label(q));
+      return false;
+    }
+    return true;
+  });
+  return { asked, uncompared };
+}
+
+/** Split a validated string type expression on a top-level infix operator (`|` or `&`). */
+function splitTopLevel(expr: string, op: "|" | "&"): string[] | null {
+  const parts: string[] = [];
+  let start = 0;
+  let depth = 0;
+  let quote: string | null = null;
+  for (let i = 0; i < expr.length; i++) {
+    const ch = expr[i]!;
+    if (quote !== null) {
+      if (ch === "\\") i++;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if (ch === "(" || ch === "[") {
+      depth++;
+    } else if (ch === ")" || ch === "]") {
+      depth--;
+    } else if (depth === 0) {
+      if (ch === op) {
+        parts.push(expr.slice(start, i).trim());
+        start = i + 1;
+      } else if (ch === "|" || ch === "&") {
+        // Mixed top-level `|` and `&`: bail out of flattening to preserve exact precedence.
+        return null;
+      }
+    }
+  }
+  if (depth !== 0 || quote !== null) return null;
+  parts.push(expr.slice(start).trim());
+  return parts;
+}
+
+/**
+ * Canonical structural fingerprint for `sameDeclarations`: sorts order-independent union/intersection
+ * arms and object/interface properties, and unfolds non-cyclic type aliases so equivalent types
+ * generated in different declaration orders match without loading the TypeScript compiler.
+ */
+class Canonicalizer {
+  private readonly stack: string[] = [];
+  private readonly memo = new Map<string, string>();
+  private cycleHit = -1;
+
+  constructor(private readonly table: IfaceTable) {}
+
+  iface(key: string): string {
+    const id = `iface:${key}`;
+    const idx = this.stack.indexOf(id);
+    if (idx !== -1) {
+      if (this.cycleHit === -1 || idx < this.cycleHit) this.cycleHit = idx;
+      return `__rec_${this.stack.length - idx}`;
+    }
+    const cached = this.memo.get(id);
+    if (cached !== undefined) return cached;
+    const decl = this.table.ifaces[key];
+    if (decl === undefined) throw new IfaceRenderError(`'${key}' is not in the table`);
+    const prevCycle = this.cycleHit;
+    this.cycleHit = -1;
+    const depth = this.stack.length;
+    this.stack.push(id);
+    const methods = Object.entries(decl.methods)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([m, sig]) => `${property(m)}:${this.sig(sig, `${key}.${m}`)}`);
+    const fields = Object.entries(decl.fields ?? {})
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([f, e]) => `${property(f)}${"maybe" in e ? "?" : ""}:${this.expr(e, `${key}.${f}`)}`);
+    this.stack.pop();
+    const result = `interface{${[...methods, ...fields].join(";")}}`;
+    const escaped = this.cycleHit !== -1 && this.cycleHit < depth;
+    if (!escaped) this.memo.set(id, result);
+    this.cycleHit =
+      prevCycle === -1
+        ? escaped
+          ? this.cycleHit
+          : -1
+        : escaped
+          ? Math.min(prevCycle, this.cycleHit)
+          : prevCycle;
+    return result;
+  }
+
+  private namedType(key: string): string {
+    const def = this.table.types[key];
+    if (def === undefined)
+      throw new IfaceRenderError(`type '${key}' is referenced but not in the table`);
+    if (typeof def === "string" && def === key.slice(key.indexOf("#") + 1)) return def;
+    const id = `type:${key}`;
+    const idx = this.stack.indexOf(id);
+    if (idx !== -1) {
+      if (this.cycleHit === -1 || idx < this.cycleHit) this.cycleHit = idx;
+      return `__rec_${this.stack.length - idx}`;
+    }
+    const cached = this.memo.get(id);
+    if (cached !== undefined) return cached;
+    const prevCycle = this.cycleHit;
+    this.cycleHit = -1;
+    const depth = this.stack.length;
+    this.stack.push(id);
+    const result = this.data(def, key);
+    this.stack.pop();
+    const escaped = this.cycleHit !== -1 && this.cycleHit < depth;
+    if (!escaped) this.memo.set(id, result);
+    this.cycleHit =
+      prevCycle === -1
+        ? escaped
+          ? this.cycleHit
+          : -1
+        : escaped
+          ? Math.min(prevCycle, this.cycleHit)
+          : prevCycle;
+    return result;
+  }
+
+  private sig(sig: Sig, where: string): string {
+    let required = sig.params.length;
+    while (required > 0 && admitsUndefined(sig.params[required - 1]!)) required--;
+    const params = sig.params.map(
+      (p, i) => `a${i}${i >= required ? "?" : ""}:${this.expr(p, where)}`,
+    );
+    return `(${params.join(",")})=>${this.expr(sig.returns, where)}`;
+  }
+
+  private unionArms(arms: string[]): string {
+    const flat: string[] = [];
+    for (const a of arms) flat.push(a);
+    const unique = [...new Set(flat)].sort();
+    return `(${unique.join("|")})`;
+  }
+
+  private expr(e: TypeExpr, where: string): string {
+    if ("data" in e) return this.data(e.data, where);
+    if ("iface" in e) return this.iface(e.iface);
+    if ("fn" in e) return `(${this.sig(e.fn, where)})`;
+    if ("promise" in e) return `Promise<${this.expr(e.promise, where)}>`;
+    if ("stream" in e)
+      return e.returns === undefined
+        ? `AsyncIterable<${this.expr(e.stream, where)}>`
+        : `AsyncGenerator<${this.expr(e.stream, where)},${this.expr(e.returns, where)}>`;
+    if ("void" in e) return "void";
+    if ("array" in e) return `Array<${this.expr(e.array, where)}>`;
+    if ("object" in e) {
+      const optional = new Set(e.optional ?? []);
+      const members = Object.entries(e.object)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([k, v]) => `${property(k)}${optional.has(k) ? "?" : ""}:${this.expr(v, where)}`);
+      return `{${members.join(";")}}`;
+    }
+    if ("map" in e) return `Map<${this.expr(e.map[0], where)},${this.expr(e.map[1], where)}>`;
+    if ("set" in e) return `Set<${this.expr(e.set, where)}>`;
+    if ("maybe" in e)
+      return this.unionArms([...this.collectExprUnion(e.maybe, where), "null", "undefined"]);
+    if ("oneOf" in e) {
+      const arms: string[] = [];
+      for (const x of e.oneOf) arms.push(...this.collectExprUnion(x, where));
+      return this.unionArms(arms);
+    }
+    if ("opaque" in e && LIB_TYPES.has(e.opaque)) return e.opaque.slice("lib#".length);
+    if ("opaque" in e) return `Opaque<${JSON.stringify(e.opaque)}>`;
+    throw new IfaceRenderError(
+      `${where}: ${JSON.stringify(e).slice(0, 120)} has no TypeScript rendering`,
+    );
+  }
+
+  private collectExprUnion(e: TypeExpr, where: string): string[] {
+    if ("oneOf" in e) return e.oneOf.flatMap((x) => this.collectExprUnion(x, where));
+    if ("maybe" in e) return [...this.collectExprUnion(e.maybe, where), "null", "undefined"];
+    if ("data" in e) return this.collectDataInfix(e.data, "|", where);
+    return [this.expr(e, where)];
+  }
+
+  private collectDataInfix(def: unknown, op: "|" | "&", where: string): string[] {
+    if (typeof def === "string") {
+      stringExpression(def, where);
+      const parts = splitTopLevel(def, op);
+      if (parts !== null && parts.length > 1) return parts;
+      return [def.trim()];
+    }
+    if (Array.isArray(def) && def.length === 3 && def[1] === op) {
+      return [
+        ...this.collectDataInfix(def[0], op, where),
+        ...this.collectDataInfix(def[2], op, where),
+      ];
+    }
+    return [this.data(def, where)];
+  }
+
+  private data(def: unknown, where: string): string {
+    if (typeof def === "string") {
+      stringExpression(def, where);
+      const union = splitTopLevel(def, "|");
+      if (union !== null && union.length > 1) return this.unionArms(union);
+      const inter = splitTopLevel(def, "&");
+      if (inter !== null && inter.length > 1) return `(${[...new Set(inter)].sort().join("&")})`;
+      return `(${def.trim()})`;
+    }
+    if (Array.isArray(def)) {
+      if (def.length === 2 && def[1] === "[]") return `Array<${this.data(def[0], where)}>`;
+      if (def.length === 3 && typeof def[1] === "string" && INFIX.has(def[1])) {
+        const op = def[1] as "|" | "&";
+        const arms = this.collectDataInfix(def, op, where);
+        return op === "|" ? this.unionArms(arms) : `(${[...new Set(arms)].sort().join("&")})`;
+      }
+      if (!def.some((x) => typeof x === "string" && OPERATORS.has(x))) {
+        return `[${def.map((x) => this.data(x, where)).join(",")}]`;
+      }
+    } else if (def !== null && typeof def === "object") {
+      const record = def as Record<string, unknown>;
+      if (typeof record["$ref"] === "string") return this.namedType(record["$ref"]);
+      const members = Object.entries(record)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([k, v]) => {
+          if (k === "[string]") return `[key:string]:${this.data(v, where)}`;
+          if (k === "+" || k === "..." || k.startsWith("[")) {
+            throw new IfaceRenderError(`${where}: object key '${k}' has no TypeScript rendering`);
+          }
+          const optional = k.endsWith("?");
+          return `${property(optional ? k.slice(0, -1) : k)}${optional ? "?" : ""}:${this.data(v, where)}`;
+        });
+      return `{${members.join(";")}}`;
+    }
+    throw new IfaceRenderError(
+      `${where}: ${JSON.stringify(def).slice(0, 120)} has no TypeScript rendering`,
+    );
+  }
+}
+
+/**
+ * What the two tables answer by themselves, or null when the compiler has to: a type is assignable
+ * to itself, so interfaces both sides declare in structurally identical form — up to union/intersection
+ * order, property order, and alias unfolding — fit in either direction. That is every plugin built
+ * with this platform, and a server that asks this first never loads the compiler for them.
+ */
+export function sameDeclarations(
+  platform: IfaceTable,
+  consumer: IfaceTable,
+  questions: readonly IfaceQuestion[],
+): IfaceCheckResult | null {
+  const { asked, uncompared } = comparable(platform, consumer, questions);
+  if (asked.length === 0) return { problems: [], uncompared };
+  const keys = [...new Set(asked.map((q) => q.key))].sort();
+  try {
+    const ours = new Canonicalizer(platform);
+    const theirs = new Canonicalizer(consumer);
+    for (const key of keys) {
+      if (ours.iface(key) !== theirs.iface(key)) return null;
+    }
+  } catch {
+    return null; // An expression with no rendering: checkIfaces says whose it is.
+  }
+  return { problems: [], uncompared };
+}
+
 /**
  * Answers every question with the compiler. A question about an interface this platform
  * does not declare is not one for here (the tree check names it). One the consumer's table
@@ -312,20 +587,9 @@ export function checkIfaces(
   fitting?: Set<string>,
 ): IfaceCheckResult {
   const problems: string[] = [];
-  const uncompared: string[] = [];
-  const label = (q: IfaceQuestion) => `${q.module}: ${q.direction}.${q.alias} '${q.key}'`;
   const base = path.join(os.tmpdir(), "penguin-iface-check");
   const files = new Map<string, string>();
-  const asked = questions.filter((q) => {
-    // Either side missing its copy means there is nothing to compare — and it is recorded,
-    // never answered from the other side's entry. Both are counted, so the log's tally is
-    // the number of questions that went unanswered rather than half of it.
-    if (platform.ifaces[q.key] === undefined || consumer.ifaces[q.key] === undefined) {
-      uncompared.push(label(q));
-      return false;
-    }
-    return true;
-  });
+  const { asked, uncompared } = comparable(platform, consumer, questions);
   if (asked.length === 0) return { problems, uncompared };
 
   const keys = [...new Set(asked.map((q) => q.key))];

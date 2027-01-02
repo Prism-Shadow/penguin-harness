@@ -32,7 +32,8 @@ import { isAgentImport, MAX_PACKAGE_BYTES } from "@prismshadow/penguin-library-a
 import type { DatabaseSync } from "node:sqlite";
 import type { Instance, ModuleTree } from "@prismshadow/penguin-core/kernel";
 import type { ServerConfig } from "./config.js";
-import { applyProxySettings, mergedNoProxy } from "./net/proxy.js";
+import { mergedNoProxy } from "@prismshadow/penguin-library-platform/agent-env";
+import { applyProxySettingsLazy } from "./net/proxy-lazy.js";
 import {
   HMR_INTERFACES,
   HMR_INTERFACES_RESOURCE_ID,
@@ -341,7 +342,7 @@ export async function bootAppDeps(
     unregisters.push(activeHmr.resources.register(HMR_DB_RESOURCE_ID, db));
     unregisters.push(activeHmr.resources.register(HMR_AUTH_STATE_RESOURCE_ID, authState));
     unregisters.push(activeHmr.resources.register(HMR_CHANNELS_RESOURCE_ID, activeChannels));
-    unregisters.push(activeHmr.resources.register(HMR_PROXY_RESOURCE_ID, applyProxySettings));
+    unregisters.push(activeHmr.resources.register(HMR_PROXY_RESOURCE_ID, applyProxySettingsLazy));
     unregisters.push(activeHmr.resources.register(HMR_HOST_RESOURCE_ID, activeHmr));
     unregisters.push(activeHmr.resources.register(HMR_CONTROL_RESOURCE_ID, ctl));
     unregisters.push(activeHmr.resources.register(HMR_OVERRIDES_RESOURCE_ID, replacements));

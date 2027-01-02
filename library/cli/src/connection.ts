@@ -22,7 +22,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { resolveRoot } from "@prismshadow/penguin-core";
+import { resolveRoot } from "@prismshadow/penguin-core/runtime-env";
 import { liveServerLock } from "./server-lock.js";
 import type { ClientMessages } from "./messages.js";
 
@@ -123,6 +123,8 @@ export async function autoStartServer(
   child.unref();
 
   const deadline = Date.now() + (opts.timeoutMs ?? 20_000);
+  // Asked often: the person is waiting, and each time costs one read of a small file, with a
+  // connection to a port of this machine once a lock names one.
   for (;;) {
     const lock = await liveServerLock(root);
     if (lock !== null) return { port: lock.port, logPath };
@@ -132,7 +134,7 @@ export async function autoStartServer(
       throw new Error(t.client.autoStartFailed(logPath));
     }
     if (Date.now() >= deadline) throw new Error(t.client.autoStartFailed(logPath));
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }
 

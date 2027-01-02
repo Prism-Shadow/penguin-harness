@@ -9,9 +9,10 @@
  *
  * It lives in the server package because that is where the harness.json format is owned
  * (see ./hmr/manifest.ts), and is exported as its own entry point so the CLI can reach it
- * without pulling in a server: the module graph here is core plus a `node:fs` read.
+ * without pulling in a server: the module graph here is core's runtime-env leaf plus a
+ * `node:fs` read.
  */
-import { buildInfo } from "@prismshadow/penguin-core";
+import { buildInfo } from "@prismshadow/penguin-core/runtime-env";
 import type { VersionReport } from "@prismshadow/penguin-core";
 import { readHarnessInfo, readManifest } from "./hmr/manifest.js";
 

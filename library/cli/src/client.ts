@@ -50,7 +50,7 @@ const STARTING_TEXT = "penguin-server is starting";
 export const STARTING_WAIT_MS = 120_000;
 
 /** How often a request waiting out a starting server asks again. */
-const STARTING_POLL_MS = 250;
+const STARTING_POLL_MS = 100;
 
 /** Whether `res` is a starting server's 503 (read from a clone: the caller keeps the body). */
 async function isStarting(res: Response): Promise<boolean> {

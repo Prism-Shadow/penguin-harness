@@ -11,14 +11,9 @@ import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { zipSync } from "fflate";
-import {
-  agentStateDir,
-  formatTraceFileName,
-  loadAgentVault,
-  parseTraceLines,
-  tracesDir,
-  workbenchesDir,
-} from "@prismshadow/penguin-core";
+import { loadAgentVault } from "@prismshadow/penguin-core/agent-vault";
+import { agentStateDir, tracesDir, workbenchesDir } from "@prismshadow/penguin-core/paths";
+import { formatTraceFileName, parseTraceLines } from "@prismshadow/penguin-core/trace";
 import type { AgentArchiveQuery } from "./types.js";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";

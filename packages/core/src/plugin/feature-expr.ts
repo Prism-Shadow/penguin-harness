@@ -59,7 +59,10 @@ const Ident = createToken({
 });
 
 const allTokens = [WhiteSpace, AndOp, OrOp, NotOp, LParen, RParen, PartitionAtom, Ident];
-const featureLexer = new Lexer(allTokens, { ensureOptimizations: false });
+let cachedFeatureLexer: Lexer | null = null;
+function getFeatureLexer(): Lexer {
+  return (cachedFeatureLexer ??= new Lexer(allTokens, { ensureOptimizations: false }));
+}
 
 class FeatureExprParser extends EmbeddedActionsParser {
   private nodeCount = 0;
@@ -185,7 +188,10 @@ class FeatureExprParser extends EmbeddedActionsParser {
   });
 }
 
-const parser = new FeatureExprParser();
+let cachedParser: FeatureExprParser | null = null;
+function getFeatureParser(): FeatureExprParser {
+  return (cachedParser ??= new FeatureExprParser());
+}
 
 function parseSingleExpr(source: string): FeatureExpr {
   if (source.length === 0 || source.trim().length === 0) {
@@ -198,12 +204,13 @@ function parseSingleExpr(source: string): FeatureExpr {
     );
   }
 
-  const lexResult = featureLexer.tokenize(source);
+  const lexResult = getFeatureLexer().tokenize(source);
   if (lexResult.errors.length > 0) {
     const first = lexResult.errors[0]!;
     throw new FeatureExprError(first.message, first.column ?? first.offset + 1);
   }
 
+  const parser = getFeatureParser();
   parser.resetLimits();
   parser.input = lexResult.tokens;
   const ast = parser.expr();

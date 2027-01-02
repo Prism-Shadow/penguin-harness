@@ -53,6 +53,22 @@
       "types": "./dist/state/pricing-table.d.ts",
       "import": "./dist/state/pricing-table.js"
     },
+    "./project-config": {
+      "types": "./dist/state/project-config.d.ts",
+      "import": "./dist/state/project-config.js"
+    },
+    "./paths": {
+      "types": "./dist/state/paths.d.ts",
+      "import": "./dist/state/paths.js"
+    },
+    "./agent-vault": {
+      "types": "./dist/state/agent-vault.d.ts",
+      "import": "./dist/state/agent-vault.js"
+    },
+    "./trace": {
+      "types": "./dist/trace/index.d.ts",
+      "import": "./dist/trace/index.js"
+    },
     "./kernel": {
       "types": "./dist/kernel/index.d.ts",
       "import": "./dist/kernel/index.js",

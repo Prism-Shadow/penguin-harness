@@ -17,6 +17,7 @@ import { openExistingDatabase } from "@prismshadow/penguin-library-db";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import { loopbackHostRoles } from "@prismshadow/penguin-library-platform/preview-token";
+import type { DefaultModelClient } from "@prismshadow/penguin-library-project/default-model-client";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { bootAppDeps, createApp, type ServerBoot } from "./app.js";
@@ -26,9 +27,12 @@ import type { BoundServer } from "./hmr/listener.js";
 import { liveNode } from "./hmr/live-node.js";
 import {
   CORE_APP_PLUGIN,
+  DEFER_DOCS_SYNC_RESOURCE_ID,
   packagedPlatform,
   platformImpl,
   readAppPluginNames,
+  ROOT_LAYOUT_MIGRATED_RESOURCE_ID,
+  type DeferDocsSyncGate,
   type PlatformApi,
   type ServerHmrHost,
 } from "./hmr/platform.js";
@@ -38,8 +42,8 @@ import { openRelease, type HomeRelease } from "@prismshadow/penguin-library-plug
 import { attachUpgradeSeam, platformUpgradeDeps } from "./hmr/upgrade-seam.js";
 import { clearInitialAdminPassword, renderFirstLoginNotice } from "./initial-password.js";
 import { migrateDataRoot as migrateRootLayout } from "./layout/migrate-data-root.js";
-import { applyProxySettings, installGlobalProxyDispatcher } from "./net/proxy.js";
-import { docsSyncSettled } from "./services/docs-sync.js";
+import { applyProxySettingsAsync, installGlobalProxyDispatcherLazy } from "./net/proxy-lazy.js";
+import { docsSyncSettled, type DocsSync } from "./services/docs-sync.js";
 import type { StartProgress } from "./start-progress.js";
 
 /** Exit code for a data root whose layout migration stopped (layout/migrate-data-root.ts). */
@@ -84,6 +88,7 @@ class PenguinProduct {
   private auth: (() => Auth) | undefined;
   private release?: HomeRelease;
   private activeStartup: Promise<void> | undefined;
+  private readonly docsSyncGate: DeferDocsSyncGate = { deferred: true };
 
   constructor(
     private readonly server: BoundServer,
@@ -94,7 +99,7 @@ class PenguinProduct {
   async start(): Promise<void> {
     if (this.signals.isShuttingDown()) return;
     this.signals.setShutdown((signal, exitCode) => this.shutdown(signal, exitCode));
-    installGlobalProxyDispatcher();
+    await installGlobalProxyDispatcherLazy();
     this.config = resolveServerConfig();
     this.config.port = this.server.port;
     this.reportListening();
@@ -121,6 +126,9 @@ class PenguinProduct {
       await this.printFirstLoginNotice();
       if (this.signals.isShuttingDown()) return;
       this.announce();
+      this.docsSyncGate.deferred = false;
+      void this.syncDocs();
+      void this.loadDefaultModelClient();
     } catch (err) {
       if (!this.signals.isShuttingDown()) {
         await this.server.close(() => this.teardown()).catch(() => {});
@@ -163,6 +171,8 @@ class PenguinProduct {
       update ? { ...packagedPlatform, impl } : packagedPlatform,
     );
     this.host = host;
+    host.resources.register(ROOT_LAYOUT_MIGRATED_RESOURCE_ID, this.config.root);
+    host.resources.register(DEFER_DOCS_SYNC_RESOURCE_ID, this.docsSyncGate);
     try {
       await this.runTracked(async () => {
         await hmrMain(
@@ -172,7 +182,7 @@ class PenguinProduct {
             this.checkOpen();
             await this.buildDeps(hmr);
             this.checkOpen();
-            this.applyPersistedProxy();
+            await this.applyPersistedProxy();
             await this.seedAdmin();
             this.checkOpen();
           },
@@ -290,11 +300,11 @@ class PenguinProduct {
     if (this.deps !== undefined) this.deps.instance = instance;
   }
 
-  private applyPersistedProxy(): void {
+  private async applyPersistedProxy(): Promise<void> {
     const { tree } = this.deps!;
     if (!tree.has("SettingsModule")) return;
     const settings = tree.api<Settings>("SettingsModule", "Settings");
-    applyProxySettings({
+    await applyProxySettingsAsync({
       proxyForApp: settings.getProxyForApp(),
       proxyUrl: settings.getProxyUrl(),
     });
@@ -338,6 +348,28 @@ class PenguinProduct {
     if (this.config.portFile === null) return;
     writePortFile(this.config.portFile, this.server.port);
     this.announcedPortFile = true;
+  }
+
+  private async syncDocs(): Promise<void> {
+    const { tree } = this.deps!;
+    if (!tree.has("DocsModule")) return;
+    try {
+      await tree.api<DocsSync>("DocsModule", "docsSync").sync();
+    } catch (err) {
+      console.warn(`[docs] sync failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /**
+   * After the announcement, so that no start waits for it. Asked of the running platform: a pushed
+   * one carries its own copy of the clients, and one from before this call loads them on first use.
+   */
+  private async loadDefaultModelClient(): Promise<void> {
+    try {
+      await this.deps!.tree.api<DefaultModelClient>("ProjectsModule", "DefaultModelClient").load();
+    } catch {
+      // The first request loads the client.
+    }
   }
 
   private installRuntimeErrorHandlers(): void {

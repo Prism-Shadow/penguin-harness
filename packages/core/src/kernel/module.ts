@@ -16,11 +16,12 @@
  * takes that map back and hands each module its own document after running the
  * module's migrations. This is the platform node's `modules` field.
  */
-import { type } from "arktype";
+import { loadArktype } from "./arktype-lazy.js";
 import type { Json, JsonObject } from "./json.js";
+import { canFastValidate, validateDataDef } from "./validate-data.js";
 import { isJsonObject } from "./json.js";
 import type { Resources } from "./boot.js";
-import type { IfaceDecl, TableLike } from "./sig.js";
+import type { IfaceDecl, IfaceTable, TableLike } from "./sig.js";
 import { satisfies, tableOf } from "./sig.js";
 import type { ContextDecl, Manifest, Requirement } from "./manifest.js";
 import { splitSlotKey } from "./manifest.js";
@@ -382,15 +383,25 @@ function flatten(root: ModuleDef): { nodes: Flat[]; tree: ManifestNode } {
 function wiring(
   manifest: Manifest,
   provides: Record<string, Record<string, IfaceDecl>>,
-  ifaces: TableLike,
+  ifaces: IfaceTable,
   ancestors: ReadonlySet<string> = new Set(),
+  byDecl?: ReadonlyMap<IfaceDecl, readonly { from: string; alias: string }[]>,
 ): Record<string, { from: string; alias: string }> {
   const out: Record<string, { from: string; alias: string }> = {};
   for (const [alias, need] of Object.entries(manifest.requires)) {
     const required =
-      tableOf(ifaces).ifaces[
-        need.iface.includes("#") ? need.iface : `${manifest.name}#${need.iface}`
-      ]!;
+      ifaces.ifaces[need.iface.includes("#") ? need.iface : `${manifest.name}#${need.iface}`]!;
+    if (byDecl !== undefined && need.from === undefined) {
+      const exactMatches = byDecl.get(required);
+      if (exactMatches !== undefined) {
+        for (const hit of exactMatches) {
+          if (hit.from === manifest.name || ancestors.has(hit.from)) continue;
+          out[alias] = hit;
+          break;
+        }
+        if (out[alias] !== undefined) continue;
+      }
+    }
     const candidates = need.from !== undefined ? [need.from] : Object.keys(provides);
     // checkTree already established a unique satisfier — a provision DECLARING the very
     // interface (the same table entry) wins over one that merely has the shape.
@@ -442,11 +453,19 @@ function migrateContext(def: ModuleDef, doc: Json | undefined): Json {
     version += 1;
   }
   if (decl.schema !== undefined && self !== null) {
-    const out = type.raw(decl.schema).onUndeclaredKey("reject")(self);
-    if (out instanceof type.errors) {
-      throw new ModuleBootError(
-        `${def.manifest.name}: parked context does not fit: ${out.summary}`,
-      );
+    if (canFastValidate(decl.schema)) {
+      const why = validateDataDef(decl.schema, self);
+      if (why !== null) {
+        throw new ModuleBootError(`${def.manifest.name}: parked context does not fit: ${why}`);
+      }
+    } else {
+      const { type } = loadArktype();
+      const out = type.raw(decl.schema).onUndeclaredKey("reject")(self);
+      if (out instanceof type.errors) {
+        throw new ModuleBootError(
+          `${def.manifest.name}: parked context does not fit: ${out.summary}`,
+        );
+      }
     }
   }
   return self;
@@ -480,9 +499,24 @@ export async function bootModules(root: ModuleDef, opts: BootModulesOptions): Pr
     );
   }
   const byName = new Map(nodes.map((n) => [n.def.manifest.name, n]));
+  const resolvedIfaces = tableOf(opts.ifaces);
+  const byDecl = new Map<IfaceDecl, { from: string; alias: string }[]>();
+  for (const [from, offered] of Object.entries(provides)) {
+    for (const [pAlias, decl] of Object.entries(offered)) {
+      let list = byDecl.get(decl);
+      if (list === undefined) {
+        list = [];
+        byDecl.set(decl, list);
+      }
+      list.push({ from, alias: pAlias });
+    }
+  }
   const wires = new Map<string, Record<string, { from: string; alias: string }>>();
   for (const n of nodes)
-    wires.set(n.def.manifest.name, wiring(n.def.manifest, provides, opts.ifaces, n.ancestors));
+    wires.set(
+      n.def.manifest.name,
+      wiring(n.def.manifest, provides, resolvedIfaces, n.ancestors, byDecl),
+    );
 
   /**
    * Where an exported alias actually comes from: the child declaring the interface (else

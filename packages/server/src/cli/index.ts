@@ -2,7 +2,7 @@
  * The server package's CLI module: the five resource commands (agent/project/schedule/cost/config)
  * as @Component contributions to the CLI's `CliCommandsModule.commands` slot, the org command
  * as a contribution to this package's own `CompanyCommandsModule.commands` slot
- * (`bootCompanyCommands()`), and the server-backed command code they share (approval parsing,
+ * (`companyCommands()`), and the server-backed command code they share (approval parsing,
  * agent listing, `--root` resolution, language persistence). `penguin browser` is not here: it is
  * the browser-automation plugin's CLI module, which the CLI's build compiles in. The connection client,
  * stored sign-in, terminal input and table renderer live in the CLI face
@@ -22,7 +22,6 @@ import type { IfaceTable, ManifestTable } from "@prismshadow/penguin-core/kernel
 import { loadTypeScript } from "@prismshadow/penguin-library-http/typescript";
 import { committedAssetsDir } from "@prismshadow/penguin-library-plugin/loader";
 import { ensurePluginPlatformPorts } from "../plugin/platform-ports.js";
-import serverIfaces from "../ifaces.json" with { type: "json" };
 import {
   bootCompanyCommands as bootCompanyCommandsWithTable,
   type CompanyCommand,
@@ -34,6 +33,7 @@ export {
   CompanyCommands,
   CompanyCommandsModule,
   OrgCommand,
+  companyCommands,
   registerOrgCommand,
   type CompanyCommand,
   type CompanyCommandsSlots,
@@ -53,8 +53,13 @@ function isCompanyIfacesTable(value: unknown): value is IfaceTable & { modules: 
   );
 }
 
-/** Boots `CompanyCommandsModule` against this package's generated interface table. */
-export function bootCompanyCommands(): Promise<readonly CompanyCommand[]> {
+/**
+ * Boots `CompanyCommandsModule` against this package's generated interface table, which is loaded
+ * for it. For the tests, and kept as a public export: the CLI asks {@link companyCommands}, which
+ * answers with the same commands without either.
+ */
+export async function bootCompanyCommands(): Promise<readonly CompanyCommand[]> {
+  const { default: serverIfaces } = await import("../ifaces.json", { with: { type: "json" } });
   const table: {
     readonly ifaces: typeof serverIfaces.ifaces;
     readonly types: typeof serverIfaces.types;

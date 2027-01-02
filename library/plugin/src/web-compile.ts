@@ -439,7 +439,10 @@ export async function compilePluginWeb(
   const rootDir = inside(srcDir, entryAbs) ? srcDir : path.dirname(entryAbs);
   const typesReal = realOr(opts.typesDir);
 
-  const ts = await loadTypeScript();
+  // The program's own compiler, not a push's: the routes that serve web parts belong to the program,
+  // which outlives the assets of any build pushed onto it (the store keeps two), and the compiler
+  // reads its default libraries from disk at every compile.
+  const ts = await loadTypeScript(null);
   const staging = path.join(specCacheDir, `.staging-${process.pid}-${Date.now()}`);
   const options: import("typescript").CompilerOptions = {
     strict: true,
