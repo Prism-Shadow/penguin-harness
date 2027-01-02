@@ -154,7 +154,7 @@ Benchmark 是一组题目，用来衡量 Agent 处理某类工作的能力。它
 
 ### 优化
 
-优化是根据评估结果改进 Agent。优化器 Agent 修改被优化 Agent 的 `AGENTS.md`、Skill 和配置，再评估改动的效果：分数严格提升才保留改动，否则回滚。
+优化是根据评估结果改进 Agent。优化器 Agent 修改被优化 Agent 的 `AGENTS.md`、Skill 和配置，在没有用于优化的留出案例上也更好才保留改动，否则回滚。
 
 见[自我进化](/self-improvement)。
 
