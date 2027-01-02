@@ -2,38 +2,57 @@
  * The Settings pages' preferences on the account: the known keys of PUT /api/me/prefs, and the
  * background image's own route.
  *
- * Mounted standalone (standalone-app.ts): the /api/me group behind the real auth middleware,
- * over the real ui_prefs / user_background_images repos. Migrated from
- * packages/server/test/me-account-settings.test.ts unchanged in its assertions.
- *
- * - Given the Settings pages' preferences, when they are written, then GET /api/me/prefs reads
- *   them back beside the other writers' keys; a write with one malformed preference is refused
- *   and stores nothing.
- * - Given a prefs write naming the background image's id, then it is refused: only the image
- *   route sets it.
- * - Given a background image, when it is stored, then the prefs carry its id, the image reads
- *   back, the same image keeps the same id, and another user sees none of it; when it is removed,
- *   then both the image and the id are gone. A malformed or oversized image is refused.
+ * Mounted standalone over SETTINGS_SCHEMA, UiPrefsRepo, and BackgroundImagesRepo — without
+ * the server or auth domain.
  */
+import type { DatabaseSync } from "node:sqlite";
+import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { BACKGROUND_IMAGE_MAX_CHARS } from "../src/me-routes.js";
-import type {
-  BackgroundImagePutResponse,
-  BackgroundImageResponse,
-  PrefsResponse,
-} from "../src/me-routes.js";
-import { apiClient, provisionUser } from "./helpers.js";
-import { createAuthTestApp } from "./standalone-app.js";
-import type { AuthTestApp } from "./standalone-app.js";
+import { wire } from "@prismshadow/penguin-core/kernel";
+import { CreateTable, openDatabase } from "@prismshadow/penguin-library-db";
+import { Amr, type AppEnv } from "@prismshadow/penguin-library-auth/app-env";
+import { handleError } from "@prismshadow/penguin-library-http/errors";
+import {
+  accountPrefsRoutes,
+  BACKGROUND_IMAGE_MAX_CHARS,
+  type BackgroundImagePutResponse,
+  type AccountPrefsResponse,
+  type BackgroundImageResponse,
+} from "../src/account-prefs-routes.js";
+import { BackgroundImagesRepo } from "../src/repos/background-images.js";
+import { UiPrefsRepo } from "../src/repos/ui-prefs.js";
+import { SETTINGS_SCHEMA } from "../src/schema.js";
 
-type Client = ReturnType<typeof apiClient>;
+const USERS_STUB_SCHEMA = [
+  new CreateTable(`CREATE TABLE IF NOT EXISTS users (user_id TEXT PRIMARY KEY);`),
+];
+
+interface Client {
+  get(path: string): Promise<Response>;
+  put(path: string, body: unknown): Promise<Response>;
+}
+
+function clientFor(app: Hono<AppEnv>, userId: string): Client {
+  const headers = { "x-test-user": userId };
+  return {
+    get: (p) => Promise.resolve(app.request(p, { headers })),
+    put: (p, body) =>
+      Promise.resolve(
+        app.request(p, {
+          method: "PUT",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      ),
+  };
+}
 
 /** A real 1x1 RGBA PNG. */
 const PNG_1X1 =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
 
-async function prefsOf(api: Client): Promise<PrefsResponse["prefs"]> {
-  return ((await (await api.get("/api/me/prefs")).json()) as PrefsResponse).prefs;
+async function prefsOf(api: Client): Promise<AccountPrefsResponse["prefs"]> {
+  return ((await (await api.get("/api/me/prefs")).json()) as AccountPrefsResponse).prefs;
 }
 
 async function imageOf(api: Client): Promise<BackgroundImageResponse> {
@@ -41,17 +60,48 @@ async function imageOf(api: Client): Promise<BackgroundImageResponse> {
 }
 
 describe("the account's Settings preferences", () => {
-  let t: AuthTestApp;
+  let db: DatabaseSync;
   let ann: Client;
   let ben: Client;
 
-  beforeEach(async () => {
-    t = await createAuthTestApp();
-    ann = apiClient(t.app, (await provisionUser(t, "ann")).cookie);
-    ben = apiClient(t.app, (await provisionUser(t, "ben")).cookie);
+  beforeEach(() => {
+    db = openDatabase(":memory:", [USERS_STUB_SCHEMA, SETTINGS_SCHEMA]);
+    db.prepare("INSERT INTO users (user_id) VALUES (?), (?)").run("ann", "ben");
+    const prefsRepo = wire(UiPrefsRepo, { db });
+    const backgroundImages = wire(BackgroundImagesRepo, { db });
+
+    const app = new Hono<AppEnv>();
+    app.onError(handleError);
+    app.use("/api/me/*", async (c, next) => {
+      const userId = c.req.header("x-test-user") ?? "ann";
+      c.set("user", {
+        userId,
+        passwordHash: "",
+        isAdmin: false,
+        passwordIsInitial: false,
+        displayName: null,
+        avatar: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      });
+      c.set("authContext", { principalId: userId, isAdmin: false, amr: Amr.PASSWORD.values });
+      c.set("amr", Amr.PASSWORD);
+      await next();
+    });
+    app.route(
+      "/api/me",
+      accountPrefsRoutes({
+        prefsRepo,
+        backgroundImages,
+        validateDraftShortcuts: () => [],
+      }),
+    );
+
+    ann = clientFor(app, "ann");
+    ben = clientFor(app, "ben");
   });
-  afterEach(async () => {
-    await t.cleanup();
+
+  afterEach(() => {
+    db.close();
   });
 
   it("stores the preferences beside the other keys, and refuses a malformed one whole", async () => {

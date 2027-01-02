@@ -1,4 +1,4 @@
-/** Auth and account-data tables contributed to `DbModule.schemas` without depending on `Db`. */
+/** Auth tables contributed to `DbModule.schemas` without depending on `Db`. */
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import {
   AddColumn,
@@ -34,13 +34,6 @@ CREATE TABLE IF NOT EXISTS auth_sessions (
     `CREATE INDEX IF NOT EXISTS idx_auth_sessions_expires ON auth_sessions(expires_at);`,
   ),
   new CreateIndex(`CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id);`),
-  new CreateTable(`
-CREATE TABLE IF NOT EXISTS user_background_images (
-  user_id    TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
-  image      TEXT NOT NULL,                   -- data URL (image/png|jpeg|webp, <= BACKGROUND_IMAGE_MAX_CHARS characters)
-  image_id   TEXT NOT NULL,                   -- content hash; mirrored into ui_prefs.backgroundImageId so a browser fetches the image only when it changed
-  updated_at TEXT NOT NULL
-);`),
 ];
 
 @Component({

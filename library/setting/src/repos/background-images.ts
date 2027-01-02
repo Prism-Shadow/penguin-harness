@@ -4,7 +4,7 @@
  */
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
-import type { BackgroundImageStore, StoredBackgroundImage } from "../account-data.js";
+import type { BackgroundImageStore, StoredBackgroundImage } from "../setting.js";
 
 @Component()
 export class BackgroundImagesRepo implements BackgroundImageStore {

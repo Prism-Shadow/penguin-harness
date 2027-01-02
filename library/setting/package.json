@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-setting",
   "version": "0.2.23",
-  "description": "The settings domain: the Settings and UiPrefsStore mechanisms, the attachment size arithmetic those settings govern, the languages plugins contribute and the CLI's language persistence, and the repos that store them. A library package — the server imports it; nothing here imports the server.",
+  "description": "The settings domain: the Settings, UiPrefsStore and BackgroundImageStore mechanisms, the attachment size arithmetic those settings govern, the account preferences and background-image routes, the languages plugins contribute and the CLI’s language persistence, and the repos that store them. A library package — the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -16,6 +16,8 @@
     "LICENSE",
     "dist",
     "ifaces.json",
+    "src/account-prefs-routes.ts",
+    "src/account-settings.ts",
     "src/admin-settings-routes.ts",
     "src/app-data.ts",
     "src/cli",
@@ -41,6 +43,14 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./account-prefs-routes": {
+      "types": "./dist/account-prefs-routes.d.ts",
+      "import": "./dist/account-prefs-routes.js"
+    },
+    "./account-settings": {
+      "types": "./dist/account-settings.d.ts",
+      "import": "./dist/account-settings.js"
+    },
     "./admin-settings-routes": {
       "types": "./dist/admin-settings-routes.d.ts",
       "import": "./dist/admin-settings-routes.js"
@@ -61,13 +71,13 @@
       "types": "./dist/command-routes.d.ts",
       "import": "./dist/command-routes.js"
     },
-    "./desktop-routes": {
-      "types": "./dist/desktop-routes.d.ts",
-      "import": "./dist/desktop-routes.js"
-    },
     "./desktop-link": {
       "types": "./dist/desktop-link.d.ts",
       "import": "./dist/desktop-link.js"
+    },
+    "./desktop-routes": {
+      "types": "./dist/desktop-routes.d.ts",
+      "import": "./dist/desktop-routes.js"
     },
     "./desktop-service": {
       "types": "./dist/desktop-service.d.ts",
@@ -110,17 +120,21 @@
       "types": "./dist/project-data-migrations.d.ts",
       "import": "./dist/project-data-migrations.js"
     },
-    "./remote-routes": {
-      "types": "./dist/remote-routes.d.ts",
-      "import": "./dist/remote-routes.js"
-    },
     "./release-mirror": {
       "types": "./dist/release-mirror.d.ts",
       "import": "./dist/release-mirror.js"
     },
+    "./remote-routes": {
+      "types": "./dist/remote-routes.d.ts",
+      "import": "./dist/remote-routes.js"
+    },
     "./repos": {
       "types": "./dist/repos/index.d.ts",
       "import": "./dist/repos/index.js"
+    },
+    "./repos/background-images": {
+      "types": "./dist/repos/background-images.d.ts",
+      "import": "./dist/repos/background-images.js"
     },
     "./repos/plugin-module-preinstalls": {
       "types": "./dist/repos/plugin-module-preinstalls.d.ts",
