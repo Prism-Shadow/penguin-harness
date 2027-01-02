@@ -34,10 +34,8 @@ export function packageUpdate(entry: PluginIndexEntry | undefined) {
 export type PackageUpdate = NonNullable<ReturnType<typeof packageUpdate>>;
 
 /**
- * Updates the downloaded package on this server; Agent copies have their own overwrite
- * confirmation. While the server can still stop the update, Cancel cancels it (05 「中途取消」):
- * the server rolls back and the old version stays; past its commit point Cancel is the plain
- * words 「正在完成…」.
+ * Updating the server package leaves Agent copies alone. Until the server commits, Cancel
+ * rolls the update back to the previous version. After that the dialog shows "Finishing…".
  */
 export function PackageUpdateDialog({
   projectId,
@@ -130,9 +128,12 @@ export function PackageUpdateDialog({
     modules: release.libraryOnly ? false : null,
     agents: false,
   });
+  const step = installStepWords(progress, stage);
+  const amount = installAmount(progress);
   return (
     <ConfirmModal
       open
+      widthClass="sm:max-w-lg"
       title={S.plugins.updatePackageTo(release.to)}
       tone="primary"
       glyph={ICONS.rotateCw}
@@ -159,24 +160,31 @@ export function PackageUpdateDialog({
         if (!writing.current) onClose();
       }}
     >
-      <p>{S.plugins.packageUpdateBody(title, release.from, release.to)}</p>
-      {!release.libraryOnly && <p>{S.plugins.applyConfirmWarning(true)}</p>}
+      <h2 className="text-base leading-6 font-semibold text-fg [overflow-wrap:anywhere]">
+        {title}
+      </h2>
+      <p className="mt-0.5 font-mono text-sm text-fg-muted [overflow-wrap:anywhere]">
+        v{release.from} → <span className="font-medium text-fg">v{release.to}</span>
+      </p>
+      <div className="mt-3 space-y-1 text-sm leading-5 text-pretty text-fg-muted">
+        <p>{S.plugins.packageUpdateBody}</p>
+        <p>{S.plugins.packageUpdateAgents}</p>
+        {!release.libraryOnly && <p>{S.plugins.packageUpdateReload}</p>}
+      </div>
       {busy && (
-        <div className="space-y-2" role="status">
+        <div className="mt-3 space-y-1.5 text-sm" role="status">
+          <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-fg">
+            {step}
+            {amount && <span className="tabular-nums text-fg-muted">{amount}</span>}
+          </p>
           <InstallProgress
             plan={plan}
             phase="running"
             stage={stage}
             progress={progress}
             label={S.plugins.installModel.progressLabel(title)}
-            valueText={installStepWords(progress, stage)}
+            valueText={amount ? `${step} ${amount}` : step}
           />
-          <p className="flex items-baseline justify-between gap-3">
-            <span className="min-w-0 break-words">{installStepWords(progress, stage)}</span>
-            {installAmount(progress) !== null && (
-              <span className="shrink-0 tabular-nums text-fg-muted">{installAmount(progress)}</span>
-            )}
-          </p>
         </div>
       )}
     </ConfirmModal>
