@@ -16,7 +16,7 @@ import { skillsDir } from "@prismshadow/penguin-core";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import table from "../src/ifaces.json" with { type: "json" };
-import { PluginHost } from "../src/plugin/host.js";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { AgentSkills } from "../src/services/agent-skills.js";
 import { apiClient, createTestApp, loginAdmin } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -30,9 +30,7 @@ describe("AgentSkills", () => {
 
   beforeAll(async () => {
     // The plugin's own view: the host's declaration, as its build copies it under its own key.
-    const host = (table as unknown as IfaceTable).ifaces[
-      "@prismshadow/penguin-server#AgentSkills"
-    ]!;
+    const host = (table as unknown as IfaceTable).ifaces["penguin.server#AgentSkills"]!;
     const plugins = new PluginHost();
     plugins.use({
       specifier: "@acme/skills",

@@ -1,7 +1,7 @@
 ---
 name: vllm
 description: Deploy and serve LLMs with vLLM behind an OpenAI-compatible endpoint, with tool calling enabled for agent workloads.
-version: 2026.10.04.1
+version: 2026.12.30.1
 ---
 
 # vLLM Serving
@@ -40,6 +40,8 @@ Use a fresh virtual environment (or `uv`):
 python3 -m venv .venv && source .venv/bin/activate
 pip install vllm
 ```
+
+If PyPI cannot be reached, add `-i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple` to `pip install`. If Hugging Face cannot be reached, `pip install modelscope` and `export VLLM_USE_MODELSCOPE=True`, then serve the model by its [ModelScope](https://modelscope.cn/models) id.
 
 ## Serve
 

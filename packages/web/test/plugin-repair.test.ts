@@ -1,10 +1,11 @@
 /**
- * "Fix with AI" on a plugin the running build cannot fully run (features/plugins/plugin-repair.tsx).
+ * "Fix with AI" on a plugin the running build cannot fully run (library/plugin/src/web/plugin-repair.tsx).
  *
  * - The chat it opens is in the temporary Workspace, with the default Agent, and its text is
  *   the repair prompt: the plugin, what became of it, and the platform's reason verbatim.
  * - The draft the bridge writes from it is a composed one — in the composer, never sent.
  * - No Agent to hand it to means no chat.
+ * - A machine's install is repaired on that machine, by one of its Agents.
  * - The row offers the button only where the build cannot fully run the plugin and someone
  *   wired it; it says "disabled on this build" and shows the reason.
  */
@@ -12,15 +13,16 @@ import { createElement, type FunctionComponent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { aiChatRouteState, buildAiDraft } from "../src/features/ai-create/ai-bridge";
-import { repairChatRequest } from "../src/features/plugins/plugin-repair";
-import { PluginCard } from "../src/features/plugins/plugin-card";
-import type { ModulePart } from "../src/features/plugins/plugin-groups";
-import { moduleStatus } from "../src/features/plugins/plugin-status";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
-import { LocaleProvider } from "../src/state/locale";
-import { stubLocalStorage } from "./helpers/storage";
+import {
+  aiChatRouteState,
+  buildAiDraft,
+} from "@prismshadow/penguin-library-session/web";
+import { repairChatRequest } from "@prismshadow/penguin-library-plugin/web/plugin-repair";
+import { PluginCard } from "@prismshadow/penguin-library-plugin/web/plugin-card";
+import type { ModulePart } from "@prismshadow/penguin-library-plugin/web/plugin-groups";
+import { moduleStatus } from "@prismshadow/penguin-library-plugin/web/plugin-status";
+import { setActiveStrings, zh, en, LocaleProvider } from "@prismshadow/penguin-web/internal";
+import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 const agent = (agentId: string) => ({ agentId }) as AgentSummary;
 const UNMET = {
@@ -72,6 +74,15 @@ describe("the chat a plugin repair opens", () => {
 
   it("is not opened when the Project has no Agent", () => {
     expect(repairChatRequest(UNMET, [])).toBeNull();
+  });
+
+  it("opens on the machine whose install it is, with that machine's Agent", () => {
+    setActiveStrings(en);
+    const request = repairChatRequest({ ...UNMET, machineId: "Gpu0000000000000" }, [
+      agent("lf_lab"),
+    ]);
+    expect(request).toMatchObject({ agentId: "lf_lab", machineId: "Gpu0000000000000" });
+    expect(repairChatRequest(UNMET, [agent("a")])).not.toHaveProperty("machineId");
   });
 });
 

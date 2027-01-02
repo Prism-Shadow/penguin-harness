@@ -9,9 +9,9 @@
  * - The model's title then replaces it, pushed on both channels too.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { RuntimeSession } from "../src/runtime/session-manager.js";
-import type { ChannelEvent } from "../src/runtime/channel.js";
-import { userChannelKey } from "../src/http/routes/events.js";
+import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
+import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { fakeSession } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";

@@ -12,6 +12,9 @@ export const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
  */
 export const SITE_URL = import.meta.env.BASE_URL.replace(/docs\/$/, "");
 
+/** The Harness Map: a page of the main site. In local dev it resolves under the docs root. */
+export const MAP_URL = `${SITE_URL}map/`;
+
 /**
  * The component gallery: a sibling SPA beside the docs under the main site, at
  * "/<repo>/gallery/". In local dev it resolves under the docs root, which has no such page.

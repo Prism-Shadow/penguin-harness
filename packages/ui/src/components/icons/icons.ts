@@ -3,7 +3,7 @@
  * currentColor at the theme's stroke weight.
  *
  * Keys name the drawing, never the use: `robot`, not `agents`; `alarmClock`, not `schedule`. A
- * glyph means different things in different places — the chip is the model library in the nav,
+ * glyph means different things in different places — the cube is the model library in the nav,
  * the eye is watching a run — and the app's own manifests say which drawing stands for which
  * concept (the nav's entries, the stat chips, the grouping options). So a redraw happens here
  * once and every use follows, and two uses that should look alike cannot end up with two
@@ -94,6 +94,8 @@ export const ICONS = {
    * body with side ticks and a stack of server units both reduce to "a rectangle with lines",
    * while concentric squares ringed with pins reduce to nothing else in this table.
    */
+  /** An isometric box, its three faces meeting at the near corner (lucide box): the model library. */
+  cube: "M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16zM3.3 7 12 12l8.7-5M12 22V12",
   chip: "M5 5h14v14H5zM9 9h6v6H9zM7.5 5V2.4M12 5V2.4M16.5 5V2.4M7.5 19v2.6M12 19v2.6M16.5 19v2.6M5 7.5H2.4M5 12H2.4M5 16.5H2.4M19 7.5h2.6M19 12h2.6M19 16.5h2.6",
   /** Two stacked server units, each with its own status lamp. */
   server: "M4 4h16v6H4zM4 14h16v6H4zM7 7h.01M7 17h.01",
@@ -353,10 +355,16 @@ export const ICONS = {
   cross: "M18 6 6 18M6 6l12 12",
   /** A play triangle; drawn with `GlyphIcon`'s `filled` mode where it should read solid. */
   microphone: "M9 11V6a3 3 0 016 0v5a3 3 0 01-6 0zM5 10v1a7 7 0 0014 0v-1M12 18v3m-3 0h6",
+  /** A speaker sending out two waves: sound playing. */
   speaker: "M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 010 6m2-9a8 8 0 010 12",
+  /** The speaker with a cross where its waves were: muted. */
+  speakerMuted: "M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6l-6 6",
   play: "M7 4l13 8-13 8z",
   /** Two upright bars: paused. */
   pause: "M8 4v16M16 4v16",
+  /** A grabbing hand with four curled fingers and the thumb folded across the palm. */
+  handGrab:
+    "M6 12.5 5 8a2.15 2.15 0 0 1 4.2-.9V5.5a2.1 2.1 0 0 1 4.2 0V7a2.1 2.1 0 0 1 4.2.2l-.1 2a2.1 2.1 0 0 1 4.2.5l-.7 5A7 7 0 0 1 14 21h-3a6 6 0 0 1-4.24-1.76l-4.1-4.1a2.1 2.1 0 0 1 2.97-2.97zM6 12.5 8.5 15M9.2 7.1l.4 2.4M13.4 7v2M17.5 9.2l-.3 1.8",
   /** A magnifier: a lens and its handle. The search box's leading mark and the toggle that opens one. */
   search: "M21 21l-4.35-4.35M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0z",
   /**
@@ -457,6 +465,15 @@ export const ICONS = {
   appWindow:
     "M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6zM3 9h18M6 6.5h.01M9 6.5h.01",
   /**
+   * An app's window: the frame, its title bar, a sidebar divided off, and a card and a line of
+   * text in the pane — the default mark of an app that brings no glyph of its own.
+   */
+  appLayout:
+    "M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5zM3 8.5h18M8.5 8.5V20M12 11.5h5.5V15H12zM12 17.5h3.5",
+  /** Three blocks fitted into an L, and a fourth lifted off to its top right (lucide blocks). */
+  blocks:
+    "M14 4a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1zM10 21V8a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H3",
+  /**
    * A pane with an arrow escaping its top-right corner: this moves out into a window of its own.
    * A different drawing from `externalLink`, whose arrow leaves from the pane's edge.
    */
@@ -529,7 +546,7 @@ export const ICONS = {
 /** A glyph's registry key. */
 export type IconName = keyof typeof ICONS;
 
-/** Layer outlines for the 32-unit system app marks drawn by GlyphAppIcon. */
+/** Layer outlines for the 32-unit app marks of the landing page's product scenes (session-tool-art.tsx). */
 export const APP_MARK_PATHS = {
   terminal: {
     divider: "M5 7h22",

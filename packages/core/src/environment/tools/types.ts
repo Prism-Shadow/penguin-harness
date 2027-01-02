@@ -28,7 +28,8 @@ export interface ToolExecutionContext {
    * meaning for `signal`: Environment classifies any `signal.aborted` as `aborted` and appends
    * the interruption note, and a detached call is not interrupted — it hands back a registry
    * handle and its work keeps running. A tool that ignores this field behaves exactly as it
-   * did before; only tools with a background form (exec_command, run_subagent) observe it.
+   * did before; only tools with a background form (exec_command and run_subagent, and the
+   * waits on their work, input_command and input_subagent) observe it.
    */
   detachSignal?: AbortSignal;
   /** The parent Agent's approval callback; run_subagent passes it through to the child Session so it inherits the parent's approval mode (unused by most tools). */
@@ -39,6 +40,17 @@ export interface ToolExecutionContext {
    * use. Absent = this process.
    */
   fs?: ToolFs;
+  /**
+   * Reports the OS pid of a foreground subprocess spawned by this tool call (e.g. `exec_command`
+   * during its yield window) so `Environment.listToolCalls()` can expose it for live resource
+   * monitoring.
+   */
+  onSpawnPid?: (pid: number | null) => void;
+  /**
+   * Reports the child Session id associated with this tool call (e.g. `run_subagent` /
+   * `input_subagent`) so `Environment.listToolCalls()` can link the call to its subagent session.
+   */
+  onSubagentSession?: (sessionId: string) => void;
 }
 
 /**

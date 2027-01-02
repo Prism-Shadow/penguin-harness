@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+
 import { marksFor } from "../../lib/sidebar-modes";
 import {
   NavRow,
@@ -10,12 +11,12 @@ import {
 import { S } from "../../lib/strings";
 import { navChildKeysFor, navKeysFor } from "../../lib/nav-pages";
 
-import { APP_CENTER_PATH } from "../../lib/app-center-path";
 import { glyphOf } from "../../lib/nav-icons";
 import { pageTitle } from "../index";
 import { UserMenu } from "./user-menu";
+import { SidebarUpdate } from "./update-button";
 import { isCurrentPath, renderRouterLink } from "./router-link";
-import type { MainSidebarState } from "../../features/session-list";
+import type { MainSidebarState } from "@prismshadow/penguin-library-session/web";
 
 /** One page entry as the nav draws it, in either mode. */
 interface NavEntryView {
@@ -48,7 +49,6 @@ export function createMainSidebarNavigation(
     location,
     locale,
     user,
-    badges,
     slotBadges,
     modeStates,
     currentMode,
@@ -122,7 +122,7 @@ export function createMainSidebarNavigation(
         glyph={glyph}
         href={to}
         active={
-          to === APP_CENTER_PATH
+          key === "apps"
             ? !appRowLit && (isCurrentPath(to, location.pathname) || onSystemApp)
             : isCurrentPath(to, location.pathname)
         }
@@ -164,7 +164,9 @@ export function createMainSidebarNavigation(
 
   /**
    * The account row at the column's foot: the trigger for the account menu both this sidebar and
-   * the collapsed rail open (user-menu.tsx).
+   * the collapsed rail open (user-menu.tsx), and at its right the update button, shown only while
+   * the software update has something to do or something moving. The button is the update's one
+   * prompt: the avatar carries no dot for it.
    */
   const accountRow = (
     <UserMenu
@@ -173,25 +175,15 @@ export function createMainSidebarNavigation(
         <SidebarAccountButton
           expanded={open}
           onClick={toggle}
-          // The dot alone is mysterious: name what is waiting on the trigger (hover tooltip +
-          // accessible name), in the App info row's own wording.
+          // A note contributed for the account (a plugin's) names itself on the trigger: hover
+          // tooltip + accessible name.
           {...((notes.get("account") ?? null) !== null
             ? {
                 hint: notes.get("account") ?? undefined,
                 label: `${user?.displayName ?? user?.userId ?? ""} · ${notes.get("account") ?? null}`,
               }
             : {})}
-          avatar={
-            <UserAvatar
-              userId={user?.userId ?? "?"}
-              {...(user?.displayName !== undefined ? { displayName: user.displayName } : {})}
-              {...(user?.avatar !== undefined ? { avatar: user.avatar } : {})}
-            >
-              {/* Update reminder: the menu behind this trigger holds the row that acts on it,
-                  and the trigger's tooltip/label above say what it is. */}
-              {badges.software !== null && <UpdateDot />}
-            </UserAvatar>
-          }
+          avatar={<UserAvatar {...(user?.avatar !== undefined ? { avatar: user.avatar } : {})} />}
           name={user?.displayName ?? user?.userId}
           trailing={
             <>
@@ -201,6 +193,8 @@ export function createMainSidebarNavigation(
             </>
           }
           {...(user?.isAdmin ? { role: S.auth.admin } : {})}
+          // Its own control beside the trigger; an open account menu closes as the dialog opens.
+          aside={<SidebarUpdate beforeOpen={() => open && toggle()} />}
         />
       )}
     />

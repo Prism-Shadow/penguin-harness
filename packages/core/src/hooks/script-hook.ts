@@ -29,7 +29,8 @@
  */
 import { spawn } from "node:child_process";
 import path from "node:path";
-import { prependPathEnv } from "../environment/tools/command/path-prepend.js";
+import { appendPathEnv, prependPathEnv } from "../environment/tools/command/path-prepend.js";
+import { bundledRipgrepDir } from "../environment/tools/command/ripgrep.js";
 import { runnerLineFilter } from "../environment/tools/command/runner-lines.js";
 import type { ConfinedSpawn, SpawnConfiner } from "../interfaces/index.js";
 import type { UserPromptTrigger } from "../plugin/library.js";
@@ -91,9 +92,10 @@ export async function runHookScript(
     // spawn boots a whole Electron app (GPU process and all) instead of running the
     // script, and dies on machines where that fails. A plain Node execPath ignores it.
     // A runner's own entries (ConfinedSpawn.env) lie over that environment.
-    const env = prependPathEnv(
-      { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
-      opts.pathPrepend ?? [],
+    const rgDir = bundledRipgrepDir();
+    const env = appendPathEnv(
+      prependPathEnv({ ...process.env, ELECTRON_RUN_AS_NODE: "1" }, opts.pathPrepend ?? []),
+      rgDir === null ? [] : [rgDir],
     );
     const child = spawn(program, args, {
       cwd: opts.cwd ?? path.dirname(script),

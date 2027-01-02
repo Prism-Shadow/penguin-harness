@@ -93,6 +93,7 @@ describe("a plugin's MCP servers on an Agent", () => {
         transport: "http",
         target: "https://mcp.cloudflare.com/mcp",
         plugin: "cf",
+        pluginVersion: "0.1.2",
         missingKeys: ["CLOUDFLARE_API_TOKEN"],
         signIn: false,
       },
@@ -101,6 +102,7 @@ describe("a plugin's MCP servers on an Agent", () => {
         transport: "stdio",
         target: `node ${dir}/server.mjs --verbose`,
         plugin: "cf",
+        pluginVersion: "0.1.2",
         missingKeys: [],
         signIn: false,
       },
@@ -122,6 +124,7 @@ describe("a plugin's MCP servers on an Agent", () => {
     expect(config.config.mcpServers[0]).toEqual({
       name: "cloudflare-api",
       plugin: "cf",
+      pluginVersion: "0.1.2",
       config: cloudflare.config,
     });
     expect(JSON.stringify([listed, config])).not.toContain(DUMMY_TOKEN);

@@ -18,6 +18,13 @@ export interface SkillMetadata {
   shortDescriptionZh?: string;
   /** The skill's own version, `YYYY.MM.DD.N` (an installed copy may still carry the legacy `YYYY-MM-DD.N`); an absent or malformed frontmatter version reads as "" (older than any real version). A library skill always carries a real one. */
   version: string;
+  /**
+   * The npm version of the plugin the skill came with (frontmatter `plugin_version`): stamped by
+   * the loader, so an installed copy names the plugin version it was installed from. Display
+   * only — update checks read `version`. Absent on a copy installed before the field, and on a
+   * skill the user wrote.
+   */
+  pluginVersion?: string;
 }
 
 /**
@@ -46,6 +53,7 @@ export function parseSkillFrontmatter(content: string): SkillMetadata | null {
   const version = fields["version"] ?? "";
   const shortDescription = fields["short_description"];
   const shortDescriptionZh = fields["short_description_zh"];
+  const pluginVersion = fields["plugin_version"];
   return {
     name,
     description: fields["description"] ?? "",
@@ -54,6 +62,7 @@ export function parseSkillFrontmatter(content: string): SkillMetadata | null {
     ...(shortDescriptionZh !== undefined ? { shortDescriptionZh } : {}),
     // An installed copy may carry either spelling; both are real versions (see parsePluginVersion).
     version: parsePluginVersion(version) !== null ? version : "",
+    ...(pluginVersion !== undefined && pluginVersion !== "" ? { pluginVersion } : {}),
   };
 }
 

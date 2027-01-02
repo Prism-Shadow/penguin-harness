@@ -82,6 +82,25 @@ export function hubRoutes() {
   }));
 }
 
+/** The map the landing build read just before (scripts/map-plugin.ts). */
+const ATLAS_FILE = join(HERE, "..", "..", "docs", "map", "dist", "atlas.json");
+
+/**
+ * The Harness Map: its first screen and one address per place on it, each under its own name. The
+ * generated code pages below `/map/code/` are files of their own (build-site.mjs).
+ */
+export function mapRoutes() {
+  const card = { image: "/og-cover.png", imageAlt: en.siteName };
+  const { atlas } = JSON.parse(readFileSync(ATLAS_FILE, "utf8"));
+  return [
+    { route: "/map/", meta: { ...card, title: en.map.title, description: en.map.description } },
+    ...atlas.nodes.map(({ id, title, line }) => ({
+      route: `/map/${id}/`,
+      meta: { ...card, title: `${title.en} · ${en.map.title}`, description: line.en },
+    })),
+  ];
+}
+
 /** Blog routes, one per post plus the list page. */
 export function blogRoutes() {
   const card = { image: "/og-cover.png", imageAlt: en.siteName };
@@ -121,12 +140,7 @@ export function rfcRoutes() {
   if (existsSync(RFCS_DIR)) {
     for (const file of readdirSync(RFCS_DIR)) {
       if (!/^PRFC-\d+-.+\.md$/.test(file) || file.endsWith(".zh.md")) continue;
-      const raw = readFileSync(join(RFCS_DIR, file), "utf8");
-      const bodyIdx = raw.indexOf("\n## ");
-      const header = bodyIdx === -1 ? raw : raw.slice(0, bodyIdx);
-      if (/\blanded\b|lands on the default branch|native to this repository|落地/.test(header)) {
-        ids.add(file.replace(/\.md$/, ""));
-      }
+      ids.add(file.replace(/\.md$/, ""));
     }
   }
   return [{ route: "/rfcs/" }, ...[...ids].sort().map((id) => ({ route: `/rfcs/${id}/` }))];

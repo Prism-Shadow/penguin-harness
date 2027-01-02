@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import zlib from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Hono } from "hono";
-import type { AppEnv } from "../src/auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { versionReport } from "../src/version-report.js";
 import { buildPointers, committedBuildMatches } from "../../../scripts/deploy-same-build.mjs";
 import { createTestApp, loginAdmin } from "./helpers.js";

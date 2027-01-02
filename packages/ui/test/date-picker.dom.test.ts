@@ -36,6 +36,9 @@
  * - Given a mouse wheel, one notch moves one row; a trackpad's small deltas move a row once they
  *   add up to its height; the event is the wheel's, so nothing behind it scrolls.
  * - Given a scroll, the wheel writes the row in the band only once it has been still.
+ * - Given a value typed while the wheel is still coming to rest from opening, the value stays.
+ * - Given the hour it already holds typed again, digit by digit, the wheel does not end on the
+ *   first digit's row.
  *
  * Date and time
  * - Given an empty field, a day pressed is written with the clock now on the minute step and the
@@ -468,6 +471,50 @@ describe("a time field", () => {
     });
     expect(field.writes).toEqual([["09:45"]]);
   });
+
+  it("keeps a minute typed before the wheel has come to rest from opening", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: NOW });
+    const field = timeField("09:05", { hourCycle: "h23" });
+    await mount(field.element);
+    await press(trigger());
+    const minute = wheel(EN.minute)!;
+    // A browser glides to a new value: for now the column still stands at the old one.
+    minute.scrollTo = () => {};
+    await fire(minute, new Event("scroll"));
+    await type(minute, "45");
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(field.writes.at(-1)).toEqual(["09:45"]);
+  });
+
+  it("keeps the hour it holds when that hour is typed again", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: NOW });
+    const field = timeField("13:05", { hourCycle: "h23" });
+    await mount(field.element);
+    await press(trigger());
+    const hour = wheel(EN.hour)!;
+    // A browser glides there over the next moments, unless another scroll comes in between.
+    let at = hour.scrollTop;
+    let glide: number | null = null;
+    hour.scrollTo = ((to: ScrollToOptions) => {
+      glide = to.top!;
+    }) as typeof hour.scrollTo;
+    Object.defineProperty(hour, "scrollTop", {
+      get: () => at,
+      set: (top: number) => {
+        at = top;
+        glide = null;
+      },
+    });
+    await type(hour, "13");
+    if (glide !== null) at = glide;
+    await fire(hour, new Event("scroll"));
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(field.writes.at(-1)).toEqual(["13:05"]);
+  });
 });
 
 // --- date and time --------------------------------------------------------------------------
@@ -495,5 +542,65 @@ describe("a date-and-time field", () => {
     await press(buttonNamed(EN.done));
     expect(panel()).toBeNull();
     expect(focused()).toBe(trigger());
+  });
+
+  it("keeps the time chosen on the wheels when today is before min", async () => {
+    const future = held("", (value, onChange) =>
+      createElement(DateTimeField, {
+        label: "Start",
+        value,
+        onChange,
+        min: "2026-12-01T09:00",
+        minuteStep: 5,
+      }),
+    );
+    await mount(future.element);
+    await press(trigger());
+    const pill = panel()!.querySelector<HTMLButtonElement>("button[aria-pressed]")!;
+    await press(pill);
+    expect(focused()).toBe(wheel(EN.hour));
+    await key(focused(), "ArrowUp");
+    expect(future.writes).toEqual([["2026-12-01T15:35"]]);
+  });
+
+  it("keeps the time chosen on the wheels when today is past max", async () => {
+    const past = held("", (value, onChange) =>
+      createElement(DateTimeField, {
+        label: "End",
+        value,
+        onChange,
+        max: "2026-11-10T18:00",
+        minuteStep: 5,
+      }),
+    );
+    await mount(past.element);
+    await press(trigger());
+    const pastPill = panel()!.querySelector<HTMLButtonElement>("button[aria-pressed]")!;
+    await press(pastPill);
+    expect(focused()).toBe(wheel(EN.hour));
+    await key(focused(), "ArrowDown");
+    expect(past.writes).toEqual([["2026-11-10T13:35"]]);
+  });
+
+  it("closes an open month or year menu and jumps back when Today picks today's date", async () => {
+    const field = held("", (value, onChange) =>
+      createElement(DateTimeField, { label: "Start", value, onChange, minuteStep: 5 }),
+    );
+    await mount(field.element);
+    await press(trigger());
+    await press(buttonNamed(EN.nextMonth));
+    expect(panel()!.querySelector('[role="grid"]')?.getAttribute("aria-label")).toBe(
+      "December 2026",
+    );
+    const monthBtn = panel()!.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+    await press(monthBtn);
+    expect(panel()!.querySelector('[role="grid"]')?.getAttribute("aria-hidden")).toBe("true");
+
+    await press(buttonNamed(EN.today));
+    expect(field.writes).toEqual([["2026-11-12T14:35"]]);
+    expect(panel()!.querySelector('[role="grid"]')?.getAttribute("aria-hidden")).toBeNull();
+    expect(panel()!.querySelector('[role="grid"]')?.getAttribute("aria-label")).toBe(
+      "November 2026",
+    );
   });
 });

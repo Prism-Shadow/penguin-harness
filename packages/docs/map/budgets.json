@@ -1,0 +1,27 @@
+[
+  {
+    "key": "libraries",
+    "limit": 28,
+    "reason": "24 when the limits began on 2026-12-22. 27 since 2026-12-28 (log, principal, sys). 28 since 2027-01-02: rescue was extracted from trace and web as a hard-embedded recovery library."
+  },
+  {
+    "key": "packages",
+    "limit": 16,
+    "reason": "What exists on 2026-12-22, when the limits began."
+  },
+  {
+    "key": "commands",
+    "limit": 121,
+    "reason": "What exists on 2026-12-22, when the limits began."
+  },
+  {
+    "key": "dependencies",
+    "limit": 69,
+    "reason": "68 when the limits began on 2026-12-22. 69 since 2027-01-01: tldts computes registrable domains for isolated Workbench preview site origins."
+  },
+  {
+    "key": "skills",
+    "limit": 37,
+    "reason": "What exists on 2026-12-24, when this limit began: the Skills of the plugins that ship with the product."
+  }
+]

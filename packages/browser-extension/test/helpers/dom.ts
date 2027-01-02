@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { vi } from "vitest";
+import { userGesture } from "./chrome.js";
 
 type Listener = (event: { type: string; preventDefault(): void }) => void;
 
@@ -61,9 +62,15 @@ export class FakeElement {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
   }
 
-  /** A user's click: nothing happens on a disabled control. */
+  /** A user's click: nothing happens on a disabled control. Its listeners run in the gesture. */
   click(): void {
-    if (!this.disabled) this.dispatch("click");
+    if (this.disabled) return;
+    userGesture.active = true;
+    try {
+      this.dispatch("click");
+    } finally {
+      userGesture.active = false;
+    }
   }
 
   /** An event such as a form's `submit`. */
@@ -100,12 +107,16 @@ const pagesDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../
 const scripts = {
   pair: () => import("../../pages/pair.js"),
   popup: () => import("../../pages/popup.js"),
+  consent: () => import("../../pages/consent.js"),
 };
 
-/** Opens an extension page in a browser whose language is `browserLanguage`. */
+/**
+ * Opens an extension page in a browser whose language is `browserLanguage`, at the address's
+ * query `search` (such as `?id=…`).
+ */
 export async function openPage(
-  name: "pair" | "popup",
-  { browserLanguage = "en-US" }: { browserLanguage?: string } = {},
+  name: keyof typeof scripts,
+  { browserLanguage = "en-US", search = "" }: { browserLanguage?: string; search?: string } = {},
 ): Promise<FakePage> {
   const html = readFileSync(path.join(pagesDir, `${name}.html`), "utf8");
   const byId = new Map<string, FakeElement>();
@@ -126,6 +137,7 @@ export async function openPage(
     userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/130.0.6723.58 Safari/537.36",
     platform: "Linux x86_64",
   });
+  vi.stubGlobal("location", { search });
 
   vi.resetModules();
   await scripts[name]();

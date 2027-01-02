@@ -2,12 +2,21 @@
  * The frontmatter helper (src/components/content/prose/frontmatter.ts): stripping the leading YAML
  * block from a Markdown file's content, shared by the memory views and the file browser. The cases
  * that matter are the ones a hand-written topic file actually produces — no block, an unterminated
- * block, CRLF, a BOM, and a `---` rule further down the body.
+ * block, CRLF, a BOM, leading blank lines, trailing whitespace after the closing delimiter, and a
+ * `---` rule further down the body.
  */
 import { describe, expect, it } from "vitest";
 import { bodyWithoutFrontmatter } from "../src/components/content/prose/frontmatter";
 
 describe("bodyWithoutFrontmatter", () => {
+  it("preserves body fields following an empty header", () => {
+    expect(bodyWithoutFrontmatter("\n---\n---\nname: Body\n---\n")).toBe("name: Body\n---\n");
+  });
+
+  it("strips a header surrounded by whitespace and leaves body rules alone", () => {
+    expect(bodyWithoutFrontmatter("\n \n---\nname: P\n---  \nBody\n---\n")).toBe("Body\n---\n");
+  });
+
   it("strips a well-formed block and keeps the body verbatim", () => {
     expect(bodyWithoutFrontmatter("---\nname: Prefs\n---\nBody line\n")).toBe("Body line\n");
   });

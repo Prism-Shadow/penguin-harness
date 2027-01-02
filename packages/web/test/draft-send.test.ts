@@ -21,10 +21,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { toastStore } from "@prismshadow/penguin-ui";
-import { currentDockScope } from "../src/features/dock/dock-state";
+import { currentDockScope } from "@prismshadow/penguin-library-session/web/dock/dock-state";
 import { LISTING_CHANGE_DELAY_MS } from "../src/state/sessions";
 import { S } from "../src/lib/strings";
-import { draftKey, loadDraft, saveDraft } from "../src/features/chat/draft-cache";
+import {
+  draftKey,
+  loadDraft,
+  saveDraft,
+} from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { whereIs } from "./helpers/agent-app";
 import { button, click, hasButton, settle, type, unmountAll, waitFor } from "./helpers/dom";
@@ -122,6 +126,33 @@ describe("a new conversation's first send", () => {
     expect(whereIs(router)).toBe("/chat/new");
     expect(composer().value).toBe("Look at the build");
     expect(errorToasts()).toHaveLength(1);
+  });
+
+  it("names the broken config file and keeps the draft for retry after invalid_agent_config", async () => {
+    const world = draftWorld();
+    world.refuseNext("create", {
+      status: 409,
+      code: "invalid_agent_config",
+      details: { projectId: PROJECT_ID, agentId: AGENT_ID },
+    });
+    const router = await draftReady("Look at the build");
+    await click(send());
+    await waitFor(() => errorToasts().length > 0);
+
+    expect(world.creates()).toHaveLength(1);
+    expect(world.tasks()).toEqual([]);
+    expect(listedRows()).toEqual([]);
+    expect(whereIs(router)).toBe("/chat/new");
+    expect(composer().value).toBe("Look at the build");
+    expect(errorToasts()[0]?.text).toBe(S.errors.invalidAgentConfig(AGENT_ID));
+    expect(errorToasts()[0]?.text).not.toBe(S.errors.byCode.agent_not_found);
+
+    // Retry after fixing the config sends the preserved draft.
+    await click(send());
+    await waitFor(() => whereIs(router) === "/chat/session-1", 40);
+    expect(world.creates()).toHaveLength(2);
+    expect(world.tasks()).toHaveLength(1);
+    expect(loadDraft(DRAFT_KEY).text).toBeUndefined();
   });
 
   it("deletes the Session it created when the task is refused, and no row is left", async () => {

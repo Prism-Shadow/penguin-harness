@@ -136,6 +136,14 @@ try {
     }),
     "create a conversation",
   );
+  // Every /api/builtin-browser route is the preinstalled browser-automation plugin's: a 404 here
+  // means its server module never loaded, and every later step would fail on that alone.
+  const loaded = await member.get(`${server.origin}/api/builtin-browser/status`);
+  if (loaded.status() === 404) {
+    throw new Error(
+      "/api/builtin-browser answers 404: the browser-automation plugin is not loaded. Stage the builtin plugins (node scripts/stage-dev-plugins.mjs; run.sh does) and run again.",
+    );
+  }
   const agentEnv = { PENGUIN_SESSION_ID: session.sessionId };
   const agent = (...args) => server.cli(["browser", ...args], agentEnv);
 

@@ -21,7 +21,7 @@ One principle runs through every scenario:
 | --- | --- |
 | Claim a fresh server through a printed sign-in link; no password exists yet, and none is shown | The startup notice |
 | Sign in with a password, stored as an scrypt hash, with attempts throttled | Web login page, `penguin auth login` |
-| The desktop app signs its own window in, silently | A one-shot token when the window opens |
+| The desktop app signs its own window in, silently | A session the app mints into the data root |
 | Mint a session from local ownership, with no password involved | `penguin auth token` |
 | Exchange local ownership for a one-hour Penguin Remote browser session | `POST /api/remote/session` |
 | Manage machines over ssh with no password on the wire | The **Machines** page |
@@ -75,7 +75,7 @@ The session the link grants carries `via: setup`. It has exactly one special all
 
 ### Sign in from the desktop app
 
-The desktop app's shell owns the server process it embeds, so its window is let in on that fact alone. The window's first navigation redeems a one-shot token the shell minted, and lands signed in with `via: desktop`. The token dies when it is redeemed, so a leaked URL replays nothing.
+The desktop app signs its window in the way `penguin auth token` mints a session: by writing a session row into the data root's own database, which only an account that can write the data root can do. The window gets that session's cookie and is signed in with `via: desktop`, whoever started the server. The app opens the desktop link and stops a server with a separate, short-lived session of the same kind, so signing out in the window does not cut the app off.
 
 ## Manage passwords
 

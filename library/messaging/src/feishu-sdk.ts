@@ -47,14 +47,16 @@ export interface FeishuInboundEvent {
   chatType: string;
   messageId: string;
   /**
-   * Feishu message type (`text`, `image`, `file`, `sticker`, …). The connector reads the
-   * three it delivers and normalizes everything else to a message with no content.
+   * Feishu message type (`text`, `post`, `image`, `file`, `sticker`, …). The connector reads
+   * the four it delivers and normalizes everything else to a message with no content.
    */
   messageType: string;
   /** Raw message content JSON (for `text`: `{"text":"..."}`). */
   content: string;
   /** Sender display name when the event carries one (the standard event does not). */
   senderName?: string;
+  /** The sender's open id (`sender.sender_id.open_id`); absent when the event names none. */
+  senderId?: string;
   /** Everyone `@`-ed in this message, in the order Feishu lists them; absent when nobody was. */
   mentions?: FeishuMention[];
 }
@@ -243,6 +245,11 @@ interface LarkStreamResponse {
   headers?: Record<string, unknown>;
 }
 
+/** The SDK's per-call options, its second argument; `path` is merged into the payload's own. */
+interface LarkCallOptions {
+  path: Record<string, string>;
+}
+
 interface LarkClient {
   /**
    * The SDK's generic call, for endpoints its typed surface does not cover. Used for
@@ -256,37 +263,51 @@ interface LarkClient {
   auth: {
     v3: {
       tenantAccessToken: {
-        internal(payload: { data: { app_id: string; app_secret: string } }): Promise<LarkResponse>;
+        internal(
+          payload: { data: { app_id: string; app_secret: string } },
+          options: LarkCallOptions,
+        ): Promise<LarkResponse>;
       };
     };
   };
   im: {
     v1: {
       message: {
-        create(payload: {
-          params: { receive_id_type: "chat_id" };
-          data: { receive_id: string; content: string; msg_type: FeishuMessageType };
-        }): Promise<LarkResponse>;
-        reply(payload: {
-          path: { message_id: string };
-          data: { content: string; msg_type: FeishuMessageType };
-        }): Promise<LarkResponse>;
+        create(
+          payload: {
+            params: { receive_id_type: "chat_id" };
+            data: { receive_id: string; content: string; msg_type: FeishuMessageType };
+          },
+          options: LarkCallOptions,
+        ): Promise<LarkResponse>;
+        reply(
+          payload: {
+            path: { message_id: string };
+            data: { content: string; msg_type: FeishuMessageType };
+          },
+          options: LarkCallOptions,
+        ): Promise<LarkResponse>;
       };
       messageResource: {
-        get(payload: {
-          path: { message_id: string; file_key: string };
-          params: { type: string };
-        }): Promise<LarkStreamResponse>;
+        get(
+          payload: {
+            path: { message_id: string; file_key: string };
+            params: { type: string };
+          },
+          options: LarkCallOptions,
+        ): Promise<LarkStreamResponse>;
       };
       image: {
-        create(payload: {
-          data: { image_type: "message"; image: Buffer };
-        }): Promise<{ image_key?: string } | null>;
+        create(
+          payload: { data: { image_type: "message"; image: Buffer } },
+          options: LarkCallOptions,
+        ): Promise<{ image_key?: string } | null>;
       };
       file: {
-        create(payload: {
-          data: { file_type: FeishuFileType; file_name: string; file: Buffer };
-        }): Promise<{ file_key?: string } | null>;
+        create(
+          payload: { data: { file_type: FeishuFileType; file_name: string; file: Buffer } },
+          options: LarkCallOptions,
+        ): Promise<{ file_key?: string } | null>;
       };
     };
   };
@@ -300,6 +321,7 @@ interface LarkWsClient {
 interface LarkEventDispatcher {
   register(handlers: {
     "im.message.receive_v1": (data: {
+      sender?: { sender_id?: { open_id?: string } };
       message: {
         message_id: string;
         chat_id: string;
@@ -553,6 +575,13 @@ export function createLarkSdk(opts: LarkSdkOpts = {}): FeishuSdk {
         loggerLevel: lark.LoggerLevel.error,
         ...(opts.httpInstance !== undefined ? { httpInstance: opts.httpInstance } : {}),
       });
+      /**
+       * Passed to every typed call. The SDK fills `:name` parameters in over the WHOLE address,
+       * so the port of an API domain that has one reads as a parameter named after it, and the
+       * call throws before it is sent. Naming the port as that parameter puts it back.
+       */
+      const { port } = new URL(creds.baseDomain);
+      const callOptions: LarkCallOptions = { path: port === "" ? {} : { [port]: `:${port}` } };
       /** Every call this client makes goes out under the deadline — see withDeadline. */
       const deadline = <T>(call: Promise<T>, what: string): Promise<T> =>
         withDeadline(call, timeoutMs, what);
@@ -573,10 +602,13 @@ export function createLarkSdk(opts: LarkSdkOpts = {}): FeishuSdk {
       }): Promise<LarkStreamResponse> => {
         try {
           return await deadline(
-            client.im.v1.messageResource.get({
-              path: { message_id: args.messageId, file_key: args.fileKey },
-              params: { type: args.type },
-            }),
+            client.im.v1.messageResource.get(
+              {
+                path: { message_id: args.messageId, file_key: args.fileKey },
+                params: { type: args.type },
+              },
+              callOptions,
+            ),
             args.what,
           );
         } catch (err) {
@@ -592,10 +624,13 @@ export function createLarkSdk(opts: LarkSdkOpts = {}): FeishuSdk {
         let res: LarkResponse;
         try {
           res = await deadline(
-            client.im.v1.message.create({
-              params: { receive_id_type: "chat_id" },
-              data: { receive_id: chatId, content: JSON.stringify(content), msg_type: msgType },
-            }),
+            client.im.v1.message.create(
+              {
+                params: { receive_id_type: "chat_id" },
+                data: { receive_id: chatId, content: JSON.stringify(content), msg_type: msgType },
+              },
+              callOptions,
+            ),
             "Message send",
           );
         } catch (err) {
@@ -612,10 +647,13 @@ export function createLarkSdk(opts: LarkSdkOpts = {}): FeishuSdk {
         let res: LarkResponse;
         try {
           res = await deadline(
-            client.im.v1.message.reply({
-              path: { message_id: messageId },
-              data: { content: JSON.stringify(content), msg_type: msgType },
-            }),
+            client.im.v1.message.reply(
+              {
+                path: { message_id: messageId },
+                data: { content: JSON.stringify(content), msg_type: msgType },
+              },
+              callOptions,
+            ),
             "Message reply",
           );
         } catch (err) {
@@ -629,9 +667,10 @@ export function createLarkSdk(opts: LarkSdkOpts = {}): FeishuSdk {
           let res: LarkResponse;
           try {
             res = await deadline(
-              client.auth.v3.tenantAccessToken.internal({
-                data: { app_id: creds.appId, app_secret: creds.appSecret },
-              }),
+              client.auth.v3.tenantAccessToken.internal(
+                { data: { app_id: creds.appId, app_secret: creds.appSecret } },
+                callOptions,
+              ),
               "Credential check",
             );
           } catch (err) {
@@ -700,7 +739,10 @@ export function createLarkSdk(opts: LarkSdkOpts = {}): FeishuSdk {
           let uploaded: { image_key?: string } | null;
           try {
             uploaded = await deadline(
-              client.im.v1.image.create({ data: { image_type: "message", image: file.data } }),
+              client.im.v1.image.create(
+                { data: { image_type: "message", image: file.data } },
+                callOptions,
+              ),
               "Image upload",
             );
           } catch (err) {
@@ -718,13 +760,16 @@ export function createLarkSdk(opts: LarkSdkOpts = {}): FeishuSdk {
           let uploaded: { file_key?: string } | null;
           try {
             uploaded = await deadline(
-              client.im.v1.file.create({
-                data: {
-                  file_type: feishuFileTypeOf(file.fileName),
-                  file_name: file.fileName,
-                  file: file.data,
+              client.im.v1.file.create(
+                {
+                  data: {
+                    file_type: feishuFileTypeOf(file.fileName),
+                    file_name: file.fileName,
+                    file: file.data,
+                  },
                 },
-              }),
+                callOptions,
+              ),
               "File upload",
             );
           } catch (err) {
@@ -751,6 +796,7 @@ export function createLarkSdk(opts: LarkSdkOpts = {}): FeishuSdk {
             name: m.name,
             ...(m.id?.open_id !== undefined ? { openId: m.id.open_id } : {}),
           }));
+          const senderId = data.sender?.sender_id?.open_id;
           await handlers.onMessage({
             chatId: data.message.chat_id,
             chatType: data.message.chat_type,
@@ -758,6 +804,7 @@ export function createLarkSdk(opts: LarkSdkOpts = {}): FeishuSdk {
             messageType: data.message.message_type,
             content: data.message.content,
             ...(mentions !== undefined ? { mentions } : {}),
+            ...(senderId !== undefined && senderId !== "" ? { senderId } : {}),
           });
         },
       });

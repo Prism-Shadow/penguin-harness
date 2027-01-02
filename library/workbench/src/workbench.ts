@@ -7,22 +7,38 @@
  */
 
 /**
- * One workbench as the server holds it. One that does not run (its own switch or the Agent-wide
- * one is off) is listed from its folder alone, never loaded for the listing: `revision` and
- * `uiRev` are its source's as it stands on disk (so history still marks the current version),
- * `tabs` and `hints` are empty, `error` is null (nothing was tried) and `loadedAt` is null;
- * `appCenter` and `icon` are read from its package.json as for one that runs.
+ * Descriptor and runtime status of one workbench as the server holds it.
+ *
+ * A workbench that does not run (its own switch or the Agent-wide one is off) is read as a
+ * folder descriptor alone, never booted for the query: `revision` and `uiRev` are its source's
+ * as it stands on disk (so history still marks the current version), `tabs` and `hints` are
+ * empty, `error` is null (nothing was tried), `loadedAt` is null, and `appCenter` and `icon`
+ * are read from its `package.json` as for one that runs. Such a descriptor omits `pageId`.
  */
 export interface WorkbenchInfo {
   id: string;
   name: string;
   version: string | null;
+  /**
+   * Server-allocated ID of this workbench's live Page; omitted when no live Page is running.
+   *
+   * Distinct from the workbench installation `id`, recorded as the `source` (`PageSource`) of
+   * Sessions opened from this workbench, and exposed to running code on `WorkbenchHost.pageId`
+   * and module `ctx.pageId`. Formatted as `page-YYYY-MM-DD-<14-char Base58>` (local calendar
+   * date plus a server-scoped suffix durably reserved in `web.db` so IDs are never recycled).
+   * Absent on disabled or never-booted descriptors, failed initial boots, and servers predating
+   * page IDs. Once booted, retained in-process across queries and reloads while live; disable
+   * (its own switch or the Agent-wide switch), uninstall, observed folder removal, Agent release,
+   * or server restart drops the binding so the next successful boot reserves a fresh ID.
+   */
+  pageId?: string;
   /** git's tree id (12 hex) of the folder's source: what history records. */
   revision: string;
   /** Content revision of `ui/`: the cache key of the workbench's pages. Null when it has no `ui/`. */
   uiRev: string | null;
   /** The tabs of the instance that is SERVING — the previous one's while `error` is set. */
   tabs: WorkbenchTab[];
+  filePreviews?: { tab: string; extensions: string[] }[];
   /**
    * When the serving instance (or the failed attempt, with none serving) was loaded; null while
    * the workbench does not run.
@@ -46,6 +62,11 @@ export interface WorkbenchInfo {
    * shortcut carries (the icon route with the image's revision). Absent without one that reads clean.
    */
   icon?: IconRef;
+  /**
+   * The full-colour icon that declaration names (`appCenter.colorIcon`), shown in the App Center or
+   * not: the same `IconRef` its shortcut carries. Absent without one that holds up.
+   */
+  colorIcon?: IconRef;
   /**
    * Its own switch: false while a `.disabled` marker sits in its folder. It runs only while this
    * and the Agent-wide switch (`WorkbenchesResponse.enabled`) are both on; a disabled one is not
@@ -86,6 +107,7 @@ export interface WorkbenchTabIcon {
 }
 
 export interface WorkbenchTab {
+  isolated?: true;
   id: string;
   /** Unique within the workbench; the tab's stable name (it appears in the full-page URL). */
   key: string;
@@ -120,9 +142,15 @@ export interface WorkbenchAppCenter {
   /**
    * An image file under `ui/`, at most 256 KB: SVG, PNG, JPEG, WebP, GIF or AVIF, its extension
    * naming the format its bytes are, and an SVG holding no script, handler or outside reference.
-   * A letter tile when absent.
+   * The default app icon when absent.
    */
   icon?: string;
+  /**
+   * A full-colour square icon under `ui/`, in the formats and size `icon` takes but never a
+   * monochrome SVG: the App Center's tile and the sidebar's round mark draw it filling the shape.
+   * Kept only when it holds up; one that does not is dropped with a hint, and the shortcut stays.
+   */
+  colorIcon?: string;
   /** The key of the tab the shortcut opens; the first tab when absent. */
   tab?: string;
 }
@@ -143,23 +171,41 @@ export interface AppCenterShortcut {
    */
   icon?: IconRef;
   /**
+   * The declared full-colour icon (`…/app-center/color-icon?rev=<hash>`, `tint` false): drawn
+   * filling the App Center's tile and the sidebar's round mark, before `icon`. Absent without a
+   * declared one that holds up.
+   */
+  colorIcon?: IconRef;
+  /**
    * The library plugin that installed the workbench, by its name (the folder's `.plugin.json`
    * receipt); absent for one the Agent or a person wrote. The App Center links such a tile to its
    * plugin in the market.
    */
   plugin?: string;
+  /**
+   * That plugin is linked from its author's directory on this server, not downloaded: the app is
+   * still its author's to publish. Absent otherwise.
+   */
+  pluginLinked?: true;
   /** The full page the tile opens: /app/<projectId>/<agentId>/<workbenchId>[/<tab>]. */
   path: string;
   /** The tab the shortcut opens when the declaration names one; else the workbench's first. */
   tab?: string;
   /**
    * Where its build stands on this server: "building" while a load of its files is under way or
-   * queued, "failed" when the last load recorded in `.build/status.json` failed, else "ready"
+   * queued, "failed" when the last load in this process failed, else "ready"
    * (a workbench this process has not loaded yet is ready: opening it loads it).
    */
   build: "ready" | "building" | "failed";
-  /** With build "failed": the load error `.build/status.json` records. */
+  /** With build "failed": the last load error. */
   error?: string;
+  /**
+   * Server-allocated ID of this workbench's live Page (`WorkbenchInfo.pageId`), when one is
+   * already running in this process; omitted for unopened workbenches and failed initial boots.
+   * With `build: "failed"`, its presence distinguishes a failed reload whose prior Page is still
+   * serving from a failure with no live Page.
+   */
+  pageId?: string;
   /**
    * Whether the installation is listed in its Agent's sidebar (`WorkbenchInfo.showInSidebar`):
    * what a tile's checkable "Show in the sidebar" reads. Absent from a server that predates the
@@ -277,15 +323,53 @@ export interface WorkbenchRecord {
   origin?: string[];
 }
 
+import type { IconRef } from "@prismshadow/penguin-library-http/icon-response";
+export type { IconRef };
+
 /**
- * An icon, as a listing sends one: where this server serves the image, and how to draw it. An
- * icon never travels as markup. `url` is a path on this server that carries the image's content
- * revision (`?rev=`), so it is cached for good; it serves SVG, PNG, JPEG, WebP, GIF or AVIF under
- * the type its bytes say, sandboxed (`Content-Security-Policy: …; sandbox`, `nosniff`). Draw it
- * with `<img>`, or — when `tint` is set — as a CSS mask filled with the text colour.
+ * The approval modes a workbench may open a Session with: two of a Session's existing modes,
+ * the two that decide every tool call by themselves. Nobody watches a workbench Session, so a
+ * mode that puts a call to a person (`read-only`, `always-ask`) is not offered.
  */
-export interface IconRef {
-  url: string;
-  /** A monochrome SVG (every paint `currentColor` or `none`): drawn as a mask in the text colour. Otherwise drawn as itself. */
-  tint: boolean;
+export type WorkbenchApprovalMode = "allow-all" | "deny-all";
+
+/**
+ * Who shares a workbench's folders:
+ *
+ * - `agent` (the default): this Agent's copy of the app alone. Its `dataDir` travels in the
+ *   Agent export with the workbench's data; all three go when the workbench is removed.
+ * - `server`: every copy of the same app (the same plugin's workbench) on this data root, across
+ *   its Projects and Agents — a model's weights, a tool's binaries. Never exported, never removed
+ *   with a workbench.
+ * - `machine`: every data root of this OS user on this computer (the installed app, a dev
+ *   instance) — a small local server one computer runs once. Never exported, never removed.
+ *
+ * The shared levels belong to apps installed from a plugin: the plugin's name is what makes two
+ * copies one app. Only the handler writes them; the Agent's sandboxed commands may not.
+ */
+import type {
+  WorkbenchDataLevel,
+  WorkbenchDataPaths,
+} from "@prismshadow/penguin-library-http/data-dirs";
+
+export type { WorkbenchDataLevel, WorkbenchDataPaths };
+
+/**
+ * One viewer's arrangement of a Project's App Center: the grid in order, each item an app by its
+ * `<agentId>/<workbenchId>` key or a folder of apps. Kept per account in
+ * `ui_prefs.appCenterLayouts`, by Project id, and written only through
+ * PUT /api/projects/:projectId/app-center/layout.
+ */
+export interface AppCenterLayout {
+  v: 1;
+  items: AppCenterLayoutItem[];
+}
+export type AppCenterLayoutItem =
+  { type: "app"; app: string } | { type: "folder"; id: string; name: string; apps: string[] };
+
+export interface AppCenterUnavailable {
+  /** The catalog could not read these Agents or their workbench switch is off. */
+  agents: string[];
+  /** Installed workbenches temporarily unable to contribute a tile. */
+  apps: string[];
 }

@@ -1,0 +1,288 @@
+﻿/* Catalog filter toolbar, 3-column API index grid, index page, callout cards, and search modal. */
+
+/* ---------- API Index Filter & Section Grid ---------- */
+.adev-reference-list-filter {
+  border-block-end: 1px solid var(--senary-contrast);
+  padding-block-end: 2rem;
+  margin-block-end: 1rem;
+}
+.adev-reference-list-query-filter {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.docs-text-field-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 350px;
+  border: 1px solid color-mix(in srgb, var(--full-contrast) 20%, var(--page-background));
+  border-radius: var(--card-radius);
+  background: var(--page-background);
+  padding-inline: 0.85rem;
+  color: var(--quaternary-contrast);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.docs-text-field-wrap:focus-within {
+  border-color: var(--vivid-pink);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--vivid-pink) 22%, transparent);
+}
+.docs-text-field {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--primary-contrast);
+  font-family: var(--inter-font);
+  font-size: 1rem;
+  padding: 0.68rem 0.55rem;
+}
+.docs-select-mock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 300px;
+  padding: 0.68rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--full-contrast) 20%, var(--page-background));
+  border-radius: var(--card-radius);
+  background: var(--septenary-contrast);
+  color: var(--primary-contrast);
+  font-size: 0.95rem;
+}
+.adev-reference-list-type-filter-label {
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--primary-contrast);
+  margin-block: 1rem;
+}
+.adev-reference-list-type-filter {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0.5rem;
+  width: 100%;
+}
+@media (max-width: 1100px) {
+  .adev-reference-list-type-filter {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+.adev-reference-list-type-filter-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem;
+  font-size: 0.875rem;
+  color: var(--quaternary-contrast);
+  font-weight: 500;
+  border: 1px solid transparent;
+  border-radius: var(--card-radius);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    color 0.25s ease,
+    background 0.25s ease,
+    border-color 0.25s ease;
+}
+.adev-reference-list-type-filter-item:hover {
+  color: var(--primary-contrast);
+  border-color: var(--senary-contrast);
+}
+.adev-reference-list-type-filter-item-active {
+  background: var(--septenary-contrast);
+  border-color: var(--quinary-contrast);
+  color: var(--primary-contrast);
+}
+.adev-api-items-section {
+  margin-block-end: 1.5rem;
+}
+.adev-api-items-section-header h3 {
+  font-size: 1.25rem;
+  margin-top: 1.43rem;
+  margin-bottom: 0.85rem;
+  font-weight: 500;
+}
+.adev-api-anchor {
+  color: var(--primary-contrast);
+}
+.adev-api-items-section-grid {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  column-count: 3;
+  column-gap: 0.5rem;
+}
+@media (max-width: 1100px) {
+  .adev-api-items-section-grid {
+    column-count: 2;
+  }
+}
+@media (max-width: 680px) {
+  .adev-api-items-section-grid {
+    column-count: 1;
+  }
+}
+.adev-api-items-section-grid li {
+  display: inline-flex;
+  align-items: center;
+  border-inline-start: 1px solid var(--senary-contrast);
+  padding: 0.3rem 0.3rem 0.3rem 0.75rem;
+  font-size: 0.875rem;
+  width: 100%;
+  justify-content: start;
+}
+.adev-api-items-section-grid li:hover {
+  border-inline-start-color: var(--quaternary-contrast);
+  background-color: var(--septenary-contrast);
+}
+.adev-api-items-section-item {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  overflow: hidden;
+  padding-block: 2px;
+  color: var(--quaternary-contrast);
+  font-family: var(--inter-font);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.adev-api-items-section-grid li:hover .adev-api-items-section-item {
+  color: var(--primary-contrast);
+}
+.adev-item-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Index page ---------- */
+.docs-code-index-header h1 {
+  margin: 0 0 0.6rem;
+  font-size: 2rem;
+}
+.docs-code-index-header p {
+  margin: 0 0 1.75rem;
+  color: var(--tertiary-contrast);
+}
+.adev-callout-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+.adev-callout-card {
+  display: block;
+  background: var(--page-background);
+  border: 1px solid var(--senary-contrast);
+  border-radius: var(--card-radius);
+  padding: 1.15rem 1.35rem;
+  color: var(--primary-contrast);
+  transition:
+    border-color 0.2s ease,
+    transform 0.15s ease;
+}
+.adev-callout-card:hover {
+  border-color: var(--quinary-contrast);
+  color: var(--primary-contrast);
+}
+.adev-callout-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1rem;
+  font-weight: 500;
+  margin: 0 0 0.35rem;
+  color: var(--primary-contrast);
+}
+.adev-callout-card h3 svg {
+  color: var(--tertiary-contrast);
+}
+.adev-callout-card p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--tertiary-contrast);
+}
+.docs-alert {
+  --alert-accent: var(--bright-blue);
+  border-inline-start: 3px solid var(--alert-accent);
+  background: color-mix(in srgb, var(--alert-accent) 6%, transparent);
+  color: var(--primary-contrast);
+  padding: 1rem 1.25rem;
+  margin-block: 1.25rem;
+  border-radius: 0 var(--card-radius) var(--card-radius) 0;
+}
+.docs-alert p {
+  margin-block: 0.35rem;
+  font-size: 0.9rem;
+}
+
+/* ---------- Search Modal (⌘K) ---------- */
+.adev-search-dialog {
+  border: 1px solid var(--senary-contrast);
+  border-radius: var(--card-radius);
+  background: var(--page-background);
+  color: var(--primary-contrast);
+  padding: 0;
+  width: min(620px, 92vw);
+  max-height: 75vh;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.24);
+}
+.adev-search-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(3px);
+}
+.adev-search-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--senary-contrast);
+  color: var(--quaternary-contrast);
+}
+.adev-search-head input {
+  flex: 1;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--primary-contrast);
+  font-size: 1rem;
+  font-family: var(--inter-font);
+}
+.adev-esc-kbd {
+  font-size: 0.7rem;
+  border: 1px solid var(--senary-contrast);
+  background: var(--septenary-contrast);
+  padding: 2px 6px;
+  border-radius: var(--card-radius);
+  cursor: pointer;
+}
+.adev-search-results {
+  max-height: 58vh;
+  overflow-y: auto;
+  padding: 0.5rem;
+}
+.adev-search-hit {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--card-radius);
+  color: var(--secondary-contrast);
+}
+.adev-search-hit:hover {
+  background: var(--septenary-contrast);
+  color: var(--primary-contrast);
+}
+.adev-search-hit-sub {
+  margin-left: auto;
+  font-size: 0.75rem;
+  color: var(--quaternary-contrast);
+  font-family: var(--code-font);
+}

@@ -45,8 +45,7 @@ const rows = (
     createElement(WorkspaceFileMenuRows, {
       target,
       labels: LABELS,
-      downloadHref: (path: string) => `/files/${path}?download=1`,
-      downloadName: (path: string) => path.slice(path.lastIndexOf("/") + 1),
+      onDownload: noop,
       onCopyPath: noop,
       onAddToChat: noop,
       onUploadInto: noop,
@@ -79,13 +78,14 @@ describe("WorkspaceFileMenuRows", () => {
     expect(html).not.toContain("Copy relative path");
   });
 
-  it("offers a file its download as a link, and its rename and delete last, delete in danger", () => {
+  it("offers a file its download as a menu action, not a bare link, and its rename and delete last, delete in danger", () => {
     const html = rows(
       { path: "src/rag.ts", kind: "file" },
       { onRename: noop, onDelete: noop, onAddSelection: noop },
     );
-    expect(html).toContain('href="/files/src/rag.ts?download=1"');
-    expect(html).toContain('download="rag.ts"');
+    // The caller's downloader saves it (and lists it with its progress): no browser-saved link.
+    expect(html).not.toContain("download=");
+    expect(html).toMatch(/<button[^>]*>(?:(?!<\/button>).)*>Download</);
     expect(html).toContain(">Add selection to conversation</span>");
     expect(html).not.toContain("Upload here");
     expect(html.indexOf(">Download<")).toBeLessThan(html.indexOf(">Rename or move<"));

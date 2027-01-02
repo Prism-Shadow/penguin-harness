@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 /**
- * The Evaluation Center's old addresses (features/app-center/legacy-benchmark-redirect.tsx),
+ * The Evaluation Center's old addresses (the library workbench's app-center
+ * legacy-benchmark-redirect),
  * against the package's fake server: `/benchmark` and every address under it lead into the
  * Self-Evolution Workbench's App Center window, in place of the history entry they arrived in.
  *
@@ -19,9 +20,9 @@ import { createElement as h } from "react";
 import { afterEach, beforeAll, expect, it } from "vitest";
 import type { AppCenterShortcut, PluginItem } from "@prismshadow/penguin-server/api";
 import { toastStore } from "@prismshadow/penguin-ui";
-import { AppCenterPage } from "../src/features/app-center/app-center-page";
-import { LegacyBenchmarkRedirect } from "../src/features/app-center/legacy-benchmark-redirect";
-import { windowAt } from "../src/lib/app-window-address";
+import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
+import { LegacyBenchmarkRedirect } from "@prismshadow/penguin-library-workbench/web/app-center/legacy-benchmark-redirect";
+import { windowAt } from "@prismshadow/penguin-library-workbench/web/lib/app-window-address";
 import { setActiveStrings } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ThemeProvider } from "../src/state/theme";

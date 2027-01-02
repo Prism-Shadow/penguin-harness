@@ -12,7 +12,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ElectronHttpExecutor } from "electron-updater/out/electronHttpExecutor.js";
 import type { WindowsUpdater } from "../src/windows-updater.js";
-import type { DesktopUpdateStatus } from "@prismshadow/penguin-server/api";
+import type { DesktopUpdateStatus } from "@prismshadow/penguin-library-setting/types";
 
 const boundary = vi.hoisted(() => ({
   root: "",
@@ -23,7 +23,7 @@ const boundary = vi.hoisted(() => ({
 }));
 
 vi.mock("electron", () => ({
-  app: { isPackaged: true, getVersion: () => "0.2.16" },
+  app: { isPackaged: true, getVersion: () => "0.2.16", getPath: () => boundary.root },
   dialog: { showMessageBox: boundary.showMessageBox },
   net: { fetch: vi.fn() },
   shell: { openExternal: vi.fn() },

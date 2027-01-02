@@ -4,6 +4,7 @@
  * Directory layout, default config, Project config read/write, Agent State load/init.
  */
 export * from "./paths.js";
+export { SEMANTIC_ID_PATTERN } from "./ids.js";
 export { installedWindowsDataLocation } from "./windows-data-location.js";
 export * from "./windows-data-relocation.js";
 export * from "./project-dirs.js";
@@ -22,12 +23,18 @@ export * from "./model-connection.js";
 // serves both; the matcher that reads them is core-internal).
 export * from "./command-policy-defaults.js";
 export * from "./project-config.js";
+// The model price formula over a usage record, modality by modality (no Node dependency).
+export * from "./usage-cost.js";
+// A row's `[models.pricing]` table read into those prices and written back.
+export * from "./pricing-table.js";
 export * from "./agent-state.js";
 export * from "./agent-vault.js";
 export * from "./memory.js";
+export * from "./worktree-memory-merge.js";
 // A folder written into a directory of folders at once (staged, then renamed): the seeds a
 // built-in plugin ships for a system app's data.
 export { PLACE_STAGING_DIR, placeFolder } from "./place-folder.js";
 export type { PlaceFolderOptions } from "./place-folder.js";
 
 export * from "./plugin-workbenches.js";
+export { resolveMCPServer } from "../environment/mcp/config.js";

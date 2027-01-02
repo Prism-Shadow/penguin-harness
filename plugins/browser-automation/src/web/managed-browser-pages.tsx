@@ -93,21 +93,30 @@ export function ManagedBrowserPages({
       {actionError && <p role="alert">{actionError}</p>}
       {tabs === null && !error && <p role="status">{S.common.loading}</p>}
       <ul aria-label={S.builtinBrowser.panelTitle} className="flex flex-col gap-1">
-        {tabs?.map((tab) => (
-          <li key={tab.id} className="flex min-w-0 items-center justify-between gap-2">
-            <span className="min-w-0 break-all" title={tab.url}>
-              {tab.title || tab.url}
-            </span>
-            <Button
-              size="sm"
-              disabled={saving}
-              aria-label={`${S.builtinBrowser.closeTab} · ${tab.title || tab.url}`}
-              onClick={() => void change(tab)}
-            >
-              {S.builtinBrowser.closeTab}
-            </Button>
-          </li>
-        ))}
+        {tabs?.map((tab) => {
+          const display = tab.title || tab.url;
+          return (
+            <li key={tab.id} className="flex min-w-0 items-center justify-between gap-2">
+              <span
+                className="min-w-0 break-all"
+                data-tooltip={tab.url}
+                // The hint carries the URL, which the shown text does not; when the shown text is
+                // the URL there is nothing the hint adds, so it stays suppressed.
+                {...(display !== tab.url ? { "data-tooltip-extra": true } : {})}
+              >
+                {display}
+              </span>
+              <Button
+                size="sm"
+                disabled={saving}
+                aria-label={`${S.builtinBrowser.closeTab} · ${tab.title || tab.url}`}
+                onClick={() => void change(tab)}
+              >
+                {S.builtinBrowser.closeTab}
+              </Button>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

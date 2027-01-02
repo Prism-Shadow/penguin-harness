@@ -3,13 +3,14 @@
  * - A bulk close across machines leaves failed groups selected and offers a targeted retry.
  * - Files lists archived workspaces without reading any resource counts.
  * - A Browser count refresh removes the last closed page’s Session, and an empty Session
- *   shortcut still opens its own workbench.
+ *   shortcut still opens its own workbench, docking it beside its Session as a returning tool
+ *   (one that leaves a dock the user put away where it is).
  * - Searching the Browser directory finds an archived child beyond the first page.
  */
 import { act, createElement as h } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
-import { SessionWorkbenchPage } from "../src/features/dock/session-workbench-page";
+import { SessionWorkbenchPage } from "@prismshadow/penguin-library-session/web/dock/session-workbench-page";
 import { en } from "../src/lib/strings-en";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { button, click, field, mount, run, type, unmountAll, waitFor } from "./helpers/dom";
@@ -51,7 +52,7 @@ vi.mock("../src/lib/machine-agent-lists", async (original) => ({
 vi.mock("../src/lib/page-workspace-context", () => ({
   usePageWorkspace: () => ({ openBesideSession: fixture.open }),
 }));
-vi.mock("../src/features/dock/panel-registry", () => ({
+vi.mock("@prismshadow/penguin-library-session/web/dock/panel-registry", () => ({
   useSessionWorkbenchPanels: () => [
     { id: "terminal", label: () => "Terminal" },
     { id: "builtin-browser", label: () => "Browser" },
@@ -181,6 +182,7 @@ it("removes the Session when its last page closes and can open that empty Sessio
     "shared",
     expect.objectContaining({ path: expect.stringContaining("machine=remote-a") }),
     { projectId: "project", machineId: "remote-a", session: fixture.row },
+    { returning: true },
   );
 });
 

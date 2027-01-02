@@ -5,7 +5,8 @@ import { setAccountPrefs } from "./account-prefs.mjs";
 const catalogKinds = ["terminal", "builtin-browser"];
 const kinds = ["workspace", ...catalogKinds, "agents", "trace", "memory"];
 const line = (root) => root.locator("svg.ui-glyph > [data-set=line]");
-const mark = (root, kind) => root.locator('[data-system-app-icon="session-tools-' + kind + '"]');
+// An app's icon, by its app id: a session tool's is its dock kind on every surface.
+const mark = (root, kind) => root.locator('[data-app-id="' + kind + '"]');
 
 for (const [name, width, themeId, themeMode] of [
   ["desktop", 1280, "modern", "dark"],

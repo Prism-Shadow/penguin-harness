@@ -10,10 +10,15 @@
  * `README.md` there.
  * Nothing in a package is installed by convention, and nothing in it is run.
  *
- * The files are the runtime source of truth — read and parsed on every call, no caching (files
- * are small, calls are infrequent) — so editing a SKILL.md or a hook script takes effect at
- * once; editing a declaration takes the package's build. The shipped plugins are committed
- * content reached through declared dependencies (./library-host.ts), so one that fails to load —
+ * The files are the runtime source of truth, so editing a SKILL.md or a hook script takes effect
+ * at once; editing a declaration takes the package's build. A package is read again whenever
+ * anything the read takes changed since, and only then: each call stamps those files from their
+ * metadata (./dir-stamp.ts) and gives the last read back while the stamp matches — a package's
+ * skills and workbench sources run to megabytes, and every listing, icon and Agent check would
+ * otherwise read all of them again. Stamping the whole library still takes some thousand file
+ * calls, so what a page asks for while it opens takes `currentLibraryPlugins`: the same check,
+ * a few milliseconds at a time. The shipped plugins are committed content reached through
+ * declared dependencies (./library-host.ts), so one that fails to load —
  * or whose package reads with a warning — is a broken install or a broken plugin and throws with
  * the path, never a silently smaller library. Install / uninstall / scan live in core's state
  * layer, which gets the same LibraryPlugin from here whatever the package was declared with.
@@ -34,17 +39,21 @@ import { formatFrontmatter } from "@prismshadow/skills";
 import { collectVaultRefs, resolveMCPServer } from "../environment/mcp/config.js";
 import type { HookCommand, QuickStart } from "./library.js";
 import { libraryContributions } from "./contributions.js";
+import { dirKey, fileStamp } from "./dir-stamp.js";
+import { keptReadSteps, noteUnread } from "./kept-read.js";
+import type { KeptRead } from "./kept-read.js";
 import { isLibraryPackage, shipsServerModules } from "./kinds.js";
 import type { LibraryContributions, PluginMcpServer } from "./contributions.js";
-import { readPluginIcon } from "./icon.js";
+import { readPluginColorIcon, readPluginIcon } from "./icon.js";
 import type { IconImage } from "./icon.js";
 import { ICON_FILE_NAMES } from "./icon-format.js";
 import { libraryRoots, warnOnce } from "./library-host.js";
 import type { LibraryRoot } from "./library-host.js";
 import { PLUGIN_NAME_PATTERN, PLUGIN_VERSION_PATTERN, readPackageJson } from "./package-json.js";
+import type { PenguinCompatibility } from "./compatibility.js";
 import { parseSkillFrontmatter } from "./skill-frontmatter.js";
 import type { SkillMetadata } from "./skill-frontmatter.js";
-import { readPluginTable } from "./table.js";
+import { packageEntry, readPluginTable } from "./table.js";
 
 /** A skill in the library: metadata + full SKILL.md content (including frontmatter, written as-is on install). */
 export interface LibrarySkill extends SkillMetadata {
@@ -76,6 +85,8 @@ export interface HookManifest {
   description_zh?: string;
   /** The package's own version, `YYYY.MM.DD.N` — a library plugin's hooks contribution `version` (an installed copy may carry the legacy `YYYY-MM-DD.N`, a hand-written one anything). */
   version: string;
+  /** The npm version of the plugin the package came with: display only, the dated `version` is what update checks read. Absent on a copy installed before the field and on one written by hand. */
+  plugin_version?: string;
   /** Stop commands, consulted after every Task of a run. */
   stop: HookCommand[];
   /** Pre-tool-use commands, consulted before each tool call's approval. */
@@ -94,7 +105,10 @@ export interface LibraryHooks {
 export interface LibraryWorkbench {
   name: string;
   version: string;
+  /** Text sources, also shown in the plugin file viewer. */
   files: Record<string, string>;
+  /** Binary UI assets. Never send their bytes to the text file viewer. */
+  assets?: Record<string, Uint8Array>;
 }
 
 /** A plugin in the library: its npm fields, its card, and the content it ships. */
@@ -132,8 +146,12 @@ export interface LibraryPlugin {
   homepage?: string;
   repository?: string;
   license?: string;
+  /** Host compatibility ranges from `package.json#penguin.compatible` (display filter only). */
+  compatible?: PenguinCompatibility;
   /** The plugin's icon (see readPluginIcon) — every built-in plugin ships one. It is the icon of everything the plugin ships: stamped onto each skill and written beside an installed hook package. */
   icon?: IconImage;
+  /** The card's full-colour icon (see readPluginColorIcon): the market's cover and tiles draw it; nothing an install writes carries it. */
+  colorIcon?: IconImage;
   skills: LibrarySkill[];
   workbenches?: LibraryWorkbench[];
   hooks?: LibraryHooks;
@@ -144,20 +162,108 @@ export interface LibraryPlugin {
   mcpServers: PluginMcpServer[];
   /** The demo the Plugins page's quick start pre-fills (the card's `quickStart`, optional). */
   quickStart?: QuickStart;
+  /** The workbench the Plugins page opens after installing on an Agent (the card's `onboarding`, optional). */
+  onboarding?: string;
   /**
    * Whether the package also ships server modules (./kinds.ts): a hybrid plugin, whose install on
    * an Agent also asks for its modules to run on the Agent's server (PRFC-0031).
    */
   modules: boolean;
+  /**
+   * Absolute path to the package's pre-generated Markdown reference docs directory
+   * (`PluginLibraryModule.docs`), when declared and present on disk.
+   */
+  docsDir?: string;
 }
 
-/** Reads one root: a shipped plugin that will not read throws; an installed one is left out (null) with a warning. */
-function readRoot(name: string, root: LibraryRoot): LibraryPlugin | null {
+/** What each root last read to (./kept-read.ts), keyed by everything the read takes from the root. */
+const kept = new Map<string, KeptRead<LibraryPlugin | null>>();
+
+const keyOf = (name: string, root: LibraryRoot): string =>
+  `${name}\0${root.packageName}\0${root.installed ? "installed" : "shipped"}\0${root.dir}`;
+
+/**
+ * The package's top-level directories a read takes files from: those its contributions, its
+ * icons and its code entry lie in, and the three an undeclared entry of is warned about.
+ * `package.json` and `ifaces.json`, which name them, are top-level files, so a declaration that
+ * moves changes the stamp whatever was entered. All of them when the table will not read.
+ */
+function enteredDirs(dir: string): ReadonlySet<string> | undefined {
+  let declared: LibraryContributions;
+  try {
+    const table = readPluginTable(dir);
+    if (table === null) return undefined;
+    declared = libraryContributions(table, []);
+  } catch {
+    return undefined;
+  }
+  const entry = packageEntry(dir);
+  const paths = [
+    "skills/",
+    "workbenches/",
+    "hooks/",
+    ...declared.skills.map((skill) => `${skill.path}/`),
+    ...declared.workbenches.map((workbench) => `${workbench.path}/`),
+    declared.hooks === undefined ? "" : `${declared.hooks.path}/`,
+    declared.card?.icon ?? "",
+    declared.card?.colorIcon ?? "",
+    declared.docs ?? "",
+    entry === null ? "" : path.relative(dir, entry).split(path.sep).join("/"),
+  ];
+  const dirs = new Set<string>();
+  for (const at of paths) {
+    const parts = path.posix.normalize(at.replace(/\\/g, "/")).split("/");
+    if (parts.length > 1) dirs.add(dirKey(parts[0]!));
+  }
+  return dirs;
+}
+
+/**
+ * Reads one root: a shipped plugin that will not read throws; an installed one is left out (null)
+ * with a warning. A root whose files have not changed since its last read gives that read again.
+ */
+const readRootSteps = (name: string, root: LibraryRoot): Generator<void, LibraryPlugin | null> =>
+  keptReadSteps(
+    kept,
+    keyOf(name, root),
+    root.dir,
+    () => enteredDirs(root.dir),
+    () => readRootFresh(name, root),
+  );
+
+const readRoot = (name: string, root: LibraryRoot): LibraryPlugin | null =>
+  atOnce(readRootSteps(name, root));
+
+/** Runs steps to their end without a pause. */
+function atOnce<T>(steps: Generator<void, T>): T {
+  for (;;) {
+    const step = steps.next();
+    if (step.done === true) return step.value;
+  }
+}
+
+/** How long steps run before the event loop turns. */
+const SLICE_MS = 3;
+
+/** Runs steps to their end a few milliseconds at a time, so what else is asked meanwhile is answered between. */
+async function inSlices<T>(steps: Generator<void, T>): Promise<T> {
+  for (;;) {
+    await new Promise((resolve) => setImmediate(resolve));
+    const until = performance.now() + SLICE_MS;
+    do {
+      const step = steps.next();
+      if (step.done === true) return step.value;
+    } while (performance.now() < until);
+  }
+}
+
+function readRootFresh(name: string, root: LibraryRoot): LibraryPlugin | null {
   let plugin: LibraryPlugin;
   try {
     plugin = readPluginDir(name, root);
   } catch (err) {
     if (!root.installed) throw err;
+    noteUnread(err);
     warnOnce(
       `[plugins] ${root.packageName} is installed but not listed: ${err instanceof Error ? err.message : String(err)}`,
     );
@@ -187,15 +293,16 @@ function utf8Text(bytes: Uint8Array): string | null {
 
 /**
  * Recursively collects a directory's files as text keyed by POSIX-relative path, skipping the
- * names in `except` at the top level. Symlinks and other non-regular entries are skipped, and so
- * is a file that is not valid UTF-8 — what installs is text, and a binary file read as text
- * would install garbled; each one left out is pushed to `skipped` (the path under `dir`).
+ * names in `except` at the top level. Ignore symlinks and other non-regular entries.
+ * Workbenches also collect binary UI assets. Other binary files go to `skipped`
+ * rather than being decoded as text.
  * Returns undefined when the directory has no such files.
  */
 function readDirFiles(
   dir: string,
   except: readonly string[],
   skipped: string[],
+  assets?: Record<string, Uint8Array>,
 ): Record<string, string> | undefined {
   const files: Record<string, string> = {};
   const walk = (abs: string, rel: string): void => {
@@ -205,9 +312,12 @@ function readDirFiles(
         walk(path.join(abs, entry.name), childRel);
       } else if (entry.isFile()) {
         if (rel === "" && except.includes(entry.name)) continue;
-        const text = utf8Text(fs.readFileSync(path.join(abs, entry.name)));
-        if (text === null) skipped.push(childRel);
-        else files[childRel] = text;
+        const bytes = fs.readFileSync(path.join(abs, entry.name));
+        const ui = assets && childRel.startsWith("ui/");
+        const text = ui && bytes.includes(0) ? null : utf8Text(bytes);
+        if (text !== null) files[childRel] = text;
+        else if (ui) assets[childRel] = bytes;
+        else skipped.push(childRel);
       }
     }
   };
@@ -219,7 +329,8 @@ function readDirFiles(
 function isDirectory(dir: string): boolean {
   try {
     return fs.lstatSync(dir).isDirectory();
-  } catch {
+  } catch (err) {
+    noteUnread(err);
     return false;
   }
 }
@@ -256,8 +367,9 @@ function readSkillDir(
  * Resolves a library skill against its plugin: the plugin's UI short descriptions are the
  * skill's, its icon becomes the skill's, and the installable `content` gets the full frontmatter
  * regenerated in canonical field order, carrying the skill's own `version` (none for an
- * unversioned one) — the installed copy is self-describing (update checks read its `version`,
- * the UI its short descriptions and icon) the same way an installed hook package's hooks.json is
+ * unversioned one) and the plugin's npm version as `plugin_version` — the installed copy is
+ * self-describing (update checks read its `version`, the UI its short descriptions, icon and
+ * the plugin version it came from) the same way an installed hook package's hooks.json is
  * generated.
  */
 function stampSkill(
@@ -266,15 +378,19 @@ function stampSkill(
     shortDescription?: string;
     shortDescriptionZh?: string;
     icon?: IconImage;
+    /** The plugin's npm version; "" for none. */
+    version: string;
   },
 ): LibrarySkill {
   const { shortDescription, shortDescriptionZh } = plugin;
+  const pluginVersion = plugin.version !== "" ? plugin.version : undefined;
   const front = formatFrontmatter([
     ["name", skill.name],
     ["description", skill.description],
     ["short_description", shortDescription],
     ["short_description_zh", shortDescriptionZh],
     ["version", skill.version !== "" ? skill.version : undefined],
+    ["plugin_version", pluginVersion],
   ]);
   const body = skill.content.replace(/^﻿?---\r?\n[\s\S]*?\r?\n---/, "");
   return {
@@ -282,6 +398,7 @@ function stampSkill(
     ...(shortDescription !== undefined ? { shortDescription } : {}),
     ...(shortDescriptionZh !== undefined ? { shortDescriptionZh } : {}),
     ...(plugin.icon !== undefined ? { icon: plugin.icon } : {}),
+    ...(pluginVersion !== undefined ? { pluginVersion } : {}),
     content: `${front}${body}`,
   };
 }
@@ -333,9 +450,10 @@ function readWorkbenches(
     try {
       const appDir = path.join(dir, ...rel.split("/"));
       if (!isDirectory(appDir)) throw new Error("the directory does not exist");
-      const files = readDirFiles(appDir, [], skipped) ?? {};
+      const assets: Record<string, Uint8Array> = {};
+      const files = readDirFiles(appDir, [], skipped, assets) ?? {};
       if (
-        Object.keys(files).some(
+        [...Object.keys(files), ...Object.keys(assets)].some(
           (file) =>
             file === "state.json" ||
             file.split("/").some((part) => part.startsWith(".") || part === "node_modules"),
@@ -348,8 +466,9 @@ function readWorkbenches(
         throw new Error("package.json penguin.version must be YYYY.MM.DD.N");
       if (!Array.isArray(pkg.penguin?.modules) || pkg.penguin.modules.length === 0)
         throw new Error("package.json must declare penguin.modules");
-      workbenches.push({ name, version, files });
+      workbenches.push({ name, version, files, ...(Object.keys(assets).length ? { assets } : {}) });
     } catch (error) {
+      noteUnread(error);
       warnings.push(`${rel}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
@@ -380,7 +499,7 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
   const table = readPluginTable(dir);
   if (table === null) {
     throw new Error(
-      `${dir} has no ifaces.json: build the package (its build runs penguin-gen-ifaces)`,
+      `${dir} has no ifaces.json: build the package (its build runs penguin-kit build)`,
     );
   }
   const contributions = libraryContributions(table, warnings);
@@ -390,6 +509,8 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
   const workbenches = readWorkbenches(dir, contributions.workbenches, warnings, skipped);
   const { icon, warnings: iconWarnings } = readPluginIcon(dir, card.icon);
   warnings.push(...iconWarnings);
+  const { icon: colorIcon, warnings: colorIconWarnings } = readPluginColorIcon(dir, card.colorIcon);
+  warnings.push(...colorIconWarnings);
   let hooks: LibraryHooks | undefined;
   const declaredHooks = contributions.hooks;
   if (declaredHooks !== undefined) {
@@ -407,6 +528,8 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
           ...(card.descriptionZh !== undefined ? { description_zh: card.descriptionZh } : {}),
           // The package's own dated version: what an installed hooks.json is compared against.
           version: declaredHooks.version,
+          // The plugin's npm version, so the installed copy names the release it came from.
+          ...(manifest.version !== "" ? { plugin_version: manifest.version } : {}),
           stop: declaredHooks.stop,
           pre_tool_use: declaredHooks.pre_tool_use,
           user_prompt: declaredHooks.user_prompt,
@@ -441,6 +564,13 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
       quickStart = known.length > 0 ? { ...rest, skills: known } : rest;
     }
   }
+  let onboarding = card.onboarding;
+  if (onboarding !== undefined && !workbenches.some((w) => w.name === onboarding)) {
+    warnings.push(
+      `the card's onboarding names a workbench the package does not ship (${onboarding}); ignored`,
+    );
+    onboarding = undefined;
+  }
   if (warnings.length > 0) {
     if (strict) throw new Error(`${dir}: ${warnings.join("; ")}`);
     for (const warning of warnings) warnOnce(`[plugins] ${root.packageName}: ${warning}`);
@@ -464,12 +594,15 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
     ...(manifest.homepage !== undefined ? { homepage: manifest.homepage } : {}),
     ...(manifest.repository !== undefined ? { repository: manifest.repository } : {}),
     ...(manifest.license !== undefined ? { license: manifest.license } : {}),
+    ...(manifest.compatible !== undefined ? { compatible: manifest.compatible } : {}),
     ...(icon !== undefined ? { icon } : {}),
+    ...(colorIcon !== undefined ? { colorIcon } : {}),
     skills: skills.map((skill) =>
       stampSkill(skill, {
         ...(shortDescription !== undefined ? { shortDescription } : {}),
         ...(shortDescriptionZh !== undefined ? { shortDescriptionZh } : {}),
         ...(icon !== undefined ? { icon } : {}),
+        version: manifest.version,
       }),
     ),
     ...(hooks !== undefined ? { hooks } : {}),
@@ -478,8 +611,31 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
     ...(workbenches.length > 0 ? { workbenches } : {}),
     mcpServers,
     ...(quickStart !== undefined ? { quickStart } : {}),
+    ...(onboarding !== undefined ? { onboarding } : {}),
     // From the table already read and the entry's existence: no extra read of any Skill.
     modules: shipsServerModules(dir, table),
+    ...((): { docsDir?: string } => {
+      if (contributions.docs === undefined) return {};
+      const candidate = path.join(dir, ...contributions.docs.split("/"));
+      if (!isDirectory(candidate)) return {};
+      try {
+        const realRoot = fs.realpathSync(dir);
+        const realCandidate = fs.realpathSync(candidate);
+        const rel = path.relative(realRoot, realCandidate);
+        if (
+          !rel ||
+          rel === "." ||
+          rel === ".." ||
+          rel.startsWith(`..${path.sep}`) ||
+          path.isAbsolute(rel)
+        )
+          return {};
+        return { docsDir: realCandidate };
+      } catch (err) {
+        noteUnread(err);
+        return {};
+      }
+    })(),
   };
 }
 
@@ -515,10 +671,91 @@ function readMcpServerEntries(declared: PluginMcpServer[], warnings: string[]): 
 
 /** Reads every plugin in the library (one per plugin package: the shipped ones, see ./library-host.ts, and the installed ones, see useInstalledPluginPrefix), sorted by name. */
 export function loadLibraryPlugins(): LibraryPlugin[] {
-  return [...libraryRoots()]
-    .map(([name, root]) => readRoot(name, root))
-    .filter((plugin): plugin is LibraryPlugin => plugin !== null)
-    .sort((a, b) => a.name.localeCompare(b.name));
+  return atOnce(librarySteps([...libraryRoots()]));
+}
+
+function* librarySteps(roots: Array<[string, LibraryRoot]>): Generator<void, LibraryPlugin[]> {
+  // A root the library no longer lists keeps nothing.
+  const listed = new Set(roots.map(([name, root]) => keyOf(name, root)));
+  for (const key of kept.keys()) if (!listed.has(key)) kept.delete(key);
+  const plugins: LibraryPlugin[] = [];
+  for (const [name, root] of roots) {
+    const plugin = yield* readRootSteps(name, root);
+    if (plugin !== null) plugins.push(plugin);
+  }
+  return plugins.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** How old a check may be for a caller that a recent one will do. */
+const RECENT_MS = 2_000;
+
+let checked: { at: number; packages: string; plugins: Promise<LibraryPlugin[]> } | null = null;
+
+/** Which packages the library has, and whether one was replaced: its directory's and its package.json's stamps. */
+const packagesOf = (roots: Array<[string, LibraryRoot]>): string =>
+  roots
+    .map(([name, root]) =>
+      [
+        keyOf(name, root),
+        fileStamp(root.dir)?.stamp,
+        fileStamp(path.join(root.dir, "package.json"))?.stamp,
+      ].join("\0"),
+    )
+    .join("\n");
+
+/** The check under way, and the one that begins when it ends, for all who ask meanwhile. */
+let running: Promise<LibraryPlugin[]> | null = null;
+let next: Promise<LibraryPlugin[]> | null = null;
+
+/**
+ * The library as `loadLibraryPlugins` reads it, for a request made while a page opens: the check
+ * runs a few milliseconds at a time, and everyone who asks while one runs shares the next. With
+ * `recent`, a check of the last `RECENT_MS` will do, finished or not, unless a package was added,
+ * removed or replaced since. That is exact for a caller that reads only what a package.json
+ * declares; an edit deeper in a package it may miss.
+ */
+export function currentLibraryPlugins({ recent = false }: { recent?: boolean } = {}): Promise<
+  LibraryPlugin[]
+> {
+  // Not the wall clock, which can be set back and would keep one check for good.
+  if (
+    recent &&
+    checked !== null &&
+    performance.now() - checked.at < RECENT_MS &&
+    checked.packages === packagesOf([...libraryRoots()])
+  ) {
+    return checked.plugins;
+  }
+  if (running === null) return begin();
+  next ??= running.then(begin, begin);
+  return next;
+}
+
+function begin(): Promise<LibraryPlugin[]> {
+  next = null;
+  // What `check` throws is this check's answer too, and not in the way of the one after it.
+  const run = new Promise<LibraryPlugin[]>((resolve) => resolve(check()));
+  running = run;
+  const over = (): void => {
+    if (next === null) running = null;
+  };
+  run.then(over, over);
+  return run;
+}
+
+function check(): Promise<LibraryPlugin[]> {
+  const roots = [...libraryRoots()];
+  const begun = {
+    at: performance.now(),
+    packages: packagesOf(roots),
+    plugins: inSlices(librarySteps(roots)),
+  };
+  checked = begun;
+  // A library that would not read is not remembered as broken.
+  begun.plugins.catch(() => {
+    if (checked === begun) checked = null;
+  });
+  return begun.plugins;
 }
 
 /** Library plugins left out of default_agent's preinstalled set (see {@link usePreinstallExclusions}). */
@@ -618,6 +855,7 @@ export function librarySkill(
 export function readPackageCard(dir: string): {
   card: NonNullable<LibraryContributions["card"]>;
   icon?: IconImage;
+  colorIcon?: IconImage;
 } {
   let table: ReturnType<typeof readPluginTable>;
   try {
@@ -627,5 +865,10 @@ export function readPackageCard(dir: string): {
   }
   const card = (table === null ? undefined : libraryContributions(table, []).card) ?? {};
   const { icon } = readPluginIcon(dir, card.icon);
-  return { card, ...(icon !== undefined ? { icon } : {}) };
+  const { icon: colorIcon } = readPluginColorIcon(dir, card.colorIcon);
+  return {
+    card,
+    ...(icon !== undefined ? { icon } : {}),
+    ...(colorIcon !== undefined ? { colorIcon } : {}),
+  };
 }

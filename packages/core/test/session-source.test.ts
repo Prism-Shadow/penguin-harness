@@ -16,7 +16,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createAgent } from "../src/index.js";
+import { createAgent, formatPageId } from "../src/index.js";
 import { sessionMeta, userText } from "@prismshadow/amsp/records";
 import type { AmspRecord, SessionSource } from "@prismshadow/amsp/records";
 import { tracesDir } from "../src/state/paths.js";
@@ -108,6 +108,23 @@ describe("resuming a Session", () => {
       const session = await agent.resumeSession({ sessionId: SID });
       try {
         expect(sourceOf(session)).toBe(source);
+      } finally {
+        session.dispose();
+      }
+    },
+  );
+
+  it.each([
+    ["PRFC-0029 page id", "page-2026-11-23-11111111111112" as SessionSource],
+    ["legacy page id", formatPageId(new Date(2026, 10, 23, 9, 5, 7))],
+  ])(
+    "carries a Workbench %s, so a resumed page Session stays that page's",
+    async (_label, pageId) => {
+      await writeTrace(pageId);
+      const agent = await createAgent();
+      const session = await agent.resumeSession({ sessionId: SID });
+      try {
+        expect(sourceOf(session)).toBe(pageId);
       } finally {
         session.dispose();
       }

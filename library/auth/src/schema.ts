@@ -1,0 +1,46 @@
+/** Auth tables contributed to `DbModule.schemas` without depending on `Db`. */
+import { Bind, Component } from "@prismshadow/penguin-core/kernel";
+import {
+  AddColumn,
+  CreateIndex,
+  CreateTable,
+  type DbSchema,
+} from "@prismshadow/penguin-library-db";
+
+export const AUTH_SCHEMA: DbSchema = [
+  new CreateTable(`
+CREATE TABLE IF NOT EXISTS users (
+  user_id             TEXT PRIMARY KEY,            -- semantic id doubles as login name: ^[a-z][a-z0-9_-]{1,31}$
+  password_hash       TEXT NOT NULL,               -- scrypt$N$r$p$salt$hash(base64)
+  is_admin            INTEGER NOT NULL DEFAULT 0,  -- 1 for the built-in admin (seeded at startup)
+  password_is_initial INTEGER NOT NULL DEFAULT 0,  -- 1=initial password (seeded/admin-set); cleared once the user changes it
+  display_name        TEXT,                        -- nickname shown in place of user_id (1-32 characters); NULL = never set, surfaces show the id
+  avatar              TEXT,                        -- avatar as a data URL (image/png|jpeg|webp, <= 131072 characters); NULL = never set, surfaces draw the letter placeholder
+  created_at          TEXT NOT NULL
+);`),
+  new AddColumn("ALTER TABLE users ADD COLUMN display_name TEXT;"),
+  new AddColumn("ALTER TABLE users ADD COLUMN avatar TEXT;"),
+  new AddColumn("ALTER TABLE users ADD COLUMN initial_project_pending INTEGER NOT NULL DEFAULT 0;"),
+  new CreateTable(`
+CREATE TABLE IF NOT EXISTS auth_sessions (
+  token_hash TEXT PRIMARY KEY,               -- sha256(token) hex; the cookie stores only the raw token
+  user_id    TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,                  -- 30-day sliding renewal, topped up in place when <29 days remain
+  via        TEXT                            -- 'password'|'desktop'|'setup'|'cli'|'remote'; NULL = legacy (password)
+);`),
+  new AddColumn("ALTER TABLE auth_sessions ADD COLUMN via TEXT;"),
+  new CreateIndex(
+    `CREATE INDEX IF NOT EXISTS idx_auth_sessions_expires ON auth_sessions(expires_at);`,
+  ),
+  new CreateIndex(`CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id);`),
+];
+
+@Component({
+  contributes: {
+    "DbModule.schemas": [{ id: "auth.schema" }],
+  },
+})
+export class AuthSchema {
+  @Bind("auth.schema") readonly schema: DbSchema = AUTH_SCHEMA;
+}

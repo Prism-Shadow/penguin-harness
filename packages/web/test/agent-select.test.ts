@@ -7,9 +7,19 @@
 import { createElement as h } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { AgentSelect } from "../src/features/agents/agent-select";
-import { S } from "../src/lib/strings";
-import { button, click, field, mount, pressScrim, type, unmountAll, run } from "./helpers/dom";
+import { AgentWorkbenchProvider } from "@prismshadow/penguin-library-workbench/web/workbenches/agent-section";
+import { AgentSelect } from "@prismshadow/penguin-library-agent/web/agents/agent-select";
+import { S } from "@prismshadow/penguin-web/internal";
+import {
+  button,
+  click,
+  field,
+  mount,
+  pressScrim,
+  type,
+  unmountAll,
+  run,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 const general: AgentSummary = {
   agentId: "general",
   name: "General",
@@ -40,10 +50,19 @@ afterEach(unmountAll);
 it("finds an Agent by description, shows its workbenches and commits only on selection", async () => {
   const onSelect = vi.fn();
   await mount(
-    h(AgentSelect, { agents: [general, support], selected: general, onSelect, empty: "No agents" }),
+    h(
+      AgentWorkbenchProvider,
+      null,
+      h(AgentSelect, {
+        agents: [general, support],
+        selected: general,
+        onSelect,
+        empty: "No agents",
+      }),
+    ),
   );
   await click(button(S.chat.chooseAgent));
-  await type(field(S.workbenches.searchAgents), "documentation");
+  await type(field(S.agent.searchAgents), "documentation");
   const dialog = document.querySelector('[role="dialog"]')!;
   expect(dialog.querySelector(`[aria-label="${S.workbenches.count(2)}"]`)).not.toBeNull();
   expect(dialog.textContent).not.toContain("Everyday help");
@@ -68,7 +87,7 @@ it("filters a large list and selects from the keyboard", async () => {
   const onSelect = vi.fn();
   await mount(h(AgentSelect, { agents, selected: agents[0]!, onSelect, empty: "No agents" }));
   await click(button(S.chat.chooseAgent));
-  const search = field(S.workbenches.searchAgents);
+  const search = field(S.agent.searchAgents);
   await type(search, "Topic 59");
   await run(() =>
     search.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })),

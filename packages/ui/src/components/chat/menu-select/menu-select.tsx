@@ -7,7 +7,8 @@
  * choices' own short names. The rows are the Menu family's at the small rung: a leading glyph,
  * the label with an optional muted `detail` running on after it on the same line (and giving way
  * first), and the check on the chosen one. Below them, either a muted footnote (`note`) or a row
- * of settings under a rule (`footer`). A picker whose body is not a list of choices — a search
+ * of settings under a rule (`footer`; an on/off setting there is a `MenuToggleRow`, which keeps
+ * its explanation behind a "?"). A picker whose body is not a list of choices — a search
  * over a long list — passes it as `children` instead of `options`.
  *
  * `value` is the chosen choice, or the chosen ones: with `multiple` every row is a toggle, marked

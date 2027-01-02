@@ -5,3 +5,8 @@
  */
 @import "../../../web/src/styles.css";
 @source "../../../web/src";
+/* The moved library web halves' markup the app reads carries class strings too. */
+@source "../../../../library/machine/src/web";
+@source "../../../../library/sandbox/src/web";
+@source "../../../../library/terminal/src/web";
+@source "../../../../library/workspace/src/web";

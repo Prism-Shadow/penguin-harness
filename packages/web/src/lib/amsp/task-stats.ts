@@ -32,22 +32,26 @@
  *
  * Pure logic module, no React dependency; driven by stream-model.ts.
  */
-import type { TokenUsagePayload } from "@prismshadow/amsp";
+import { addTokenCounts } from "@prismshadow/amsp";
+import type { TokenCounts, TokenModalities, TokenUsagePayload } from "@prismshadow/amsp";
+import {
+  usageCostUsd,
+  type UsageCounts,
+  type UsageRates,
+} from "@prismshadow/penguin-core/usage-cost";
 import { computeTps, formatTps, humanizeTokens } from "../format";
 
-/** Token three buckets (cached input / uncached input / output). */
-export interface TokenBucketCounts {
-  cacheRead: number;
-  cacheWrite: number;
-  output: number;
-}
+/**
+ * Token three buckets (cached input / uncached input / output), with their modality split when
+ * not all text.
+ */
+export type TokenBucketCounts = UsageCounts;
 
-/** Three pricing buckets in USD per million tokens (mirrors the server's ModelPricingDto shape). */
-export interface BucketPricing {
-  cacheRead: number;
-  cacheWrite: number;
-  output: number;
-}
+/**
+ * A row's prices: three text prices in USD per million tokens and optional per-modality and
+ * per-call prices (mirrors the server's ModelPricingDto shape).
+ */
+export type BucketPricing = UsageRates;
 
 /**
  * Converts a three-bucket Token count to USD at per-million-token pricing; null when no pricing
@@ -60,12 +64,27 @@ export function bucketCostUsd(
   pricing: BucketPricing | null | undefined,
 ): number | null {
   if (!pricing) return null;
-  return (
-    (buckets.cacheRead * pricing.cacheRead +
-      buckets.cacheWrite * pricing.cacheWrite +
-      buckets.output * pricing.output) /
-    1e6
-  );
+  return usageCostUsd(buckets, pricing);
+}
+
+/**
+ * The modality split after adding one Request's counts to an accumulated three: absent while
+ * every Token so far was text with no tool call. Read before the sums are advanced.
+ */
+function addModalities(
+  acc: TokenModalities | undefined,
+  sums: { cacheRead: number; cacheWrite: number; output: number },
+  add: TokenCounts,
+): TokenModalities | undefined {
+  if (acc === undefined && add.modalities === undefined) return undefined;
+  const base: TokenCounts = {
+    cache_read: sums.cacheRead,
+    cache_write: sums.cacheWrite,
+    output: sums.output,
+    total: 0,
+    ...(acc !== undefined ? { modalities: acc } : {}),
+  };
+  return addTokenCounts(base, add).modalities;
 }
 
 /** Stats tracker: Session-level cumulative counts that persist across Tasks + this-Task delta counts. */
@@ -91,6 +110,8 @@ export interface TaskStatsTracker {
   taskCacheRead: number;
   taskCacheWrite: number;
   taskOutput: number;
+  /** The modality split of the three above; absent while all of it is text. */
+  taskModalities?: TokenModalities;
   /** This Task's main-session Request output-token cumulative (main session only, for output TPS; consistent with the Trace page's per-round basis). */
   taskMainOutput: number;
   /** This Task's main-session LLM generation duration cumulative (ms, request_begin↔request_end wall clock; compaction requests excluded). */
@@ -116,6 +137,8 @@ export interface TaskStatsTracker {
   pendingCompactionCacheRead: number;
   pendingCompactionCacheWrite: number;
   pendingCompactionOutput: number;
+  /** The modality split of the pending three; absent while all of it is text. */
+  pendingCompactionModalities?: TokenModalities;
   /** Whether token_usage occurred during this Task (if not, no stats row is produced). */
   hasUsage: boolean;
   /** Session total elapsed time (sum of each Task's elapsed time, ms). */
@@ -233,6 +256,7 @@ export function seedPriorStats(
 
 /** This Task's bucketed accumulation (shared by main + subagent sessions; for real-time cost calc). */
 function addBuckets(t: TaskStatsTracker, p: TokenUsagePayload): void {
+  setTaskModalities(t, addModalities(t.taskModalities, taskSums(t), p.request));
   t.taskCacheRead += p.request.cache_read;
   t.taskCacheWrite += p.request.cache_write;
   t.taskOutput += p.request.output;
@@ -250,6 +274,17 @@ export function trackMainUsage(t: TaskStatsTracker, p: TokenUsagePayload): void 
     // Doesn't update the context basis (post-compaction occupancy comes from the next normal
     // request) or count toward TPS (compaction is not a user request).
     t.pendingCompactionTokens += p.request.total;
+    const pending = addModalities(
+      t.pendingCompactionModalities,
+      {
+        cacheRead: t.pendingCompactionCacheRead,
+        cacheWrite: t.pendingCompactionCacheWrite,
+        output: t.pendingCompactionOutput,
+      },
+      p.request,
+    );
+    if (pending === undefined) delete t.pendingCompactionModalities;
+    else t.pendingCompactionModalities = pending;
     t.pendingCompactionCacheRead += p.request.cache_read;
     t.pendingCompactionCacheWrite += p.request.cache_write;
     t.pendingCompactionOutput += p.request.output;
@@ -273,6 +308,18 @@ export function trackMainUsage(t: TaskStatsTracker, p: TokenUsagePayload): void 
 export function commitPendingCompaction(t: TaskStatsTracker): void {
   if (t.pendingCompactionTokens === 0) return;
   t.taskTokens += t.pendingCompactionTokens;
+  setTaskModalities(
+    t,
+    addModalities(t.taskModalities, taskSums(t), {
+      cache_read: t.pendingCompactionCacheRead,
+      cache_write: t.pendingCompactionCacheWrite,
+      output: t.pendingCompactionOutput,
+      total: 0,
+      ...(t.pendingCompactionModalities !== undefined
+        ? { modalities: t.pendingCompactionModalities }
+        : {}),
+    }),
+  );
   t.taskCacheRead += t.pendingCompactionCacheRead;
   t.taskCacheWrite += t.pendingCompactionCacheWrite;
   t.taskOutput += t.pendingCompactionOutput;
@@ -286,6 +333,17 @@ function clearPendingCompaction(t: TaskStatsTracker): void {
   t.pendingCompactionCacheRead = 0;
   t.pendingCompactionCacheWrite = 0;
   t.pendingCompactionOutput = 0;
+  delete t.pendingCompactionModalities;
+}
+
+/** This Task's three accumulated buckets (the sums the modality split is relative to). */
+function taskSums(t: TaskStatsTracker): { cacheRead: number; cacheWrite: number; output: number } {
+  return { cacheRead: t.taskCacheRead, cacheWrite: t.taskCacheWrite, output: t.taskOutput };
+}
+
+function setTaskModalities(t: TaskStatsTracker, m: TokenModalities | undefined): void {
+  if (m === undefined) delete t.taskModalities;
+  else t.taskModalities = m;
 }
 
 /**
@@ -342,6 +400,7 @@ export function resetTaskCounters(t: TaskStatsTracker): void {
   t.taskCacheRead = 0;
   t.taskCacheWrite = 0;
   t.taskOutput = 0;
+  delete t.taskModalities;
   t.taskMainOutput = 0;
   t.taskLlmMs = 0;
   // Dropped, not folded into the session cumulative — the same treatment sessionElapsedMs gets
@@ -401,6 +460,7 @@ export function endTask(t: TaskStatsTracker, elapsedMs: number): TaskStats | nul
       cacheRead: t.taskCacheRead,
       cacheWrite: t.taskCacheWrite,
       output: t.taskOutput,
+      ...(t.taskModalities !== undefined ? { modalities: t.taskModalities } : {}),
     },
     outputTps: computeTps(t.taskMainOutput, taskLlmMs),
   };
@@ -409,6 +469,7 @@ export function endTask(t: TaskStatsTracker, elapsedMs: number): TaskStats | nul
   t.taskCacheRead = 0;
   t.taskCacheWrite = 0;
   t.taskOutput = 0;
+  delete t.taskModalities;
   t.taskMainOutput = 0;
   t.hasUsage = false;
   t.compactionActive = false;

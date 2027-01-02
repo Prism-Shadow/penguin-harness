@@ -22,14 +22,28 @@
 @import "@prismshadow/penguin-ui/themes/geek/index.css";
 @import "@prismshadow/penguin-ui/themes/doodle/index.css";
 @import "@prismshadow/penguin-ui/fonts.css";
+@import "@prismshadow/penguin-ui/brand.css";
+
+/* Match @prismshadow/penguin-ui's frame contract when the app itself renders inside a Workbench iframe. */
+@layer base {
+  :where(:root[data-workbench-frame]) body {
+    background-color: transparent;
+  }
+}
 
 /* Tailwind scans the Vite root only: the package's components carry class strings too. The test
    helpers are excluded, so the class patterns they spell never enter the app's sheet. */
 @source "../../ui/src";
 @source not "../../ui/src/testing";
 /* A shipped plugin's web half is compiled with the app (plugin-web.gen.ts) and keeps its source
-   under its package's src/web/, so its class strings are scanned there. */
-@source "../../../plugins/*/src/web";
+   under its package's src/web/, and so does each domain's (library/<domain>/src/web/), so their
+   class strings are scanned there; the gallery's frames load this same entry and are covered by
+   it as well. Both are file globs: a pattern with a wildcard is matched against file paths, so a
+   directory glob (a wildcard ending in `src/web`) matches no file and scans nothing — classes
+   used only in a plugin or a domain never entered the sheet (test/stylesheet-sources.test.ts
+   guards this). */
+@source "../../../plugins/*/src/web/**/*.{ts,tsx}";
+@source "../../../library/*/src/web/**/*.{ts,tsx}";
 
 /* Brand color scale (Google blue family): generates utility classes like bg-brand-600 / text-brand-300. */
 @theme {
@@ -50,7 +64,7 @@
 @layer base {
   :root {
     /* The body font stack under a name of the app's own, which the workbench frame reads off the
-       document (lib/workbench-theme.ts). An alias of the theme's token, so the two cannot drift. */
+       document (lib/frame-theme.ts). An alias of the theme's token, so the two cannot drift. */
     --font-app-sans: var(--ui-font-sans);
   }
   html,

@@ -238,6 +238,7 @@ export function createSeatbeltProvider(internals: SeatbeltInternals = {}): Sandb
 @Component({
   contributes: {
     // How the Plugins page shows this backend (read from ifaces.json, never by booting it).
+    "DocsModule.entries": [{ id: "sandbox-seatbelt.docs", path: "docs" }],
     "PluginLibraryModule.cards": [
       {
         id: "sandbox-seatbelt.card",

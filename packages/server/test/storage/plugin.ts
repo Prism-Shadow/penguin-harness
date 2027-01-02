@@ -9,7 +9,7 @@
 import path from "node:path";
 import { readPluginTable } from "@prismshadow/penguin-core";
 import { moduleDefOf } from "@prismshadow/penguin-core/kernel";
-import { PluginHost } from "../../src/plugin/host.js";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import { StorageModule } from "../../../../plugins/storage/src/server/module.js";
 
 export type * from "../../../../plugins/storage/src/types.js";

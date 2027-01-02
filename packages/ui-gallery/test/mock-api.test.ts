@@ -1,11 +1,12 @@
 /**
  * The mocked API covers every endpoint the Web App calls: the app's own endpoint wrappers
  * (`packages/web/src/api/endpoints.ts`), those a feature keeps beside itself (any
- * `features/<name>/api.ts`), and those a shipped plugin's web half exports (`api` on its `./web`
- * entry, from the generated list) — the last two calling through the plugin face onto the app's
- * network layer — are imported with the network layer swapped, as the gallery swaps it, and every
- * one is called against the mock. Nothing is listed by hand: a wrapper a feature or a plugin adds
- * is checked as soon as it is in the Web App. An endpoint the mock does not
+ * `features/<name>/api.ts`), those a domain library keeps for its web half (any
+ * `library/<name>/src/web/api.ts`), and those a shipped plugin's web half exports (`api` on its
+ * `./web` entry, from the generated list) — the latter calling through the plugin face onto the
+ * app's network layer — are imported with the network layer swapped, as the gallery swaps it, and
+ * every one is called against the mock. Nothing is listed by hand: a wrapper a library, feature or
+ * plugin adds is checked as soon as it is in the Web App. An endpoint the mock does not
  * route answers with the `gallery_unmocked` code and nothing else does, so that code — and a
  * handler that throws anything but the app's `ApiError` — is what fails here. The URL helpers
  * (file content, downloads) are checked the same way through the fetch path.
@@ -20,10 +21,18 @@ import { describe, expect, it } from "vitest";
 // The face's host first: a feature's wrappers call the app's `apiFetch` through it.
 import "../../web/src/web-app/plugin-host";
 import * as api from "../../web/src/api/endpoints";
+import {
+  getWorkbenches,
+  getSidebarApps,
+  getWorkbenchHistory,
+  rollbackWorkbench,
+  setWorkbenchSidebar,
+  setWorkbenchAppCenter,
+  getAppCenter,
+} from "@prismshadow/penguin-library-workbench/web/api";
 import * as browserApi from "../../../plugins/browser-automation/src/web/api";
 import { pluginWebModules } from "../../web/src/plugin-web.gen";
-import { runTry } from "../../web/src/features/agents/api-try-log";
-import type { TryAction } from "../../web/src/features/agents/api-try-log";
+import { runTry, type TryAction } from "@prismshadow/penguin-library-agent/web/agents/api-try-log";
 import { ApiError, UNMOCKED } from "../src/app/mock/errors";
 import { IDS } from "../src/app/mock/ids";
 import { answerAsResponse } from "../src/app/mock/fetch-shim";
@@ -38,11 +47,23 @@ const FEATURE_APIS = import.meta.glob<Record<string, unknown>>("../../web/src/fe
   eager: true,
 });
 
+/** Every library's own web wrappers, by file. */
+const LIBRARY_APIS = import.meta.glob<Record<string, unknown>>(
+  "../../../library/*/src/web/api.ts",
+  { eager: true },
+);
+
 /** The wrapper modules, by the name a gap is reported under. */
 const WRAPPER_MODULES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   endpoints: api,
   ...Object.fromEntries(
     Object.entries(FEATURE_APIS).map(([file, exports]) => [file.split("/").at(-2)!, exports]),
+  ),
+  ...Object.fromEntries(
+    Object.entries(LIBRARY_APIS).map(([file, exports]) => [
+      `library/${file.split("/").at(-4)!}`,
+      exports,
+    ]),
   ),
   ...Object.fromEntries(
     pluginWebModules.flatMap((entry) =>
@@ -108,11 +129,11 @@ describe("the mocked API", () => {
     const store = fresh();
     const machine = store.f.machines.machines.find((m) => !m.local && m.api)!.machineId!;
     const history = (machineId: string | null = null) =>
-      api.getWorkbenchHistory(IDS.project, "penguin_support", "support", machineId);
+      getWorkbenchHistory(IDS.project, "penguin_support", "support", machineId);
     const { versions } = await history();
     expect(versions).toHaveLength(2);
     const old = versions[1]!.revision;
-    await api.rollbackWorkbench(IDS.project, "penguin_support", "support", old, machine);
+    await rollbackWorkbench(IDS.project, "penguin_support", "support", old, machine);
     expect((await history(machine)).versions.map((v) => v.revision)).toEqual([
       old,
       versions[0]!.revision,
@@ -120,13 +141,13 @@ describe("the mocked API", () => {
     ]);
     expect((await history()).versions).toEqual(versions);
     await expect(
-      api.getWorkbenchHistory(IDS.project, IDS.agents.general, "support", null),
+      getWorkbenchHistory(IDS.project, IDS.agents.general, "support", null),
     ).rejects.toMatchObject({ status: 404 });
     await expect(
-      api.getWorkbenchHistory("unknown", "penguin_support", "support", null),
+      getWorkbenchHistory("unknown", "penguin_support", "support", null),
     ).rejects.toMatchObject({ status: 404 });
     fresh();
-    await api.rollbackWorkbench(IDS.project, "penguin_support", "support", old, null);
+    await rollbackWorkbench(IDS.project, "penguin_support", "support", old, null);
     expect((await history(machine)).versions.map((v) => v.revision)).toEqual(
       versions.map((v) => v.revision),
     );
@@ -210,15 +231,15 @@ describe("the mocked API", () => {
 
   it("restores the same installed workbench from the App Center hidden list", async () => {
     resetStore({ lang: "en", signedIn: true, freshProject: true });
-    const all = await api.getAppCenter(IDS.project);
+    const all = await getAppCenter(IDS.project);
     const app = all.shortcuts.find((item) => item.workbenchId === "slides")!;
     expect(app).toBeDefined();
-    await api.setWorkbenchAppCenter(IDS.project, app.agentId, app.workbenchId, false, null);
-    expect((await api.getAppCenter(IDS.project)).shortcuts).not.toContainEqual(app);
-    expect((await api.getAppCenter(IDS.project, null, true)).shortcuts).toContainEqual(app);
-    await api.setWorkbenchAppCenter(IDS.project, app.agentId, app.workbenchId, true, null);
-    expect(await api.getAppCenter(IDS.project)).toEqual(all);
-    expect((await api.getAppCenter(IDS.project, null, true)).shortcuts).toEqual([]);
+    await setWorkbenchAppCenter(IDS.project, app.agentId, app.workbenchId, false, null);
+    expect((await getAppCenter(IDS.project)).shortcuts).not.toContainEqual(app);
+    expect((await getAppCenter(IDS.project, null, true)).shortcuts).toContainEqual(app);
+    await setWorkbenchAppCenter(IDS.project, app.agentId, app.workbenchId, true, null);
+    expect(await getAppCenter(IDS.project)).toEqual(all);
+    expect((await getAppCenter(IDS.project, null, true)).shortcuts).toEqual([]);
   });
 
   it("answers the real ids with the fixtures, and unknown ids with 404", async () => {
@@ -344,20 +365,20 @@ describe("the mocked API", () => {
       },
     ];
     const sidebar = () =>
-      api.getSidebarApps(project, agentId, null).then((r) => ("apps" in r ? r.apps : null));
+      getSidebarApps(project, agentId, null).then((r) => ("apps" in r ? r.apps : null));
     expect(await sidebar()).toMatchObject([{ agentId, workbenchId: id, title, tab: "main" }]);
-    await api.setWorkbenchSidebar(project, agentId, id, false, null);
+    await setWorkbenchSidebar(project, agentId, id, false, null);
     expect(await sidebar()).toEqual([]);
-    expect((await api.getWorkbenches(project, agentId, null)).workbenches[0]).toMatchObject({
+    expect((await getWorkbenches(project, agentId, null)).workbenches[0]).toMatchObject({
       id,
       showInSidebar: false,
       tabs: [{ key: "main" }],
     });
-    expect((await api.getAppCenter(project)).shortcuts).toContainEqual(shortcut);
-    await api.setWorkbenchSidebar(project, agentId, id, true, null);
+    expect((await getAppCenter(project)).shortcuts).toContainEqual(shortcut);
+    await setWorkbenchSidebar(project, agentId, id, true, null);
     expect(await sidebar()).toMatchObject([{ workbenchId: id }]);
     await expect(
-      api.setWorkbenchSidebar(project, agentId, "missing", true, null),
+      setWorkbenchSidebar(project, agentId, "missing", true, null),
     ).rejects.toMatchObject({ status: 404 });
   });
 

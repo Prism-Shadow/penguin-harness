@@ -4,6 +4,11 @@
  * import only their directory, packages, and the dependencies the manifest declares; and the
  * app dictionaries provide each module's copy in both languages.
  *
+ * A module lives under `src/features/<name>/` or, when the manifest gives an `externalRoot`, in
+ * a domain package's web half the app compiles in; its files are keyed `external/<name>/…` and
+ * the package face (`@prismshadow/penguin-library-<name>/web`) resolves to its entry, so the
+ * same rules read one graph over both kinds.
+ *
  * References are read with TypeScript's own pre-processor (static imports, re-exports,
  * `import type`, dynamic `import()`), plus the two forms it does not see: `vi.mock("…")` and
  * `new URL("…", import.meta.url)` (how a worker is loaded). A failure lists every offending
@@ -11,7 +16,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import config from "../vitest.config";
@@ -21,6 +26,7 @@ import { WEB_MODULES } from "./web-modules";
 
 const SRC = fileURLToPath(new URL("../src", import.meta.url));
 const TESTS = fileURLToPath(new URL(".", import.meta.url));
+const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 
 /** Dictionaries that may mount a module's `strings.ts` fragment. */
 const APP_DICTIONARIES = new Set(["lib/strings", "lib/strings-en"]);
@@ -49,10 +55,37 @@ function srcKey(path: string): string {
     .replace(/\.tsx?$/, "");
 }
 
+/** A file of an external module root, keyed like a src path under `external/<name>/`; a file
+ *  the resolution lands on outside the root keeps its own path (src-relative inside src,
+ *  repo-relative elsewhere), so an escaped import cannot wear the module's prefix. */
+function externalKey(root: string, path: string, name: string): string {
+  const rel = relative(root, path);
+  if (rel.startsWith("..") || isAbsolute(rel)) {
+    const anchor = path.startsWith(SRC) ? SRC : REPO_ROOT;
+    return relative(anchor, path)
+      .split(sep)
+      .join("/")
+      .replace(/\.tsx?$/, "");
+  }
+  return `external/${name}/${rel
+    .split(sep)
+    .join("/")
+    .replace(/\.tsx?$/, "")}`;
+}
+
+/** Where an external module's files live, by module name. */
+const EXTERNAL_ROOTS = new Map(
+  WEB_MODULES.filter((m) => m.externalRoot !== undefined).map((m) => [
+    m.name,
+    join(REPO_ROOT, m.externalRoot!),
+  ]),
+);
+
 /** Resolves a relative specifier to its src key; `null` for packages. */
-function resolveSpecifier(from: string, specifier: string): string | null {
+function resolveSpecifier(from: string, specifier: string, external?: string): string | null {
   if (!specifier.startsWith(".")) return null;
   const base = resolve(dirname(from), specifier.replace(/\.js$/, ""));
+  const root = external === undefined ? SRC : EXTERNAL_ROOTS.get(external)!;
   for (const candidate of [
     base,
     `${base}.ts`,
@@ -60,10 +93,43 @@ function resolveSpecifier(from: string, specifier: string): string | null {
     join(base, "index.ts"),
     join(base, "index.tsx"),
   ]) {
-    if (existsSync(candidate) && statSync(candidate).isFile()) return srcKey(candidate);
+    if (existsSync(candidate) && statSync(candidate).isFile()) {
+      return external === undefined ? srcKey(candidate) : externalKey(root, candidate, external);
+    }
   }
   // An unresolvable import (a stylesheet, say) still names where it points.
-  return srcKey(base);
+  return external === undefined ? srcKey(base) : externalKey(root, base, external);
+}
+
+/**
+ * The src key a bare package specifier lands on when it names one of the graph's own surfaces:
+ * the internal hub, or an external module's `./web` face — its entry, or a `./web/*` subpath
+ * (the package manifest's deep export) resolved against the half's root. `null` for every
+ * other package.
+ */
+function packageKey(specifier: string): string | null {
+  if (specifier === "@prismshadow/penguin-web/internal") return "internal";
+  const face = /^@prismshadow\/penguin-library-([^/]+)\/web(?:\/(.+))?$/.exec(specifier);
+  if (face !== null && EXTERNAL_ROOTS.has(face[1]!)) {
+    const name = face[1]!;
+    const sub = face[2]?.replace(/\.js$/, "");
+    if (sub === undefined) return `external/${name}/index`;
+    const root = EXTERNAL_ROOTS.get(name)!;
+    const base = join(root, sub);
+    for (const candidate of [
+      base,
+      `${base}.ts`,
+      `${base}.tsx`,
+      join(base, "index.ts"),
+      join(base, "index.tsx"),
+    ]) {
+      if (existsSync(candidate) && statSync(candidate).isFile()) {
+        return externalKey(root, candidate, name);
+      }
+    }
+    return null;
+  }
+  return null;
 }
 
 interface Reference {
@@ -71,32 +137,49 @@ interface Reference {
   target: string | null;
 }
 
-function referencesOf(file: string): Reference[] {
+function referencesOf(file: string, external?: string): Reference[] {
   const text = readFileSync(file, "utf8");
   const specifiers = ts.preProcessFile(text, true, true).importedFiles.map((f) => f.fileName);
   for (const m of text.matchAll(/\bvi\.mock\(\s*["'`]([^"'`]+)["'`]/g)) specifiers.push(m[1]!);
   for (const m of text.matchAll(/new URL\(\s*["'`]([^"'`]+)["'`]\s*,\s*import\.meta\.url/g)) {
     specifiers.push(m[1]!);
   }
-  return specifiers.map((specifier) => ({ specifier, target: resolveSpecifier(file, specifier) }));
+  return specifiers.map((specifier) => ({
+    specifier,
+    target: packageKey(specifier) ?? resolveSpecifier(file, specifier, external),
+  }));
 }
 
 /** Every app source and app test, parsed once: src key → what it references. */
-const GRAPH = new Map(
+const GRAPH = new Map<string, Reference[]>(
   [...sourceFiles(SRC), ...sourceFiles(TESTS)].map((file) => [srcKey(file), referencesOf(file)]),
 );
+/** Each external module's own graph, keyed under `external/<name>/`. */
+for (const [name, root] of EXTERNAL_ROOTS) {
+  for (const file of sourceFiles(root)) {
+    GRAPH.set(externalKey(root, file, name), referencesOf(file, name));
+  }
+}
 
 describe("web modules", () => {
   for (const m of WEB_MODULES) {
-    const dir = `features/${m.name}/`;
+    const dir = m.externalRoot === undefined ? `features/${m.name}/` : `external/${m.name}/`;
     const entry = `${dir}index`;
     const fragment = `${dir}strings`;
+    const rootDir =
+      m.externalRoot === undefined ? join(SRC, `features/${m.name}`) : EXTERNAL_ROOTS.get(m.name)!;
 
     it(`the ${m.name} module has an entry, a kernel module and discoverable unit tests`, () => {
-      expect(existsSync(join(SRC, `${entry}.ts`)), `${entry}.ts`).toBe(true);
-      expect(existsSync(join(SRC, `${dir}module.ts`)), `${dir}module.ts`).toBe(true);
-      expect(existsSync(join(SRC, dir, "test")), `${dir}test/`).toBe(true);
+      expect(existsSync(join(rootDir, "index.ts")), `${entry}.ts`).toBe(true);
+      expect(existsSync(join(rootDir, "module.ts")), `${dir}module.ts`).toBe(true);
+      expect(existsSync(join(rootDir, "test")), `${dir}test/`).toBe(true);
       expect(config.test?.include).toContain("src/features/*/test/**/*.test.ts");
+      if (m.externalRoot !== undefined) {
+        expect(
+          config.test?.include?.some((pattern) => pattern.includes(m.externalRoot!)),
+          `vitest.config.ts includes ${m.externalRoot}/test/`,
+        ).toBe(true);
+      }
     });
 
     it(`the app dictionaries provide the ${m.name} module's copy in both languages`, () => {

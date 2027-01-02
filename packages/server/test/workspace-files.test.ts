@@ -3,9 +3,10 @@
  *
  * The service:
  * - Listings put directories first, sorted by name, and drill into subdirectories (a Workspace
- *   at the filesystem root included); reads carry content and type, an audio file's an audio
- *   type whatever the case of its extension; writes overwrite and create missing parents; `..`, absolute paths and symlink escapes are refused, as are files past the
- *   size limit.
+ *   at the filesystem root included); reads carry content and type — a video, audio or image
+ *   file the type its player needs, whatever the case of its extension; writes overwrite and
+ *   create missing parents; `..`, absolute paths and symlink escapes are refused, as are files
+ *   past the size limit.
  * - A write, move or delete holds to the version marker a read returned: a stale one changes
  *   nothing, no marker only creates a file that was never there, and a directory has none.
  * - A move renames, crosses directories and creates the destination parent, refusing an
@@ -25,12 +26,12 @@
  *   target_exists, 409 file_changed); outsiders get 404 everywhere, with no Workspace touched.
  * - Deleting an Agent removes its directory and list entry; default_agent is a 409; outsiders
  *   get 404.
- * - files/reveal opens the canonical path for the desktop shell's own window only (a browser
- *   session is desktop_shell_only; outside desktop mode the route does not exist), resolves the
- *   path as a read does, and reports an opener that cannot start as 502 reveal_failed.
+ * - files/reveal opens the canonical path for the desktop shell's own window only, on any server
+ *   (a browser session, even the same admin's, is desktop_shell_only), resolves the path as a
+ *   read does, and reports an opener that cannot start as 502 reveal_failed.
  *
  * The route describes share one app and one Project, every case working in a Session (and so a
- * Workspace) of its own; the desktop-mode reveal cases share one desktop app.
+ * Workspace) of its own; the reveal cases share one app.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -50,7 +51,6 @@ import type {
 import {
   apiClient,
   canCreateSymlink,
-  createDesktopApp,
   createTestApp,
   desktopLoginCookie,
   loginAdmin,
@@ -99,12 +99,18 @@ describe("workspace-files-service", () => {
     await expect(svc.read(ws, "nope.txt")).rejects.toMatchObject({ status: 404 });
   });
 
-  it("file read: an audio file a reply links is read with its audio content type", async () => {
+  it("file read: a video, audio or image file is read with the type its player needs", async () => {
     const types: Record<string, string> = {
       "a.mp3": "audio/mpeg",
       "b.WAV": "audio/wav",
       "c.ogg": "audio/ogg",
       "d.m4a": "audio/mp4",
+      "e.flac": "audio/flac",
+      "f.aac": "audio/aac",
+      "teaser.mp4": "video/mp4",
+      "clip.webm": "video/webm",
+      "take.MOV": "video/quicktime",
+      "photo.avif": "image/avif",
     };
     for (const [file, type] of Object.entries(types)) {
       await fs.writeFile(path.join(ws, file), "RIFF");
@@ -483,12 +489,14 @@ describe("workspace-files-service", () => {
  */
 let t: TestApp;
 let owner: ReturnType<typeof apiClient>;
+let ownerCookie: string;
 let outsider: ReturnType<typeof apiClient>;
 let projectId: string;
 
 beforeAll(async () => {
   t = await createTestApp();
-  owner = apiClient(t.app, (await provisionUser(t.app, "owner")).cookie);
+  ownerCookie = (await provisionUser(t.app, "owner")).cookie;
+  owner = apiClient(t.app, ownerCookie);
   outsider = apiClient(t.app, (await provisionUser(t.app, "outsider")).cookie);
   const created = (await (
     await owner.post("/api/projects", { projectId: "owner-ws", name: "project" })
@@ -546,10 +554,28 @@ describe("files/stat route (batch existence check)", () => {
     expect(download.headers.get("content-disposition")).toContain("attachment");
     expect(download.headers.get("content-security-policy")).toBeNull();
 
-    // Non-scriptable files are unaffected by preview.
+    // Non-scriptable files are unaffected by preview; download Range streams 206.
     const txt = await owner.get(`/api/sessions/${sessionId}/files/content?path=a.txt&preview=1`);
     expect(txt.headers.get("content-type")).toContain("text/plain");
     expect(txt.headers.get("content-security-policy")).toBeNull();
+    const ranged = await t.app.request(
+      `/api/sessions/${sessionId}/files/content?path=page.html&download=1`,
+      {
+        headers: { cookie: ownerCookie, Range: "bytes=0-8" },
+      },
+    );
+    expect(ranged.status).toBe(206);
+    expect(await ranged.text()).toBe("<!doctype");
+
+    // Active XHTML/XML documents must also be downgraded inline (never served as active same-origin markup).
+    await fs.writeFile(
+      path.join(workspace, "active.xhtml"),
+      '<html xmlns="http://www.w3.org/1999/xhtml"><script>1</script></html>',
+    );
+    const xhtmlInline = await owner.get(
+      `/api/sessions/${sessionId}/files/content?path=active.xhtml`,
+    );
+    expect(xhtmlInline.headers.get("content-type")).toContain("text/plain");
   });
 
   it("files/content on svg: inline keeps image/svg+xml under a sandbox CSP, so an <img> renders it and a direct visit stays inert", async () => {
@@ -808,15 +834,15 @@ describe("files/reveal route (the desktop shell's own window)", () => {
     return { cookie: admin.cookie, sessionId: session.sessionId, workspace: session.workspace };
   }
 
-  // One desktop-mode app for the cases that need one; each case sets what its opener does.
+  // One app for the reveal cases; each case sets what its opener does.
   let desktop: TestApp;
   let shell: ReturnType<typeof apiClient>;
   let revealed: string[];
   let opener: (filePath: string) => Promise<void>;
 
   beforeAll(async () => {
-    desktop = await createDesktopApp({ reveal: (filePath) => opener(filePath) });
-    shell = apiClient(desktop.app, await desktopLoginCookie(desktop.app));
+    desktop = await createTestApp({ reveal: (filePath) => opener(filePath) });
+    shell = apiClient(desktop.app, desktopLoginCookie(desktop));
   });
   afterAll(async () => {
     await desktop.cleanup();
@@ -837,7 +863,7 @@ describe("files/reveal route (the desktop shell's own window)", () => {
     expect(revealed).toEqual([await fs.realpath(path.join(workspace, "a.txt"))]);
   });
 
-  it("refuses a browser session on the same desktop-mode server with desktop_shell_only", async () => {
+  it("refuses a browser session on the same server with desktop_shell_only", async () => {
     const { cookie, sessionId } = await seedSession(desktop);
     // The seeded admin signed in through the login form: the same user, the same machine
     // for all the server knows, and still not the window the shell is drawing.
@@ -847,25 +873,6 @@ describe("files/reveal route (the desktop shell's own window)", () => {
     expect(res.status).toBe(403);
     expect(((await res.json()) as ErrorBody).error.code).toBe("desktop_shell_only");
     expect(revealed).toEqual([]);
-  });
-
-  it("does not exist outside desktop mode", async () => {
-    const t = await createTestApp({
-      reveal: async (filePath) => {
-        revealed.push(filePath);
-      },
-    });
-    try {
-      const { cookie, sessionId } = await seedSession(t);
-      const res = await apiClient(t.app, cookie).post(
-        `/api/sessions/${sessionId}/files/reveal?path=a.txt`,
-      );
-      expect(res.status).toBe(404);
-      expect(((await res.json()) as ErrorBody).error.code).toBe("not_found");
-      expect(revealed).toEqual([]);
-    } finally {
-      await t.cleanup();
-    }
   });
 
   it("resolves the path as a read does: `..` is a 400 and a missing file a 404, with nothing opened", async () => {

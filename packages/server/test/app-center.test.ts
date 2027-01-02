@@ -16,14 +16,15 @@
  * - Given a declaration that does not hold up (not an object, `show` not a boolean, an icon
  *   outside ui/, of a format an icon may not be, missing or over 256 KB, a title over 60
  *   characters, a tab the manifest lacks), the workbench has no shortcut.
- * - Given a workbench whose last load failed, its shortcut reads failed, with the error its
- *   status file records when it records one.
+ * - A failed load exposes its error on the shortcut.
  * - Given a user outside the Project, the list is refused.
  * - Given a workbench a library plugin installed (its `.plugin.json` receipt), its shortcut names
  *   that plugin; one written by hand names none.
+ * - Given that plugin is linked from its author's directory, the shortcut says so; for one
+ *   downloaded into the server it does not.
  *
  * Where a build stands, with a load held inside the workbench's own create():
- * - Given a load under way, the shortcut reads building, even over a failed status file, and
+ * - Given a load under way, the shortcut reads building, and
  *   ready once the load has ended; the Project's users hear `workbench_building` once for that
  *   load, and not again for a caller that shares it.
  *
@@ -42,6 +43,15 @@
  * - Given a workbench without an icon, or an unknown workbench, the icon is not found; a user
  *   outside the Project gets the access error.
  *
+ * Colour icons (GET …/workbenches/:id/app-center/color-icon):
+ * - Given a declaration that names a mark (`icon`) and a full-colour icon (`colorIcon`), its
+ *   shortcut and its own row carry both, the colour one never tinted, each served from its own
+ *   route as the bytes it is; the colour icon's route serves a raster too.
+ * - Given a colour icon that does not hold up (a monochrome SVG, outside ui/, missing, of bytes
+ *   other than its name claims), the shortcut stays with its mark and no colour icon, the
+ *   declaration on the row leaves it out, the load hints name the problem and say the tile draws
+ *   the icon, and the colour icon is not found.
+ *
  * The viewer's arrangement (PUT /api/projects/:p/app-center/layout):
  * - Given a layout is stored, the App Center answers it to that viewer as stored (known fields
  *   only, folder names trimmed), and another member of the Project still reads none.
@@ -55,7 +65,7 @@
  *   nothing else.
  *
  * The switch (PATCH …/workbenches/:id/app-center):
- * - Given a malformed declaration, the workbench still loads and its hints and status file name
+ * - Given a malformed declaration, the workbench still loads and its hints name
  *   the fix; switching it on rewrites only `penguin.appCenter.show`, reloads it with the
  *   declaration read back, records a version, and the shortcut appears.
  * - Given a body without a boolean `show`, an unknown workbench, or a package.json that is not a
@@ -63,8 +73,8 @@
  * - Given a workbench switched off, by its own switch or the Agent's, it has no tile; its row
  *   still names its declaration and icon, and the App Center switch writes it without loading it.
  *
- * Only the switch, the held load, the bad icons' hints and the icon row load workbenches, each on
- * an Agent of its own, so listing the others never compiles them.
+ * Only the switch, the held load, the bad icons' hints, the bad colour icons' hints and the icon
+ * row load workbenches, each on an Agent of its own, so listing the others never compiles them.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs/promises";
@@ -79,9 +89,8 @@ import type {
   WorkbenchInfo,
   WorkbenchVersion,
 } from "../src/api/types.js";
-import { userChannelKey } from "../src/http/routes/events.js";
-import { readFolder } from "../src/workbenches/store.js";
-import { apiClient, createTestApp, provisionUser } from "./helpers.js";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
+import { apiClient, createTestApp, provisionUser, testGitEnginePlugins } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const PROJECT = "owner-home";
@@ -92,6 +101,8 @@ const BUILDER = "builder";
 const GALLERY = "gallery";
 const BAD_ICONS = "badicons";
 const ICON_ROW = "iconrow";
+const COLOR_ICONS = "colouricons";
+const BAD_COLOR_ICONS = "badcolouricons";
 const RECEIPTS = "receipts";
 const DEFAULTED = "defaulted";
 
@@ -118,8 +129,8 @@ function packageJson(opts: {
       modules: [
         {
           name: "Workbench",
-          requires: { host: { iface: "@prismshadow/penguin-server#WorkbenchHost", from: "Host" } },
-          provides: { main: "@prismshadow/penguin-server#WorkbenchMain" },
+          requires: { host: { iface: "penguin#WorkbenchHost", from: "Host" } },
+          provides: { main: "penguin#WorkbenchMain" },
           contributes: { "WebModule.sessionTabs": opts.tabs ?? [tab("main", "Main")] },
           children: [],
         },
@@ -189,9 +200,6 @@ async function writeWorkbench(
   return dir;
 }
 
-/** What a failed load leaves in `.build/status.json`. */
-const FAILED_STATUS = JSON.stringify({ ok: false, error: "index.ts:1:1 TS1005 ';' expected." });
-
 const ICON =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" fill="#2563eb"/></svg>';
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
@@ -249,6 +257,27 @@ const BAD_ICONS_CASES: Array<[string, string, Buffer | string, string]> = [
     "ui/big.png",
     Buffer.concat([PNG, Buffer.alloc(256 * 1024)]),
     `ui/big.png is larger than 256 KB (${PNG.length + 256 * 1024} bytes)`,
+  ],
+];
+
+/**
+ * Colour icons that do not hold up, each beside a good mark in a folder of its own: the declared
+ * path, the file written there (none: missing), and what the hint says of it.
+ */
+const BAD_COLOR_ICONS_CASES: Array<[string, string, Buffer | string | null, string]> = [
+  [
+    "monochrome",
+    "ui/icon.svg",
+    MONOCHROME,
+    '"colorIcon": ui/icon.svg is a monochrome SVG, which belongs in "icon"',
+  ],
+  ["outside-ui", "icon.svg", ICON, '"colorIcon" must name a file under ui/'],
+  ["missing", "ui/none.svg", null, '"colorIcon" names ui/none.svg, which is not a file'],
+  [
+    "png-named-svg",
+    "ui/icon.svg",
+    PNG,
+    '"colorIcon": ui/icon.svg is named as SVG but its bytes are PNG',
   ],
 ];
 
@@ -373,16 +402,14 @@ describe("the App Center", { timeout: 30_000 }, () => {
   let preinstalled: Set<string>;
 
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({ plugins: await testGitEnginePlugins() });
     owner = apiClient(t.app, (await provisionUser(t.app, "owner")).cookie);
     member = apiClient(t.app, (await provisionUser(t.app, "member")).cookie);
     stranger = apiClient(t.app, (await provisionUser(t.app, "stranger")).cookie);
     const project = await owner.post("/api/projects", { projectId: PROJECT, name: "home" });
     expect(project.status, await project.text()).toBe(201);
-    // What the new Project's default Agent ships, read from its folder. Not through the App
-    // Center: listing it starts a watcher on each Agent's workbenches, so the fixtures written
-    // below on this Agent would load (and fail, having no index.ts) 300 ms after their last
-    // write. On a slow runner that happens before the first case, which expects them never built.
+    await t.deps.agentConfigService.requireExists(PROJECT, AGENT);
+    // Exclude preinstalled Workbenches from the fixtures.
     const shipped = path.join(agentStateDir(t.root, PROJECT, AGENT), "workbenches");
     preinstalled = new Set((await fs.readdir(shipped)).map((id) => `${AGENT}/${id}`));
     const joined = await owner.post(`/api/projects/${PROJECT}/members`, { userId: "member" });
@@ -394,6 +421,8 @@ describe("the App Center", { timeout: 30_000 }, () => {
       [GALLERY, "Gallery"],
       [BAD_ICONS, "Bad icons"],
       [ICON_ROW, "Icon row"],
+      [COLOR_ICONS, "Colour icons"],
+      [BAD_COLOR_ICONS, "Bad colour icons"],
       [RECEIPTS, "Receipts"],
       [DEFAULTED, "Defaulted"],
     ] as const) {
@@ -441,28 +470,20 @@ describe("the App Center", { timeout: 30_000 }, () => {
       LATER,
       "notes",
       packageJson({ tabs: [tab("notes", "Notes")], appCenter: { show: true } }),
-      { ".build/status.json": FAILED_STATUS },
+      { "index.ts": "const broken: number = true;" },
     );
     await writeWorkbench(
       t.root,
       LATER,
       "stalled",
       packageJson({ tabs: [tab("stalled", "Stalled")], appCenter: { show: true } }),
-      { ".build/status.json": JSON.stringify({ ok: false }) },
     );
-    // The last load of these very files failed: the status names their revision.
-    const held = await writeWorkbench(
+    await writeWorkbench(
       t.root,
       BUILDER,
       "held",
       packageJson({ tabs: [tab("main", "Held")], appCenter: { show: true } }),
       { "index.ts": HELD_HANDLER },
-    );
-    const { revision } = (await readFolder(held, "held"))!;
-    await fs.mkdir(path.join(held, ".build"));
-    await fs.writeFile(
-      path.join(held, ".build", "status.json"),
-      JSON.stringify({ ok: false, revision, error: "an earlier load failed" }),
     );
     for (const [id, icon, bytes] of ICONS) {
       const declared = packageJson({ appCenter: { show: true, icon } });
@@ -478,6 +499,29 @@ describe("the App Center", { timeout: 30_000 }, () => {
     for (const [id, icon, bytes] of BAD_ICONS_CASES) {
       const declared = packageJson({ appCenter: { show: true, icon } });
       await writeWorkbench(t.root, BAD_ICONS, id, declared, { [icon]: bytes });
+    }
+    await writeWorkbench(
+      t.root,
+      COLOR_ICONS,
+      "peaks",
+      packageJson({
+        tabs: [tab("main", "Peaks")],
+        appCenter: { icon: "ui/mark.svg", colorIcon: "ui/icon.svg" },
+      }),
+      { "ui/mark.svg": MONOCHROME, "ui/icon.svg": ICON },
+    );
+    await writeWorkbench(
+      t.root,
+      COLOR_ICONS,
+      "photo",
+      packageJson({ tabs: [tab("main", "Photo")], appCenter: { colorIcon: "ui/icon.png" } }),
+      { "ui/icon.png": PNG },
+    );
+    for (const [id, colorIcon, bytes] of BAD_COLOR_ICONS_CASES) {
+      const declared = packageJson({ appCenter: { icon: "ui/mark.svg", colorIcon } });
+      const files: Record<string, string | Buffer> = { "ui/mark.svg": MONOCHROME };
+      if (bytes !== null) files[colorIcon] = bytes;
+      await writeWorkbench(t.root, BAD_COLOR_ICONS, id, declared, files);
     }
     // The receipt a library install writes into the folder, naming the plugin it came from.
     const receipt = JSON.stringify({
@@ -515,6 +559,8 @@ describe("the App Center", { timeout: 30_000 }, () => {
     (await shortcuts()).find((s) => s.agentId === agentId && s.workbenchId === workbenchId);
   const iconRoute = (agentId: string, workbenchId: string) =>
     `/api/projects/${PROJECT}/agents/${agentId}/workbenches/${workbenchId}/app-center/icon`;
+  const colorIconRoute = (agentId: string, workbenchId: string) =>
+    `/api/projects/${PROJECT}/agents/${agentId}/workbenches/${workbenchId}/app-center/color-icon`;
   /** The error code of a 404. */
   const notFound = async (client: ReturnType<typeof apiClient>, route: string) => {
     const res = await client.get(route);
@@ -597,8 +643,7 @@ describe("the App Center", { timeout: 30_000 }, () => {
         title: "Notes",
         path: `/app/${PROJECT}/${LATER}/notes`,
         tab: "notes",
-        build: "failed",
-        error: "index.ts:1:1 TS1005 ';' expected.",
+        build: "ready",
         showInSidebar: true,
       },
       {
@@ -609,7 +654,7 @@ describe("the App Center", { timeout: 30_000 }, () => {
         title: "Stalled",
         path: `/app/${PROJECT}/${LATER}/stalled`,
         tab: "stalled",
-        build: "failed",
+        build: "ready",
         showInSidebar: true,
       },
     ]);
@@ -702,7 +747,30 @@ describe("the App Center", { timeout: 30_000 }, () => {
     expect(handmade).not.toHaveProperty("plugin");
   });
 
-  it("reads building while a load is under way, over a failed status, and ready once it ends; the start is announced once", async () => {
+  it("shows a load failure without compiling again on listing", async () => {
+    await owner.post(`/api/projects/${PROJECT}/agents/${LATER}/workbenches/notes/reload`);
+    expect(await shortcutOf(LATER, "notes")).toMatchObject({
+      build: "failed",
+      error: expect.stringContaining("TS2322"),
+    });
+  });
+
+  it("says when the plugin behind a workbench is its author's own directory, and not when it was downloaded", async () => {
+    const modules = path.join(t.root, "plugins", "node_modules");
+    const author = path.join(t.root, "authored");
+    await fs.mkdir(modules, { recursive: true });
+    await fs.mkdir(author, { recursive: true });
+    const entry = path.join(modules, "demo-plugin");
+
+    await fs.symlink(author, entry, "junction");
+    expect((await shortcutOf(RECEIPTS, "installed"))?.pluginLinked).toBe(true);
+
+    await fs.rm(entry);
+    await fs.mkdir(entry);
+    expect(await shortcutOf(RECEIPTS, "installed")).not.toHaveProperty("pluginLinked");
+  });
+
+  it("reads building while a load is under way, and ready once it ends; the start is announced once", async () => {
     const heard: ServerEvent[] = [];
     const unsubscribe = t.deps.channels.get(userChannelKey("owner")).subscribe((evt) => {
       if (evt.event === "server_event") heard.push(JSON.parse(evt.data) as ServerEvent);
@@ -865,6 +933,77 @@ describe("the App Center", { timeout: 30_000 }, () => {
     expect(await notFound(owner, iconRoute(AGENT, "crm"))).toBe("icon_not_found");
     expect(await notFound(owner, iconRoute(AGENT, "nowhere"))).toBe("icon_not_found");
     expect(await notFound(stranger, iconRoute(GALLERY, "png"))).toBe("project_not_found");
+    expect(await notFound(owner, colorIconRoute(AGENT, "board"))).toBe("icon_not_found");
+    expect(await notFound(owner, colorIconRoute(AGENT, "nowhere"))).toBe("icon_not_found");
+    expect(await notFound(stranger, colorIconRoute(COLOR_ICONS, "peaks"))).toBe(
+      "project_not_found",
+    );
+  });
+
+  it("carries a declared mark and colour icon on the shortcut and its row, each served from its own route", async () => {
+    const shortcut = await shortcutOf(COLOR_ICONS, "peaks");
+    const rev = "\\?rev=[0-9a-f]{12}$";
+    expect(shortcut?.icon).toEqual({
+      url: expect.stringMatching(new RegExp(`^${iconRoute(COLOR_ICONS, "peaks")}${rev}`)),
+      tint: true,
+    });
+    expect(shortcut?.colorIcon).toEqual({
+      url: expect.stringMatching(new RegExp(`^${colorIconRoute(COLOR_ICONS, "peaks")}${rev}`)),
+      tint: false,
+    });
+    expect(await (await owner.get(shortcut!.icon!.url)).text()).toBe(MONOCHROME);
+    const colour = await owner.get(shortcut!.colorIcon!.url);
+    expect(colour.status).toBe(200);
+    expect(Object.fromEntries(colour.headers)).toMatchObject({
+      "content-type": "image/svg+xml",
+      "x-content-type-options": "nosniff",
+      "cache-control": "private, max-age=31536000, immutable",
+    });
+    expect(await colour.text()).toBe(ICON);
+
+    // A raster may be the colour icon, with no mark beside it.
+    const photo = await shortcutOf(COLOR_ICONS, "photo");
+    expect(photo?.icon).toBeUndefined();
+    const raster = await owner.get(photo!.colorIcon!.url);
+    expect(raster.headers.get("content-type")).toBe("image/png");
+    expect(Buffer.from(await raster.arrayBuffer())).toEqual(PNG);
+
+    const base = `/api/projects/${PROJECT}/agents/${COLOR_ICONS}/workbenches`;
+    const listed = (await (await owner.get(base)).json()) as { workbenches: WorkbenchInfo[] };
+    expect(listed.workbenches.find((w) => w.id === "peaks")).toMatchObject({
+      appCenter: { show: true, icon: "ui/mark.svg", colorIcon: "ui/icon.svg" },
+      icon: shortcut!.icon,
+      colorIcon: shortcut!.colorIcon,
+    });
+  });
+
+  describe("a colour icon that does not hold up", () => {
+    let loaded: Promise<WorkbenchInfo[]> | undefined;
+    /** One listing of the Agent's workbenches, which loads them and so names their hints. */
+    const workbenches = () =>
+      (loaded ??= (async () => {
+        const res = await owner.get(
+          `/api/projects/${PROJECT}/agents/${BAD_COLOR_ICONS}/workbenches`,
+        );
+        return ((await res.json()) as { workbenches: WorkbenchInfo[] }).workbenches;
+      })());
+
+    it.each(BAD_COLOR_ICONS_CASES.map(([id, , , named]) => [id, named] as const))(
+      "(%s) keeps the shortcut with its mark, and its hints name the problem",
+      async (id, named) => {
+        const shortcut = await shortcutOf(BAD_COLOR_ICONS, id);
+        expect(shortcut?.icon?.tint).toBe(true);
+        expect(shortcut?.colorIcon).toBeUndefined();
+        const info = (await workbenches()).find((w) => w.id === id);
+        expect(info?.appCenter).toEqual({ show: true, icon: "ui/mark.svg" });
+        expect(info?.colorIcon).toBeUndefined();
+        expect(info?.hints).toEqual([
+          `package.json#penguin.appCenter.colorIcon is ignored: ${named}. ` +
+            "Until it is fixed the App Center draws the workbench's icon instead.",
+        ]);
+        expect(await notFound(owner, colorIconRoute(BAD_COLOR_ICONS, id))).toBe("icon_not_found");
+      },
+    );
   });
 
   describe("the viewer's arrangement", () => {
@@ -963,8 +1102,6 @@ describe("the App Center", { timeout: 30_000 }, () => {
     expect(before).toMatchObject({ id: "tool", error: null });
     expect(before!.appCenter).toBeUndefined();
     expect(before!.hints).toEqual([expect.stringContaining("package.json#penguin.appCenter")]);
-    const status = JSON.parse(await fs.readFile(path.join(dir, ".build", "status.json"), "utf8"));
-    expect(status.hints).toEqual(before!.hints);
     expect(await ids()).not.toContain(`${SWITCHER}/tool`);
 
     const res = await owner.patch(`${base}/tool/app-center`, { show: true });

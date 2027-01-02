@@ -1,40 +1,17 @@
 /** Desktop downloads with platform-first choices and a visible source speed report. */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
-import type { ComponentType, ReactNode, SVGProps } from "react";
+import type { ComponentType, SVGProps } from "react";
 import { S } from "../lib/strings";
-import {
-  DESKTOP_INSTALLERS,
-  DESKTOP_SHA256SUMS,
-  GITHUB_LATEST_DOWNLOAD,
-  LINUX_APPIMAGE_CHMOD_CMD,
-  OSS_ORIGIN,
-  RELEASES_URL,
-} from "../lib/links";
+import { DESKTOP_INSTALLERS, DESKTOP_SHA256SUMS, RELEASES_URL } from "../lib/links";
 import { detectPlatform } from "../lib/platform";
 import type { Platform } from "../lib/platform";
 import { RELEASE_VERSION } from "../lib/version";
-import {
-  GATE_BUDGET_MS,
-  MIRROR_POINTER_MS,
-  THROUGHPUT_BUDGET_MS,
-  createDeadline,
-  fetchMirror,
-  gateDownloadSource,
-  refineDownloadSourceWithReport,
-  worthRefining,
-} from "../lib/download-source";
-import type {
-  DownloadProbeReport,
-  DownloadSource,
-  Measurement,
-  Mirror,
-} from "../lib/download-source";
+import type { DownloadSource, Measurement } from "../lib/download-source";
+import { releaseFileUrl, useDownloadSource } from "../lib/use-download-source";
 import { Section } from "../components/section";
-import { CodeCard } from "../components/code-card";
 import {
   CheckIcon,
-  ChevronDownIcon,
   DownloadIcon,
   ExternalLinkIcon,
   LinuxIcon,
@@ -54,38 +31,9 @@ const PLATFORM_ICON_CLASSES: Record<Platform, string> = {
   windows: "bg-gray-100 dark:bg-gray-800",
   linux: "bg-gray-100 dark:bg-gray-800",
 };
-const RELEASE_MIRROR: Mirror = {
-  tag: RELEASE_VERSION,
-  base: `${OSS_ORIGIN}/releases/${RELEASE_VERSION}`,
-};
 
 function installerSuffix(file: string): string {
   return file.match(/(\.AppImage|\.dmg|\.exe|\.deb)$/)?.[1] ?? "";
-}
-
-function FaqItem({
-  question,
-  defaultOpen,
-  children,
-}: {
-  question: string;
-  defaultOpen: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <details
-      open={defaultOpen}
-      className="group rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
-    >
-      <summary className="flex cursor-default list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium tracking-tight [&::-webkit-details-marker]:hidden">
-        {question}
-        <ChevronDownIcon className="h-4 w-4 shrink-0 text-gray-400 transition-transform group-open:rotate-180 dark:text-gray-500" />
-      </summary>
-      <div className="border-t border-gray-200 px-4 py-3 text-sm leading-6 text-gray-600 dark:border-gray-800 dark:text-gray-400">
-        {children}
-      </div>
-    </details>
-  );
 }
 
 export function formatSpeed(bytesPerSecond: number): string {
@@ -172,49 +120,15 @@ function SourceSpeedButton({
 }
 
 export function DownloadPage() {
-  const [mirror, setMirror] = useState<Mirror | null>(null);
-  const [source, setSource] = useState<DownloadSource | null>(null);
-  const [report, setReport] = useState<DownloadProbeReport | null>(null);
-  const [refining, setRefining] = useState(false);
+  const { source, mirror, report, refining } = useDownloadSource();
   const [override, setOverride] = useState<DownloadSource | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const mirrorPromise = fetchMirror(createDeadline(MIRROR_POINTER_MS));
-    void mirrorPromise.then((resolved) => {
-      if (!cancelled) setMirror(resolved);
-    });
-    void (async () => {
-      const gated = await gateDownloadSource(mirrorPromise, createDeadline(GATE_BUDGET_MS));
-      if (cancelled) return;
-      setSource(gated);
-      const resolved = await mirrorPromise;
-      if (cancelled || !worthRefining(resolved) || !resolved) return;
-      setRefining(true);
-      const refined = await refineDownloadSourceWithReport(
-        resolved,
-        createDeadline(THROUGHPUT_BUDGET_MS),
-      );
-      if (cancelled) return;
-      if (refined) {
-        setSource(refined.source);
-        setReport(refined);
-      }
-      setRefining(false);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const detected = detectPlatform();
   const probing = source === null;
   const selected: DownloadSource = override ?? source ?? "github";
-  const availableMirror = mirror ?? RELEASE_MIRROR;
   const awaitingAutomaticSource = probing && override === null;
   const viaMirror = selected === "oss";
-  const hrefFor = (file: string) =>
-    viaMirror ? `${availableMirror.base}/${file}` : `${GITHUB_LATEST_DOWNLOAD}/${file}`;
+  const hrefFor = (file: string) => releaseFileUrl(selected, mirror, file);
   const textLink =
     "inline-flex items-center gap-1 text-brand-700 underline decoration-brand-300 underline-offset-2 transition-colors hover:text-brand-600 dark:text-brand-300 dark:decoration-brand-700";
 
@@ -321,7 +235,7 @@ export function DownloadPage() {
           {probing
             ? S.download.statusProbing
             : viaMirror
-              ? S.download.statusOss(availableMirror.tag)
+              ? S.download.statusOss(mirror.tag)
               : S.download.statusGithub}
         </p>
         <p className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1">
@@ -335,22 +249,7 @@ export function DownloadPage() {
         </p>
       </div>
 
-      <div className="mx-auto mt-14 max-w-3xl">
-        <h3 className="text-center text-base font-semibold tracking-tight">
-          {S.download.faq.title}
-        </h3>
-        <p className="mt-1 text-center text-sm leading-6 text-gray-600 dark:text-gray-400">
-          {S.download.faq.intro}
-        </p>
-        <div className="mt-4 flex flex-col gap-3 text-left">
-          <FaqItem question={S.download.faq.linux.question} defaultOpen={detected === "linux"}>
-            <p>{S.download.faq.linux.answer}</p>
-            <CodeCard code={LINUX_APPIMAGE_CHMOD_CMD} label="shell" className="mt-2" />
-          </FaqItem>
-        </div>
-      </div>
-
-      <div className="mx-auto mt-10 max-w-4xl text-center">
+      <div className="mx-auto mt-6 max-w-4xl text-center">
         <p className="text-xs leading-5 text-gray-500 dark:text-gray-400">
           {S.download.cliHint}{" "}
           <Link to="/#quickstart-install" className={textLink}>

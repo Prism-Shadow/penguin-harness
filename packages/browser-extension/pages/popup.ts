@@ -1,10 +1,19 @@
 /**
  * The toolbar popup: each server's status, how many tabs are handed over, what this tab is
  * (handed over, released, a page Chrome does not let extensions drive) with the matching
- * action, Pause, and the language and theme switches, which it follows live.
+ * action — on a tab an agent is using with the user's input paused, "Take control", and once
+ * they hold it, "Hand back to Agent" — Pause, and the language and theme switches, which it
+ * follows live.
  */
 import { isRestrictedUrl } from "../src/policy.js";
-import { readPaused, readServers, readStatus, readTabSet, setPaused } from "../src/storage.js";
+import {
+  readControl,
+  readPaused,
+  readServers,
+  readStatus,
+  readTabSet,
+  setPaused,
+} from "../src/storage.js";
 import { stringsFor, type Strings } from "../src/strings.js";
 import { drivenCount, lookup } from "../src/tab-set.js";
 import {
@@ -26,11 +35,12 @@ function button(text: string, onClick: () => void, primary = false): HTMLButtonE
 }
 
 async function render(): Promise<void> {
-  const [servers, status, tabSet, paused, [tab]] = await Promise.all([
+  const [servers, status, tabSet, paused, control, [tab]] = await Promise.all([
     readServers(),
     readStatus(),
     readTabSet(),
     readPaused(),
+    readControl(),
     chrome.tabs.query({ active: true, currentWindow: true }),
   ]);
 
@@ -74,6 +84,23 @@ async function render(): Promise<void> {
   } else if (driven !== undefined && driven.released === undefined) {
     const label = servers.find((s) => s.origin === driven.server)?.label ?? driven.server;
     note.textContent = strings.popupDriven(label);
+    // An agent's turn lease blocking the user's input: take control, or hand it back.
+    const lease = control[String(tabId)];
+    if (lease !== undefined && !lease.allowWhileDriving) {
+      const toUser = lease.control === "agent";
+      note.textContent = toUser ? strings.popupAgentDriving : strings.popupUserControl;
+      buttons.append(
+        button(
+          toUser ? strings.popupTakeControl : strings.popupHandBack,
+          () => {
+            void chrome.runtime
+              .sendMessage({ type: "control", tabId, to: toUser ? "user" : "agent" })
+              .then(render);
+          },
+          true,
+        ),
+      );
+    }
     buttons.append(
       button(strings.popupRelease, () => {
         void chrome.runtime.sendMessage({ type: "give-back", tabId }).then(render);

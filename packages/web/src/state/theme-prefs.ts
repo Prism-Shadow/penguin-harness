@@ -30,6 +30,13 @@ export type PrefStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 /** The display currency's cached key (the account's copy is the truth, lib/account-sync). */
 export const CURRENCY_KEY = "penguin.currency";
+/**
+ * 1 USD ≈ 7 CNY (fixed conversion rate; prices are stored as USD, display converts). In this
+ * leaf rather than theme.tsx: moved halves read it at module scope (library/model's balance.ts),
+ * and a moved module's body can run while the barrel that re-exports theme.tsx is still loading,
+ * so what such a read may count on is a leaf the chunk can always place first.
+ */
+export const USD_TO_CNY = 7;
 /** The terminal appearance's cached key. */
 export const TERMINAL_THEME_KEY = "penguin.terminal.theme";
 /** The tool short-names switch's cached key. */

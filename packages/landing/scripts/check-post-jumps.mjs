@@ -6,7 +6,9 @@
  *   pnpm --filter @prismshadow/penguin-landing build
  *   node scripts/check-post-jumps.mjs [slug …] [--browsers=chromium,firefox,webkit] [--every=N]
  *
- * For each post that cites sources, in English and Chinese, at 1280 and 390 px wide:
+ * By default this checks posts with footnotes. Name a post without footnotes explicitly
+ * to check its table of contents and direct heading links.
+ * For each post, in English and Chinese, at 1280 and 390 px wide:
  *
  * - Clicking a citation brings its reference entry to just below the sticky header, measured by
  *   the entry's position once the scroll has settled, and marks it (`:target`), without leaving
@@ -195,9 +197,11 @@ async function check(engine, browser, slug, lang, width) {
   // Opened from the list, a citation clicked as soon as the body is there.
   await page.goto(`${BASE}/blog`, { waitUntil: "domcontentloaded" });
   await page.locator(`a[href$="/blog/${slug}"]`).first().click();
-  await page.waitForSelector(".site-prose a[data-footnote-ref]");
+  const hasCitations = citing.includes(slug);
+  const ready = hasCitations ? ".site-prose a[data-footnote-ref]" : ".site-prose h2[id]";
+  await page.waitForSelector(ready);
   left = 0;
-  await jump(page.locator(".site-prose a[data-footnote-ref]").first(), "from the list, citation");
+  if (hasCitations) await jump(page.locator(ready).first(), "from the list, citation");
 
   // Every link that names a place on this page is a bare `#…` link, opening nowhere else.
   const stray = await page.evaluate(() => {
@@ -230,12 +234,13 @@ async function check(engine, browser, slug, lang, width) {
   const heading = await page.evaluate(
     () => [...document.querySelectorAll(".site-prose h2[id]:not(#footnote-label)")].at(-1)?.id,
   );
-  for (const id of [`fn-${Math.ceil(entries / 2)}`, heading].filter(Boolean)) {
+  const entry = hasCitations ? `fn-${Math.ceil(entries / 2)}` : undefined;
+  for (const id of [entry, heading].filter(Boolean)) {
     const direct = await context.newPage();
     await direct.goto(`${BASE}/blog/${slug}#${encodeURIComponent(id)}`, {
       waitUntil: "domcontentloaded",
     });
-    await direct.waitForSelector(".site-prose a[data-footnote-ref]");
+    await direct.waitForSelector(ready);
     await direct.waitForTimeout(LATE_MS + 800);
     await settle(direct);
     jumps++;

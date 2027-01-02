@@ -38,7 +38,7 @@ Two entries open the dialog:
 
 ### Run the update
 
-1. Open the About dialog. Its **Software Update** section shows the result of the last check, and the app checks GitHub once per page load. **Check for updates** runs a fresh check that skips the cached result.
+1. Open the About dialog. Its **Software Update** section shows the result of the last check, and the app checks GitHub, or the release mirror when GitHub does not answer, once per page load. **Check for updates** runs a fresh check that skips the cached result.
 2. When a newer release is available, the dialog offers it with a **Release notes** link. Nothing is downloaded until you continue.
 3. Click **Download and update**. A progress bar follows the download.
 4. To keep working, close the dialog. Closing cancels nothing: the **About** row keeps showing the percentage under its label, and once the release is ready, a dot appears on the user button and a toast announces it.
@@ -59,7 +59,7 @@ If the download fails, the dialog shows the update command's own output and offe
 
 In the desktop app, the same dialog drives the app's own updater. It does so only in the app's own window, where the server release never appears.
 
-The app checks for releases on its own schedule but never downloads on its own. A release it finds shows up as the dot on the user button and under the **About** row. To install it:
+The app checks for releases shortly after it starts and every 6 hours after that, but never downloads on its own. A release it finds shows up as the dot on the user button and under the **About** row. To install it:
 
 1. Open the About dialog.
 2. Click **Download and update**. The percentage is the updater's real progress.
@@ -67,8 +67,20 @@ The app checks for releases on its own schedule but never downloads on its own. 
 
 The app's native **Check for Updates…** menu item offers the same download-then-restart steps in native dialogs.
 
+This works the same whoever started the server the app is connected to: the app itself, `penguin server` or `penguin web`, or a launchd or cron job.
+
+Before the new build is installed, the app closes its windows and stops every process of its own installation, so that nothing holds the files being replaced:
+
+- the server the app started;
+- a `penguin server` or `penguin web` running from the app's bundled `penguin`, whoever started it;
+- any other process running from the app's files.
+
+The app asks a server to shut down first and ends the rest; `desktop.log` lists each process it stopped and how. Processes of another installation, such as a CLI install of `penguin` or a source checkout, are never touched. If a window has unsaved edits, the app asks first, and **Keep editing** cancels the update with nothing stopped.
+
+If a process does not exit, or exits and is started again — typically by a launchd job, a cron entry or a service — the update stops and a dialog names the process, its pid and its parent. Stop or unload that job, then click **Restart and update** again.
+
 > [!NOTE]
-> A browser signed in with a password to the same desktop-mode server gets no **Software Update** section in its About dialog. It can neither read that machine's updater state nor restart the app's window, and it cannot run the CLI self-update on that server either.
+> A browser signed in to a server that runs the app's bundled `penguin` shows the server update in its About dialog, and the server answers that its `penguin` is updated with the desktop app. Only the app's own window updates the app.
 
 Two forms of the app cannot replace themselves, and the dialog says so: a Linux install owned by the system package manager (`.deb`), which you update through the package manager, and a development run. The [Desktop app](/quickstart-desktop) page covers the installers.
 
@@ -118,4 +130,6 @@ If a machine already shows the server's version but still cannot connect, use **
 
 ## Turn off the update check
 
-Set `PENGUIN_UPDATE_CHECK=off` to turn off the automatic release check. That is all it turns off: model requests, an enabled remote-control connection, provider key authorization and the proxy test still reach the network. With the check off, the update dialog says **Update checks are disabled (PENGUIN_UPDATE_CHECK=off)**. See the [Configuration Reference](/configuration#environment-variables).
+In the desktop app, turn off **Check for updates automatically** under **Settings → General**. The app then makes no connection for updates until you check yourself, with **Check for updates** in the About dialog or the app's menu. The switch belongs to the app on that computer. A browser signed in to the same server still has the server look for releases; the variable below turns that off.
+
+For a server, or for both at once, set `PENGUIN_UPDATE_CHECK=off`. It turns off the automatic release check of the server and of a desktop app started with it, where the switch then shows off and cannot be changed. That is all it turns off: model requests, an enabled remote-control connection, provider key authorization and the proxy test still reach the network. With the check off, the update dialog says **Update checks are disabled (PENGUIN_UPDATE_CHECK=off)**. See the [Configuration Reference](/configuration#environment-variables).

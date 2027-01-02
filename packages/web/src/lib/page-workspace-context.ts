@@ -24,24 +24,43 @@ export interface Workspace {
   scope: number;
   accountScope: number;
   layout: PageLayout;
+  inLayer?(page: OpenPage): boolean;
   current: OpenPage | null;
   pageForDrag(id: string): OpenPage | undefined;
   resumeDraft(): boolean;
-  openBesideSession(sessionId: string, page: OpenPage, source?: SessionLocation): void;
+  /**
+   * Docks a tool beside its Session. `returning` says the tool is only coming back with its
+   * Session (a reload on its address), not asked for: a dock the user put away stays away.
+   */
+  openBesideSession(
+    sessionId: string,
+    page: OpenPage,
+    source?: SessionLocation,
+    options?: { returning?: boolean },
+  ): void;
   focus(page: OpenPage): void;
   openPage(page: OpenPage): void;
   canDockRunningApp(session: OpenPage, app: OpenPage): boolean;
   dockRunningApp(session: OpenPage, app: OpenPage): void;
   close(id: string): void;
-  minimize(id: string): void;
   fullScreen(page: OpenPage): void;
   /** The page occupying the full shell, with its original component still mounted. */
   exitFullScreen?: () => void;
   reorder(id: string, before: string): void;
-  openAppCenterBesideSession(sessionId: string, source?: SessionLocation): void;
+
   openFromAppCenter(page: OpenPage, replace?: boolean): boolean;
   separate(page: OpenPage): void;
 }
 
 export const PageWorkspaceContext = createContext<Workspace | null>(null);
 export const usePageWorkspace = () => useContext(PageWorkspaceContext);
+
+/** Optional navigation supplied by the signed-in page owner, outside the layout. */
+export const PageNavigation = createContext<{
+  home: string;
+  current: OpenPage | null;
+  fullPath(page: OpenPage): string | undefined;
+  closeWindow(page: OpenPage): (() => void) | undefined;
+  inLayer(page: OpenPage): boolean;
+  leave(): void;
+} | null>(null);

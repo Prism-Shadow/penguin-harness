@@ -8,7 +8,12 @@
  * what an import may not.
  */
 export { THEME_PACK_LIMITS } from "./limits.js";
-export { ThemePackError, type ThemePackProblem, type ThemePackRefusal } from "./problem.js";
+export {
+  ThemePackError,
+  isThemePackError,
+  type ThemePackProblem,
+  type ThemePackRefusal,
+} from "./problem.js";
 export {
   MANIFEST_FILE,
   THEME_PACK_ID,

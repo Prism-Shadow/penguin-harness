@@ -16,6 +16,7 @@ import {
 import { ExternalLink, ExternalLinkScope } from "../components/external-link";
 import { LiveAppFrame } from "../components/live-app-frame";
 import { useVisibleActivity } from "../lib/visible-activity";
+import logoOnLight from "../../../../assets/logo/penguinharness-icon-on-light.svg";
 
 /**
  * An entry of a text catalogue row: plain text on the page, no box of its own — the row is a
@@ -135,12 +136,13 @@ export function Hero() {
           tabIndex={-1}
           className="anim-rise flex items-center justify-center gap-2.5 sm:gap-3.5"
         >
+          <img src={logoOnLight} alt="" className="site-ui-mark-light h-12 w-12 sm:h-16 sm:w-16" />
           <img
             src={`${import.meta.env.BASE_URL}penguin-logo.svg`}
             alt=""
-            className="h-12 w-12 sm:h-16 sm:w-16"
+            className="site-ui-mark-dark h-12 w-12 sm:h-16 sm:w-16"
           />
-          <span className="text-2xl font-semibold tracking-tight sm:text-4xl">{S.siteName}</span>
+          <span className="site-ui-brand-name text-3xl sm:text-4xl">{S.siteName}</span>
         </h1>
 
         <p
@@ -164,7 +166,7 @@ export function Hero() {
           className="hero-automation anim-rise mt-5 leading-6 text-balance break-keep text-gray-600 [overflow-wrap:break-word] sm:leading-8 dark:text-gray-300"
           style={{ animationDelay: "120ms" }}
         >
-          {S.hero.subtitle}
+          {S.hero.tagline}
         </p>
 
         <div
@@ -254,8 +256,10 @@ export function Hero() {
               </li>
             </CatalogRow>
 
+            {/* Copy, like the models' count: it agrees with the "dozens of" algorithms the RSI
+                section names, so the page never gives two sizes for the same catalogue. */}
             <CatalogRow
-              count="10+"
+              count="20+"
               label={S.hero.algorithmsLabel}
               delay={340}
               listClassName="gap-x-5 gap-y-1.5"

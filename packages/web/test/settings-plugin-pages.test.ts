@@ -21,9 +21,11 @@
  *   on the Agent sandbox page.
  * - On the Agent sandbox page the sandbox's switch still saves, alone, to the sandbox's group; a
  *   backend's line links to its plugin's page, which the link opens.
+ * - Opening Plugin sources through `requestSettings` with a `scopeId` reads that remote scope's
+ *   plugin config, and a later request without `scopeId` resets to this server.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { createElement as h } from "react";
+import { act, createElement as h } from "react";
 import type {
   MeResponse,
   PluginConfigEntry,
@@ -32,8 +34,10 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import { SettingsDialog } from "../src/features/settings/settings-dialog";
-import { setContributedSections } from "../src/features/settings/contributed-sections";
+import { requestSettings } from "../src/lib/settings-request";
+import { SettingsDialog } from "@prismshadow/penguin-library-setting/web/settings-dialog";
+import { SettingsLayer } from "@prismshadow/penguin-library-setting/web/settings-layer";
+import { setContributedSections } from "@prismshadow/penguin-library-setting/web/contributed-sections";
 import { AuthProvider } from "../src/state/auth";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { apiError, json, stubFetch, type FakeFetch } from "./helpers/fetch";
@@ -327,5 +331,30 @@ describe("the Settings dialog's plugin pages", () => {
     await waitFor(() => hasButton("Open"));
     await click(button("Open"));
     await waitFor(() => heading().includes("Acme Helper"));
+  });
+
+  it("opens Plugin sources on the requested remote scope and resets to this server on reopen", async () => {
+    const { fetch } = server(ADMIN_ME);
+    await mount(h(AuthProvider, null, h(SettingsLayer)));
+    await act(async () => {
+      requestSettings({ section: "plugins", scopeId: "remote-1" });
+    });
+    await waitFor(() =>
+      fetch.requests.some((r) => r.path === "/api/admin/plugin-config" && r.machine === "remote-1"),
+    );
+    await click(button("Close"));
+    const countAfterClose = fetch.requests.filter(
+      (r) => r.path === "/api/admin/plugin-config",
+    ).length;
+    await act(async () => {
+      requestSettings({ section: "plugins" });
+    });
+    await waitFor(
+      () =>
+        fetch.requests.filter((r) => r.path === "/api/admin/plugin-config").length >
+        countAfterClose,
+    );
+    const last = fetch.requests.filter((r) => r.path === "/api/admin/plugin-config").at(-1);
+    expect(last?.machine).toBeNull();
   });
 });

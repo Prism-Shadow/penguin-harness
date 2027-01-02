@@ -183,6 +183,10 @@ export const TOKEN_GROUPS = [
       "--ui-inset",
       "--ui-overlay",
       "--ui-overlay-backdrop",
+      // The plate a picture made for a light page stands on, the same in both modes: a site's
+      // own icon on the browser's start page, where a dark mark (a code host's black logo) must
+      // read on a dark panel too, as a browser's new-tab page draws favicons.
+      "--ui-icon-plate",
     ],
   },
   {
@@ -579,6 +583,29 @@ export const TOKEN_GROUPS = [
       "--ui-icon-tint-green",
       "--ui-icon-tint-teal",
       "--ui-icon-tint-slate",
+    ],
+  },
+  {
+    id: "app-tile",
+    title: "App tiles",
+    // What the theme gives every app icon (`AppTileIcon`, `AppFaviconIcon`): the shadow it casts
+    // on the page — a top highlight, a hairline and a soft drop — with a tight twin for tiles
+    // under 28px, where a spread shadow smears. The icon's own colours are fixed, not themed
+    // (`app-art-palette.ts`): an app's icon is its identity, the same in every theme and mode.
+    names: ["--ui-app-tile-shadow", "--ui-app-tile-shadow-sm"],
+  },
+  {
+    id: "agent-cursor",
+    title: "Agent cursor",
+    // The Agent's pointer drawn over a web page it drives (`AgentCursor`): the ink of the arrow,
+    // its label and its click ring, the light edge round them, the label's shadow and the arrow's
+    // drop shadow. Fixed in every mode and the same in every pack, like a system pointer: the
+    // page under it is the site's, not the theme's.
+    names: [
+      "--ui-agent-cursor-ink",
+      "--ui-agent-cursor-edge",
+      "--ui-agent-cursor-shadow",
+      "--ui-agent-cursor-drop",
     ],
   },
   {

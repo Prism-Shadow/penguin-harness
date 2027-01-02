@@ -15,7 +15,7 @@ import { Log } from "../hmr/capabilities.js";
 import { DataLayout } from "../mechanisms/data-layout.js";
 import type { DeletingFolders, DeletingPlace } from "../mechanisms/deleting-folders.js";
 import { DELETING_DIR } from "./agent-service.js";
-import { FsLimiter, purgeTree } from "./tree-purge.js";
+import { FsLimiter, purgeTree } from "@prismshadow/penguin-library-agent/tree-purge";
 
 /**
  * Filesystem calls the removals keep in flight together. libuv gives file I/O four threads by
@@ -69,7 +69,7 @@ export class DeletingFoldersService implements DeletingFolders {
         limiter: this.limiter,
         signal: this.stopping.signal,
       }).catch((err: unknown) => ({ failed: 1, error: (err as Error).message }));
-      if (failure !== null) this.log.line(`[deleting] ${folder}: ${failure.error}`);
+      if (failure !== null) this.log.warn(`[deleting] ${folder}: ${failure.error}`);
     }
   }
 

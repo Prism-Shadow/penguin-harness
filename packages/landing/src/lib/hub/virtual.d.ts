@@ -22,3 +22,7 @@ declare module "virtual:penguin-rfc-prs" {
   export const updatedAt: string;
   export const prs: unknown;
 }
+
+declare module "virtual:penguin-rfc-history" {
+  export const history: unknown;
+}

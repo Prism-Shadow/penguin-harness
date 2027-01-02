@@ -18,7 +18,7 @@ import {
   WORKBENCH_FRAME_ATTR,
   WORKBENCH_THEME_HREF,
   type WorkbenchTheme,
-} from "../src/lib/workbench-theme";
+} from "../src/lib/frame-theme";
 import { THEME_PACK_ATTR } from "../src/lib/theme-pack-links";
 
 const appRoot = (classes: string[], fontSize: string, attrs: Record<string, string> = {}) => ({
@@ -173,6 +173,26 @@ describe("workbench theme", () => {
       expect(doc.root.style.fontSize).toBe("15px");
     },
   );
+
+  it("skips workbench-ui.css when the root element carries data-penguin-ui", () => {
+    const doc = fakeDocument();
+    doc.root.setAttribute(PENGUIN_UI_ATTR, "");
+    const theme: WorkbenchTheme = {
+      dark: true,
+      fontSize: "16px",
+      attrs: { "data-theme": "modern", "data-theme-base": "modern" },
+      vars: { "--ui-accent": "#232527" },
+      fontFaces: "",
+    };
+    applyWorkbenchTheme(doc.document, theme);
+    expect(doc.head).toHaveLength(0);
+    expect(doc.classes).toEqual({ dark: true, light: false });
+    expect(doc.attributes).toEqual({
+      ...theme.attrs,
+      [PENGUIN_UI_ATTR]: "",
+      [WORKBENCH_FRAME_ATTR]: "",
+    });
+  });
 
   it("marks the page see-through and gives it the app's color scheme, both ways", () => {
     // A browser paints an opaque canvas under a frame whose document's color scheme differs
@@ -336,6 +356,7 @@ function fakeDocument() {
   const head: FakeElement[] = [];
   const root = {
     classList: { toggle: (token: string, on: boolean) => void (classes[token] = on) },
+    getAttribute: (name: string) => attributes[name] ?? null,
     setAttribute: (name: string, value: string) => void (attributes[name] = value),
     removeAttribute: (name: string) => void delete attributes[name],
     style: {

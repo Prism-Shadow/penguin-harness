@@ -30,18 +30,22 @@ import type {
   DesktopBrowserCommand,
   DesktopBrowserEvent,
 } from "@prismshadow/penguin-server/api";
+import { Amr } from "@prismshadow/penguin-server/plugin";
 import type { AppEnv, UpgradeCaller } from "@prismshadow/penguin-server/plugin";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { MACHINE_SCHEMA } from "@prismshadow/penguin-library-machine";
 import { BrowserExtensionsRepo } from "@prismshadow/penguin-library-machine/browser-extensions";
 import { hubUpgrade } from "../../src/server/hub-ws.js";
 import { builtinBrowserRoutes } from "../../src/server/routes.js";
 import { BuiltinBrowser } from "../../src/server/service.js";
 import { handleError } from "./host.js";
-import { FakeShell, evaluated, expressionOf, tab } from "./fake-shell.js";
+import { FakeShell, evaluated, expressionOf, tab, worldAnswer } from "./fake-shell.js";
 
 const FAST = {
-  settleMs: 0,
+  quietMs: 0,
+  inputPace: 0,
   reloadWaitMs: 200,
   loadWaitMs: 500,
   openClaimMs: 1_000,
@@ -116,6 +120,8 @@ class FakeHub {
       case "ping":
         return reply(true, {});
       case "cdp": {
+        const world = worldAnswer(command.method);
+        if (world !== undefined) return reply(true, world);
         const expression = expressionOf(command.params);
         if (expression.includes("return document.readyState;")) {
           return reply(true, evaluated("complete"));
@@ -166,8 +172,11 @@ async function machine(
   app.onError((err, c) => handleError(err, c));
   app.use("*", async (c, next) => {
     const admin = c.req.header("x-test-user") !== "bob";
-    c.set("user", { userId: admin ? "admin" : "bob", isAdmin: admin } as UserRow);
-    c.set("sessionVia", admin ? "token" : "desktop");
+    const userId = admin ? "admin" : "bob";
+    c.set("user", { userId, isAdmin: admin } as UserRow);
+    const amr = admin ? Amr.TOKEN : Amr.DESKTOP;
+    c.set("authContext", { principalId: userId, isAdmin: admin, amr: amr.values });
+    c.set("amr", amr);
     await next();
   });
   app.route("/api/builtin-browser", builtinBrowserRoutes(browser, {}));
@@ -352,7 +361,7 @@ describe("the hub's endpoint", () => {
 
 describe("a plain server a hub connects to", () => {
   it("becomes a machine for its admin, and its members keep their own Chrome", async () => {
-    const db = openDatabase(":memory:");
+    const db = openDatabase(":memory:", [AUTH_SCHEMA, MACHINE_SCHEMA]);
     cleanups.push(() => db.close());
     const m = await machine({ flagged: false, db });
     const before = await json<BuiltinBrowserStatus>(await m.agent("GET", "/status"));

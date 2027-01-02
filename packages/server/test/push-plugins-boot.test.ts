@@ -14,8 +14,8 @@ import { HMR_INTERFACES_RESOURCE_ID, PENGUIN_FAMILY } from "../src/hmr/capabilit
 import { packagedPlatform } from "../src/hmr/platform.js";
 import type { PlatformApi } from "../src/hmr/platform.js";
 import { openPushSlip, takePushSlip } from "../src/hmr/push-plugins.js";
-import { PLUGINS_RESOURCE_ID, PluginHost } from "../src/plugin/host.js";
-import { UnsatisfiedPluginsError } from "../src/plugin/unsatisfied.js";
+import { PLUGINS_RESOURCE_ID, PluginHost } from "@prismshadow/penguin-library-plugin/host";
+import { UnsatisfiedPluginsError } from "@prismshadow/penguin-library-plugin/unsatisfied";
 
 /** A module contributing to a slot nothing declares: the tree runs without the contribution. */
 const stray: ModuleDef = {

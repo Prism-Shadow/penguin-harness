@@ -11,9 +11,12 @@
  */
 import type {
   ApproveFn,
+  BackgroundCommandInfo,
   BackgroundSubagentInfo,
   SubagentResolver,
   SubagentRunner,
+  ToolCallListing,
+  ToolDetachResult,
 } from "../../../interfaces/index.js";
 import { BackgroundRegistry } from "../background/index.js";
 import { ManagedSubagentSession } from "./session.js";
@@ -106,18 +109,89 @@ export class SubagentSessionManager {
     const handles = new Map<ManagedSubagentSession, string>();
     for (const { id, task } of this.registry.list()) handles.set(task, id);
     const out: BackgroundSubagentInfo[] = [];
+    const seen = new Set<string>();
     for (const session of [...this.live]) {
       if (session.disposed) {
         this.dropDisposed(session);
         continue;
       }
-      out.push({
-        sessionId: session.sessionId,
-        subagentId: handles.get(session) ?? null,
-        running: session.running,
-      });
+      if (!seen.has(session.sessionId)) {
+        seen.add(session.sessionId);
+        out.push({
+          sessionId: session.sessionId,
+          subagentId: handles.get(session) ?? null,
+          running: session.running,
+        });
+      }
+      for (const nested of session.listNestedSubagents()) {
+        if (!seen.has(nested.sessionId)) {
+          seen.add(nested.sessionId);
+          out.push(nested);
+        }
+      }
     }
     return out;
+  }
+
+  /** Executing tool calls of one live child session (nested children included). */
+  listToolCalls(childSessionId: string): ToolCallListing[] {
+    const direct = this.bySessionId(childSessionId);
+    if (direct) return direct.listToolCalls();
+    for (const session of [...this.live]) {
+      if (session.disposed) continue;
+      if (session.listNestedSubagents().some((n) => n.sessionId === childSessionId)) {
+        return session.listToolCalls(childSessionId);
+      }
+    }
+    return [];
+  }
+
+  /** Background command processes owned by one live child session (nested children included). */
+  listBackgroundCommands(childSessionId: string): BackgroundCommandInfo[] {
+    const direct = this.bySessionId(childSessionId);
+    if (direct) return direct.listBackgroundCommands();
+    for (const session of [...this.live]) {
+      if (session.disposed) continue;
+      if (session.listNestedSubagents().some((n) => n.sessionId === childSessionId)) {
+        return session.listBackgroundCommands(childSessionId);
+      }
+    }
+    return [];
+  }
+
+  /** Kills one background command process of one live child session (nested children included). */
+  killBackgroundCommand(childSessionId: string, processId: string): boolean {
+    const direct = this.bySessionId(childSessionId);
+    if (direct) return direct.killBackgroundCommand(processId);
+    for (const session of [...this.live]) {
+      if (session.disposed) continue;
+      if (session.listNestedSubagents().some((n) => n.sessionId === childSessionId)) {
+        return session.killBackgroundCommand(processId, childSessionId);
+      }
+    }
+    return false;
+  }
+
+  /** Detaches one executing tool call of one live child session (nested children included). */
+  detachToolCall(childSessionId: string, toolCallId: string): ToolDetachResult {
+    const direct = this.bySessionId(childSessionId);
+    if (direct) return direct.detachToolCall(toolCallId);
+    for (const session of [...this.live]) {
+      if (session.disposed) continue;
+      if (session.listNestedSubagents().some((n) => n.sessionId === childSessionId)) {
+        return session.detachToolCall(toolCallId, childSessionId);
+      }
+    }
+    return "not_running";
+  }
+
+  /** Aborts a nested child session's current run when it is not a direct child of this manager. */
+  abortNestedRun(childSessionId: string): boolean {
+    for (const session of [...this.live]) {
+      if (session.disposed) continue;
+      if (session.abortNestedSubagentRun(childSessionId)) return true;
+    }
+    return false;
   }
 
   /** Whether there's still room for a new background session (evicting a completed, idle one if needed; never evicts a running one). */
@@ -133,6 +207,18 @@ export class SubagentSessionManager {
    */
   hasRunning(): boolean {
     return this.resuming.size > 0 || this.registry.list().some(({ task }) => task.running);
+  }
+
+  /** Whether any live child's round in flight will report its completion (see ManagedSubagentSession.reportsRound). */
+  hasReportingRound(): boolean {
+    for (const session of [...this.live]) {
+      if (session.disposed) {
+        this.dropDisposed(session);
+        continue;
+      }
+      if (session.reportsRound) return true;
+    }
+    return false;
   }
 
   /**
@@ -170,13 +256,18 @@ export class SubagentSessionManager {
 
   /** The resume clue for a subagent_id no longer in the registry; undefined for ids this parent session never allocated. */
   releasedInfo(subagentId: string): { sessionId: string; agentId?: string } | undefined {
-    return this.registered.get(subagentId);
+    return (
+      this.registered.get(subagentId) ?? this.registered.get(subagentId.replace(/^subagent-/, ""))
+    );
   }
 
   /** Resolve a real id/suffix against this environment when there is no wider host index. */
   localTarget(address: string): { sessionId: string; agentId?: string } | undefined {
-    if (address.startsWith("subagent-")) return this.releasedInfo(address);
-    const suffix = address;
+    // A legacy `subagent-…` alias this parent registered is an exact identity; otherwise the
+    // prefix is dropped and the rest resolves like any id or suffix.
+    const exact = address.startsWith("subagent-") ? this.registered.get(address) : undefined;
+    if (exact) return exact;
+    const suffix = address.replace(/^subagent-/, "");
     const ids = new Map<string, { sessionId: string; agentId?: string }>();
     for (const child of this.live) {
       if (!child.disposed) ids.set(child.sessionId, { sessionId: child.sessionId });
@@ -254,11 +345,13 @@ export class SubagentSessionManager {
    * Disposes: removes the fallback registration and kills every session — registered, still in
    * a foreground window, or killed and still winding down — and resolves once each has finished
    * writing (the process 'exit' fallback is hooked by the registry itself). Idempotent.
+   * `reason` is the children's abort reason (see SubagentSession.kill).
    */
-  dispose(): Promise<void> {
+  dispose(reason?: unknown): Promise<void> {
     const children = new Set([...this.live, ...this.registry.list().map(({ task }) => task)]);
+    // Killed before the registry's own dispose, which kills its tasks without a reason.
+    for (const child of children) child.kill(reason);
     this.registry.dispose();
-    for (const child of children) child.kill();
     return Promise.allSettled([
       ...[...children].map((child) => child.whenSettled()),
       ...[...this.resuming.values()].map(({ job }) => job),

@@ -18,29 +18,35 @@
  *   other tab included: the overview names it from the dictionary and offers no save or export,
  *   and the Plugins tab lists the system apps the viewer sees, read-only, each opening its page:
  *   Machines is available to administrators.
- * - The plugin market's manage-installs list offers neither this server's system Agent nor a
+ * - The plugin market's install guide offers neither this server's system Agent nor a
  *   machine's.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import type { PluginItem } from "@prismshadow/penguin-server/api";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
-import { AgentsPage } from "../src/features/agents/agents-page";
-import { AGENTS_GROUP_BY_KEY } from "../src/features/agents/agent-groups";
-import { AgentSettingsPage } from "../src/features/agents/agent-settings-page";
-import { PluginsPage } from "../src/features/plugins/plugins-page";
+import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
+import { AgentsPage } from "@prismshadow/penguin-library-agent/web/agents/agents-page";
+import { AGENTS_GROUP_BY_KEY } from "@prismshadow/penguin-library-agent/web/agents/agent-groups";
+import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
+import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-page";
 import {
   AGENT_ID,
   PROJECT_ID,
   agentConfig,
   agentServer,
+  buttonIn,
   mountAgentApp,
   topDialog,
-} from "./helpers/agent-app";
-import type { FakeMachine } from "./helpers/agent-app";
-import { button, click, hasButton, unmountAll, waitFor } from "./helpers/dom";
-import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
+} from "@prismshadow/penguin-web/test-helpers/agent-app";
+import type { FakeMachine } from "@prismshadow/penguin-web/test-helpers/agent-app";
+import {
+  button,
+  click,
+  hasButton,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
+import { SYSTEM_APP_PAGES } from "@prismshadow/penguin-web/test-helpers/system-app-pages";
 
 /** This server's system Agent, its file naming it otherwise than the dictionary does. */
 const SYSTEM = {
@@ -265,7 +271,7 @@ const CHARTS = {
   mcpServers: [],
 } as unknown as PluginItem;
 
-describe("the plugin market's manage-installs list", () => {
+describe("the plugin market's install guide", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
   afterEach(async () => {
@@ -289,14 +295,18 @@ describe("the plugin market's manage-installs list", () => {
       machines: [{ ...GPU, library: [CHARTS] }],
     });
     await mountAgentApp(h(PluginsPage), { route: "/plugins", at: "/plugins?plugin=charts" });
-    await waitFor(() => hasButton(`${en.plugins.installModel.installAgent} charts`));
-    await click(button(`${en.plugins.installModel.installAgent} charts`));
+    await waitFor(() => document.querySelector('[role="dialog"]') !== null);
+    await click(buttonIn(topDialog(), `${en.skills.install} charts`));
+    // The install guide's location lists the Agents it can go to (then a new one).
+    await click(topDialog().querySelector<HTMLElement>("[data-guide-change]")!);
     const rows = () =>
-      [...topDialog().querySelectorAll<HTMLInputElement>('input[type="radio"]')].map(
-        (input) => input.value,
-      );
-    const machineDefault = "gpu1/default_agent";
-    await waitFor(() => rows().includes(machineDefault));
-    expect(rows()).toEqual([AGENT_ID, machineDefault]);
+      [...topDialog().querySelectorAll<HTMLInputElement>('input[type="radio"]')]
+        .map((input) => input.getAttribute("aria-label") ?? "")
+        .filter((name) => name !== en.plugins.blankAgent);
+    const onMachine = (name: string) => name.endsWith(en.chat.machineTag("gpu-box"));
+    await waitFor(() => rows().some(onMachine));
+    expect(rows()).toHaveLength(2);
+    expect(rows().filter(onMachine)).toHaveLength(1);
+    expect(rows().some((name) => name.includes(SYSTEM.name))).toBe(false);
   });
 });

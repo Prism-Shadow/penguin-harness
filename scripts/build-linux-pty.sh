@@ -49,7 +49,12 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/src/node_modules/node-pty" "$work/home"
 cp -R "$pty_dir/package.json" "$pty_dir/binding.gyp" "$pty_dir/src" "$work/src/node_modules/node-pty/"
 cp -R "$addon_dir" "$work/src/node_modules/node-addon-api"
-curl -fsSL "https://nodejs.org/dist/$NODE_VERSION/SHASUMS256.txt" -o "$work/SHASUMS256.txt"
+# A runner's network hiccups must not fail the build: nodejs.org has answered 403s and
+# connect timeouts to CI before, so each download retries with a backoff.
+fetch() {
+  curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 "$1" -o "$2"
+}
+fetch "https://nodejs.org/dist/$NODE_VERSION/SHASUMS256.txt" "$work/SHASUMS256.txt"
 
 expect=""
 for arch in "$@"; do
@@ -62,7 +67,7 @@ for arch in "$@"; do
       ;;
   esac
   tarball="node-$NODE_VERSION-linux-$arch.tar.xz"
-  curl -fsSL "https://nodejs.org/dist/$NODE_VERSION/$tarball" -o "$work/$tarball"
+  fetch "https://nodejs.org/dist/$NODE_VERSION/$tarball" "$work/$tarball"
   (cd "$work" && awk -v want="$tarball" '$2 == want' SHASUMS256.txt | grep . | sha256sum -c -)
   rm -rf "$work/node" "$work/src/node_modules/node-pty/build"
   mkdir "$work/node"

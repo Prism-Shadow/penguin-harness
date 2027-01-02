@@ -12,6 +12,10 @@
 - Node >= 24
 - pnpm 11（`corepack enable` 或 `npm install -g pnpm`）
 
+从克隆到一份能运行、测试通过的工作副本，每一步怎么做、各系统需要什么、哪一步失败说明什么，都写在
+[`.agents/skills/penguin-harness-setup/`](../.agents/skills/penguin-harness-setup/SKILL.md)，也可以让编码 Agent
+照着做。
+
 ## 搭建与日常命令
 
 ```bash
@@ -115,9 +119,18 @@ userData 目录随其名称一并搬家，Chromium 配置文件也跟着走，�
 
 ## 质量门禁
 
-PR 和 `main` 推送通过 pnpm 的依赖图选择变更包及其下游，先构建所需依赖，再执行类型检查和测试。
-浏览器与站点测试在 Linux 运行，受影响的原生运行时包还会在 macOS 和 Windows 运行。
+PR 和 `main` 推送通过 pnpm 的依赖图选择变更包及其下游，先构建所需依赖，再执行类型检查和测试，只在 Linux 运行。
+macOS 和 Windows 在每晚的定时工作流（三个平台上的全量检查）和每次发布前运行，浏览器与站点测试只在这次全量检查中才会在这两个平台运行。
+PR 若改动了与操作系统相关的输入（plan 任务的摘要会注明），可在合并前用
+`gh workflow run ci.yml --ref <分支> -f platforms=all` 或 `ci:full` 标签跑一遍 macOS 和 Windows。
+标签只在添加的那一刻对 PR 当时的 head 运行一次；之后有新提交时，先移除再重新添加标签（或执行上面的 `gh workflow run` 命令），才会检查新的 head。
+定时的每晚检查一旦失败，会自动开一个 `nightly-failure` issue，列出失败的任务、所在操作系统和最先出现的错误行；之后再失败只在该 issue 下追加评论，下一次全部通过时自动关闭。始终没有分到托管 Runner 的任务单列为 Runner 容量不足，不算测试失败。
 公共构建脚本、lockfile 或无法归类的输入变更会触发全量检查。plan 任务会列出选择结果及原因。
+
+Linux 测试任务共用一次构建：`build` 任务按“构建所读取的全部内容”的哈希存放每个包的产物，再交给其他任务。
+PR 从最近一次 `main` 推送留下的产物开始，只构建改动影响到的包；`main`、每晚检查和发布会完整构建所测的全部内容。
+如果构建脚本要读取本包及其依赖以外的文件，请在 `scripts/ci-build-cache.mjs` 的 `READS` 或 `READS_BESIDE` 中登记；
+否则只改动该文件的 PR 会用旧产物来测试。
 
 core、server 和 web 在已有的 Linux 测试运行中统计分支与行覆盖率，各分片上传 LCOV 和 JSON 摘要。
 没有设置任意的覆盖率门槛；修改分支时应添加行为回归测试，包括失败路径和禁止发生的副作用。
@@ -140,8 +153,11 @@ pnpm test           # 每个包的单元测试
 
 用编码 Agent 在本仓库上开发：[`.agents/skills/penguin-harness-dev/`](../.agents/skills/penguin-harness-dev/SKILL.md)
 收集了那些从外部看最容易搞错的约定——双仓库软链接布局、CI 同链路验证、record-and-ship 契约、模型目录的
-定价规则，以及那些有意为之的接缝。`.claude` 是指向 `.agents` 的软链接，因此 Claude Code 会话与其他任何
-Agent 读到的是同一个目录。
+定价规则，以及那些有意为之的接缝。撰写设计 RFC 与变更日志时，请务必配合内置的
+[ArtificialSpectrum（`artspec`）](https://github.com/Prism-Shadow/artspec) 技能
+[`.agents/skills/artspec-rfcs/`](../.agents/skills/artspec-rfcs/SKILL.md) 与
+[`.agents/skills/artspec-changelog/`](../.agents/skills/artspec-changelog/SKILL.md)。`.claude` 是指向
+`.agents` 的软链接，因此 Claude Code 会话与其他任何 Agent 读到的是同一个目录。
 
 端到端测试（本地可选，较慢）：
 
@@ -200,6 +216,12 @@ issue：数据根目录以明文保存 Provider 凭据，而 issue 是公开且�
 ## Pull Request
 
 - 从 `main` 拉分支；一个 PR 只聚焦一个主题。
+- 对本仓库没有写权限时，先 fork 仓库，把分支推到自己的 fork，再从那里向 `main` 开 PR；用 GitHub CLI 时，
+  在克隆里运行 `gh repo fork --remote` 即可配置好。
+- 初次参与本仓库？修复 issue 之前先在 issue 下留言，说明你要接手以及打算怎么修。我们不接受没有人工
+  监督的自动化 PR。若一个在本仓库没有贡献记录的账号修复了别人提交的 issue、从未在该 issue 下留言，
+  并且同一周在许多其他仓库开了 PR，工作流会给这个 PR 打上 `AI generated` 标签并关闭它。如果确有真人
+  对它负责，维护者可以加上 `human-verified` 标签予以豁免。
 - 确保 CI 全绿（build、format、typecheck、test），并在 PR 正文中描述对用户可见的变化。
 - 新增的用户可见行为应当带上测试；当它改变了已被文档记录的行为时（README、文档站），还要更新文档。
 - 标题与正文用英文撰写，并在 `## Verification` 小节下列出你实际运行过的内容。开 PR 时

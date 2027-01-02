@@ -196,3 +196,58 @@ it("retains Session ownership through early claims and shell refreshes", () => {
   expect(tabs.activeFor("b")).toBe(2);
   tabs.dispose();
 });
+
+describe("TabRegistry users' pages", () => {
+  /** A tab of Session `s`, opened (and claimed and reported) as an agent's or as the user's page. */
+  function open(tabs: TabRegistry, id: number, userPage = false): void {
+    const request = tabs.createOpen({
+      url: "https://a.test/",
+      activate: true,
+      sessionId: "s",
+      userPage,
+    });
+    tabs.claim(request.requestId, id);
+    tabs.upsert(tab(id));
+    tabs.activate(id);
+  }
+
+  it("shows a link the user opened on screen, while the agent's commands stay on its own tab", () => {
+    const tabs = new TabRegistry();
+    open(tabs, 1);
+    open(tabs, 2, true);
+    // The window shows the user's page...
+    expect(tabs.activeTabId).toBe(2);
+    // ...and `active` for the Session is still the agent's tab.
+    expect(tabs.activeFor("s")).toBe(1);
+    expect(tabs.get(2)?.userPage).toBe(true);
+    expect(tabs.get(1)?.userPage).toBeUndefined();
+    tabs.dispose();
+  });
+
+  it("never falls back to a user's page, even as the newest or the only tab", () => {
+    const tabs = new TabRegistry();
+    open(tabs, 1, true);
+    expect(tabs.activeFor("s")).toBeNull();
+    open(tabs, 2);
+    open(tabs, 3, true);
+    tabs.remove(2);
+    expect(tabs.activeFor("s")).toBeNull();
+    open(tabs, 4);
+    expect(tabs.activeFor("s")).toBe(4);
+    tabs.dispose();
+  });
+
+  it("keeps the mark through the shell's refreshes, until an agent acts on the page by its id", () => {
+    const tabs = new TabRegistry();
+    open(tabs, 1);
+    open(tabs, 2, true);
+    tabs.replaceAll([tab(1), tab(2, { title: "Docs" })]);
+    expect(tabs.get(2)).toMatchObject({ userPage: true, title: "Docs" });
+    expect(tabs.agentUses(1)).toBe(false);
+    expect(tabs.agentUses(2)).toBe(true);
+    expect(tabs.get(2)?.userPage).toBeUndefined();
+    tabs.activate(2);
+    expect(tabs.activeFor("s")).toBe(2);
+    tabs.dispose();
+  });
+});

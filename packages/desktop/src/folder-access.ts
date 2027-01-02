@@ -23,7 +23,7 @@ import type {
   DesktopFolderAccessResultMessage,
   DesktopOpenPrivacySettingsMessage,
   DesktopPrivacyPane,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-setting/types";
 
 export interface FolderAccessDeps {
   platform: NodeJS.Platform;

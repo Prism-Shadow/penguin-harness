@@ -213,6 +213,17 @@ async function failureOf(
   return new ApiError(response.status, code, message, retryAfterSeconds, details);
 }
 
+/**
+ * The ApiError a non-2xx Response stands for, for a caller that fetched a URL itself (a file read
+ * whose headers it needs): read as {@link apiFetch} reads one, the machine it went to taken from
+ * the URL's `/server/<id>/` prefix.
+ */
+export function responseFailure(response: Response, url: string): Promise<ApiError> {
+  const path = url.split("?")[0] ?? url;
+  const machine = /^\/server\/([^/]+)\//.exec(path);
+  return failureOf(response, path, machine === null ? null : decodeURIComponent(machine[1]!));
+}
+
 /** Makes an API request; non-2xx responses uniformly throw ApiError; 204/empty body returns undefined. */
 export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): Promise<T> {
   return (await apiFetchWithMeta<T>(path, options)).data;
@@ -346,7 +357,10 @@ async function callOverSocket(
 ): Promise<Answer | null> {
   let res: SocketCallResult;
   try {
-    res = await apiSocket.call(method, url, body !== undefined ? { body } : {});
+    res = await apiSocket.call(method, url, {
+      ...(body !== undefined ? { body } : {}),
+      headers: { "x-chunk": "1" },
+    });
   } catch (err) {
     // A read the server never answered (socket.ts ANSWER_TIMEOUT_MS, warned about there) is
     // asked again over HTTP: nothing was changed by asking, and a page waiting on it would
@@ -357,10 +371,21 @@ async function callOverSocket(
       if (retriesOverHttp(err, method, target !== null)) return null;
       if (isReadMethod(method)) throw new ApiError(0, "machine_no_answer", S.errors.networkError);
     }
-    // The socket closed under the call, or there was no socket to be had at all (the call is
-    // refused then, before any frame goes out). A lost answer is a lost answer whichever
-    // transport lost it, so this is not retried blindly: the frame may have been delivered and
-    // acted on — report it as a network error.
+    // For other failures, only a closed or unavailable socket permits local read fallback.
+    // A call refused on identity change or session revocation must not be reissued over HTTP.
+    if (err instanceof Error) {
+      if (err.message === "host_upgrade_required") {
+        throw new ApiError(
+          0,
+          "host_upgrade_required",
+          "API socket requires a host upgrade; update the Desktop app or server",
+        );
+      }
+      if (err.message === "identity_changed" || err.message === "session_revoked") {
+        throw new ApiError(0, err.message, S.errors.networkError);
+      }
+      if (err.message === "socket_closed" && target === null && isReadMethod(method)) return null;
+    }
     throw new ApiError(0, "network_error", S.errors.networkError);
   }
   // The socket frames a `text/*` answer as its text (server/src/socket/serve.ts answerOnce), so

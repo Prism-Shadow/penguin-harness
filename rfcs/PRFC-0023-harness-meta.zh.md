@@ -4,8 +4,7 @@
 
 - Feature Name: `harness-meta`
 - Start Date: 2026-10-23
-- PRFC PR: none yet (native to this repository)
-- Implementation PR: —（本 RFC 落地后由它自己的实现 PR 承载）
+- Category: PRFC-0021
 
 ## Summary
 [summary]: #summary

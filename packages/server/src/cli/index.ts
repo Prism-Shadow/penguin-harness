@@ -12,11 +12,63 @@
  * manifest) and imports the shared code back through this subpath; type-only DTO shapes the
  * CLI commands mention re-export here as well, so the CLI names only this subpath.
  */
+import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { assertNoLegacyKitData } from "@prismshadow/penguin-core";
+import { pluginDataPaths } from "@prismshadow/penguin-library-http/data-dirs";
+import { acquireRootOwner } from "../lock.js";
+import type { IfaceTable, ManifestTable } from "@prismshadow/penguin-core/kernel";
+import { loadTypeScript } from "@prismshadow/penguin-library-http/typescript";
+import { committedAssetsDir } from "@prismshadow/penguin-library-plugin/loader";
+import { ensurePluginPlatformPorts } from "../plugin/platform-ports.js";
+import serverIfaces from "../ifaces.json" with { type: "json" };
+import {
+  bootCompanyCommands as bootCompanyCommandsWithTable,
+  type CompanyCommand,
+} from "@prismshadow/penguin-library-organization/cli";
+
 export * from "./i18n.js";
-export * from "./approval.js";
-export * from "./agents.js";
-export * from "./auth-session.js";
-export * from "./console-input.js";
+export * from "@prismshadow/penguin-library-session/cli";
+export {
+  CompanyCommands,
+  CompanyCommandsModule,
+  OrgCommand,
+  registerOrgCommand,
+  type CompanyCommand,
+  type CompanyCommandsSlots,
+} from "@prismshadow/penguin-library-organization/cli";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isCompanyIfacesTable(value: unknown): value is IfaceTable & { modules: ManifestTable } {
+  return (
+    isRecord(value) &&
+    isRecord(value.ifaces) &&
+    isRecord(value.types) &&
+    isRecord(value.modules) &&
+    Object.values(value.modules).every((entry) => isRecord(entry))
+  );
+}
+
+/** Boots `CompanyCommandsModule` against this package's generated interface table. */
+export function bootCompanyCommands(): Promise<readonly CompanyCommand[]> {
+  const table: {
+    readonly ifaces: typeof serverIfaces.ifaces;
+    readonly types: typeof serverIfaces.types;
+    readonly modules: typeof serverIfaces.modules;
+  } = serverIfaces;
+  if (!isCompanyIfacesTable(table)) {
+    throw new Error("Server ifaces.json is missing required ifaces, types, or modules tables");
+  }
+  return bootCompanyCommandsWithTable(table);
+}
+
+export * from "@prismshadow/penguin-library-agent/cli";
+export * from "@prismshadow/penguin-library-auth/cli";
+export * from "@prismshadow/penguin-library-cli/console-input";
 export {
   type Connection,
   connectionLabel,
@@ -25,22 +77,27 @@ export {
   autoStartEntry,
   autoStartServer,
   resolveConnection,
-} from "./connection.js";
-export * from "./client.js";
-export * from "./table.js";
-export * from "./cut-text.js";
-export * from "./zip-folder.js";
-export { resolveRootOption } from "./root-option.js";
-export * from "./lang-config.js";
-export * from "./render.js";
-export * from "./server-session.js";
-export * from "./company.js";
-export * from "./commands/agent.js";
-export * from "./commands/cost.js";
-export * from "./commands/project.js";
-export * from "./commands/schedule.js";
-export * from "./commands/config.js";
-export * from "./commands/org.js";
+} from "@prismshadow/penguin-library-cli/connection";
+export * from "@prismshadow/penguin-library-cli/client";
+export * from "@prismshadow/penguin-library-cli/table";
+export * from "@prismshadow/penguin-library-cli/cut-text";
+export * from "@prismshadow/penguin-library-cli/zip-folder";
+// `penguin plugin install <file.tgz>` unpacks a package tarball with the installer's own reader.
+export {
+  extractTarballToDirectory,
+  TarballError,
+} from "@prismshadow/penguin-library-plugin/tarball";
+export { resolveRootOption } from "@prismshadow/penguin-library-cli/root-option";
+export {
+  applyLanguageToRc,
+  restartShell,
+  resolveShellRc,
+  upsertBlock,
+} from "@prismshadow/penguin-library-setting/cli/lang-config";
+export type { ShellKind, ShellRc } from "@prismshadow/penguin-library-setting/cli/lang-config";
+export * from "@prismshadow/penguin-library-observability/cli/cost";
+export * from "@prismshadow/penguin-library-observability/cli/cost.messages";
+export * from "@prismshadow/penguin-library-project/cli";
 export type {
   ClientMessages,
   ClientText,
@@ -93,3 +150,43 @@ export type {
   SessionResponse,
   SessionsResponse,
 } from "../api/types.js";
+
+/** Claim the selected Home's preview before the CLI writes any build output. */
+export async function prepareKitPreview(
+  directory: string,
+  root: string,
+): Promise<{
+  dir: string;
+  build: string;
+  compiler: Awaited<ReturnType<typeof loadTypeScript>> | null;
+  open(): Promise<string>;
+}> {
+  const dir = await realpath(directory);
+  await assertNoLegacyKitData(dir);
+  const home = path.resolve(root);
+  const paths = pluginDataPaths(home, "kit", `${path.basename(dir)}-dev`);
+  const claim = await acquireRootOwner(paths.stateDir);
+  if (!claim.ok) throw Error(`Kit preview already running for ${paths.dataDir}`);
+  // HTTP close does not guarantee that the last handler has finished writing.
+  process.once("exit", claim.owner.release);
+  ensurePluginPlatformPorts();
+  // Distribution packages already have an ESM entry; open it without loading TypeScript.
+  const compiler = existsSync(path.join(dir, "index.ts"))
+    ? await loadTypeScript(await committedAssetsDir(home))
+    : null;
+  const build = compiler ? path.join(paths.cacheDir, "build") : dir;
+  if (compiler) {
+    await rm(build, { recursive: true, force: true });
+    await mkdir(build);
+    await writeFile(path.join(build, "package.json"), JSON.stringify({ type: "module" }));
+  }
+  return {
+    dir,
+    build,
+    compiler,
+    async open() {
+      const { serveWorkbench } = await import("./kit-run.js");
+      return serveWorkbench(dir, paths, build);
+    },
+  };
+}

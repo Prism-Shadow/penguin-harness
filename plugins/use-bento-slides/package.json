@@ -24,18 +24,20 @@
     "icon.svg",
     "skills",
     "workbenches",
+    "workbenches/slides/dist",
     "hooks",
     "ifaces.json",
     "LICENSE",
     "THIRD-PARTY-NOTICES.md",
-    "README.zh.md"
+    "README.zh.md",
+    "docs"
   ],
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
     "test": "vitest run",
-    "build": "node ../../scripts/gen-ifaces.mjs --project tsconfig.json --out ifaces.json"
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --out docs"
   },
   "devDependencies": {
     "@prismshadow/penguin-core": "workspace:*",

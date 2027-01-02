@@ -16,14 +16,15 @@
  * (requireHuman), before anything else is checked.
  */
 import { Hono } from "hono";
-import { requireHuman } from "../auth/middleware.js";
-import type { AppEnv } from "../auth/middleware.js";
+import { requireHuman } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { requireValidId } from "../http/validate.js";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { AmspEnv } from "./gate.js";
 import { requireAgentApiOn, requireExposedAgent } from "./gate.js";
 import type { AmspRouteDeps } from "./routes.js";
 import { runStream } from "./run-stream.js";
+import { SESSION_ROUTES_BASE } from "@prismshadow/penguin-library-trace/trace-images";
 
 export interface AgentApiTryRouteDeps extends AmspRouteDeps {
   access: Pick<Access, "requireProjectOwner">;
@@ -41,7 +42,8 @@ export function agentApiTryRoutes(deps: AgentApiTryRouteDeps): Hono<AppEnv> {
     requireAgentApiOn(deps.settings);
     await requireExposedAgent(deps, projectId, agentId);
     c.set("amsp", { projectId, agentId, keyId: null, session: null });
-    return runStream(c, deps);
+    // The owner reads the run's images through the Web App's own Session routes: no key here.
+    return runStream(c, deps, SESSION_ROUTES_BASE);
   });
 
   return app as unknown as Hono<AppEnv>;

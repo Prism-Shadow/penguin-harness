@@ -32,6 +32,12 @@ export { SITE_REMARK_PLUGINS } from "./components/content/prose/site-markdown-pl
 export { Fold } from "./components/layout/fold/fold";
 export { ImageIcon } from "./components/icons/image-icon/image-icon";
 export type { ImageIconSource } from "./components/icons/image-icon/image-icon";
+// The app icons: the same drawings as the Web App's, in their own fixed colours, for a page that
+// draws an app or a plugin as the product does.
+export { AppTileIcon, appTileArtPx } from "./components/icons/app-tile-icon/app-tile-icon";
+export { appArtOf, pluginArtOf } from "./components/icons/app-tile-icon/app-art-registry";
+export { DEFAULT_APP_ART } from "./components/icons/app-tile-icon/default-app-icon";
+export type { AppArt } from "./components/icons/app-tile-icon/app-art";
 // The showcase family: the plugin market's covers, cards, carousel and product page, the
 // same modules as the Web App's; site.css carries their sheet and maps it onto the sites' palette.
 export * from "./components/showcase/cover";
@@ -40,3 +46,9 @@ export * from "./components/showcase/showcase-layout-toggle";
 export * from "./components/showcase/carousel-rotation";
 export * from "./components/showcase/showcase-carousel";
 export * from "./components/showcase/product-page";
+// Charts and the dialog, in the site's palette (site-page.css). Give the dialog `scopeClass`.
+export { Sparkline } from "./components/charts/sparkline/sparkline";
+export { LineChart } from "./components/charts/cartesian/line-chart";
+export { useChartWidth } from "./components/charts/chart-frame/chart-frame";
+export { Modal } from "./components/overlays/modal/modal";
+export { useEscLayer } from "./components/overlays/esc-layers/esc-layers";

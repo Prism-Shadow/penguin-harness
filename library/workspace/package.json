@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-workspace",
-  "version": "0.2.20",
-  "description": "The workspace domain: the WorkspaceFiles mechanism and its service (the Files panel's list / read / write / create / move / delete / search over a Workspace's directory) and the API vocabulary they speak. One package, no server dependencies \u2014 the server imports these; nothing here imports the server.",
+  "version": "0.2.23",
+  "description": "The workspace domain: the WorkspaceFiles mechanism and its service (the Files panel’s list / read / write / create / move / delete / search over a Workspace’s directory), the UserDraftsStore mechanism and user_drafts storage/routes, and the API vocabulary they speak. One package, no server dependencies — the server imports these; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -14,12 +14,16 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
   "main": "./dist/index.js",
   "exports": {
     "./package.json": "./package.json",
+    "./plugin": {
+      "import": "./dist/plugin.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
@@ -35,18 +39,96 @@
     "./types": {
       "types": "./dist/types.d.ts",
       "import": "./dist/types.js"
+    },
+    "./workspace-group": {
+      "types": "./dist/workspace-group.d.ts",
+      "import": "./dist/workspace-group.js"
+    },
+    "./workspace-guard": {
+      "types": "./dist/workspace-guard.d.ts",
+      "import": "./dist/workspace-guard.js"
+    },
+    "./workspace-archive": {
+      "types": "./dist/workspace-archive.d.ts",
+      "import": "./dist/workspace-archive.js"
+    },
+    "./drafts": {
+      "types": "./dist/drafts.d.ts",
+      "import": "./dist/drafts.js"
+    },
+    "./user-drafts": {
+      "types": "./dist/user-drafts.d.ts",
+      "import": "./dist/user-drafts.js"
+    },
+    "./draft-shortcuts": {
+      "types": "./dist/draft-shortcuts.d.ts",
+      "import": "./dist/draft-shortcuts.js"
+    },
+    "./directory-skills": {
+      "types": "./dist/directory-skills.d.ts",
+      "import": "./dist/directory-skills.js"
+    },
+    "./dir-places": {
+      "types": "./dist/dir-places.d.ts",
+      "import": "./dist/dir-places.js"
+    },
+    "./dirs-routes": {
+      "types": "./dist/dirs-routes.d.ts",
+      "import": "./dist/dirs-routes.js"
+    },
+    "./directory-skills-routes": {
+      "types": "./dist/directory-skills-routes.d.ts",
+      "import": "./dist/directory-skills-routes.js"
+    },
+    "./workspace-files-routes": {
+      "types": "./dist/workspace-files-routes.d.ts",
+      "import": "./dist/workspace-files-routes.js"
+    },
+    "./web": "./src/web/index.ts",
+    "./web/page-workspace": "./src/web/page-workspace/index.ts",
+    "./web/*": "./src/web/*",
+    "./user-drafts-store": {
+      "types": "./dist/user-drafts-store.d.ts",
+      "import": "./dist/user-drafts-store.js"
+    },
+    "./repos/user-drafts": {
+      "types": "./dist/repos/user-drafts.d.ts",
+      "import": "./dist/repos/user-drafts.js"
+    },
+    "./drafts-routes": {
+      "types": "./dist/drafts-routes.d.ts",
+      "import": "./dist/drafts-routes.js"
+    },
+    "./schema": {
+      "types": "./dist/schema.d.ts",
+      "import": "./dist/schema.js"
     }
   },
   "scripts": {
-    "build": "tsup"
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
-    "@prismshadow/penguin-library-http": "workspace:*"
+    "@prismshadow/penguin-library-auth": "workspace:*",
+    "@prismshadow/penguin-library-db": "workspace:*",
+    "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
+    "hono": "4.13.24"
   },
   "devDependencies": {
     "@types/node": "^24",
-    "tsup": "^8"
+    "tsup": "^8",
+    "@prismshadow/penguin-ui": "workspace:*",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-markdown": "^10.1.0",
+    "react-router": "^8.5.3",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
   },
   "private": true
 }

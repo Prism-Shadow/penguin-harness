@@ -11,6 +11,7 @@
  * - Given paused playback, the evolution stream waits, then continues the same turn on resume.
  * - Given repeated rounds, completed automatic Sessions are reclaimed while manual and running Sessions stay.
  */
+import { getSidebarApps } from "@prismshadow/penguin-library-workbench/web/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ServerEvent } from "@prismshadow/penguin-server/api";
 import {
@@ -29,7 +30,7 @@ import {
   pushMessages,
 } from "../../web/src/lib/amsp/stream-model";
 import { refusalHandoff } from "../../web/src/lib/amsp/compaction-summary";
-import { getSidebarApps } from "../../web/src/api/endpoints";
+
 import { buildFixtures } from "../src/app/mock/fixtures";
 import { ALL_SESSION_IDS, IDS } from "../src/app/mock/ids";
 import { REPLY_CLOSE_MS, REPLY_HOLD_MS, REPLY_LEAD_MS, resetStore } from "../src/app/mock/store";

@@ -29,7 +29,7 @@ import {
 import type { LLMOutcome, AmspRecord } from "@prismshadow/penguin-core";
 import type { ErrorBody, ModelsResponse } from "../src/api/types.js";
 import { PlatformAuthService, platformConnection } from "../src/services/platform-auth-service.js";
-import { migratePenguinGoRoutes } from "../src/services/project-config-migrations.js";
+import { migratePenguinGoRoutes } from "@prismshadow/penguin-library-project/project-config-migrations";
 import { fakeFetch, jsonResponse, stubFetch } from "./fixtures/fetch.js";
 import { createTestApp, provisionUser, apiClient } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -443,7 +443,13 @@ const stop = {
   role: "assistant",
   event_type: "stop",
   content_items: [],
-  usage_metadata: { cached_tokens: 10, prompt_tokens: 20, thoughts_tokens: 3, response_tokens: 7 },
+  // MMSP 0.6.0's usage: every bucket split by modality.
+  usage_metadata: {
+    cached_tokens: { text: 10, image: 0, video: 0, audio: 0, tool: 0 },
+    prompt_tokens: { text: 20, image: 0, video: 0, audio: 0, tool: 0 },
+    thoughts_tokens: { text: 3, image: 0, video: 0, audio: 0, tool: 0 },
+    response_tokens: { text: 7, image: 0, video: 0, audio: 0, tool: 0 },
+  },
   finish_reason: "stop",
 };
 const delta = (item: unknown) => ({

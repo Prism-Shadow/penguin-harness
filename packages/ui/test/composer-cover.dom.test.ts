@@ -14,7 +14,8 @@
 import { act, createElement } from "react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { ComposerCard, ComposerCover } from "../src/components/chat/composer/composer";
+import { ComposerCard } from "../src/components/chat/composer/composer";
+import { AwayCover } from "../src/components/feedback/away-cover/away-cover";
 import { mount, unmountAll } from "./helpers/dom";
 
 afterEach(async () => {
@@ -23,7 +24,7 @@ afterEach(async () => {
 
 const press = (label: string) => createElement("button", { key: label, type: "button" }, label);
 const cover = (...presses: string[]) =>
-  createElement(ComposerCover, {
+  createElement(AwayCover, {
     title: "Can't reach gpu-box right now",
     status: createElement("span", null, ...presses.map((label) => press(label))),
     note: "Messages can't be sent until it's back.",

@@ -10,6 +10,8 @@
  *   from the close button comes back to it.
  * - Opened, the licences fold's links and buttons join the ring after its toggle, and Tab from
  *   the last of them still wraps to the close button.
+ * - In the desktop window with no desktop app linked, the update section is one line saying so
+ *   with a Retry text action, and offers no check button.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { createElement } from "react";
@@ -18,6 +20,7 @@ import { nextFocusIndex } from "@prismshadow/penguin-ui";
 import { AppInfoBody, type AppInfoBodyProps } from "../src/components/account/app-info-dialog";
 
 import { S, setActiveStrings, zh } from "../src/lib/strings";
+import { en } from "../src/lib/strings-en";
 
 const CLOSE = "<the header's close button>";
 
@@ -98,5 +101,19 @@ describe("the App info dialog's Tab ring", () => {
     expect(ring.length - 1).toBeGreaterThan(licenses);
     expect(ring.at(-1)).toBe(S.appInfo.creditsLicenseText);
     expect(ring[nextFocusIndex(ring.length, ring.length - 1, false)]).toBe(CLOSE);
+  });
+});
+
+describe("the update section while the desktop app is not connected", () => {
+  it("says so on one line with a Retry text action, and offers no check", () => {
+    for (const strings of [zh, en]) {
+      setActiveStrings(strings);
+      const html = render({ mode: "client", flow: { kind: "unlinked" } });
+      expect(html).toContain(S.update.unlinked);
+      // The text action reads as the bracketed word.
+      expect(tabRing(html)).toContain(`[${S.update.retry}]`);
+      expect(html).toContain("data-text-action");
+      expect(tabRing(html)).not.toContain(S.update.checkNow);
+    }
   });
 });

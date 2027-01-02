@@ -15,7 +15,7 @@
  *
  * BACKWARD COMPATIBILITY. Kept until 1.0, when whoever prepares it removes this file and its use in
  * plugin-workbenches.ts; a copy not updated by then reads as a workbench of a plugin the library no
- * longer has (changelog/unreleased/2026-11-26-backward-compatibility.md).
+ * longer has (changelog/0.2.21/2026-11-26-backward-compatibility.md).
  */
 
 /** Old plugin name → workbench id → the plugin that owns that workbench now. */

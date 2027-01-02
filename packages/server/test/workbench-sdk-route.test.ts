@@ -64,7 +64,7 @@ type PageSdk = typeof Amsp & {
   abortSession(sessionId: string): Promise<boolean>;
   chooseChatModel(current?: unknown): Promise<unknown>;
   getChatModel(current?: unknown): Promise<unknown>;
-  getChatThinkingOptions(): Promise<unknown>;
+  getChatThinkingOptions(model?: unknown): Promise<unknown>;
   openModelSettings(): Promise<void>;
 };
 
@@ -109,7 +109,7 @@ describe("the workbench page SDK", () => {
     expect(res.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
     expect(res.headers.get("cache-control")).toBe("no-cache");
     const etag = res.headers.get("etag");
-    expect(etag).toMatch(/^"[\w-]+"$/);
+    expect(etag).toMatch(/^(?:W\/)?"[^"]+"$/);
     const served = new Uint8Array(await res.arrayBuffer());
     expect(sha256(served)).toBe(sha256(await fs.readFile(BROWSER_BUILD)));
 
@@ -226,6 +226,12 @@ describe("the workbench page SDK", () => {
       reply({ thinking });
       await expect(levels).resolves.toEqual(thinking);
 
+      // Naming a model asks for that model's levels.
+      const modelLevels = sdk.getChatThinkingOptions(review);
+      expect(posted.at(-1)).toMatchObject({ op: "thinking", current: review });
+      reply({ thinking });
+      await expect(modelLevels).resolves.toEqual(thinking);
+
       const settings = sdk.openModelSettings();
       expect(posted.at(-1)).toMatchObject({ type: "penguin:open-model-settings" });
       reply({ opened: true });
@@ -261,7 +267,7 @@ describe("the workbench page SDK", () => {
     expect(res.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
     expect(res.headers.get("cache-control")).toBe("no-cache");
     const etag = res.headers.get("etag");
-    expect(etag).toMatch(/^"[\w-]+"$/);
+    expect(etag).toMatch(/^(?:W\/)?"[^"]+"$/);
     expect(await res.text()).toBe(
       await fs.readFile(path.join(web, "workbench-runtime", "react.js"), "utf8"),
     );
@@ -308,7 +314,7 @@ describe("the page SDK in a bundled server", () => {
       ...options,
       stdin: {
         contents: [
-          `import { pageSdkFile } from ${JSON.stringify(path.join(SERVER, "src", "workbenches", "page-sdk.ts"))};`,
+          `import { pageSdkFile } from ${JSON.stringify(path.join(SERVER, "..", "..", "library", "workbench", "src", "page-sdk.ts"))};`,
           'import { createHash } from "node:crypto";',
           'const { body } = await pageSdkFile("amsp.js");',
           'console.log(createHash("sha256").update(body).digest("hex"));',

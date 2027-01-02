@@ -42,27 +42,31 @@
  * whose text is the whole URL. The mdast extension turns that token into a `link` node holding one
  * `text` child, as GFM does, or into plain text when it sits inside a link already.
  *
+ * Plain text that is not Markdown (a tool's output, a notice line) finds its web addresses by
+ * running these same constructs over the string (bare-url-scan.ts), so a URL ends in the same
+ * place in a reply and in a tool's output.
+ *
  * Types are declared structurally rather than taken from `micromark-util-types` and
  * `mdast-util-from-markdown`, the trade packages/ui's own micromark constructs make.
  */
 
-type Code = number | null;
-interface Token {
+export type Code = number | null;
+export interface Token {
   type: string;
 }
-type State = (code: Code) => State | undefined;
-interface TokenizeContext {
+export type State = (code: Code) => State | undefined;
+export interface TokenizeContext {
   /** The character before the one being tokenized; `null` at the start of the content. */
   previous: Code;
 }
 type Tokenizer = (this: TokenizeContext, effects: Effects, ok: State, nok: State) => State;
-interface Construct {
+export interface Construct {
   tokenize: Tokenizer;
   partial?: boolean;
   name?: string;
   previous?: (this: TokenizeContext, code: Code) => boolean;
 }
-interface Effects {
+export interface Effects {
   enter(type: string): Token;
   exit(type: string): Token;
   consume(code: Code): void;
@@ -286,6 +290,16 @@ const HTTP = "bareUrlHttp";
 const WWW = "bareUrlWww";
 const EMAIL = "bareUrlEmail";
 
+/** What a URL token becomes as a link: this prefix, then the URL as written. */
+export const BARE_URL_HREF_PREFIX: Readonly<Record<string, string>> = {
+  [HTTP]: "",
+  [WWW]: "http://",
+  [EMAIL]: "mailto:",
+};
+
+/** The kinds that are web addresses: what plain text links (bare-url-scan.ts); an email is not. */
+export const BARE_WEB_URL_KINDS: ReadonlySet<string> = new Set([HTTP, WWW]);
+
 /** `http://` or `https://`, a domain, then a path. */
 const protocolUrl: Construct = {
   name: HTTP,
@@ -501,5 +515,9 @@ export const bareUrlFromMarkdown: {
   exit: Record<string, Handle>;
 } = {
   enter: { [HTTP]: enterUrl, [WWW]: enterUrl, [EMAIL]: enterUrl },
-  exit: { [HTTP]: exitUrl(""), [WWW]: exitUrl("http://"), [EMAIL]: exitUrl("mailto:") },
+  exit: {
+    [HTTP]: exitUrl(BARE_URL_HREF_PREFIX[HTTP]!),
+    [WWW]: exitUrl(BARE_URL_HREF_PREFIX[WWW]!),
+    [EMAIL]: exitUrl(BARE_URL_HREF_PREFIX[EMAIL]!),
+  },
 };

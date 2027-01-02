@@ -1,7 +1,7 @@
 {
   "name": "@penguinharness/software-development",
-  "version": "0.2.20",
-  "description": "Software development end to end — disciplined software-engineering practice for real tasks, plus the Penguin visual language for every generated web page and app UI.",
+  "version": "0.2.23",
+  "description": "Software development end to end: engineering practice for real tasks, plus a design workflow for web pages and app UIs.",
   "keywords": [
     "penguin-plugin",
     "penguinharness",
@@ -22,14 +22,15 @@
     "skills",
     "hooks",
     "ifaces.json",
-    "LICENSE"
+    "LICENSE",
+    "docs"
   ],
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
     "test": "vitest run",
-    "build": "node ../../scripts/gen-ifaces.mjs --project tsconfig.json --out ifaces.json"
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --out docs"
   },
   "devDependencies": {
     "@prismshadow/penguin-core": "workspace:*",

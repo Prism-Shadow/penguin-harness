@@ -1,5 +1,5 @@
 /**
- * ToggleRow (src/components/forms/toggle-row/toggle-row.tsx): a label, its "?" and hint beside a
+ * ToggleRow (src/components/forms/toggle-row/toggle-row.tsx): a label, its "?" and status beside a
  * Switch, in three frames. The row is never a `<label>` (it would name the "?" rather than the
  * switch), so the switch is named by the row's label instead.
  */
@@ -36,9 +36,11 @@ describe("ToggleRow", () => {
     }
   });
 
-  it("keeps the hint on screen under the label", () => {
-    const html = render("plain", { hint: "Takes effect once saved." });
-    expect(html.indexOf("Notify when done")).toBeLessThan(html.indexOf("Takes effect once saved."));
+  it("keeps its status on screen under the label", () => {
+    const html = render("plain", { status: "Held until the proxy address is saved." });
+    expect(html.indexOf("Notify when done")).toBeLessThan(
+      html.indexOf("Held until the proxy address is saved."),
+    );
   });
 
   it("is a preference row in a ruled list, a bare row in a stack, a hairline box alone", () => {

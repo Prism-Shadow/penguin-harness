@@ -54,16 +54,11 @@ import type { WslReport } from "./report.js";
 
 export { bwrapArgs, chdirRoots, linuxProgram, toLinuxPath } from "./profile.js";
 export { wslReport } from "./report.js";
-export {
-  launchJob,
-  parseMinirootfs,
-  parseUbuntuSums,
-  provisionScript,
-  resolveRelease,
-  wslSettingsOf,
-} from "./tasks.js";
+export { parseMinirootfs, parseUbuntuSums, resolveRelease } from "./rootfs.js";
+export type { BaseImage } from "./rootfs.js";
+export { launchJob, provisionScript, wslSettingsOf } from "./tasks.js";
 export { Tasks, check, initialize, installWsl, remove } from "./tasks.js";
-export type { BaseImage, CheckLine, TaskKind, TaskOutcome } from "./tasks.js";
+export type { CheckLine, TaskKind, TaskOutcome } from "./tasks.js";
 export type { WslSettings } from "./tasks.js";
 
 /** The settings group this backend declares: its page in Settings. */
@@ -365,6 +360,7 @@ export class SandboxWslStatus {
 @Component({
   contributes: {
     // How the Plugins page shows this backend (read from ifaces.json, never by booting it).
+    "DocsModule.entries": [{ id: "sandbox-wsl.docs", path: "docs" }],
     "PluginLibraryModule.cards": [
       {
         id: "sandbox-wsl.card",
@@ -432,7 +428,7 @@ export class SandboxWslStatus {
               "Packages Initialize installs besides bubblewrap, one per line (for example nodejs, npm, python3). They are apt packages on Ubuntu and apk packages on Alpine. Windows toolchains cannot run inside the sandbox.",
             descriptionZh:
               "初始化时除 bubblewrap 外安装的软件包，每行一个（例如 nodejs、npm、python3）。Ubuntu 上是 apt 包，Alpine 上是 apk 包。Windows 工具链无法在沙盒内运行。",
-            default: ["git", "curl", "nodejs"],
+            default: ["git", "curl", "nodejs", "ripgrep"],
             pattern: "^[a-z0-9][a-z0-9._+-]*$",
             patternErrorMessage: "must be package names",
           },
@@ -441,10 +437,10 @@ export class SandboxWslStatus {
             title: "Package mirror",
             titleZh: "软件包镜像",
             description:
-              "Where the packages come from, empty for the official archive: an Ubuntu mirror such as https://mirrors.tuna.tsinghua.edu.cn/ubuntu, or an Alpine one such as https://mirrors.tuna.tsinghua.edu.cn/alpine. The base rootfs itself always comes from the distribution's own site.",
+              "Where the packages come from. Empty: the official archive, then the TUNA mirror when that fails. An address here is the only one used: an Ubuntu mirror such as http://mirrors.tuna.tsinghua.edu.cn/ubuntu, or an Alpine one such as https://mirrors.tuna.tsinghua.edu.cn/alpine.",
             descriptionZh:
-              "软件包的下载地址，留空即用官方源：Ubuntu 镜像如 https://mirrors.tuna.tsinghua.edu.cn/ubuntu，Alpine 镜像如 https://mirrors.tuna.tsinghua.edu.cn/alpine。基础 rootfs 始终从发行版官方站点下载。",
-            placeholder: "https://mirrors.tuna.tsinghua.edu.cn/ubuntu",
+              "软件包的下载地址。留空时先用官方源，失败后改用清华 TUNA 镜像。填写后只用该地址：Ubuntu 镜像如 http://mirrors.tuna.tsinghua.edu.cn/ubuntu，Alpine 镜像如 https://mirrors.tuna.tsinghua.edu.cn/alpine。",
+            placeholder: "http://mirrors.tuna.tsinghua.edu.cn/ubuntu",
             pattern: "^https?://\\S+$",
             patternErrorMessage: "must be an http(s) URL",
           },

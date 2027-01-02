@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The Skills, Hooks and Workbenches sub-pages of the Agent settings Plugins tab
- * (features/agents/plugins-tab.tsx with agent-skills.tsx, agent-hooks.tsx and
+ * (the agents feature's plugins-tab.tsx with agent-skills.tsx, agent-hooks.tsx and
  * agent-workbenches.tsx): one kind each, a plugin's parts and the user's own in one list.
  *
  * - Given an old `?tab=hooks` address, the Plugins tab is selected on its Hooks sub-page: the hook
@@ -276,7 +276,16 @@ describe("the kind sub-pages of the Plugins tab", () => {
       ["PUT", `${AGENT_PATH}/workbenches/board/enabled`, { enabled: false }],
     ]);
 
+    const write = server.holdNext(null, /\/workbenches\/enabled$/);
     await click(switchNamed(en.workbenches.enableAll));
+    try {
+      await click(subPageButton(en.agentPlugins.subPages.skills));
+      await click(subPageButton(en.agentPlugins.subPages.workbenches));
+      expect(switchNamed(en.workbenches.enableAll).disabled).toBe(true);
+    } finally {
+      write.release();
+    }
+    await waitFor(() => !switchNamed(en.workbenches.enableAll).disabled);
     await waitFor(() => switchNamed(en.workbenches.enableOne("Todo")).disabled);
     expect(server.writes().at(-1)).toMatchObject({
       method: "PUT",
