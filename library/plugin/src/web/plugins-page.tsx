@@ -178,7 +178,8 @@ import {
   uninstallFromAgent,
   writeErrorText,
 } from "./agent-plugin-writes";
-import { StdioDisclosure, StdioInstallBody } from "./plugin-mcp";
+import { StdioInstallBody } from "./plugin-mcp";
+import { MarketUpdateReview } from "./market-update-review";
 import { MarketNotice } from "./market-notice";
 import { ServerKeptPluginData } from "./plugin-kept-data";
 import { SourceFailuresNotice } from "./source-failures-notice";
@@ -2240,42 +2241,15 @@ export function PluginsPage() {
           )}
         </ConfirmModal>
       )}
-      {/* Bulk update confirmation. Same warning as the per-plugin confirm — an update is an
-          overwriting reinstall — and the same primary (overwrite) tone, with the list naming
-          every plugin the batch would rewrite. Confirm-first is the point of the button: it
-          overwrites many installs in one press, and a single one already asks. */}
       {pendingBulk !== null && (
-        <ConfirmModal
-          open
-          title={S.todo.pluginsConfirmTitle(pendingBulk.plugins.length)}
-          tone="primary"
-          // As wide as a single plugin's update confirmation, which lists versions.
-          widthClass="sm:max-w-lg"
-          confirmLabel={S.skills.updateAction}
-          cancelLabel={S.common.cancel}
+        <MarketUpdateReview
+          plan={pendingBulk}
+          agentNames={new Map(agents.map((agent) => [agent.agentId, agentDisplayName(agent)]))}
+          library={(groups ?? []).flatMap((group) => group.plugins)}
           busy={bulkRunning}
           onClose={() => setPendingBulk(null)}
           onConfirm={() => void runBulkUpdate(pendingBulk)}
-        >
-          <div className="space-y-3">
-            <p className="text-sm text-gray-600 dark:text-gray-300">{S.todo.pluginsConfirmBody}</p>
-            <p className="text-xs text-gray-500 dark:text-gray-400">{S.todo.willTouch}</p>
-            <ul className="max-h-60 divide-y divide-gray-100 overflow-y-auto rounded-md border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
-              {pendingBulk.plugins.map((name) => (
-                <li key={name} className="px-3 py-1.5 font-mono text-xs">
-                  {name}
-                </li>
-              ))}
-            </ul>
-            {/* The reinstalls write each plugin's stdio servers again: what they run here is
-                said before they do, as a single install says it. */}
-            <StdioDisclosure
-              plugins={(groups ?? [])
-                .flatMap((group) => group.plugins)
-                .filter((plugin) => pendingBulk.plugins.includes(plugin.name))}
-            />
-          </div>
-        </ConfirmModal>
+        />
       )}
     </PageFrame>
   );

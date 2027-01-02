@@ -1400,12 +1400,15 @@ export function PluginCard(props: PluginCardProps) {
       </div>
     );
     /** The quiet line under the description: version, who uses it, where it comes from. */
+    const updateAvailable = behind.length > 0;
+    const countAgents = updateAvailable ? S.agent.agentCount : S.plugins.usedByAgents;
     const metaWords = [
       version !== undefined ? `v${version}` : null,
+      // Keep the update visible even when the end of a narrow row is cut off.
+      updateAvailable ? S.plugins.market.updatable : null,
       usage !== null && props.pending !== true && usage.usedBy.length > 0
-        ? S.plugins.usedByAgents(usage.usedBy.length)
+        ? countAgents(usage.usedBy.length)
         : null,
-      behind.length > 0 ? S.plugins.market.updatable : null,
       row.module?.unsatisfied !== undefined ? S.plugins.market.cannotRunHere : null,
       row.origin?.label ? S.chat.machineTag(row.origin.label) : null,
     ].filter((w): w is string => w !== null);

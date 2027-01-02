@@ -382,7 +382,7 @@ describe("the market row's one action", () => {
       installed: installedOnAlice,
       usage: { usedBy: ["alice"], behind: ["alice"], lastSeen: [] },
     });
-    expect(text(behind)).toContain(en.plugins.market.updatable);
+    expect(text(behind)).toContain(`${en.plugins.market.updatable} · ${en.agent.agentCount(1)}`);
     expect(actions(behind)).toEqual([`open: ${en.plugins.openApp}`]);
   });
 
