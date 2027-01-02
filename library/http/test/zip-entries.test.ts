@@ -1,18 +1,20 @@
 /**
- * `specialEntries` and `unzipBounded` backed by `adm-zip`: detects Unix symlinks and special files
- * in standard and ZIP64 archives, verifies local-header references, central CRC/length, and
- * backslash path rejections, and fails closed on corrupt or ambiguous central directories.
+ * `specialEntries`, `readZipEntries`, `zipFirstTopDirectory`, and `unzipBounded` backed by `yauzl`:
+ * detects Unix symlinks and special files in standard and ZIP64 archives, verifies local-header
+ * bounds, central CRC/length, backslash rejection, and incompressible 5 MiB DEFLATE entries.
  */
 import crypto from "node:crypto";
 import zlib from "node:zlib";
-import AdmZip from "adm-zip";
-import { zipSync } from "fflate";
+import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import {
   MAX_FILE_BYTES,
   unzipBounded,
 } from "@prismshadow/penguin-library-http/skill-import-limits";
-import { specialEntries } from "@prismshadow/penguin-library-http/zip-entries";
+import {
+  specialEntries,
+  zipFirstTopDirectory,
+} from "@prismshadow/penguin-library-http/zip-entries";
 
 /** Builds a minimal valid ZIP64 archive containing a single Unix entry with `unixMode`. */
 function makeZip64Archive(entryName: string, unixMode: number): Uint8Array {
@@ -79,54 +81,49 @@ function makeZip64Archive(entryName: string, unixMode: number): Uint8Array {
 }
 
 describe("specialEntries", () => {
-  it("detects Unix symlinks in standard zip archives and accepts regular files", () => {
-    const zip = new AdmZip();
-    zip.addFile("ok.txt", Buffer.from("hello"), "", 0o100644);
-    const link = zip.addFile("bad-link", Buffer.from("/etc/passwd"), "", 0o120777);
-    link.header.made = (3 << 8) | 20;
-    link.header.attr = (0o120777 << 16) >>> 0;
+  it("detects Unix symlinks in standard zip archives and accepts regular files", async () => {
+    const zip = zipSync({
+      "ok.txt": [strToU8("hello"), { os: 3, attrs: (0o100644 << 16) >>> 0 }],
+      "bad-link": [strToU8("/etc/passwd"), { os: 3, attrs: (0o120777 << 16) >>> 0 }],
+    });
 
-    expect(specialEntries(new Uint8Array(zip.toBuffer()))).toEqual(["bad-link"]);
+    await expect(specialEntries(zip)).resolves.toEqual(["bad-link"]);
   });
 
-  it("detects Unix symlinks inside ZIP64 archives with 0xffffffff EOCD sentinels", () => {
+  it("detects Unix symlinks inside ZIP64 archives with 0xffffffff EOCD sentinels", async () => {
     const zip64 = makeZip64Archive("plugin/link.js", 0o120777);
-    expect(specialEntries(zip64)).toEqual(["plugin/link.js"]);
+    await expect(specialEntries(zip64)).resolves.toEqual(["plugin/link.js"]);
+    await expect(zipFirstTopDirectory(zip64)).resolves.toBe("plugin");
   });
 
-  it("fails closed on corrupt archives and broken local-header references", () => {
-    expect(() => specialEntries(new Uint8Array([0x50, 0x4b, 0x03, 0x04]))).toThrow(
+  it("fails closed on corrupt archives and broken local-header references", async () => {
+    await expect(specialEntries(new Uint8Array([0x50, 0x4b, 0x03, 0x04]))).rejects.toThrow(
       /invalid or ambiguous central directory/i,
     );
     const badLocal = makeZip64Archive("ok.txt", 0o100644);
     badLocal[0] = 0x00; // corrupt local file header signature
-    expect(() => specialEntries(badLocal)).toThrow(/invalid local file header/i);
+    await expect(specialEntries(badLocal)).rejects.toThrow(/local file header/i);
   });
 });
 
 describe("unzipBounded integrity guards", () => {
-  it("rejects trailing backslash entry names instead of treating them as directories", () => {
+  it("rejects trailing backslash entry names instead of treating them as directories", async () => {
     const zip = zipSync({ "notes\\": new Uint8Array([120]) });
-    expect(() => unzipBounded(zip)).toThrow(/backslash/i);
+    await expect(unzipBounded(zip)).rejects.toThrow(/invalid characters|backslash/i);
   });
 
-  it("rejects central-directory CRC mismatches", () => {
+  it("rejects central-directory CRC mismatches", async () => {
     const zip64 = makeZip64Archive("ok.txt", 0o100644);
-    // Flip a bit in the central-directory CRC field (offset = lfh.length + 16).
     const lfhLen = 30 + Buffer.byteLength("ok.txt") + Buffer.byteLength("/etc/passwd");
     zip64[lfhLen + 16] = (zip64[lfhLen + 16]! ^ 0xff) & 0xff;
-    expect(() => unzipBounded(zip64)).toThrow(/CRC mismatch/i);
+    await expect(unzipBounded(zip64)).rejects.toThrow(/CRC mismatch/i);
   });
 
-  it("accepts a 5 MiB DEFLATE file even when compressedSize slightly exceeds 5 MiB", () => {
+  it("accepts a 5 MiB DEFLATE file even when compressedSize slightly exceeds 5 MiB", async () => {
     const payload = crypto.randomBytes(MAX_FILE_BYTES);
-    const zip = new AdmZip();
-    const entry = zip.addFile("blob.bin", payload);
-    entry.header.method = 8; // DEFLATE
-    const buf = zip.toBuffer();
-    const parsed = new AdmZip(buf).getEntry("blob.bin")!;
-    expect(parsed.header.compressedSize).toBeGreaterThan(MAX_FILE_BYTES);
-    const out = unzipBounded(new Uint8Array(buf));
+    const zip = zipSync({ "blob.bin": [new Uint8Array(payload), { level: 6 }] });
+    expect(zip.byteLength).toBeGreaterThan(MAX_FILE_BYTES);
+    const out = await unzipBounded(zip);
     expect(out["blob.bin"]?.byteLength).toBe(MAX_FILE_BYTES);
   });
 });

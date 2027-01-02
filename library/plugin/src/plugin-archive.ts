@@ -16,7 +16,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { strFromU8, unzipSync, zipSync } from "fflate";
+import { strFromU8, zipSync } from "fflate";
 import { PLUGIN_NAME_PATTERN, readLibraryPackage } from "@prismshadow/penguin-core";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { PACKAGE_NAME } from "./loader.js";
@@ -24,7 +24,7 @@ import { packedFiles } from "./packlist.js";
 import { vetPluginDirectory } from "./vet.js";
 import { readPackageTarball, TarballError } from "./tarball.js";
 import { assertSafeEntryPath } from "@prismshadow/penguin-library-http/skill-import-limits";
-import { specialEntries } from "@prismshadow/penguin-library-http/zip-entries";
+import { readZipEntries } from "@prismshadow/penguin-library-http/zip-entries";
 
 /** Decoded zip cap: the Skill archive's, which stays within the 20MB body limit after base64. */
 export const MAX_PLUGIN_ARCHIVE_BYTES = 14 * 1024 * 1024;
@@ -63,29 +63,25 @@ export interface PluginArchive {
 }
 
 /**
- * `unzipSync` bounded by the plugin caps, read from each entry's declared size before it inflates.
- * A directory entry is turned away before them: it carries no content, yet fflate inflates whatever
- * bytes an accepted entry holds, so it is never inflated, never returned and counts towards nothing.
+ * Bounded single-pass zip extraction backed by `yauzl`, validating caps, path confinement,
+ * case/directory collisions, and Unix special files before inflating any bytes.
  */
-function unzipBounded(archive: Uint8Array): Record<string, Uint8Array> {
-  let files = 0;
-  let declared = 0;
+async function unzipBounded(archive: Uint8Array): Promise<Record<string, Uint8Array>> {
   const seenRaw = new Set<string>();
   const seenFolded = new Map<string, string>();
   const seenDirs = new Map<string, string>();
   const seenFiles = new Set<string>();
-  return unzipSync(archive, {
-    filter: ({ name, originalSize }) => {
-      if (name.endsWith("/")) return false;
-      files += 1;
-      declared += originalSize;
-      if (
-        files > MAX_PLUGIN_ARCHIVE_FILES ||
-        originalSize > MAX_PLUGIN_FILE_BYTES ||
-        declared > MAX_PLUGIN_TOTAL_BYTES
-      ) {
-        throw pluginTooLarge();
-      }
+  return readZipEntries(archive, {
+    maxFiles: MAX_PLUGIN_ARCHIVE_FILES,
+    maxFileBytes: MAX_PLUGIN_FILE_BYTES,
+    maxTotalBytes: MAX_PLUGIN_TOTAL_BYTES,
+    tooLarge: () => pluginTooLarge(),
+    rejectSpecial: (name) =>
+      invalid(`The zip archive contains unsupported special files (such as symlinks): ${name}`),
+    rejectDuplicate: (name) => invalid(`Zip archive contains duplicate entry path '${name}'.`),
+    rejectBackslash: false,
+    filter: ({ name, isDirectory }) => {
+      if (isDirectory) return false;
       try {
         assertSafeEntryPath(name);
       } catch (err) {
@@ -200,29 +196,19 @@ function tarballPackageFiles(archive: Uint8Array): Map<string, Uint8Array> {
 export async function parsePluginArchive(archive: Uint8Array): Promise<PluginArchive> {
   if (archive.byteLength === 0) throw invalid("The zip archive is empty.");
   if (archive.byteLength > MAX_PLUGIN_ARCHIVE_BYTES) throw pluginTooLarge();
-  const rel = isGzip(archive) ? tarballPackageFiles(archive) : zipPackageFiles(archive);
+  const rel = isGzip(archive) ? tarballPackageFiles(archive) : await zipPackageFiles(archive);
   return checkPackage(rel);
 }
 
 /** A zip's files, by their path inside the package (the one top-level directory dropped, if any). */
-function zipPackageFiles(archive: Uint8Array): Map<string, Uint8Array> {
-  let special: string[];
-  try {
-    special = specialEntries(archive, { tooLarge: () => pluginTooLarge() });
-  } catch (err) {
-    if (err instanceof HttpError && err.status === 413) throw err;
-    throw invalid(err instanceof Error ? err.message : "The upload is not a valid zip archive.");
-  }
-  if (special.length > 0) {
-    throw invalid(
-      `The zip archive contains unsupported special files (such as symlinks): ${special.join(", ")}`,
-    );
-  }
+async function zipPackageFiles(archive: Uint8Array): Promise<Map<string, Uint8Array>> {
   let entries: Record<string, Uint8Array>;
   try {
-    entries = unzipBounded(archive);
+    entries = await unzipBounded(archive);
   } catch (err) {
-    if (err instanceof HttpError) throw err;
+    if (err instanceof HttpError && (err.status === 413 || err.code === "plugin_archive_invalid")) {
+      throw err;
+    }
     throw invalid("The upload is not a valid zip archive.");
   }
   const files = Object.entries(entries).filter(([name]) => !name.endsWith("/"));

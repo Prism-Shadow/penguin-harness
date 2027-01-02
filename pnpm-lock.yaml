@@ -337,19 +337,22 @@ importers:
       '@remix-run/response':
         specifier: ^1.0.5
         version: 1.0.5
-      adm-zip:
-        specifier: ^0.7.2
-        version: 0.7.2
       etag:
         specifier: ^2.0.0
         version: 2.0.0
       hono:
         specifier: 4.13.24
         version: 4.13.24
+      yauzl:
+        specifier: ^3.4.0
+        version: 3.4.0
     devDependencies:
       '@types/ws':
         specifier: ^8.18.1
         version: 8.18.1
+      '@types/yauzl':
+        specifier: ^3.4.0
+        version: 3.4.0
       fflate:
         specifier: ^0.8.3
         version: 0.8.3
@@ -5428,6 +5431,9 @@ packages:
   '@types/ws@8.18.1':
     resolution: {integrity: sha512-ThVF6DCVhA8kUGy+aazFQ4kXQ7E1Ty7A3ypFOe0IcJV8O/M511G99AW24irKrW56Wt44yG9+ij8FaqoBGkuBXg==}
 
+  '@types/yauzl@3.4.0':
+    resolution: {integrity: sha512-NRPn5w6h8dhcnmx3YIRQcqMywY/+nND/uOkJessedcrowO3C0AssHp3tMJpxKAwOhFOo0OV1y9VtsC5hbKKBAw==}
+
   '@typescript/vfs@1.6.6':
     resolution: {integrity: sha512-gXw0+tpchiQUjTcbnNIPnyLFIhbwJ7M1VaxLQ1vXhjQxtTBK3sdDLY1ih0jxCu1I5K3V0dDxq8CkVZtIMspC3A==}
     peerDependencies:
@@ -5582,10 +5588,6 @@ packages:
     resolution: {integrity: sha512-xRQbDb9BnwDafYNn6Vwl839DYVjqXYb1XVGtWAZ1kcDc6iwAL4hg3B1dZlRiuENFeO2H53gFG3in621AdERVAg==}
     engines: {node: '>=0.4.0'}
     hasBin: true
-
-  adm-zip@0.7.2:
-    resolution: {integrity: sha512-CJF4QmAfkrlQOAiIspSQ7q7YKDJBRrWfl3Su+X2+icwjRR9s6n/3ImYIhKnFF8yUJM19SDEaTn0XXciQdN6bwQ==}
-    engines: {node: '>=14.0'}
 
   agent-base@6.0.2:
     resolution: {integrity: sha512-RZNwNclF7+MS/8bDg70amg32dyeZGZxiDuQmZxKLAlQjr3jGyLx+4Kkk58UO7D2QdgFIQCovuSuZESne6RG6XQ==}
@@ -7458,6 +7460,9 @@ packages:
     resolution: {integrity: sha512-eRWB5LBz7PpDu4PUlwT0PhnQfTQJlDDdPa35urV4Osrm0t0AqQFGn+UIkU3klZvwJ8KPO3VbBFsXquA6p6kqZw==}
     engines: {node: '>=12', npm: '>=6'}
 
+  pend@1.2.0:
+    resolution: {integrity: sha512-F3asv42UuXchdzt+xXqfW1OGlVBe+mxa2mqI0pg5yAHZPvFmY3Y6drSf/GQ1A86WgWEN9Kzh/WrgKa6iGcHXLg==}
+
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
 
@@ -8421,6 +8426,10 @@ packages:
   yargs@18.0.0:
     resolution: {integrity: sha512-4UEqdc2RYGHZc7Doyqkrqiln3p9X2DZVxaGbwhn2pi7MrRagKaOcIKe8L3OxYcbhXLgLFUS3zAYuQjKBQgmuNg==}
     engines: {node: ^20.19.0 || ^22.12.0 || >=23}
+
+  yauzl@3.4.0:
+    resolution: {integrity: sha512-jIH9yLR9wqr0wOS0TpBvo/g/2UgZH5qePVbjgRliiF0BYvOZyaBknKsF+x9Iht0O6sqgnB93rCICdOZFecJuDw==}
+    engines: {node: '>=12'}
 
   yocto-queue@0.1.0:
     resolution: {integrity: sha512-rVksvsnNCdJ/ohGc6xgPwyN8eheCxsiLM8mxuE/t/mOVqJewPuO1miLpTHQiRgTKCLexL4MeAFVagts7HmNZ2Q==}
@@ -10315,9 +10324,9 @@ snapshots:
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
       '@remix-run/headers': 1.1.2
       '@remix-run/response': 1.0.5
-      adm-zip: 0.7.2
       etag: 2.0.0
       hono: 4.13.24
+      yauzl: 3.4.0
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - bufferutil
@@ -10336,9 +10345,9 @@ snapshots:
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
       '@remix-run/headers': 1.1.2
       '@remix-run/response': 1.0.5
-      adm-zip: 0.7.2
       etag: 2.0.0
       hono: 4.13.24
+      yauzl: 3.4.0
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - bufferutil
@@ -10357,9 +10366,9 @@ snapshots:
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@remix-run/headers': 1.1.2
       '@remix-run/response': 1.0.5
-      adm-zip: 0.7.2
       etag: 2.0.0
       hono: 4.13.24
+      yauzl: 3.4.0
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - bufferutil
@@ -13483,6 +13492,10 @@ snapshots:
     dependencies:
       '@types/node': 24.13.3
 
+  '@types/yauzl@3.4.0':
+    dependencies:
+      '@types/node': 24.13.3
+
   '@typescript/vfs@1.6.6(supports-color@10.2.2)(typescript@5.9.3)':
     dependencies:
       debug: 4.4.3(supports-color@10.2.2)
@@ -13642,8 +13655,6 @@ snapshots:
       negotiator: 0.6.3
 
   acorn@8.17.0: {}
-
-  adm-zip@0.7.2: {}
 
   agent-base@6.0.2(supports-color@10.2.2):
     dependencies:
@@ -15983,6 +15994,8 @@ snapshots:
 
   pe-library@0.4.1: {}
 
+  pend@1.2.0: {}
+
   picocolors@1.1.1: {}
 
   picomatch@4.0.4: {}
@@ -17007,6 +17020,10 @@ snapshots:
       string-width: 7.2.0
       y18n: 5.0.8
       yargs-parser: 22.0.0
+
+  yauzl@3.4.0:
+    dependencies:
+      pend: 1.2.0
 
   yocto-queue@0.1.0: {}
 

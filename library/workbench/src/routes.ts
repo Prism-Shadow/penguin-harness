@@ -560,7 +560,7 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     if (archive.byteLength > MAX_ARCHIVE_BYTES) {
       throw badRequest("The zip archive exceeds the 14MB limit.");
     }
-    const parsed = parseWorkbenchArchive(archive);
+    const parsed = await parseWorkbenchArchive(archive);
     const workbench = await oneAtATime(projectId, agentId, async () => {
       const { base, pending } = await folders(projectId, agentId);
       if (pending.some((p) => p.toLowerCase() === parsed.id.toLowerCase())) {

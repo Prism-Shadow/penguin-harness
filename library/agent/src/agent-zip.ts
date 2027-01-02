@@ -13,7 +13,6 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { unzipSync } from "fflate";
 import { parseTraceFileName } from "@prismshadow/penguin-core";
 import type { ParsedTraceFileName } from "@prismshadow/penguin-core";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http";
@@ -22,7 +21,8 @@ import { assertSafeEntryPath } from "@prismshadow/penguin-library-http/skill-imp
 import {
   assertDistinctPaths,
   CONTROL_CHARACTER,
-  specialEntries,
+  readZipEntries,
+  zipFirstTopDirectory,
 } from "@prismshadow/penguin-library-http/zip-entries";
 
 /** An Agent package's caps: the upload, what it unpacks to, and its entries. An export stays within them. */
@@ -55,29 +55,9 @@ export const isAgentImport = (method: string, apiPath: string): boolean =>
 /** A zip's magic bytes (a `.tar.gz` starts with gzip's 1f 8b instead). */
 export const isZip = (bytes: Uint8Array): boolean => bytes[0] === 0x50 && bytes[1] === 0x4b;
 
-const STOP_SCAN = Symbol("stop_scan");
-
 /** The top-level folder of a zip's first entry: the id the package names. Nothing is inflated. */
-export function zipTopDirectory(bytes: Uint8Array): string | undefined {
-  let top: string | undefined;
-  let seen = 0;
-  try {
-    unzipSync(bytes, {
-      filter: ({ name }) => {
-        seen += 1;
-        if (seen > MAX_ENTRIES) throw STOP_SCAN;
-        const slash = name.indexOf("/");
-        if (slash > 0) {
-          top = name.slice(0, slash);
-          throw STOP_SCAN;
-        }
-        return false;
-      },
-    });
-  } catch {
-    // Stopped once the first folder (or MAX_ENTRIES) was reached, or not a zip: unpack says so.
-  }
-  return top;
+export async function zipTopDirectory(bytes: Uint8Array): Promise<string | undefined> {
+  return zipFirstTopDirectory(bytes, MAX_ENTRIES);
 }
 
 /**
@@ -92,27 +72,23 @@ export async function unpackAgentZip(
   keep: (rel: string) => boolean,
 ): Promise<void> {
   const refuse = (why: string) => badRequest(`Import failed: ${why}`);
-  let special: string[];
-  try {
-    special = specialEntries(bytes, {
-      maxEntries: MAX_ENTRIES,
-      tooLarge: () => refuse(`the package has over ${MAX_ENTRIES} entries.`),
-    });
-  } catch (err) {
-    if (err instanceof HttpError && err.message.startsWith("Import failed:")) throw err;
-    throw refuse("not a zip or a tar.gz snapshot package.");
-  }
-  if (special.length > 0) throw refuse(`the package holds a link or a special file: ${special[0]}`);
   let top: string | undefined;
   let entries = 0;
   let declared = 0;
   const names: string[] = [];
   let files: Record<string, Uint8Array>;
   try {
-    files = unzipSync(bytes, {
-      filter: ({ name, originalSize }) => {
+    files = await readZipEntries(bytes, {
+      maxEntries: MAX_ENTRIES,
+      maxFiles: MAX_ENTRIES,
+      maxFileBytes: MAX_UNPACKED_BYTES,
+      maxTotalBytes: MAX_UNPACKED_BYTES,
+      tooLarge: (msg) => refuse(msg),
+      rejectSpecial: (name) => refuse(`the package holds a link or a special file: ${name}`),
+      rejectBackslash: false,
+      filter: ({ name, uncompressedSize }) => {
         entries += 1;
-        declared += originalSize;
+        declared += uncompressedSize;
         if (entries > MAX_ENTRIES) throw refuse(`the package has over ${MAX_ENTRIES} entries.`);
         if (declared > MAX_UNPACKED_BYTES) throw refuse("the package unpacks to over 512MB.");
         assertSafeEntryPath(name);
