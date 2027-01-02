@@ -11,13 +11,13 @@
   },
   {
     "key": "commands",
-    "limit": 121,
-    "reason": "What exists on 2026-12-22, when the limits began."
+    "limit": 122,
+    "reason": "121 on 2026-12-22. 122 since 2027-01-02: added `penguin server stdio` (MCP-over-stdio server lifecycle control)."
   },
   {
     "key": "dependencies",
-    "limit": 68,
-    "reason": "What exists on 2026-12-22, when the limits began."
+    "limit": 71,
+    "reason": "68 on 2026-12-22. 71 since 2027-01-02: @modelcontextprotocol/server + zod in CLI for MCP stdio, and ssh-config + semver in library/machine replacing hand-rolled parsers."
   },
   {
     "key": "skills",

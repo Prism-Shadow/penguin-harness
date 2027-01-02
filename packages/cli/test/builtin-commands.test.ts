@@ -36,6 +36,7 @@ const KEYS = [
   "server.reset-admin-password",
   "web",
   "server.status",
+  "server.stdio",
   "server.stop",
   "session",
   "update",
@@ -130,7 +131,7 @@ describe("help lists the collected commands", () => {
     const commands = await bootBuiltinCommands();
     const { code, out } = await run(["server", "--help"]);
     expect(code).toBe(0);
-    expect(listedCommands(out)).toEqual(["reset-admin-password", "status", "stop"]);
+    expect(listedCommands(out)).toEqual(["reset-admin-password", "status", "stdio", "stop"]);
     for (const command of commands.filter((c) => c.key.startsWith("server."))) {
       expect(flat(out)).toContain(flat(command.summary.en));
     }

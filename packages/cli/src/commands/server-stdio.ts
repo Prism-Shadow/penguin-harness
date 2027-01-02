@@ -127,14 +127,15 @@ function resolveLaunchSpec(opts: Pick<StartDetachedOptions, "host" | "port" | "b
 }
 
 /**
- * Spawns a detached server child with logs directed to `<root>/server.log`, optional one-shot
+ * Spawns a detached server child with logs directed to `<root>/logs/server.log`, optional one-shot
  * bootstrap JSON piped into `child.stdin`, and waits on Node IPC for `bound` or `already-running`.
  */
 export async function startDetachedServer(
   opts: StartDetachedOptions,
 ): Promise<StartDetachedResult> {
-  fs.mkdirSync(opts.root, { recursive: true });
-  const logPath = path.join(opts.root, "server.log");
+  const logsDir = path.join(opts.root, "logs");
+  fs.mkdirSync(logsDir, { recursive: true });
+  const logPath = path.join(logsDir, "server.log");
   const logFd = fs.openSync(logPath, "a");
   const { args, extraEnv } = resolveLaunchSpec(opts);
 
