@@ -14,15 +14,35 @@
  * with it on a dropped connection; `resync_required` (buffer evicted) prints a dim
  * notice — the messages endpoint still holds the full history for `penguin session log`.
  */
-import type { ApprovalDecision, AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
+import { setTimeout as delay } from "node:timers/promises";
+import type {
+  AmspRecord,
+  ApprovalDecision,
+  ApprovalDecisionPayload,
+  ToolCallPayload,
+} from "@prismshadow/penguin-core";
 import { isHookContinue, isHookInput, isModelMessage } from "@prismshadow/penguin-core";
 
+import type { SessionStatus } from "@prismshadow/penguin-server/api";
 import type { GoalServerEvent, SseFrame, Messages } from "@prismshadow/penguin-server/cli";
-import { ServerClient, humanizeTokens } from "@prismshadow/penguin-server/cli";
+import { ApiError, ServerClient, humanizeTokens } from "@prismshadow/penguin-server/cli";
 
 import type { StreamRenderer } from "./render.js";
 import { dim } from "./render.js";
 import { TaskOutcome, type TaskEnd } from "./task-outcome.js";
+
+/** What a followed run is shown on: the line renderer's part that `watchTask` and `SessionView` use. */
+export type RunOutput = Pick<
+  StreamRenderer,
+  | "handle"
+  | "followSession"
+  | "setContextWindow"
+  | "beginUserPrompt"
+  | "endUserPrompt"
+  | "noteApprovalDecision"
+  | "printAboveInput"
+  | "endTask"
+>;
 
 /** Server events the watcher understands (structural subset of the server's ServerEvent union). */
 interface ServerEventFrame {
@@ -60,7 +80,8 @@ function parseEventId(id: string): { epoch: string; seq: number } | null {
  * A Session's SSE subscription with Last-Event-ID reconnects. `next()` yields frames
  * across reconnects; `close()` ends it. A subscription that drops MID-TASK reconnects
  * up to `MAX_RECONNECTS` times with a short backoff (the counter resets whenever a
- * frame actually arrives); a still-failing stream throws to the consumer.
+ * frame actually arrives); a still-failing stream throws to the consumer — or, with
+ * `onAway` set, goes on trying at the last interval until the server is back.
  */
 export class SessionStream {
   private lastEventId: string | undefined;
@@ -68,6 +89,10 @@ export class SessionStream {
   private readonly abort = new AbortController();
   private iterator: AsyncGenerator<SseFrame> | null = null;
   private attempts = 0;
+  /** Told of each failed try: what the server asked over the lost connection it asks again. */
+  onDrop?: () => void;
+  /** Told once per outage that outlasts the first tries; only a server that refuses then ends the stream. */
+  onAway?: (detail: string) => void;
   /** Frames up to this event id, within its epoch, were read before the history was: see skipThrough. */
   private through: { epoch: string; seq: number } | null = null;
   /** The ids of the follow-ups queued when `waitReady` returned (its snapshot's). */
@@ -84,6 +109,16 @@ export class SessionStream {
   close(): void {
     this.closed = true;
     this.abort.abort();
+  }
+
+  /** False from a drop until the next frame. */
+  get connected(): boolean {
+    return this.attempts === 0;
+  }
+
+  /** The first tries have all failed. */
+  get away(): boolean {
+    return this.attempts > SessionStream.MAX_RECONNECTS;
   }
 
   /**
@@ -119,6 +154,8 @@ export class SessionStream {
         this.iterator = this.client.sse(`/api/sessions/${this.sessionId}/stream`, {
           ...(this.lastEventId !== undefined ? { lastEventId: this.lastEventId } : {}),
           signal: this.abort.signal,
+          // A server that is still starting is away too, for a chat that waits by itself.
+          ...(this.onAway !== undefined ? { startingWaitMs: 0 } : {}),
         });
       }
       try {
@@ -143,11 +180,17 @@ export class SessionStream {
 
   private async backoff(err?: unknown): Promise<void> {
     this.attempts += 1;
-    if (this.attempts > SessionStream.MAX_RECONNECTS) {
+    this.onDrop?.();
+    const late = this.attempts - SessionStream.MAX_RECONNECTS;
+    if (late > 0) {
       const detail = err instanceof Error ? err.message : String(err ?? "connection lost");
-      throw new Error(this.t.client.streamLost(detail));
+      const refused = err instanceof ApiError && err.status < 500;
+      if (this.onAway === undefined || refused) throw new Error(this.t.client.streamLost(detail));
+      if (late === 1) this.onAway(detail);
     }
-    await new Promise((resolve) => setTimeout(resolve, 300 * this.attempts));
+    const pause = 300 * Math.min(this.attempts, SessionStream.MAX_RECONNECTS);
+    // close() ends the pause.
+    await delay(pause, undefined, { signal: this.abort.signal }).catch(() => undefined);
   }
 
   /**
@@ -169,18 +212,31 @@ export class SessionStream {
   }
 }
 
+/**
+ * Asks about one tool call. `closed` aborts once the call needs no answer any more; the prompt
+ * then resolves to undefined.
+ */
+export type ApprovalPrompt = (
+  tc: AmspRecord<ToolCallPayload>,
+  closed: AbortSignal,
+) => Promise<ApprovalDecision | undefined>;
+
+/** A call by its id and the subagents it came through: ids alone can repeat between them. */
+const callKey = (origin: readonly string[] | undefined, toolCallId: string): string =>
+  [...(origin ?? []), toolCallId].join("/");
+
 export interface WatchTaskOptions {
   client: ServerClient;
   sessionId: string;
   t: Messages;
   /** Renders the stream; omit for `--json` runs (messages are still parsed for text collection). */
-  renderer?: StreamRenderer;
+  renderer?: RunOutput;
   /**
    * Answers an `approval_request` (the [Y/n] prompt); the decision is POSTed back.
    * Absent = the request is left pending untouched — a passive watcher (the poll form,
    * `--json` collectors) must never decide another surface's approvals.
    */
-  approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision>;
+  approvalPrompt?: ApprovalPrompt;
   /** Goal mode: receives the dim round/summary lines (same rhythm as the core-direct loop had); a minimal sink so --json can swallow them. */
   goal?: { out: { write(text: string): unknown } };
   /** Collects main-session assistant text (complete messages) for `--json` output. */
@@ -219,6 +275,12 @@ export interface WatchTaskOptions {
     onWaiting?: (waiting: boolean) => void;
     onFollowUpTask?: () => void;
   };
+  /**
+   * Follows the Session through its idle times too, and hears each state: a subagent can outlive
+   * the run that started it, and its records and questions come while the Session is idle. The
+   * watch then ends with the stream.
+   */
+  onState?: (state: SessionStatus) => void;
 }
 
 /** Result of one watched task. */
@@ -290,22 +352,32 @@ export async function watchTask(
   // Approval prompts serialize on a promise chain: concurrent requests (parent +
   // subagent) must not interleave their Q&A on one stdin.
   let promptChain: Promise<unknown> = Promise.resolve();
+  /** The calls asked about, or waiting their turn to be, until they are answered. */
+  const unanswered = new Map<string, { ofSubagent: boolean; closed: AbortController }>();
 
   const answerApproval = (ev: ServerEventFrame): void => {
     const tc = ev.toolCall;
     if (tc === undefined || opts.approvalPrompt === undefined) return;
     const prompt = opts.approvalPrompt;
+    const key = callKey(tc.origin, tc.payload.tool_call_id);
+    if (unanswered.has(key)) return; // sent again after a reconnect
+    const closed = new AbortController();
+    const question = { ofSubagent: (tc.origin?.length ?? 0) > 0, closed };
+    unanswered.set(key, question);
     const run = async (): Promise<void> => {
-      let decision: ApprovalDecision = "deny";
+      if (closed.signal.aborted) return;
+      let decision: ApprovalDecision | undefined = "deny";
       renderer?.beginUserPrompt(tc);
       try {
-        decision = await prompt(tc);
+        decision = await prompt(tc, closed.signal);
       } finally {
+        if (unanswered.get(key) === question) unanswered.delete(key);
         // The decision line renders before the screen unlocks, keeping
         // call → prompt → result adjacent (same contract as the core-direct loop).
-        renderer?.noteApprovalDecision(tc, decision);
+        if (decision !== undefined) renderer?.noteApprovalDecision(tc, decision);
         renderer?.endUserPrompt();
       }
+      if (decision === undefined) return;
       try {
         await opts.client.request(
           "POST",
@@ -317,6 +389,26 @@ export async function watchTask(
       }
     };
     promptChain = promptChain.then(run, run);
+  };
+
+  /** Closes what nobody waits for any more. A subagent outlives the run, and so does its question. */
+  const closeQuestions = (subagentsToo: boolean): void => {
+    for (const [key, { ofSubagent, closed }] of unanswered) {
+      if (ofSubagent && !subagentsToo) continue;
+      unanswered.delete(key); // it may be asked again
+      closed.abort();
+    }
+  };
+  stream.onDrop = () => closeQuestions(true);
+  let ranToIdle = false;
+
+  const endRun = (): void => {
+    renderer?.endTask(Date.now() - segmentStartedAt);
+    if (opts.goal && outcome) {
+      opts.goal.out.write(
+        `${dim(t.goalFinished(outcome.outcome, outcome.rounds, humanizeTokens(outcome.tokensUsed)))}\n`,
+      );
+    }
   };
 
   for (;;) {
@@ -357,12 +449,25 @@ export async function watchTask(
       }
       if (ev.type === "task_state") {
         if (ev.contextWindow !== undefined) renderer?.setContextWindow(ev.contextWindow);
+        if (opts.onState && ev.state !== undefined) {
+          if (ev.state === "idle") {
+            closeQuestions(false);
+            endRun();
+            outcome = undefined;
+            round = 0;
+          }
+          opts.onState(ev.state);
+          continue;
+        }
         if (ev.state === "idle") {
           const owed =
             opts.untilQuiescent !== undefined &&
             ev.quiescent === false &&
             tally.end().status === "completed";
-          if (!owed) break;
+          if (!owed) {
+            ranToIdle = true;
+            break;
+          }
           if (!awaitingReports) {
             awaitingReports = true;
             opts.untilQuiescent?.onWaiting?.(true);
@@ -383,13 +488,18 @@ export async function watchTask(
         outcome = { outcome: finished.outcome, rounds: finished.rounds, tokensUsed: finished.used };
       }
       if (ev.type === "resync_required") {
-        renderer?.printLine(dim(t.client.streamResynced()));
+        renderer?.printAboveInput(dim(t.client.streamResynced()));
       }
       continue;
     }
     if (frame.event !== undefined) continue; // unknown named events: skip
     if (waiting) continue;
     const msg = JSON.parse(frame.data) as AmspRecord;
+    // Answered, here or on another surface.
+    const decided = msg.payload as Partial<ApprovalDecisionPayload>;
+    if (decided.type === "approval_decision" && decided.tool_call_id !== undefined) {
+      unanswered.get(callKey(msg.origin, decided.tool_call_id))?.closed.abort();
+    }
     tally.add(msg);
     if (opts.goal) {
       // A hook's input is a round boundary: round 1's protocol message (sent right behind
@@ -403,7 +513,7 @@ export async function watchTask(
         const elapsed = round > 0 ? now - segmentStartedAt : undefined;
         const label = dim(t.goalRound(++round));
         segmentStartedAt = now;
-        if (renderer) renderer.printGoalRound(label, elapsed);
+        if (renderer) renderer.printAboveInput(label, elapsed);
         else opts.goal.out.write(`${label}\n`);
       }
     }
@@ -421,14 +531,10 @@ export async function watchTask(
     }
     renderer?.handle(msg);
   }
-  // Settle any prompt still in flight (the run ended while a question was open).
+  closeQuestions(!ranToIdle);
+  // Settle any prompt still in flight.
   await promptChain.catch(() => undefined);
-  renderer?.endTask(Date.now() - segmentStartedAt);
-  if (opts.goal && outcome) {
-    opts.goal.out.write(
-      `${dim(t.goalFinished(outcome.outcome, outcome.rounds, humanizeTokens(outcome.tokensUsed)))}\n`,
-    );
-  }
+  endRun();
   const end: TaskEnd = timedOut || waiting ? { status: "completed" } : tally.end();
   return {
     end,

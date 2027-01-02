@@ -119,14 +119,14 @@ import {
   buildDedupIndex,
   findToolCard,
   isDuplicate,
-} from "../src/lib/amsp/stream-model";
+} from "@prismshadow/penguin-library-session/transcript/stream-model";
 import type {
   AssistantTextItem,
   ChatItem,
   TaskStatsItem,
   ToolCallItem,
   UserImageItem,
-} from "../src/lib/amsp/stream-model";
+} from "@prismshadow/penguin-library-session/transcript/stream-model";
 
 /** Override a message timestamp (constructor defaults to the current time). */
 function at<M extends AmspRecord>(msg: M, ts: string): M {

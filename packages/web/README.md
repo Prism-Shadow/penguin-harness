@@ -16,7 +16,7 @@ src/
 └── features/       # chat / agents / plugins / skills / models / usage / traces / admin
 ```
 
-DTO types are imported type-only from `@prismshadow/penguin-server/api`; no server code enters the bundle. Rendering rules for streaming partials (start/delta/stop aggregation, complete-message replacement, origin-chain nesting into subagent cards) live in `lib/amsp/stream-model.ts`, which is fully unit-tested.
+DTO types are imported type-only from `@prismshadow/penguin-server/api`; no server code enters the bundle. Rendering rules for streaming partials (start/delta/stop aggregation, complete-message replacement, origin-chain nesting into subagent cards) live in `library/session/src/transcript/stream-model.ts`, which is fully unit-tested.
 
 ## Development
 

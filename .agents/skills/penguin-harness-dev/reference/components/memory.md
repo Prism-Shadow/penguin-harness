@@ -45,7 +45,7 @@ No CLI command and no tool of its own: the model writes with the file tools.
 
 - Core: `memory.test.ts`, `worktree-memory-merge.test.ts`.
 - Service and routes: `library/agent/test/memory.test.ts`.
-- Web: `library/agent/src/web/test/memory-*.test.ts`, `library/session/src/web/test/memory-*.test.ts`, `packages/web/test/memory-changes.test.ts`.
+- Web: `library/agent/src/web/test/memory-*.test.ts`, `library/session/src/web/test/memory-*.test.ts`, `library/session/test/memory-changes.test.ts`.
 
 Whether an Agent remembers the right things is not measured yet.
 

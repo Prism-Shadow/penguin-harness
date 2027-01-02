@@ -98,6 +98,7 @@ When a new chat opens, it reads the Project's models and checks the model the Se
 | `--thinking <level>` | Pins the Session's thinking level, as on `run`. | The Session's pinned level, else the agent config |
 | `--resume [sessionId]` | Resumes a Session (full id or unique fragment). Without an id, resumes the agent's latest Session. | — |
 | `--verbose` | Shows full tool output instead of collapsing long outputs; see [Tool output collapsing](#tool-output-collapsing). | Long outputs collapsed |
+| `--tui` | Opens the chat full screen; see [Full screen](#full-screen). | Off |
 | `--server <url>` | Target server; see [Server connection](#server-connection). | — |
 
 With `--resume`, the original Session fixes the Workspace and model, so `--workspace`, `--model-id` and `--provider` cannot override them; to change the model, use `/switch-model` inside the resumed chat. `--thinking` is still accepted: it re-pins the existing Session from its next LLM request. Changing the level mid-context costs the provider's cached context, so compact first. On exit, if the Session has any history, the REPL prints a copy-pastable `penguin chat --resume <sessionId>` command.
@@ -105,6 +106,24 @@ With `--resume`, the original Session fixes the Workspace and model, so `--works
 The chat shows every run of its Session, whoever started it. A Session can still be running when you resume it, for example when the terminal that started its Task was closed. The chat then shows the history, then the run so far, and follows the run until it ends before it gives you the prompt. A run started elsewhere while the chat waits at its prompt, in the Web App or another terminal, is shown the same way, its input included. While a run is shown, typing steers it, Ctrl-C stops it, an approval it is waiting on is asked in the chat, and `/exit` leaves the chat while the run goes on. A message sent while the Session compacts waits for the compaction and then runs. Following a run under way needs a server of the same version: with an older one the chat says so in a dim line and shows only the history and what streams from then on.
 
 On a terminal, the REPL marks its prompts with OSC 133 semantic prompt sequences, the ones shells emit for shell integration: `A` and `B` around the `> ` prompt, `C` when a submitted prompt's turn starts, and `D;0` when it ends (`D;1` after an error). A terminal that supports them can jump between prompts and select one turn's output, and a program that runs the chat in a terminal of its own can tell when it is back at its prompt. Other terminals ignore them, and none are written unless both stdin and stdout are a terminal and `TERM` is not `dumb`. The marks are advisory: model output reaches the terminal unfiltered and can contain the same sequences.
+
+### Full screen
+
+`penguin chat --tui` shows the same conversation full screen: the messages scroll above, and the message box and a status line stay at the bottom, so you can write while the agent works. It takes the same options and commands, and what you enter during a run steers it. It needs a terminal for input and output; anywhere else it says so and exits with status 1.
+
+| Key | What it does |
+| --- | --- |
+| Enter | Sends the message. Shift+Enter, or `\` and then Enter, starts a new line. |
+| `/` | Lists the commands. `/compact`, `/clear`, `/goal` and `/switch-model` wait for the end of a run. |
+| Ctrl+O | Shows tool output in full, or folds it again, for the whole conversation. `/verbose` does the same. |
+| Page Up, Page Down, the mouse wheel | Scroll the conversation. When a call that waits for approval is longer than the screen, Page Up and Page Down scroll that call. |
+| Ctrl+C | Denies an open approval, else clears the message box, else stops the run. With nothing to stop, a second press leaves. |
+| Ctrl+D | Leaves when the message box is empty. A run goes on. |
+| Ctrl+Z | Gives the terminal to the shell; `fg` brings the chat back. Not on Windows. |
+
+An approval opens above the message box and shows the whole call; a long one scrolls with PgUp and PgDn. It is answered [as in the plain chat](#approval-modes---approve), Enter alone and the first 0.7 seconds included. Enter alone approves only while the box is empty and the whole call is on the screen; for a call that scrolls, enter `y`. In a window too low to show the question, the chat asks you to enlarge it and takes no answer except Ctrl+C. The full screen also asks for a subagent that works on after its run has ended.
+
+A message that could not be sent, for example because the server is away, comes back into the message box. If you have begun another one, that one stays, and ↑ in the empty box brings the first one back.
 
 ### In-REPL commands
 
@@ -137,8 +156,11 @@ What Ctrl-C does depends on the REPL's state:
 | --- | --- |
 | Awaiting tool approval | Denies that tool call. |
 | Task running | Aborts the current Task and returns to input. |
+| Task running, after the chat said that the server is away | Leaves the chat. |
 | Input buffer not empty | Clears the current input. |
 | Idle with an empty buffer | Shows an exit confirmation (y/N). |
+
+If the server goes away while a run is shown, the chat says so once, after about 5 seconds, and tries to reach it every 1.5 seconds. If only the connection was lost, the chat goes on with the run once it is back; a server that restarted has ended the run, and the chat gives you the prompt. An open approval question is taken back and asked again only if the server still waits for the answer. What you had typed at it stays as a message and never answers.
 
 ## penguin session
 
@@ -805,7 +827,7 @@ penguin backup restore <part>|all <file> [--replace] [--yes]                    
 | `read-only` | Approves read-only tools automatically and asks about the rest |
 | `always-ask` | Asks about every tool call |
 
-At an approval prompt, `n` or `no` denies the call. `y`, `yes` or any other answer, including a bare Enter, approves it.
+At an approval prompt, `y`, `yes` or Enter alone approves the call and `n` or `no` denies it. Nothing approves in the first 0.7 seconds, before you can have read the prompt: it says so and asks again. Any other line decides nothing. In `penguin chat` it goes to the running Task as a message, and so does a line you had begun before the prompt opened. When the input is a pipe or a file, or the prompt doesn't go to a terminal, it reads `[y/N]`: an empty line or the end of the input denies the call, and in `penguin run` and `penguin session input` so does any line but `y` or `yes`. The prompt closes by itself when the call is answered elsewhere or the run ends; a subagent's stays open then, because the subagent still waits.
 
 ## penguin config
 

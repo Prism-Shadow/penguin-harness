@@ -107,6 +107,42 @@ THE SOFTWARE.
 Source: <https://github.com/BurntSushi/ripgrep> and <https://github.com/microsoft/vscode-ripgrep> —
 the version resolved in `pnpm-lock.yaml`.
 
+## pi-tui (`@earendil-works/pi-tui`) — `lib/node_modules/@earendil-works/pi-tui/`
+
+Present in every release archive, the desktop application and npm installations of
+`@prismshadow/penguin-cli`, which depends on it for `penguin chat --tui`. The package is shipped
+unmodified, with the prebuilt `*-platform.node` files it reads modifier keys with. It carries no
+licence file of its own.
+
+**License: MIT**, reproduced in full:
+
+```text
+MIT License
+
+Copyright (c) 2026 Earendil Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+Source: <https://github.com/earendil-works/pi> — the tag matching the version resolved in
+`pnpm-lock.yaml`.
+
 ## KaTeX fonts — `KaTeX_*.woff2` in the web assets
 
 Present wherever the Web App ships: every release archive, the desktop application, the assets the

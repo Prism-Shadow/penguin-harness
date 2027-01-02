@@ -85,7 +85,7 @@ import {
   type StreamModel,
   type ThinkingItem,
   type ToolCallItem,
-} from "./stream-model";
+} from "@prismshadow/penguin-library-session/transcript/stream-model";
 
 /** A single pending approval (keyed by approvalKey(origin, toolCallId)). */
 export interface PendingApproval {

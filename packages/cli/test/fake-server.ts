@@ -489,6 +489,13 @@ export class FakeServer {
   latencyMs = 0;
   private readonly subscribers = new Map<string, Subscriber[]>();
   private savedFetch: typeof globalThis.fetch | null = null;
+  /** Crashed, by `vanish`, and not back yet; the streams it had can't be resumed after that. */
+  private gone = false;
+  private restarted = false;
+  /** Back but still starting: every request gets that 503. */
+  starting = false;
+  /** The requests that did not reach it while it was gone. */
+  missed = 0;
   private savedEnv = new Map<string, string | undefined>();
   private scratch: string | null = null;
 
@@ -558,6 +565,21 @@ export class FakeServer {
       else process.env[key] = value;
     }
     if (this.scratch) fs.rmSync(this.scratch, { recursive: true, force: true });
+    this.closeStreams();
+  }
+
+  /** The server crashes: its streams end, and no request reaches it until `comeBack`. */
+  vanish(): void {
+    this.gone = true;
+    this.restarted = true;
+    this.closeStreams();
+  }
+
+  comeBack(): void {
+    this.gone = false;
+  }
+
+  private closeStreams(): void {
     for (const subs of this.subscribers.values()) {
       for (const sub of subs) {
         if (!sub.closed) {
@@ -2020,6 +2042,11 @@ export class FakeServer {
   }
 
   private async handle(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+    if (this.gone) {
+      this.missed += 1;
+      throw new TypeError("fetch failed");
+    }
+    if (this.starting) return new Response("penguin-server is starting", { status: 503 });
     // An optional answering delay: with one set, a request waits it out — slow enough
     // for a `--timeout` budget to expire.
     if (this.latencyMs > 0) {
@@ -2465,7 +2492,9 @@ export class FakeServer {
               },
               { once: true },
             );
+            const resumed = new Headers(init?.headers).has("last-event-id");
             const snapshot: Json[] = [
+              ...(resumed && server.restarted ? [{ type: "resync_required" }] : []),
               server.stateEvent(state),
               ...(state.status === "idle" ? [] : server.pendingApprovals),
             ];

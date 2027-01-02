@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PassThrough, Readable, Writable } from "node:stream";
 import { toolCall } from "@prismshadow/penguin-core";
 import type { AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
@@ -43,17 +43,7 @@ describe("promptApproval", () => {
     });
     expect(decision).toBe("allow");
     // Output is exactly the approval prompt itself — no input echo, no repeated tool-call rendering.
-    expect(text()).toBe("? Approve this tool call? [Y/n] ");
-  });
-
-  it('returns "allow" on empty input (Enter) — tool approval defaults to yes', async () => {
-    const { stream } = collector();
-    const decision = await promptApproval({
-      input: Readable.from(["\n"]),
-      output: stream,
-      t,
-    });
-    expect(decision).toBe("allow");
+    expect(text()).toBe("? Approve this tool call? [y/N] ");
   });
 
   it('returns "allow" for "yes" (case-insensitive, trimmed)', async () => {
@@ -76,14 +66,69 @@ describe("promptApproval", () => {
     expect(decision).toBe("deny");
   });
 
-  it('returns "allow" for unrelated input (tool approval defaults to yes)', async () => {
-    const { stream } = collector();
-    const decision = await promptApproval({
-      input: Readable.from(["maybe\n"]),
-      output: stream,
+  it.each(["\n", "maybe\ny\n"])(
+    "denies on %j from a pipe, where nobody reads it",
+    async (lines) => {
+      const { stream, text } = collector();
+      expect(await promptApproval({ input: Readable.from([lines]), output: stream, t })).toBe(
+        "deny",
+      );
+      expect(text()).toBe(t.approvePrompt(false));
+    },
+  );
+
+  it("closes without a decision once nobody waits for the answer", async () => {
+    const closed = new AbortController();
+    const decision = promptApproval({
+      input: new PassThrough(),
+      output: collector().stream,
       t,
+      closed: closed.signal,
     });
-    expect(decision).toBe("allow");
+    closed.abort();
+    expect(await decision).toBeUndefined();
+  });
+
+  /** A terminal on both sides. */
+  const terminal = () => {
+    const input = Object.assign(new PassThrough(), { isTTY: true, setRawMode: () => input });
+    const { stream, text } = collector();
+    return { input, output: Object.assign(stream, { isTTY: true }), text };
+  };
+
+  it.each(["\r", "y\r"])("allows on %j only once the question could be read", async (answer) => {
+    const { input, output, text } = terminal();
+    input.write(answer); // typed before the question
+    const decided = vi.fn();
+    void promptApproval({ input, output, t }).then(decided);
+    await vi.waitFor(() => expect(text()).toContain("[Y/n]"));
+    for (let i = 1; i <= 3; i++) {
+      await vi.waitFor(() => expect(text().split(t.approveTooSoon())).toHaveLength(i + 1));
+      await new Promise((resolve) => setTimeout(resolve, 300)); // a held key: each time anew
+      input.write(answer);
+    }
+    expect(decided).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 750));
+    input.write(answer);
+    await vi.waitFor(() => expect(decided).toHaveBeenCalledWith("allow"));
+  });
+
+  it("asks again on other text at a terminal, and denies on n at once", async () => {
+    const { input, output, text } = terminal();
+    const decision = promptApproval({ input, output, t });
+    await vi.waitFor(() => expect(text()).toContain(t.approvePrompt()));
+    input.write("maybe\rn\r");
+    expect(await decision).toBe("deny");
+    expect(text()).not.toContain(t.approveTooSoon());
+  });
+
+  it("denies on Enter where the question can't be seen: the output goes to a file", async () => {
+    const { input } = terminal();
+    const { stream, text } = collector();
+    const decision = promptApproval({ input, output: stream, t });
+    await vi.waitFor(() => expect(text()).toBe(t.approvePrompt(false)));
+    input.write("\r");
+    expect(await decision).toBe("deny");
   });
 
   it('returns "deny" when the input stream ends (EOF) instead of hanging', async () => {

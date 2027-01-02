@@ -10,7 +10,7 @@ import {
   mergeMemoryChanges,
   sameMemoryChanges,
   type MemoryChangeEntry,
-} from "../src/lib/amsp/memory-changes";
+} from "../src/transcript/memory-changes.js";
 
 const STATE = "/root/proj/agents/a1/agent_state";
 

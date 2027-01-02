@@ -3,8 +3,8 @@
  * root Task (the same card, the UI package's ChangesCard): one row per memory file the Task
  * changed through the structured file tools — a topic, or a file a topic keeps in its folder,
  * shown by its path right under that topic when both changed — derived by the stream model
- * (TaskStatsItem.memoryChanges — see lib/amsp/memory-changes.ts for what qualifies and what is
- * filtered).
+ * (TaskStatsItem.memoryChanges — see src/transcript/memory-changes.ts for what qualifies and
+ * what is filtered).
  *
  * Clicking a row opens the Memory side panel directly on that memory's content; the header's
  * "Open memory list" text action opens the panel on its list. The action is words, in the rows'

@@ -2187,7 +2187,8 @@ export class TraceService implements Traces {
       // message is a genuine new turn). A subagent's messages pass through without closing it:
       // they belong to another session's stream and say nothing about this one's grouping.
       // The Web answers the same "what is one Task" question over the live stream — see
-      // `openSteering` in web/src/lib/amsp/stream-model.ts; the two need to stay in step.
+      // `openSteering` in library/session/src/transcript/stream-model.ts; the two need to stay in
+      // step.
       const isImage = !hasOrigin && msg.type === "model_msg" && p.type === "image_url";
       if (!hasOrigin && !isSteeringText && !(isImage && steeringImages)) steeringImages = false;
       if (isSteeringText) steeringImages = true;

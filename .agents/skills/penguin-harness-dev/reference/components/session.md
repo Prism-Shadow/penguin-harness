@@ -49,7 +49,7 @@ Fork and deletion
 
 ## Change together
 
-- A record or its order: writer, resume, `library/trace` reads, web `stream-model.ts`, `packages/amsp`, `sessions-and-traces.*.md`. Old Traces must still open: ask the owner before dropping a form.
+- A record or its order: writer, resume, `library/trace` reads, `library/session/src/transcript/stream-model.ts`, `packages/amsp`, `sessions-and-traces.*.md`. Old Traces must still open: ask the owner before dropping a form.
 - What a compaction carries: the engine, resume, the summary rows in the web, the prompt-cache suites.
 - A list rule: server `session-service.ts`, web `lib/session-grouping.ts`, CLI `session ls`, the archive page.
 - A field of the Session row: a schema migration (PRFC-0007), the DTO in `library/session`, the CLI's `--json`.

@@ -12,16 +12,19 @@
  *
  * A run is followed with watchTask, from the moment the stream leaves idle to the moment it
  * returns to it. While idle, records are not shown (a background subagent's output, say):
- * the prompt owns the screen then.
+ * the prompt owns the screen then, unless the screen says otherwise (`whileIdle`).
+ *
+ * A server that goes away ends nothing here: the stream waits for it, which is said once while a
+ * run is followed, and goes on where it stopped.
  */
-import type { AmspRecord, ApprovalDecision, ToolCallPayload } from "@prismshadow/penguin-core";
+import type { AmspRecord } from "@prismshadow/penguin-core";
 import { isPartialPayload } from "@prismshadow/penguin-core";
 
 import type { MessagesResponse, SessionStatus } from "@prismshadow/penguin-server/api";
 import type { ServerClient, Messages } from "@prismshadow/penguin-server/cli";
 
-import type { StreamRenderer } from "./render.js";
-import { SessionStream, watchTask } from "./server-task.js";
+import { dim } from "./render.js";
+import { SessionStream, watchTask, type ApprovalPrompt, type RunOutput } from "./server-task.js";
 
 /** What a join found: the history to print, and how the run under way (if any) came back. */
 export interface SessionJoin {
@@ -42,9 +45,9 @@ export interface SessionViewOptions {
   sessionId: string;
   t: Messages;
   /** The renderer runs are drawn with. */
-  renderer: () => StreamRenderer;
+  renderer: () => RunOutput;
   /** Asks an approval a followed run waits on. */
-  approvalPrompt: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision>;
+  approvalPrompt: ApprovalPrompt;
   /** Where a goal's round lines go. */
   out: { write(text: string): unknown };
   /**
@@ -52,6 +55,11 @@ export interface SessionViewOptions {
    * the prompt makes way for it.
    */
   onBusy: () => void;
+  /**
+   * The screen can take records and questions while the Session is idle: a subagent that outlived
+   * its run sends them. Without it they are passed over, as the prompt owns the screen then.
+   */
+  whileIdle?: boolean;
 }
 
 export class SessionView {
@@ -120,7 +128,21 @@ export class SessionView {
     const renderer = this.opts.renderer();
     for (const record of this.joinedRun) renderer.handle(record);
     this.joinedRun = [];
+    this.stream.onAway = (detail) => {
+      if (!this.busy && this.waiters.length === 0) return;
+      this.opts.renderer().printAboveInput(dim(this.opts.t.client.streamWaiting(detail)));
+    };
     void this.follow();
+  }
+
+  /** False while the server is away, and for good once it refused the stream. */
+  get connected(): boolean {
+    return this.stream.connected;
+  }
+
+  /** The server stayed away longer than a moment. */
+  get away(): boolean {
+    return this.stream.away;
   }
 
   /** The Session is running a Task or compacting, as far as this view has followed it. */
@@ -146,7 +168,7 @@ export class SessionView {
   /**
    * Resolves once a run ends after `after` runs had ended (runsEnded read before a message
    * was sent): the run the message started, steered or queued behind. Also resolves when the
-   * view closes; rejects when the stream is lost.
+   * view closes; rejects when the server refuses the stream.
    */
   untilIdle(after: number): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -175,6 +197,21 @@ export class SessionView {
   private async follow(): Promise<void> {
     const { client, sessionId, t, approvalPrompt, out } = this.opts;
     try {
+      if (this.opts.whileIdle === true) {
+        const goal = (): { out: typeof out } | undefined => (this.goalNext ? { out } : undefined);
+        await watchTask(this.stream, {
+          client,
+          sessionId,
+          t,
+          renderer: this.opts.renderer(),
+          approvalPrompt,
+          get goal() {
+            return goal();
+          },
+          onState: (state) => this.onState(state),
+        });
+        return;
+      }
       for (;;) {
         if (this.state === "idle") {
           const next = await this.nextRun();
@@ -192,28 +229,48 @@ export class SessionView {
           approvalPrompt,
           ...(goal ? { goal: { out } } : {}),
         });
-        this.state = "idle";
-        this.ended += 1;
-        this.settleWaiters();
+        this.runEnded();
         if (this.closed) return;
       }
     } catch (err) {
       if (this.closed) return;
+      this.state = "idle";
       this.failure = err;
       this.settleWaiters();
     }
   }
 
+  private onState(state: SessionStatus): void {
+    const wasIdle = this.state === "idle";
+    if (state === "idle") {
+      this.goalNext = false;
+      this.runEnded();
+    } else {
+      this.state = state;
+      if (wasIdle) this.opts.onBusy();
+    }
+  }
+
+  private runEnded(): void {
+    this.state = "idle";
+    this.ended += 1;
+    this.settleWaiters();
+  }
+
   /** Waits, while idle, for the Session to leave idle; null once closed. */
   private async nextRun(): Promise<SessionStatus | null> {
+    let missed = false;
     for (;;) {
       const frame = await this.stream.next();
       if (frame === null) return null;
       if (frame.event !== "server_event") continue;
       const ev = JSON.parse(frame.data) as { type?: string; state?: SessionStatus };
-      if (ev.type === "task_state" && ev.state !== undefined && ev.state !== "idle") {
-        return ev.state;
-      }
+      if (ev.type === "resync_required") missed = true;
+      if (ev.type !== "task_state" || ev.state === undefined) continue;
+      if (ev.state !== "idle") return ev.state;
+      // Idle after a gap in the stream: a run waited for here began and ended in it.
+      if (missed) this.runEnded();
+      missed = false;
     }
   }
 }

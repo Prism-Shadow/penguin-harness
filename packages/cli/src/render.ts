@@ -179,7 +179,7 @@ function signedDelta(formatted: string): string {
 }
 
 /** Converts milliseconds into a human-readable duration: `820ms`, `2.3s`, `1m3s`. */
-function humanizeDuration(ms: number): string {
+export function humanizeDuration(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)}ms`;
   const s = ms / 1000;
   if (s < 60) return `${trimZero(s)}s`;
@@ -732,8 +732,8 @@ export class StreamRenderer {
     this.drain();
   }
 
-  /** A goal round can finish while the same draft is still being edited. */
-  printGoalRound(text: string, previousRoundElapsed?: number): void {
+  /** A line while a draft is being edited, which stays below it: a goal round, news of the connection. */
+  printAboveInput(text: string, previousRoundElapsed?: number): void {
     const redraw = this.hideInput?.();
     if (previousRoundElapsed !== undefined) this.endTask(previousRoundElapsed);
     this.printLine(text);

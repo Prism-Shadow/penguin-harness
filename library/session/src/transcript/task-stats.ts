@@ -39,7 +39,6 @@ import {
   type UsageCounts,
   type UsageRates,
 } from "@prismshadow/penguin-core/usage-cost";
-import { computeTps, formatTps, humanizeTokens } from "../format";
 
 /**
  * Token three buckets (cached input / uncached input / output), with their modality split when
@@ -526,34 +525,13 @@ export function liveSessionElapsedMs(
   return t.sessionElapsedMs + running;
 }
 
-/** Localized labels for {@link formatTaskStats} (supplied by the view layer's active dictionary). */
-export interface TaskStatsLabels {
-  /** Row prefix, e.g. "Stats". */
-  stats: string;
-  /** Input-tokens label, e.g. "Input tokens". */
-  input: string;
-  /** Cached-amount label, e.g. "cached". */
-  cached: string;
-  /** Output-tokens label, e.g. "Output tokens". */
-  output: string;
-  /** Opening wrapper before the cached amount — keeps per-locale typography (e.g. " (" / "（"). */
-  parenOpen: string;
-  /** Closing wrapper after the cached amount (e.g. ")" / "）"). */
-  parenClose: string;
-}
-
 /**
- * Stats row text (copy fallback / used when there's no body text): same basis as the stats row —
- * this round's usage "input tokens (including cached amount) · output tokens · output TPS", e.g.
- * `[Stats] Input tokens 4k (cached 3k) · Output tokens 1.2k · 42.5 tok/s`. Labels (including the
- * parenthesis wrappers) come from the caller's active locale dictionary, so the copied text keeps
- * per-locale typography — ASCII `(…)` in English, fullwidth `（…）` in Chinese.
+ * Output TPS = output tokens ÷ LLM generation seconds (generation duration is
+ * the `request_begin`–`request_end` wall clock, including tool-argument
+ * generation but excluding tool execution); returns null when `llmMs ≤ 0`
+ * (no timing) to avoid division by zero. The chat page and Trace page share
+ * this same computation so the two TPS values are comparable.
  */
-export function formatTaskStats(s: TaskStats, labels: TaskStatsLabels): string {
-  const b = s.tokensByBucket;
-  return (
-    `[${labels.stats}] ${labels.input} ${humanizeTokens(b.cacheRead + b.cacheWrite)}${labels.parenOpen}${labels.cached} ${humanizeTokens(b.cacheRead)}${labels.parenClose}` +
-    ` · ${labels.output} ${humanizeTokens(b.output)}` +
-    ` · ${formatTps(s.outputTps)}`
-  );
+export function computeTps(outputTokens: number, llmMs: number): number | null {
+  return llmMs > 0 ? outputTokens / (llmMs / 1000) : null;
 }

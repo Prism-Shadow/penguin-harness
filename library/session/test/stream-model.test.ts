@@ -1,5 +1,5 @@
 /**
- * The chat stream's model (lib/amsp/stream-model.ts): records in, the items the chat
+ * The chat stream's model (src/transcript/stream-model.ts): records in, the items the chat
  * renders out, and the same items whether a conversation arrives live or is rebuilt from
  * history.
  *
@@ -133,9 +133,9 @@ import {
   type ToolCallItem,
   type UserSteeringItem,
   type UserTextItem,
-} from "../src/lib/amsp/stream-model";
-import { refusalHandoff } from "../src/lib/amsp/compaction-summary";
-import { liveSessionElapsedMs } from "../src/lib/amsp/task-stats";
+} from "../src/transcript/stream-model.js";
+import { refusalHandoff } from "../src/transcript/compaction-summary.js";
+import { liveSessionElapsedMs } from "../src/transcript/task-stats.js";
 
 /** A completion notice as core delivers it: steered (engine drain) or unstamped (idle take). */
 function noticeText(delivery?: "steering"): string {

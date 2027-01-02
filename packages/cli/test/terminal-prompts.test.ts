@@ -4,8 +4,13 @@
  *
  * - Given `penguin chat`, when a local command is typed, the chat answers it, and `/exit` then
  *   ends it with status 0.
+ * - Given `penguin chat --tui`, when `/exit` is typed, a signal comes or an error is thrown that
+ *   nobody catches, then the terminal is given back: the main screen, the cursor, no mouse or paste
+ *   mode. Without a stdin (the desktop app's launcher) it names plain `penguin chat`.
  * - Given `penguin run --approve always-ask` and a tool call waiting for approval, when `y` is
- *   typed at the prompt, the server is told `allow` and the run ends with status 0.
+ *   typed at the prompt, the server is told `allow` and the run ends with status 0. A yes entered
+ *   before the question allows nothing. When the run ends while the question is open, the command
+ *   ends too.
  * - Given `penguin auth login`, when Enter takes the suggested account and the password is
  *   typed, the password reaches the server and never shows on the screen, and the sign-in ends
  *   with status 0.
@@ -21,7 +26,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IPty } from "node-pty";
 import { toolCall } from "@prismshadow/penguin-core";
 import { getMessages } from "@prismshadow/penguin-server/cli";
@@ -67,6 +72,8 @@ interface Terminal {
   shows(text: string): Promise<void>;
   /** Everything shown so far, as text. */
   screen(): string;
+  /** The same with the escape sequences. */
+  raw(): string;
   exited: Promise<number>;
   pid: number;
   running(): boolean;
@@ -118,6 +125,7 @@ function startInTerminal(file: string, args: string[], cwd: string, home: string
     exited,
     running: () => code === null,
     screen,
+    raw: () => raw,
     type: (text) => term.write(text),
     shows: (text) =>
       new Promise<void>((resolve, reject) => {
@@ -248,38 +256,143 @@ describe("the CLI's prompts in a terminal", () => {
     PROCESS_TIMEOUT,
   );
 
+  /** Written last: the terminal is as it was before the full screen. */
+  const givenBack = (chat: Terminal): void => {
+    const end = chat.raw().slice(chat.raw().lastIndexOf("\x1b[?1049h"));
+    for (const off of ["1049l", "2004l", "25h", "1006l"]) expect(end).toContain(`\x1b[?${off}`);
+  };
+
+  it(
+    "chat --tui opens and leaves in a real terminal",
+    async () => {
+      const chat = start(chatLaunches[0]!, ["chat", "--tui", "--server", url]);
+      await chat.shows(t.tui.ready);
+      chat.type("/exi\r");
+      expect(await chat.exited).toBe(0);
+      if (!windows) givenBack(chat); // ConPTY writes modes of its own
+      expect(server.sessions.size).toBe(0);
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it.runIf(windows)(
+    "chat --tui without a stdin names plain chat",
+    async () => {
+      const chat = start(DESKTOP, ["chat", "--tui", "--server", url]);
+      expect(await chat.exited).toBe(1);
+      expect(chat.screen().replace(/\s+/g, " ")).toContain(t.tui.needsTerminal);
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it.skipIf(windows).each([
+    ["SIGTERM", ""],
+    ["SIGUSR2", "nobody catches this"],
+  ] as const)(
+    "chat --tui gives the terminal back after %s %s",
+    async (signal, message) => {
+      const thrower = `process.on("SIGUSR2",()=>{throw new Error("${message}")})`;
+      vi.stubEnv("NODE_OPTIONS", `--import=data:text/javascript,${encodeURIComponent(thrower)}`);
+      const chat = start(NODE, ["chat", "--tui", "--server", url]);
+      vi.unstubAllEnvs();
+      await chat.shows(t.tui.ready);
+      process.kill(chat.pid, signal);
+      expect(await chat.exited).not.toBe(0);
+      givenBack(chat);
+      // The error is read on the main screen, not lost with the other one.
+      expect(chat.raw().slice(chat.raw().lastIndexOf("\x1b[?1049l"))).toContain(message);
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it.skipIf(windows).each(["Ctrl+Z", "SIGTSTP"])(
+    "chat --tui gives the terminal back for %s, and takes it again",
+    async (by) => {
+      // No shell here that could stop it: it goes on by itself.
+      const chat = start(NODE, ["chat", "--tui", "--server", url]);
+      await chat.shows(t.tui.ready);
+      if (by === "Ctrl+Z") chat.type("\x1a");
+      else process.kill(chat.pid, "SIGTSTP");
+      await vi.waitFor(() => expect(chat.raw()).toContain("\x1b[?1049l"), 5000);
+      await vi.waitFor(() => expect(chat.raw().split("\x1b[?1049h")).toHaveLength(3), 5000);
+      // Drawn anew without a key being pressed.
+      await vi.waitFor(() => expect(chat.raw().split("\x1b[?1049h")[2]).toContain("─"), 5000);
+      chat.type("/exit\r");
+      expect(await chat.exited).toBe(0);
+      givenBack(chat);
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  /** A Task that waits on one tool call's approval, asked at once or by the returned call, and ends once it is answered. */
+  const taskWaitingOnApproval = (askAtOnce: boolean): (() => void) => {
+    const ask = (): void =>
+      server.emitServerEvent([...server.sessions.keys()][0]!, {
+        type: "approval_request",
+        toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" }),
+      });
+    server.hangTasks = true;
+    server.onTask = () => {
+      if (askAtOnce) ask();
+      return [];
+    };
+    server.onApproval = (session) => {
+      session.status = "idle";
+      server.emitServerEvent(session.sessionId, { type: "task_state", state: "idle" });
+    };
+    return ask;
+  };
+  const RUN = ["run", "--approve", "always-ask", "-m", "list it", "--server"];
+  const answer = (): unknown =>
+    server.requests.find((r) => r.method === "POST" && r.path.endsWith("/approvals/c1"))?.body;
+
+  /** A question allows nothing before it could be read. */
+  const read = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 750));
+
   it.each(promptLaunches)(
     "run --approve always-ask, started through $name, sends the approval typed at its prompt",
     async (launch) => {
-      // The task waits on one tool call's approval, and ends once it is answered.
-      server.hangTasks = true;
-      server.onTask = (session) => {
-        server.emitServerEvent(session.sessionId, {
-          type: "approval_request",
-          toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" }),
-        });
-        return [];
-      };
-      server.onApproval = (session) => {
-        session.status = "idle";
-        server.emitServerEvent(session.sessionId, { type: "task_state", state: "idle" });
-      };
-      const run = start(launch, [
-        "run",
-        "--approve",
-        "always-ask",
-        "-m",
-        "list it",
-        "--server",
-        url,
-      ]);
+      taskWaitingOnApproval(true);
+      const run = start(launch, [...RUN, url]);
       await run.shows(t.approvePrompt());
+      await read();
       run.type("y\r");
       expect(await run.exited).toBe(0);
-      const answer = server.requests.find(
-        (r) => r.method === "POST" && r.path.endsWith("/approvals/c1"),
-      );
-      expect(answer?.body).toEqual({ decision: "allow" });
+      expect(answer()).toEqual({ decision: "allow" });
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it(
+    "run --approve always-ask allows nothing on a yes entered before the question",
+    async () => {
+      const ask = taskWaitingOnApproval(false);
+      const run = start(promptLaunches[0]!, [...RUN, url]);
+      await vi.waitFor(() => expect([...server.sessions.values()][0]?.tasks).toHaveLength(1), {
+        timeout: PROCESS_TIMEOUT,
+      });
+      run.type("yes\r");
+      await run.shows("yes"); // the terminal has it
+      ask();
+      await run.shows(t.approvePrompt());
+      run.type("\rn\r");
+      expect(await run.exited).toBe(0);
+      expect(answer()).toEqual({ decision: "deny" });
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it(
+    "run --approve always-ask ends by itself when its run ends while it asks",
+    async () => {
+      taskWaitingOnApproval(true);
+      const run = start(promptLaunches[0]!, [...RUN, url]);
+      await run.shows(t.approvePrompt());
+      const session = [...server.sessions.values()][0]!;
+      session.status = "idle";
+      server.emitServerEvent(session.sessionId, { type: "task_state", state: "idle" });
+      expect(await run.exited).toBe(0);
+      expect(answer()).toBeUndefined();
     },
     PROCESS_TIMEOUT,
   );

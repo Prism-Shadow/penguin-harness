@@ -18,7 +18,7 @@
  */
 import { createRequire } from "node:module";
 import { buildGitDefine } from "./build-git-stamp.mjs";
-import { ESM_CJS_BANNER } from "./esm-cjs-banner.mjs";
+import { BUNDLE_SOURCE_ALIAS, ESM_CJS_BANNER } from "./esm-cjs-banner.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -43,6 +43,7 @@ export function pushBundleOptions(entry, outfile) {
     logLevel: "silent",
     banner: { js: ESM_CJS_BANNER },
     alias: {
+      ...BUNDLE_SOURCE_ALIAS,
       "@prismshadow/penguin-core/kernel": require.resolve("@prismshadow/penguin-core/kernel"),
     },
     // The pushed bundle lands under `<root>/hmr/store/`, outside any checkout, so its own

@@ -53,6 +53,9 @@
       "@prismshadow/penguin-library-session/schedules": [
         "../../library/session/dist/schedules.d.ts"
       ],
+      "@prismshadow/penguin-library-session/transcript/*": [
+        "../../library/session/src/transcript/*"
+      ],
       "@prismshadow/penguin-library-session/web": ["../../library/session/src/web/index.ts"],
       "@prismshadow/penguin-library-session/web/*": ["../../library/session/src/web/*"],
       "@prismshadow/penguin-library-setting/types": ["../../library/setting/dist/types.d.ts"],

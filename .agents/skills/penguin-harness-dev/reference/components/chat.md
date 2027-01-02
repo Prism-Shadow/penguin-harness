@@ -11,9 +11,10 @@ One running conversation: sending, steering, queueing, interrupting, approving, 
 | `library/session/src/runtime/` | event channel, live tail, input echo, stream images, approvals |
 | `packages/core/src/engine/context-engine.ts`, `steering.ts` | the loop, the only holder of loop state; how steering becomes input |
 | `packages/core/src/environment/tools/{run,input}-subagent.ts`, `subagent/` | subagents |
-| `packages/web/src/lib/amsp/` | stream controller (protocol) and stream model (records to view); no React |
+| `packages/web/src/lib/amsp/` | stream controller (protocol); no React |
+| `library/session/src/transcript/` | stream model (records to view), shared by the Web App and `penguin chat --tui` |
 | `library/session/src/web/chat/` | the page, the message stream, the composer |
-| `library/session/src/cli/`, `packages/cli/src/commands/{run,input,chat}.ts` | the CLI |
+| `library/session/src/cli/`, `packages/cli/src/commands/{run,input,chat}.ts`, `packages/cli/src/tui/` | the CLI, and its full screen |
 | `plugins/goal`, `plugins/plan` | goal and plan modes, as hook packages |
 
 ## Rules
@@ -34,7 +35,7 @@ Stream
 - Never write `partial_*` records or a child's nested messages to the parent Trace.
 - AMSP records are closed: derive a fact from existing records before asking for a new field.
 - Send images as links on the web stream only; the engine and the Trace keep their own form. Serve raster types only, never SVG or HTML.
-- "One turn" is computed in four places: `library/trace` `message-window.ts`, `trace-service.ts`, web `stream-model.ts`, `outline-model.ts`. Change them as one.
+- "One turn" is computed in four places: `library/trace` `message-window.ts`, `trace-service.ts`, `stream-model.ts`, web `outline-model.ts`. Change them as one.
 
 Approvals
 - Re-read the mode from the database for every decision, so a change applies to a running Task.
@@ -61,7 +62,7 @@ Subagents
 ## Prove it
 
 - Steering, queue, interrupt: server `steer.test.ts`, `steer-if-busy.test.ts`, `interrupt.test.ts`; web half `composer-send.test.ts` (library/session).
-- Channel and reload: `library/session/test/{channel,live-tail,stream-images}.test.ts`, web `stream-controller.test.ts`, `stream-model.test.ts`.
+- Channel and reload: `library/session/test/{channel,live-tail,stream-images,stream-model}.test.ts`, web `stream-controller.test.ts`.
 - Approvals: `library/session/test/approval.test.ts`, server `session-policy-ask.test.ts`.
 - Subagents: core `subagent.test.ts`, `subagent-resume-disposal.test.ts`.
 - CLI: `packages/cli/test/{input,run-quiescence}.test.ts` with `FORCE_COLOR=0`.

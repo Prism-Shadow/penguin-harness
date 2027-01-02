@@ -113,6 +113,13 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import { lockfileImporters } from "../ci-lockfile.mjs";
 import { planCI } from "../ci-plan.mjs";
 
+// Git reads GIT_DIR and its like before the directory it runs in, and sets them for a hook: with
+// them, the fixture's `git init`, `config` and `reset --hard` reach the caller's repository.
+const repositoryVariables = execFileSync("git", ["rev-parse", "--local-env-vars"], {
+  encoding: "utf8",
+});
+for (const variable of repositoryVariables.trim().split("\n")) delete process.env[variable];
+
 const name = (short) => `@prismshadow/penguin-${short}`;
 /**
  * The fixture's pnpm-lock.yaml, in the shape pnpm 11 writes: core resolves left-pad, the server

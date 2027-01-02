@@ -94,8 +94,10 @@ export interface SessionRuntimeText {
     tokens: string,
   ): string;
 
-  /** Approval prompt text (the tool call is already streamed above and directly precedes this prompt, so no index and no re-rendering). */
-  approvePrompt(): string;
+  /** Approval prompt text (the tool call is already streamed above and directly precedes this prompt, so no index and no re-rendering). Its capital letter is what Enter alone means: no, where nobody sees the question. */
+  approvePrompt(enterAllows?: boolean): string;
+  /** A yes that came before the question could be read: it follows again. */
+  approveTooSoon(): string;
 
   /** Prompt for an invalid --approve mode. */
   approveModeInvalid(value: string): string;
@@ -144,7 +146,10 @@ export const sessionruntimeEn: SessionRuntimeText = {
     return `[goal] ${label} · ${rounds} round${rounds === 1 ? "" : "s"} · tokens ${tokens}`;
   },
 
-  approvePrompt: () => "? Approve this tool call? [Y/n] ",
+  approvePrompt: (enterAllows = true) =>
+    `? Approve this tool call? ${enterAllows ? "[Y/n]" : "[y/N]"} `,
+  approveTooSoon: () =>
+    "That came before you could read the question, so nothing has run. Answer again.",
 
   approveModeInvalid: (value) =>
     `Invalid approval mode "${value}". Use allow-all, deny-all, read-only, or always-ask.`,
@@ -191,7 +196,8 @@ export const sessionruntimeZh: SessionRuntimeText = {
     return `[目标] ${label} · 共 ${rounds} 轮 · tokens ${tokens}`;
   },
 
-  approvePrompt: () => "? 批准此工具调用？[Y/n] ",
+  approvePrompt: (enterAllows = true) => `? 批准此工具调用？${enterAllows ? "[Y/n]" : "[y/N]"} `,
+  approveTooSoon: () => "问题刚刚出现，你还来不及看清，因此尚未执行。请重新回答。",
 
   approveModeInvalid: (value) =>
     `无效的审批模式 "${value}"。请使用 allow-all、deny-all、read-only 或 always-ask。`,

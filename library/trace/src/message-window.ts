@@ -12,7 +12,7 @@
  *
  * The scanner walks one shard's RAW messages (no subagent expansion — origin-carrying
  * messages never appear in a shard) and mirrors, decision for decision, the Web reducer
- * in web/src/lib/amsp/stream-model.ts (pushMessage/startTask/finalizeOpenTask) plus the
+ * in library/session/src/transcript/stream-model.ts (pushMessage/startTask/finalizeOpenTask) plus the
  * outline-entry rule in web/src/features/chat/outline-model.ts (buildOutline) — the four
  * implementations of "what is one turn" (this file, stream-model, outline-model, and
  * trace-service.analyze) must stay in step; tests on both sides pin the shared cases.
