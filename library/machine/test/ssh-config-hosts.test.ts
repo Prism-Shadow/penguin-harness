@@ -147,6 +147,26 @@ describe("findHostBlock", () => {
     expect(findHostBlock(CONFIG, "nas")).toBeNull();
     expect(findHostBlock(CONFIG, "nope")).toBeNull();
   });
+
+  it("parses = separators and quoted values via ssh-config AST", () => {
+    const cfg = [
+      "Host box",
+      "  HostName=10.0.0.42",
+      "  Port=2202",
+      '  IdentityFile "~/.ssh/my key"',
+    ].join("\n");
+    expect(findHostBlock(cfg, "box")).toEqual({
+      start: 0,
+      end: 4,
+      ours: false,
+      entry: {
+        alias: "box",
+        hostName: "10.0.0.42",
+        port: 2202,
+        identityFile: "~/.ssh/my key",
+      },
+    });
+  });
 });
 
 describe("replaceHostBlock", () => {

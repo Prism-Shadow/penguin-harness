@@ -20,6 +20,7 @@
  * check costs one round trip whatever the count. A Windows machine answers the probe and
  * nothing else: it can be installed on but not connected (transport/connection.ts).
  */
+import semver from "semver";
 import type { MachineCheck, MachineSourceReach } from "./contract.js";
 import type { RemoteIdentity } from "./detect.js";
 import type { RemoteLayout } from "./layout.js";
@@ -64,9 +65,12 @@ export const TERMINAL_GLIBC = "2.28";
 /** The tools install.sh runs besides the shell's own; one sha256 tool of the two it accepts. */
 const TOOLS = ["curl", "tar", "gzip", "mktemp"];
 
-/** A release version as this module puts it in a URL: semver, no `v`. */
+/** A release version as this module puts it in a URL: strict semver, no leading `v` or build metadata. */
 function checkedVersion(version: string): string {
-  if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(version)) throw new Error(`bad version ${version}`);
+  const parsed = semver.parse(version);
+  if (parsed === null || parsed.raw !== version || parsed.build.length > 0) {
+    throw new Error(`bad version ${version}`);
+  }
   return version;
 }
 
@@ -177,9 +181,9 @@ export function sshFailureChecks(
 
 /** Whether `version` (`a.b`) is older than `floor`. */
 function older(version: string, floor: string): boolean {
-  const [a = 0, b = 0] = version.split(".").map(Number);
-  const [x = 0, y = 0] = floor.split(".").map(Number);
-  return a < x || (a === x && b < y);
+  const a = semver.coerce(version);
+  const b = semver.coerce(floor);
+  return a !== null && b !== null && semver.lt(a, b);
 }
 
 /**
