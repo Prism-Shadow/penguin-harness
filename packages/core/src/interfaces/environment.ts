@@ -225,6 +225,11 @@ export interface SubagentRunner {
      * tool restricts its `thinking_level` argument to {@link SUBAGENT_THINKING_LEVELS}.
      */
     thinkingLevel?: ThinkingLevelName;
+    /**
+     * The child Session's Workspace; omitted = the parent Session's. Only a folder inside the
+     * parent Session's scratchpad is accepted, so a child can be given less room, never more.
+     */
+    workspaceDir?: string;
   }): Promise<SubagentHandle>;
   /**
    * Revives a released child Session by id (`resumeSession` semantics: its own history,
@@ -258,6 +263,8 @@ export interface VisionDescriberService {
  */
 export interface EnvironmentServices {
   subagentRunner?: SubagentRunner;
+  /** The Workspace for subagents started now, when it is not the Session's own (see EnvironmentInterface.setSubagentWorkspace); injected internally by Environment. */
+  subagentWorkspace?: () => string | null;
   /** Injected when (and only when) the running context's model doesn't support images: read_file then describes an image through it instead of returning image content. Follows the model across an in-session switch (`Environment.reconfigure` re-injects or removes it as each context opens). */
   visionDescriber?: VisionDescriberService;
   /** Registry of long-running command sessions (shared by `exec_command` / `input_command`); constructed and injected internally by Environment. */
@@ -689,6 +696,8 @@ export interface EnvironmentInterface {
    * setBackgroundTaskListener. Optional.
    */
   setBackgroundMessageListener?(listener: (msg: AmspRecord) => void): void;
+  /** The Workspace of the subagents started from here on; null = the Session's own. The Session sets it for one Task at a time (see StopHookResult.subagentWorkspace). Optional. */
+  setSubagentWorkspace?(dir: string | null): void;
   /** Releases runtime resources when the Session ends; a returned promise waits for background child cleanup. Optional, idempotent. */
   dispose?(): void | Promise<void>;
 }

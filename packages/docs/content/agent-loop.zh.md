@@ -141,12 +141,15 @@ Session 咨询的钩子，就是安装在 Agent 的 `agent_state/hooks/` 目录�
 
 ```text
 stdin   { "hook": "stop", "session_id": "…", "trace_path": "/abs/…/<session>_001.jsonl" }
+        // plus "wake": true when the hook is asked again after its `wake_after_s`
 stdout  nothing = no opinion; otherwise
         { "decision": "continue" | "stop",   // continue: `input` becomes the next Task's user message
           "input": "…",
           "reason": "one line for people",
           "output": { "…": scalars },        // the hook's own record
-          "subagent": { "prompt": "…", "agent_id": "…" } }   // ask for a detached background subagent
+          "subagent": { "prompt": "…", "agent_id": "…" },    // ask for a detached background subagent
+          "subagent_workspace": "/abs/…",    // with continue: where the next Task's subagents work
+          "wake_after_s": 60 }               // ask me again if the Session is still idle by then
 exit    non-zero = failure (stderr's tail becomes the reason); a timeout (default 60 s) kills it
 ```
 
@@ -159,6 +162,8 @@ exit    non-zero = failure (stderr's tail becomes the reason); a timeout (defaul
 - 第一个 `continue` 生效。它的输入带上 [`sender: "harness"`](/amsp-records#modelmsg完整消息) 标记先推到流上，再在同一次 `run` 调用内驱动下一个 Task。普通运行从不产出自己的输入，宿主据流渲染这条注入的输入；说明它来自 harness 的是这一标记，而不是文本内容。无人 `continue` 时调用返回。
 - Task 被掐断之后，或 signal 已中止时，`continue` 只记录、不执行：用户的中断压过一切钩子。
 - `subagent` 回答让 Session 派生一个游离的后台子 Session（同一 Agent，或 `agent_id` 指定的 Agent），以该 prompt 为第一条 user 消息。它继承本次运行的审批回调，输出流被丢弃（它自己的 Trace 才是记录），其 Session id 以 `output.session_id` 记在事件上。
+- `subagent_workspace` 随 `continue` 给出：下一个 Task 用 `run_subagent` 启动的子 Agent 在这个目录里工作，而不是在 Session 的 Workspace 里。它必须是 Session 草稿目录内已存在的目录，按真实路径判断，因此 `..` 与符号链接都不能把它带到外面。给出其他目录时，这个 `continue` 连同原因一起记录，但不执行。设置随该 Task 结束而失效。这些子 Agent 的沙盒策略、审批与权限不变，沙盒里作为 Workspace 开放的就是这个目录。Agent 关于该 Session Workspace 的 Memory 照常带上。
+- `wake_after_s` 请 Session 在这么多秒之后再问一次这个钩子，届时 stdin 带 `"wake": true`。它供等待某件事的流程使用，让流程能察觉“什么都不再发生”。只在 Session 空闲时才问：用户消息或后台回报会开启 Task，结束时本来就会咨询全部钩子。回答 `continue` 开启一个 Task；其他回答不开启 Task，也不请求模型，只含 `wake_after_s` 的回答不作记录。等待时长限制在 10 秒到 1 小时之间；连续问满 20 次而期间没有别的事发生，就不再问，直到有消息或后台回报到来。这个请求存放在 Session 的草稿目录里：服务端重启后，再次打开该 Session 时会接着问。
 - 钩子失败（崩溃、打印的不是 JSON，或超时）时，以错误信息为 `reason` 记录，按无意见处理，永远不会拖垮运行。
 
 插件库内置两个钩子包：

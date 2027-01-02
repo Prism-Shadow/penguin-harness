@@ -123,6 +123,7 @@ export function createSubagentTool(
       }
       const thinkingLevel = rawThinkingLevel as ThinkingLevelName | undefined;
       const background = args.run_in_background === true;
+      const workspaceDir = services?.subagentWorkspace?.() ?? undefined;
       const yieldMs = clampYield(
         args.yield_time_ms,
         DEFAULT_SUBAGENT_YIELD_MS,
@@ -149,6 +150,7 @@ export function createSubagentTool(
           ...(modelId !== undefined ? { modelId } : {}),
           ...(provider !== undefined ? { provider } : {}),
           ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
+          ...(workspaceDir !== undefined ? { workspaceDir } : {}),
         });
         // Cancellation can land while the child environment is being assembled.
         if (signal?.aborted || manager.isDisposed) {
