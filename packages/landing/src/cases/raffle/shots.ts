@@ -140,6 +140,35 @@ function star(pen: Pen, x: number, y: number, r: number, colour: string) {
   pen.fill();
 }
 
+/** The red curtain at the back of the stage, and the edge of the stage with its lamps. */
+const scenery = (scale: number): Layer =>
+  layer(scale, { w: 1500, h: 760, depth: 0.55 }, (pen) => {
+    // A curtain: light and dark folds.
+    for (let x = -750; x < 750; x += 46) {
+      const fold = pen.createLinearGradient(x, 0, x + 46, 0);
+      fold.addColorStop(0, "#3d060b");
+      fold.addColorStop(0.35, "#a51c22");
+      fold.addColorStop(0.55, "#8a141b");
+      fold.addColorStop(1, "#33040a");
+      pen.fillStyle = fold;
+      pen.fillRect(x, -380, 47, 560);
+    }
+    const dim = pen.createRadialGradient(0, -30, 120, 0, -30, 640);
+    dim.addColorStop(0, "#0000");
+    dim.addColorStop(1, "#0a0103f2");
+    pen.fillStyle = dim;
+    pen.fillRect(-750, -380, 1500, 760);
+    // The stage, with its edge lit.
+    const floor = pen.createLinearGradient(0, 120, 0, 190);
+    floor.addColorStop(0, "#b56a3a");
+    floor.addColorStop(1, "#4a200f");
+    pen.fillStyle = floor;
+    pen.fillRect(-750, 122, 1500, 60);
+    pen.fillStyle = "#1a0705";
+    pen.fillRect(-750, 176, 1500, 220);
+    for (let x = -720; x < 750; x += 48) glow(pen, x, 178, 16, "#ffcf7d");
+  });
+
 export class Movie {
   readonly long: number;
   /** The best moment for a still picture: the grand prize on stage. */
@@ -183,6 +212,29 @@ export class Movie {
   prepareBest() {
     const n = this.script.credits.length;
     this.layers[n] = this.shots[n]!.make();
+  }
+
+  /** Before anybody has won: the curtain is closed, and a light waits on it. */
+  paintClosed() {
+    const pen = this.canvas.getContext("2d")!;
+    const camera = { x: 0, y: -6, zoom: 1 };
+    this.lay(pen, camera, scenery(this.scale * 0.8));
+    pen.globalCompositeOperation = "lighter";
+    pen.globalAlpha = 0.6;
+    glow(pen, 0, -20, 300, "#ff9c4a");
+    pen.globalAlpha = 1;
+    pen.globalCompositeOperation = "source-over";
+    // Where its two halves meet.
+    const seam = pen.createLinearGradient(-15, 0, 15, 0);
+    seam.addColorStop(0, "#1a020500");
+    seam.addColorStop(0.46, "#1a0205e0");
+    seam.addColorStop(0.5, "#0a0102");
+    seam.addColorStop(0.54, "#1a0205e0");
+    seam.addColorStop(1, "#1a020500");
+    pen.fillStyle = seam;
+    pen.fillRect(-15, -380, 30, 502);
+    this.flat(pen);
+    pen.drawImage(this.lens, 0, 0, this.wide, HIGH);
   }
 
   paint(time: number) {
@@ -704,6 +756,20 @@ export class Movie {
       "#ffb257",
     ]);
     const some = names.slice(0, 3);
+    // Everybody is named: one or two in a line, more of them in several.
+    const each = roomy ? 3 : 2;
+    const rows =
+      names.length < 3
+        ? [names.join(" and ")]
+        : Array.from({ length: Math.ceil(names.length / each) }, (_, n) =>
+            names.slice(n * each, (n + 1) * each).join(",  "),
+          );
+    const size =
+      names.length < 3
+        ? names.length > 1
+          ? 58
+          : 74
+        : Math.min(roomy ? 44 : 32, 110 / rows.length);
     const phones = [-3, 1, 4];
     let heroes: Actor[] = [];
     let crowd: Actor[] = [];
@@ -711,32 +777,7 @@ export class Movie {
       long,
       into: "#000000",
       make: () => [
-        layer(k * 0.8, { w: 1500, h: 760, depth: 0.55 }, (pen) => {
-          // A curtain: light and dark folds.
-          for (let x = -750; x < 750; x += 46) {
-            const fold = pen.createLinearGradient(x, 0, x + 46, 0);
-            fold.addColorStop(0, "#3d060b");
-            fold.addColorStop(0.35, "#a51c22");
-            fold.addColorStop(0.55, "#8a141b");
-            fold.addColorStop(1, "#33040a");
-            pen.fillStyle = fold;
-            pen.fillRect(x, -380, 47, 560);
-          }
-          const dim = pen.createRadialGradient(0, -30, 120, 0, -30, 640);
-          dim.addColorStop(0, "#0000");
-          dim.addColorStop(1, "#0a0103f2");
-          pen.fillStyle = dim;
-          pen.fillRect(-750, -380, 1500, 760);
-          // The stage, with its edge lit.
-          const floor = pen.createLinearGradient(0, 120, 0, 190);
-          floor.addColorStop(0, "#b56a3a");
-          floor.addColorStop(1, "#4a200f");
-          pen.fillStyle = floor;
-          pen.fillRect(-750, 122, 1500, 60);
-          pen.fillStyle = "#1a0705";
-          pen.fillRect(-750, 176, 1500, 220);
-          for (let x = -720; x < 750; x += 48) glow(pen, x, 178, 16, "#ffcf7d");
-        }),
+        scenery(k * 0.8),
         ...(() => {
           const spots = some.length === 1 ? [0] : some.length === 2 ? [-62, 62] : [-110, 0, 110];
           heroes = spots.map((x, i) =>
@@ -851,7 +892,7 @@ export class Movie {
           pen,
           [
             [prize, roomy ? 27 : 24, "#ffdf9f", 600],
-            [names.slice(0, 2).join(" and "), some.length > 1 ? 58 : 74, "#fff8e6", 800],
+            ...rows.map((row): [string, number, string, number] => [row, size, "#fff8e6", 800]),
             [gift, roomy ? 29 : 25, "#ffe9bf", 500],
           ],
           { x: 0, y: -237, align: "center", most: this.wide - (roomy ? 200 : 40) },

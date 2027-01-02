@@ -380,7 +380,7 @@
   width: 13px;
   fill: var(--raffle-gold);
 }
-.raffle-poster:disabled canvas {
+.raffle-poster:disabled canvas[data-closed="false"] {
   opacity: 0.35;
 }
 .raffle-film {

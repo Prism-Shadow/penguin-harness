@@ -7,7 +7,7 @@ look:
 - the guests' names stand on rings round a golden disc, with three prizes below;
 - the large button sets the rings turning, a second press stops them, and the winners' names stand in the disc;
 - the count of that prize goes up, and after a reload the winners are still there;
-- a small picture of the winners' film hangs at the top; it opens the film, which plays to its end and can be closed;
+- a small picture of the winners' film hangs at the top: a closed red curtain that cannot be pressed until somebody is drawn, then the winner on stage; it opens the film, which plays to its end and can be closed;
 ---
 The raffle of a company's holiday party for the big screen: everybody's name on rings round a golden disc, three prizes, and a short film of the winners at the end.
 
@@ -16,7 +16,7 @@ The raffle of a company's holiday party for the big screen: everybody's name on 
 - **Draw**: one press sets the rings going, the next one stops them (they stop by themselves after seven seconds), and whoever was picked comes to rest in the disc. The pick is made with the browser's cryptographic random numbers, never by where a ring happens to stop.
 - **Prizes**: the grand prize for one guest, the second for three, the third for five. Nobody wins twice. A prize that is fully drawn can be drawn again; its winners are in again then.
 - **Guest list**: one name a line, pasted or typed. Saving a new list clears the winners.
-- **Winners' film**: five shots with the winners' names in them, painted live on a canvas as the film runs: snow outside the office, the party, a gift that opens, the grand prize on stage, fireworks from the roof. There is no video file. Its small picture on the big screen changes with the winner.
+- **Winners' film**: five shots with the winners' names in them, painted live on a canvas as the film runs: snow outside the office, the party, a gift that opens, the grand prize on stage, fireworks from the roof. There is no video file. Its small picture on the big screen changes with the winner; before the first draw it shows the closed curtain and cannot be pressed.
 
 All names are invented; the user puts in their own list.
 

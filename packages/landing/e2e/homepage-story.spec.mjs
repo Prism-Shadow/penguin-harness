@@ -610,6 +610,30 @@ test("the winners' film plays to its end, names whoever has won, and closes", as
   await expect(film).toBeHidden();
 });
 
+test("the winners' film waits behind a closed curtain until somebody has won", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await speak(page, "en");
+  await page.goto("/");
+  await page.locator("#cases").getByRole("tab").first().click();
+  const raffle = page.locator("#cases .case-raffle");
+  const film = raffle.getByRole("button", { name: "Winners’ film" });
+  await expect(film).toBeEnabled();
+  await raffle.getByRole("button", { name: "Guest list" }).click();
+  await raffle.getByRole("button", { name: "Start over" }).click();
+  await expect(film).toBeDisabled();
+  // Red cloth, and not an empty box.
+  await expect
+    .poll(() =>
+      film.locator("canvas").evaluate((canvas) => {
+        const { width, height } = canvas;
+        const at = Math.round(width * 0.4);
+        const [red, green] = canvas.getContext("2d").getImageData(at, height * 0.4, 1, 1).data;
+        return red - green;
+      }),
+    )
+    .toBeGreaterThan(30);
+});
+
 test("the cases go on by themselves until the visitor takes hold", async ({ page }) => {
   await page.clock.install();
   await speak(page, "en");

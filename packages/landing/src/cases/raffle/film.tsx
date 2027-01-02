@@ -30,15 +30,15 @@ async function moviesOf(canvas: HTMLCanvasElement, script: Script, most: number)
   return new Movie(canvas, script, FONT);
 }
 
-/** One picture of the film: the winner of the grand prize, on stage. */
+/** One picture of the film: the winner on stage, or the closed curtain while there is none. */
 export function Poster({ won }: { won: Won }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const script = useMemo(() => scriptOf(won), [won]);
   useEffect(() => {
-    if (!script.credits.length) return;
     let gone = false;
     void moviesOf(canvas.current!, script, 2).then((movie) => {
       if (gone) return;
+      if (!script.credits.length) return movie.paintClosed();
       movie.prepareBest();
       movie.paint(movie.best);
     });
@@ -46,7 +46,7 @@ export function Poster({ won }: { won: Won }) {
       gone = true;
     };
   }, [script]);
-  return <canvas ref={canvas} aria-hidden="true" />;
+  return <canvas ref={canvas} data-closed={!script.credits.length} aria-hidden="true" />;
 }
 
 export function Film({
