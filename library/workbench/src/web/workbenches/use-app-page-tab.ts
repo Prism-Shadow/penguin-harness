@@ -102,8 +102,13 @@ export function useAppPageTab({
     void load();
     const onUpdated = (e: Event) => {
       const d = (e as CustomEvent<WorkbenchUpdatedDetail>).detail;
-      if (d.projectId === projectId && d.agentId === agentId && (d.machineId ?? null) === machineId)
+      if (
+        d.projectId === projectId &&
+        (!d.agentId || d.agentId === agentId) &&
+        (d.allMachines || (d.machineId ?? null) === machineId)
+      ) {
         void load();
+      }
     };
     window.addEventListener(WORKBENCH_UPDATED_EVENT, onUpdated);
     const conn = ownEvents
@@ -111,6 +116,10 @@ export function useAppPageTab({
           {
             onRecord: () => undefined,
             onServerEvent: (ev) => {
+              if (ev.type === "resync_required") {
+                void load();
+                return;
+              }
               if (ev.type !== "workbench_updated" && ev.type !== "workbench_removed") return;
               if (ev.projectId === projectId && ev.agentId === agentId) void load();
             },

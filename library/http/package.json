@@ -185,10 +185,11 @@
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-principal": "workspace:*",
     "@prismshadow/penguin-library-sys": "workspace:*",
-    "hono": "4.13.24",
+    "etag": "^2.0.0",
     "fflate": "^0.8.3",
-    "@hono/node-server": "^2.1.11",
-    "mime-types": "^2.1.35"
+    "hono": "4.13.24",
+    "@remix-run/headers": "^1.1.2",
+    "@remix-run/response": "^1.0.5"
   },
   "devDependencies": {
     "@prismshadow/penguin-library-toolchain": "workspace:*",
@@ -196,8 +197,7 @@
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12",
-    "ws": "^8.23.1",
-    "@types/mime-types": "^2.1.4"
+    "ws": "^8.23.1"
   },
   "engines": {
     "node": ">=24"

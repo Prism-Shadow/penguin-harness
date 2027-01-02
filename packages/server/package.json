@@ -125,7 +125,6 @@
     "fflate": "^0.8.3",
     "fs-native-extensions": "1.6.0",
     "hono": "4.13.24",
-    "mime-types": "^2.1.35",
     "mdast-util-gfm-footnote": "^2.1.0",
     "mdast-util-gfm-strikethrough": "^2.0.0",
     "mdast-util-gfm-table": "^2.0.0",

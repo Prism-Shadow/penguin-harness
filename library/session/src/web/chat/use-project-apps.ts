@@ -76,7 +76,11 @@ export function useProjectApps(projectId: string | null, machineId: string | nul
     let timer: ReturnType<typeof setTimeout> | null = null;
     const news = (event: Event) => {
       const detail = (event as CustomEvent<WorkbenchUpdatedDetail>).detail;
-      if (detail?.projectId !== projectId || (detail.machineId ?? null) !== machineId) return;
+      if (
+        detail?.projectId !== projectId ||
+        (!detail.allMachines && (detail.machineId ?? null) !== machineId)
+      )
+        return;
       if (timer !== null) clearTimeout(timer);
       timer = setTimeout(() => {
         timer = null;

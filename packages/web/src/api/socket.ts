@@ -921,13 +921,23 @@ export class ApiSocket {
     const pending = this.#calls.get(id);
     if (pending === undefined) return;
     if ("chunk" in frame && typeof frame.chunk === "string") {
-      const state =
-        pending.chunked ??
-        (pending.chunked = {
-          status: (frame.status as number | undefined) ?? 200,
-          headers: (frame.headers as Record<string, string> | undefined) ?? {},
+      let state = pending.chunked;
+      if (state === undefined) {
+        if (typeof frame.status !== "number") {
+          this.#calls.delete(id);
+          clearTimeout(pending.deadline);
+          pending.reject(new Error("malformed_chunk_frame"));
+          return;
+        }
+        state = pending.chunked = {
+          status: frame.status,
+          headers:
+            frame.headers && typeof frame.headers === "object"
+              ? (frame.headers as Record<string, string>)
+              : {},
           parts: [],
-        });
+        };
+      }
       state.parts.push(frame.chunk);
       if (frame.done !== true) {
         pending.refreshDeadline();
@@ -935,19 +945,25 @@ export class ApiSocket {
       }
       this.#calls.delete(id);
       clearTimeout(pending.deadline);
-      const raw = state.parts.join("");
-      const contentType = state.headers["content-type"] ?? "";
       let body: unknown = null;
-      if (raw !== "") {
-        if (contentType.includes("json")) {
-          try {
-            body = JSON.parse(raw);
-          } catch {
+      try {
+        const raw = state.parts.join("");
+        const rawType = state.headers["content-type"];
+        const contentType = typeof rawType === "string" ? rawType : "";
+        if (raw !== "") {
+          if (contentType.includes("json")) {
+            try {
+              body = JSON.parse(raw);
+            } catch {
+              body = raw;
+            }
+          } else {
             body = raw;
           }
-        } else {
-          body = raw;
         }
+      } catch (err) {
+        pending.reject(err instanceof Error ? err : new Error(String(err)));
+        return;
       }
       pending.resolve({ status: state.status, headers: state.headers, body });
       return;

@@ -718,7 +718,6 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
       { bytes: Buffer.from(file.body), name: rel },
       {
         revalidate: true,
-        etag: file.etag,
         headers: { "Cache-Control": "no-cache" },
       },
     );
@@ -738,13 +737,12 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const name = c.req.param("file");
     if (!isPageSdkName(name) || !(await deps.workbenches.exists(projectId, agentId, id)))
       throw new HttpError(404, "not_found", "No such workbench, or no such file in its sdk/.");
-    const { body, etag } = await pageSdkFile(name);
+    const { body } = await pageSdkFile(name);
     return serveFile(
       c,
       { bytes: Buffer.from(body), name },
       {
         revalidate: true,
-        etag,
         headers: { "Cache-Control": "no-cache" },
       },
     );

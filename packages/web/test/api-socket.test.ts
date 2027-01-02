@@ -1278,4 +1278,12 @@ describe("per-stream heartbeat", () => {
     ).toBe(false);
     warn.mockRestore();
   });
+
+  it("rejects malformed chunked responses instead of hanging", async () => {
+    await openViaReady();
+    const malformed = socket.call("GET", "/api/malformed-chunk");
+    const badId = (last().frames().at(-1) as { id: number }).id;
+    last().receive({ id: badId, chunk: "partial" });
+    await expect(malformed).rejects.toThrow("malformed_chunk_frame");
+  });
 });

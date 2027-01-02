@@ -68,7 +68,7 @@ import { legacyOwnOrigin } from "./hmr/legacy-browser.js";
 import { lookupHttpSurface } from "./hmr/upgrade-seam.js";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { WEB_APP_CSP } from "@prismshadow/penguin-library-http/page-csp";
-import { bufferEtag, serveFile } from "@prismshadow/penguin-library-http/static-files";
+import { serveFile } from "@prismshadow/penguin-library-http/static-files";
 import { AMSP_PREFIX, amspAllowOrigin } from "./amsp/cors.js";
 import { mintApiToken, storeApiToken } from "@prismshadow/penguin-library-auth/api-token";
 import type { Identity } from "@prismshadow/penguin-library-terminal/identity";
@@ -640,7 +640,6 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
     if (assetFile === null) return c.json(errorBody("not_found", "Resource does not exist."), 404);
     return serveFile(c, assetFile, {
       revalidate: true,
-      etag: `"${parsed.hash}:${parsed.relPath}"`,
       headers: {
         "Cache-Control": "public, max-age=31536000, immutable",
         Vary: "Accept-Encoding",
@@ -671,15 +670,7 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
       const raw = "bytes" in resolved ? resolved.bytes : await fsp.readFile(resolved.path);
       const html = withWorkbenchManifestLink(raw, reqPath, machine);
       if (html !== raw) {
-        return serveFile(
-          c,
-          { bytes: html, name: "index.html" },
-          {
-            revalidate: true,
-            ...("path" in resolved ? { etag: `W/${bufferEtag(html)}` } : {}),
-            headers,
-          },
-        );
+        return serveFile(c, { bytes: html, name: "index.html" }, { revalidate: true, headers });
       }
     }
     return serveFile(
