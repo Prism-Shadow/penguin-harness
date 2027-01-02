@@ -54,7 +54,8 @@ export function resolveApprovalMode(
 
 /**
  * Build the `approve` callback for a given permission mode. `toolPermission` looks up a tool's
- * permission level; `interactivePrompt` is the actual Q&A used when deferring to a human (run
+ * permission level when the call's context doesn't say it (a subagent's call does, from its own
+ * toolset); `interactivePrompt` is the actual Q&A used when deferring to a human (run
  * uses a one-off prompt, chat uses a persistent readline). Rendering the approval result is not
  * done here — `context_engine` emits the decision as an `approval_decision` event, rendered by
  * the frontend (see render.ts).
@@ -65,7 +66,7 @@ export function makeApprove(args: {
   interactivePrompt: ApproveFn;
 }): ApproveFn {
   const { mode, toolPermission, interactivePrompt } = args;
-  return async (toolCall) => {
+  return async (toolCall, context) => {
     const name = toolCall.payload.name;
     switch (mode) {
       case "allow-all":
@@ -74,7 +75,7 @@ export function makeApprove(args: {
         return "deny";
       case "read-only":
         // Auto-approve read-only tools; defer read-write/unknown tools to a human.
-        if (toolPermission(name) === "r") return "allow";
+        if ((context?.permission ?? toolPermission(name)) === "r") return "allow";
         return interactivePrompt(toolCall);
       case "always-ask":
       default:

@@ -60,7 +60,7 @@ import {
   failureOf,
 } from "@prismshadow/penguin-web/internal";
 import { McpServerMarks } from "@prismshadow/penguin-web/internal-hub";
-import { permissionOf, transportOf } from "./mcp-servers-form";
+import { exposureOf, permissionOf, transportOf } from "./mcp-servers-form";
 import { McpServerDialog } from "./mcp-server-dialog";
 import type { Failure } from "@prismshadow/penguin-ui";
 
@@ -306,6 +306,15 @@ export function McpServersSection({
                       </span>
                     )}
                   </span>
+                  {exposureOf(entry) === "on-demand" && (
+                    <span
+                      data-tooltip={S.agent.mcpExposureOnDemandDescription}
+                      data-tooltip-content="text"
+                      className="block w-fit font-sans text-fg-subtle"
+                    >
+                      {S.agent.mcpExposureOnDemand}
+                    </span>
+                  )}
                 </TableCell>
                 <TableCell className="font-mono text-xs text-gray-500 dark:text-gray-400">
                   {transportOf(entry)}

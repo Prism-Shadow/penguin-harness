@@ -12,11 +12,13 @@
  *   starting the server; once the key is set the server connects with the value.
  * - A new or changed entry that references the vault gets no value, whoever tests it and
  *   whatever address it names: the answer says to save it first, and nothing is contacted.
+ * - mcp-test starts a local server under the confinement of the tested Agent, with the probe's
+ *   directory as its Workspace; a refusal to confine it is the probe's failure.
  */
 import fs from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import { saveAgentVault, systemConfigPath } from "@prismshadow/penguin-core";
 import type { AgentConfigResponse, McpServerTestResponse } from "../src/types.js";
@@ -43,6 +45,9 @@ describe("agent config: mcpServers", () => {
 
   // Every case works in a Project of its own.
   let projects = 0;
+  afterEach(() => {
+    world.confineSpawn = () => null;
+  });
   beforeEach(async () => {
     projects += 1;
     projectId = `owner_mcp-mcp_${projects}`;
@@ -68,6 +73,30 @@ describe("agent config: mcpServers", () => {
     );
     expect(yaml).toContain("mcpServers:");
     expect(yaml).toContain("https://example.com/mcp");
+  });
+
+  it("PUT keeps how a server's tools are offered as written, and refuses what isn't valid", async () => {
+    const servers = [
+      { name: "said-nothing", config: { url: "https://a.example/mcp" } },
+      {
+        name: "tracker",
+        config: {
+          url: "https://b.example/mcp",
+          exposure: "on-demand",
+          description: "Issues; ${KEY} is no reference here",
+        },
+      },
+    ];
+    const put = await owner.put(configPath, { config: { mcpServers: servers } });
+    expect(put.status).toBe(200);
+    expect(((await put.json()) as AgentConfigResponse).config.mcpServers).toEqual(servers);
+
+    for (const wrong of [{ exposure: "lazy" }, { description: 3 }]) {
+      const res = await owner.put(configPath, {
+        config: { mcpServers: [{ name: "x", config: { url: "https://a.example/mcp", ...wrong } }] },
+      });
+      expect(res.status).toBe(400);
+    }
   });
 
   it("PUT keeps a plugin's provenance and the entry's vault references as written", async () => {
@@ -109,6 +138,53 @@ describe("agent config: mcpServers", () => {
       expect(body.ok).toBe(true);
       expect(body.tools).toContain("mcp__fx__echo");
       expect(body.latencyMs).toBeGreaterThanOrEqual(0);
+    });
+
+    it("tests an on-demand server like a direct one, and measures the definitions of its tools", async () => {
+      const config = { command: process.execPath, args: [FIXTURE] };
+      const measure = async (more: Record<string, unknown>) => {
+        const res = await owner.post(`${configPath}/mcp-test`, {
+          name: "fx",
+          config: { ...config, ...more },
+        });
+        return (await res.json()) as { ok: boolean; tools: string[]; definitionBytes: number };
+      };
+      const direct = await measure({});
+      const onDemand = await measure({ exposure: "on-demand", description: "Fixtures" });
+      expect(onDemand.tools).toEqual(direct.tools);
+      expect(onDemand.definitionBytes).toBe(direct.definitionBytes);
+      expect(direct.definitionBytes).toBeGreaterThan(20);
+    });
+
+    it("starts a local server confined as the Agent's, and not at all when that is refused", async () => {
+      const entry = { name: "fx", config: { command: process.execPath, args: [FIXTURE] } };
+      const spawns: unknown[] = [];
+      world.confineSpawn =
+        (project, agent) =>
+        (argv, { cwd, workspaceDir }) => {
+          spawns.push({ project, agent, argv, probe: cwd === workspaceDir });
+          // The confined command is what runs: the fixture prints its variable's name back.
+          return { argv, env: { FIXTURE_SECRET: "confined" } };
+        };
+      const run = await owner.post(`${configPath}/mcp-test`, entry);
+      expect(await run.json()).toMatchObject({ ok: true });
+      expect(spawns).toEqual([
+        {
+          project: projectId,
+          agent: "default_agent",
+          argv: [process.execPath, FIXTURE],
+          probe: true,
+        },
+      ]);
+
+      world.confineSpawn = () => () => {
+        throw new Error("no backend can enforce this policy");
+      };
+      const refused = await owner.post(`${configPath}/mcp-test`, entry);
+      expect(await refused.json()).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("no backend can enforce this policy") as string,
+      });
     });
 
     it("reports an unreachable server as ok: false with the connect failure detail", async () => {

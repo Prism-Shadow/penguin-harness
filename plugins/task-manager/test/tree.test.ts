@@ -647,6 +647,36 @@ describe("taskRoutes actions (kill session & signal process)", () => {
     expect((await postSignal("s-forbidden", "proc-run", "SIGTERM")).status).toBe(404);
   });
 
+  it("names the server and tool of an MCP call that waits for its approval", async () => {
+    const app = taskRoutes(
+      makeDeps({
+        projectsOf: async () => [{ projectId: "demo", name: "Demo", ownerUserId: "u-1" }],
+        agentsOf: async () => [{ agentId: "docs", name: "Docs" }],
+        sessionsOf: async () => [session("s-1", "user")],
+        pendingOf: () => [
+          {
+            toolCall: {
+              type: "model_msg",
+              timestamp: AT.toISOString(),
+              payload: {
+                type: "tool_call",
+                role: "assistant",
+                tool_call_id: "tc-mcp",
+                name: "mcp_call",
+                arguments: '{"server":"github","tool":"create_issue","arguments":{"path":"x"}}',
+              },
+            },
+          },
+        ],
+      }),
+    );
+    const { users } = (await (await app.request("/")).json()) as TaskTreeResponse;
+    expect(users[0]!.sessions[0]!.processes[0]).toMatchObject({
+      name: "mcp_call",
+      detail: "github / create_issue",
+    });
+  });
+
   it("propagates subagentSessionId on GET / and attributes child pending approvals only to the child session", async () => {
     const app = taskRoutes(
       makeDeps({

@@ -144,7 +144,12 @@ export class ApprovalRegistry implements Approvals {
  */
 export function makeApprove(args: {
   getMode: () => ApprovalMode;
-  /** A tool's permission level, from the running context's toolset (core Session.toolPermission): strict-tier — a permission edit applies when the next context opens. */
+  /**
+   * A tool's permission level, from the running context's toolset (core Session.toolPermission):
+   * strict-tier — a permission edit applies when the next context opens. Asked only when the
+   * call's context has none: a subagent's call says its own, and this Session may have another
+   * tool under the same name.
+   */
   toolPermission: (name: string) => "r" | "rw" | undefined;
   registry: Approvals;
   publishRequest: (pending: PendingApproval) => void;
@@ -188,7 +193,7 @@ export function makeApprove(args: {
         return "deny";
       case "read-only":
         // Auto-approve read-only tools; route read-write/unknown tools to manual approval (matches CLI semantics).
-        if (toolPermission(toolCall.payload.name) === "r") return "allow";
+        if ((context?.permission ?? toolPermission(toolCall.payload.name)) === "r") return "allow";
         return manual(toolCall);
       case "always-ask":
       default:

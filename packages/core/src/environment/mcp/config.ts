@@ -18,6 +18,11 @@
  * `permission` sets the approval level PenguinHarness applies to every tool of the server —
  * `"auto"` (the default) trusts each tool's own `readOnlyHint`, `"r"` or `"rw"` overrides it.
  *
+ * `exposure` says how the model reaches the server's tools: `"direct"` (the default) puts every
+ * tool with its schema in the model's tool list, `"on-demand"` leaves them out and reaches them
+ * through `mcp_search` and `mcp_call` (gateway.ts). `description` is the operator's one line about
+ * an on-demand server, the only thing the model is told about it up front.
+ *
  * Values the entry must not hold in plain text — a token in a header, a key in `env` — are
  * written as `${KEY}` references to the Agent's vault and substituted when the server
  * connects: the YAML, the config API and the Trace only ever carry the reference. A server
@@ -45,6 +50,9 @@ export type MCPServerPermissionMode = "auto" | ToolPermission;
 
 /** Permission mode of an entry that does not set one. */
 export const DEFAULT_MCP_PERMISSION: MCPServerPermissionMode = "auto";
+
+/** How the model reaches a server's tools, see the module comment. */
+export type MCPServerExposure = "direct" | "on-demand";
 
 /** Typed transport description resolved from one `mcpServers` entry. */
 export type ResolvedMCPTransport =
@@ -76,6 +84,10 @@ export interface ResolvedMCPServer {
    * the permission its own `readOnlyHint` annotation implies.
    */
   permission?: ToolPermission;
+  /** Unset means `"direct"`, in every version and every file. */
+  exposure?: MCPServerExposure;
+  /** The operator's one line about the server. */
+  description?: string;
   /**
    * The vault keys whose values were filled into this server's fields (names only). A failure
    * the server answers with can repeat what it was sent — a request line, a header, its own
@@ -93,7 +105,7 @@ export type MCPServerSkip =
   { reason: "needs_setup"; keys: string[] } | { reason: "sign_in_required" };
 
 /** A valid entry that cannot connect yet: reported per server at every connect phase, never contacted. */
-export interface SkippedMCPServer {
+export interface SkippedMCPServer extends Pick<ResolvedMCPServer, "exposure" | "description"> {
   name: string;
   transport: ResolvedMCPTransport["kind"];
   skip: MCPServerSkip;
@@ -133,10 +145,29 @@ export function mapConfigStrings(value: unknown, fn: (text: string) => string): 
   return value;
 }
 
-/** Every distinct `${KEY}` referenced by any string value of `config`, in first-seen order (`${PLUGIN_ROOT}` excluded). */
+/**
+ * Fields that say something about the server and are never sent to it. What they hold is meant
+ * as written: a `${KEY}` in them neither needs the key nor reveals its value.
+ */
+const LITERAL_FIELDS = ["exposure", "description"];
+
+/** {@link mapConfigStrings} for the fields of an entry that take vault references. */
+function mapReferences(
+  config: Record<string, unknown>,
+  fn: (text: string) => string,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(config).map(([key, value]) => [
+      key,
+      LITERAL_FIELDS.includes(key) ? value : mapConfigStrings(value, fn),
+    ]),
+  );
+}
+
+/** Every distinct `${KEY}` referenced by any string value of `config`, in first-seen order (`${PLUGIN_ROOT}` and the literal fields excluded). */
 export function collectVaultRefs(config: Record<string, unknown>): string[] {
   const keys: string[] = [];
-  mapConfigStrings(config, (text) => {
+  mapReferences(config, (text) => {
     for (const match of text.matchAll(VAULT_REF_PATTERN)) {
       const key = match[1]!;
       if (key !== PLUGIN_ROOT_KEY && !keys.includes(key)) keys.push(key);
@@ -161,11 +192,11 @@ export function substituteVaultRefs(
   const missing = refs.filter((key) => !Object.hasOwn(vault, key));
   if (missing.length > 0) return { missing };
   return {
-    config: mapConfigStrings(config, (text) =>
+    config: mapReferences(config, (text) =>
       text.replace(VAULT_REF_PATTERN, (whole, key: string) =>
         key === PLUGIN_ROOT_KEY ? whole : vault[key]!,
       ),
-    ) as Record<string, unknown>,
+    ),
   };
 }
 
@@ -185,8 +216,12 @@ export function readsVaultReferences(_entry: MCPServerConfig): boolean {
  */
 export function needsSignIn(config: Record<string, unknown>): boolean {
   if (config["oauth"] === undefined) return false;
-  const headers = config["headers"];
-  return !(
+  return !sendsAuthorization(config["headers"]);
+}
+
+/** Whether an entry's `headers` hold an `Authorization`: it then has a credential of its own. */
+export function sendsAuthorization(headers: unknown): boolean {
+  return (
     isRecord(headers) && Object.keys(headers).some((key) => key.toLowerCase() === "authorization")
   );
 }
@@ -247,6 +282,16 @@ function readPermission(value: unknown): ToolPermission | undefined | null {
   if (mode === "auto") return undefined;
   if (mode === "r" || mode === "rw") return mode;
   return null;
+}
+
+/** `text` without line breaks and other control characters. */
+export function oneLine(text: string): string {
+  return text.replace(/[\s\p{Cc}]+/gu, " ").trim();
+}
+
+/** Whether the model reaches this server through `mcp_search` and `mcp_call`. */
+export function isOnDemand(server: Pick<ResolvedMCPServer, "exposure">): boolean {
+  return server.exposure === "on-demand";
 }
 
 /**
@@ -346,6 +391,15 @@ export function resolveMCPServer(entry: MCPServerConfig): ResolvedMCPServer {
   if (permission === null) {
     throw new Error(`"permission" must be "auto", "r" or "rw"`);
   }
+  const { exposure, description } = config;
+  if (exposure !== undefined && exposure !== "direct" && exposure !== "on-demand") {
+    throw new Error(`"exposure" must be "direct" or "on-demand"`);
+  }
+  if (description !== undefined && typeof description !== "string") {
+    throw new Error(`"description" must be a string`);
+  }
+  // Whatever was typed becomes one line of a list the model reads.
+  const line = oneLine(description ?? "");
 
   return {
     name,
@@ -354,6 +408,8 @@ export function resolveMCPServer(entry: MCPServerConfig): ResolvedMCPServer {
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     ...(maxOutputLength !== undefined ? { maxOutputLength } : {}),
     ...(permission !== undefined ? { permission } : {}),
+    ...(exposure !== undefined ? { exposure } : {}),
+    ...(line ? { description: line } : {}),
   };
 }
 
@@ -384,28 +440,29 @@ export function resolveMCPServers(
       );
       continue;
     }
-    const { name } = resolved;
+    const { name, exposure, description } = resolved;
     if (seen.has(name)) {
       warnings.push(`MCP server "${name}" skipped: duplicate server name`);
       continue;
     }
     seen.add(name);
-    const transport = resolved.transport.kind;
+    const facts = {
+      name,
+      transport: resolved.transport.kind,
+      ...(exposure !== undefined ? { exposure } : {}),
+      ...(description !== undefined ? { description } : {}),
+    };
     let config = entry.config;
     if (readsVaultReferences(entry)) {
       const substituted = substituteVaultRefs(entry.config, vault);
       if ("missing" in substituted) {
-        skipped.push({
-          name,
-          transport,
-          skip: { reason: "needs_setup", keys: substituted.missing },
-        });
+        skipped.push({ ...facts, skip: { reason: "needs_setup", keys: substituted.missing } });
         continue;
       }
       config = substituted.config;
     }
     if (needsSignIn(config)) {
-      skipped.push({ name, transport, skip: { reason: "sign_in_required" } });
+      skipped.push({ ...facts, skip: { reason: "sign_in_required" } });
       continue;
     }
     if (config !== entry.config) {

@@ -19,7 +19,7 @@ import {
   loadAgentVault,
   resolveMCPServer,
 } from "@prismshadow/penguin-core";
-import type { MCPServerConfig } from "@prismshadow/penguin-core";
+import type { MCPServerConfig, SpawnConfiner } from "@prismshadow/penguin-core";
 import type {
   AgentConfigResponse,
   AgentConfigUpdateRequest,
@@ -45,6 +45,11 @@ export interface AgentConfigRouteDeps {
   access: Access;
   /** The data root, for the Agent's vault the mcp-test probe fills an entry's references from. */
   config: Pick<Config, "root">;
+  /**
+   * What a new Session of the Agent is confined by; the mcp-test probe starts a local server
+   * under the same. Null = nothing confines it.
+   */
+  confineSpawn: (projectId: string, agentId: string) => SpawnConfiner | null;
 }
 
 /** Ceiling on a single mcp-test probe's connect budget (an entry may configure minutes). */
@@ -161,6 +166,9 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
     if (resolved.connectTimeoutMs > MCP_TEST_TIMEOUT_CAP_MS) {
       entry.config = { ...entry.config, connectTimeoutMs: MCP_TEST_TIMEOUT_CAP_MS };
     }
+    // An on-demand server is tested as a direct one: that is what lists its tools, and what
+    // measures the room they would take in every request.
+    entry.config = { ...entry.config, exposure: "direct" };
     const warnings: string[] = [];
     // A fresh empty directory stands in for the Session Workspace (a new session's
     // temporary workspace is exactly that), so a stdio server that resolves relative
@@ -168,6 +176,7 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
     const workspaceDir = await mkdtemp(join(tmpdir(), "penguin-mcp-test-"));
     const provider = new McpToolProvider([entry], {
       workspaceDir,
+      confineSpawn: () => deps.confineSpawn(projectId, agentId),
       // Only a saved entry is given the vault (see above); any other reaches here without a
       // reference, so an empty vault changes nothing for it.
       vault: asSaved ? await loadAgentVault(deps.config.root, projectId, agentId) : {},
@@ -194,6 +203,11 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
         ok: true,
         tools: tools.map((t) => t.name),
         latencyMs,
+        definitionBytes: Buffer.byteLength(
+          JSON.stringify(
+            tools.map(({ name, description, parameters }) => ({ name, description, parameters })),
+          ),
+        ),
       } satisfies McpServerTestResponse);
     } finally {
       await provider.close();

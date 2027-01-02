@@ -567,6 +567,18 @@ export interface EnvironmentInterface {
   executeTool(request: ToolExecutionRequest): AsyncGenerator<AmspRecord>;
   /** Looks up a tool's permission level (for frontend permission-mode decisions); returns undefined for unknown tools. */
   toolPermission(name: string): ToolPermission | undefined;
+  /**
+   * The permission level of one call as the approval is told it (see {@link ApprovalContext}):
+   * for an `mcp_call`, what the connected server says about the tool it names, `"rw"` when there
+   * is none. Optional: without it the Session goes by `toolPermission`.
+   */
+  callPermission?(call: ToolCallPayload): ToolPermission | Promise<ToolPermission>;
+  /**
+   * The call as the pre-tool-use hooks judge it: an `mcp_call` under the name
+   * (`mcp__<server>__<tool>`) and the arguments of the tool it runs, so a hook that knows the
+   * tool knows it either way; any other call as it is. Optional, like `callPermission`.
+   */
+  judgedCall?(call: ToolCallPayload): Pick<ToolCallPayload, "name" | "arguments">;
   /** Background command processes this environment currently owns (host UI process list). Optional — standalone embedders may not track any. */
   listBackgroundCommands?(): BackgroundCommandInfo[];
   /** Kills one background command process by id (whole process group); false when the id is unknown. Optional, like listBackgroundCommands. */

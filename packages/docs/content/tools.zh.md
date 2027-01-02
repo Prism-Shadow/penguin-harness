@@ -404,7 +404,7 @@ tools:
 
 `tools.mcpServers` 的每一项都是 `{ name, config }`，插件安装的条目另带 `plugin`（见[技能与插件](/skills#插件中的-mcp-server)）。`name` 会成为工具名的前缀：必须以字母或数字开头，且只能包含字母、数字、`_` 和 `-`；名称重复的条目直接跳过。`config` 描述传输方式，支持三种：
 
-- `stdio`：本地进程（`command` / `args` / `env` / `cwd`）。进程环境变量由 SDK 的安全继承默认值和条目的 `env` 合并而成，`env` 优先。与命令子进程不同，MCP Server 进程**不会**拿到 Agent 的整个 Vault：Server 需要的任何变量都要列在条目的 `env` 里，其中的机密写成 [Vault 引用](#vault-引用)。`cwd` 默认为当前 Session 的 Workspace。该进程与命令一样在 Session 的[沙盒](/settings#沙盒)下启动：同一个 confiner 改写它的 argv，没有后端能实施的策略会让该 Server 连接失败，而不是脱离封禁启动。
+- `stdio`：本地进程（`command` / `args` / `env` / `cwd`）。进程环境变量由 SDK 的安全继承默认值和条目的 `env` 合并而成，`env` 优先。与命令子进程不同，MCP Server 进程**不会**拿到 Agent 的整个 Vault：Server 需要的任何变量都要列在条目的 `env` 里，其中的机密写成 [Vault 引用](#vault-引用)。`cwd` 默认为当前 Session 的 Workspace。该进程与命令一样在 Session 的[沙盒](/settings#沙盒)下启动：同一个 confiner 改写它的 argv，没有后端能实施的策略会让该 Server 连接失败，而不是脱离封禁启动。在 Agent 设置里测试连接时，进程同样在当前的沙盒设置下启动。
 - `http`：Streamable HTTP，当前规范的远程传输方式（`url` / `headers`）。
 - `sse`：旧式 HTTP+SSE 传输方式，为尚未迁移的 Server 保留（`url` / `headers`）。
 
@@ -418,6 +418,8 @@ tools:
 | `timeoutMs` | 这个 Server 每个工具的执行超时；未设置时使用 Environment 默认值 |
 | `maxOutputLength` | 这个 Server 每个工具的输出上限；未设置时使用 Environment 默认值 |
 | `permission` | `auto` / `r` / `rw`，默认 `auto`；见[权限映射](#权限映射) |
+| `exposure` | `direct` / `on-demand`，默认 `direct`；见[按需 Server](#按需-server) |
+| `description` | 一句话说明 Server 的用途；只有按需 Server 的说明会给模型看 |
 
 这里的 `connectTimeoutMs`、`timeoutMs` 和 `maxOutputLength` 必须是正数，取值小于等于 0 的条目无效。`headers` 会附加到发往这个 Server 的每一个 HTTP 请求上，SSE 流也不例外，因此可以携带 `Authorization` 这类认证头。
 
@@ -434,7 +436,33 @@ tools:
         url: https://mcp.linear.app/mcp
         headers: { Authorization: "Bearer ${LINEAR_API_KEY}" }   # read from the agent's Vault
         permission: r        # auto (default) | r | rw
+    - name: github
+      config:
+        url: https://api.githubcopilot.com/mcp/
+        headers: { Authorization: "Bearer ${GITHUB_TOKEN}" }
+        exposure: on-demand  # direct (default) | on-demand
+        description: GitHub issues, pull requests and code search
 ```
+
+### 按需 Server
+
+直接提供的 Server 会把每个工具的定义放进每一次请求，工具一多，还没开始做事就占掉大量上下文。设为 `exposure: on-demand` 后，无论有多少个这样的 Server，模型只多出两个工具：
+
+- `mcp_search {query?, server?, limit?}` 查找工具，返回说明和参数 schema。只给 `server`、不给 `query` 时，列出该 Server 的工具。
+- `mcp_call {server, tool, arguments}` 运行其中一个工具。
+
+模型通过名称和 `description` 认识按需 Server，它们写在 `mcp_search` 的工具说明里。请在这里写清 Server 擅长什么，模型据此决定是否搜索。说明过长（一行超过 250 个字符）或 Server 很多时会被缩短。
+
+与直接提供的 Server 相比，有这些不同：
+
+- **连接。** 任何上下文都不会等待按需 Server。它在一个 Session 中第一次被搜索或调用时连接，此后保持连接；中途断开的，下一次搜索或调用会重新连接。搜索全部 Server 时，每个最多等 10 秒，并写明哪些没有答复；指定了 `server` 的搜索则按该 Server 的 `connectTimeoutMs` 等待。
+- **工具列表。** 两个工具的定义只取决于配置。Server 连接、断开或工具有变时，它们都保持不变，提供商的提示词缓存因此一直有效。
+- **审批与钩子。** 调用按它指名的工具判断：看该 Server 的 `permission` 和该工具的标注。`mcp_search` 为 `r`。`mcp_call` 会在审批之前连接 Server，因为只有实时列表能说明工具会做什么。钩子看到的名称是 `mcp__<server>__<tool>`，参数是该工具自己的参数，与直接提供的 Server 相同。
+- **限制。** Server 的 `timeoutMs` 和 `maxOutputLength` 对它的调用生效。
+
+调用的参数由 Server 检查，它返回的错误会交给模型，与直接提供的 Server 相同。搜索结果在放得下时给出完整的 schema，其余匹配只列名称；用工具名搜索可以看到它的 schema。
+
+没有写 `exposure` 的条目就是直接提供。重新安装插件时，它的条目会保留 Agent 上的 `exposure`；其余内容以插件为准。
 
 ### Vault 引用
 
@@ -454,9 +482,12 @@ tools:
 
 - 连接是**惰性**的。创建 Session 立即返回；第一次 `run()` 会并行连接所有 Server，并一次性完成工具发现。
 - 这段等待以一对 `mcp_connect_begin` / `mcp_connect_end` 事件流式发出：前端据此显示「连接中」状态，结束事件携带总体状态和每个 Server 的结果。完整的工具定义随后以 `tool_list_ready` 事件发出（见 [AMSP 记录](/amsp-records)）。在 Trace 中，这三个事件都落在这次运行的输入之后，属于新的一轮。
-- 连接期间中断会**取消**这次尝试，下一次 `run()` 会重新连接。
-- 发现的工具是模型上下文的一份快照：`tools/list_changed` 通知一律忽略。压缩开启下一个上下文时，配置条目未变的 Server 保留现有连接和工具，条目引用的 Vault 值也算条目的一部分；已移除或已变更的 Server 会断开连接，新增、变更或此前连接失败的 Server 会重新连接。连接事件对只在有 Server 需要连接时才出现，而 `tool_list_ready` 总是会发出（见[上下文压缩](/agent-loop)）。
-- Server 连不上或条目无效时，只会在 stderr 上输出一条警告并跳过。**Session 绝不会因此阻塞。** 按「待设置」或「需登录」跳过的 Server 从不会被连接，它的连接结果是一次失败，错误码为 `mcp_needs_setup` 或 `mcp_sign_in_required`。
+- 连接期间中断会结束等待，下一次 `run()` 会连接尚未连上的 Server。正在建立的连接会在各自的 `connectTimeoutMs` 内继续，由下一次运行接手。
+- 通过 Streamable HTTP 连接时，先询问 Server 是否支持 2026-07-28 版协议，不支持再用 `initialize` 握手。本地 Server 和 `transport: sse` 的 Server 必须支持这个握手。
+- 发现的工具是模型上下文的一份快照。Server 通知工具列表有变（`tools/list_changed`）时，当前上下文不受影响，下一个上下文采用新列表。
+- 压缩开启下一个上下文时，连接方式未变的 Server 保留现有连接。是否改变只看传输字段和它们引用的 Vault 值：修改 `permission`、`timeoutMs`、`maxOutputLength` 或描述会直接生效，不会重启 Server。已移除或连接方式改变的 Server 会断开，所有没有连接的 Server 都会连接。连接事件对只在有 Server 需要连接时才出现，而 `tool_list_ready` 总是会发出（见[上下文压缩](/agent-loop)）。
+- Server 中途断开（进程退出，或不再认得这个会话）后，会在下一次调用它的工具时或下一个上下文重新连接。断开时正在执行的调用会失败，并且**不会重新发送**，因为它可能已经生效。HTTP 回答在给出结果之前中断时，调用要等到 `timeoutMs` 才失败。只有 Server 的回答表明调用没有执行时（例如会话已过期）才会再发一次。
+- Server 连不上或条目无效时，只会在 stderr 上输出一条警告并跳过。**Session 绝不会因此阻塞。** 按「待设置」或「需登录」跳过的 Server 从不会被连接，它的连接结果是一次失败，错误码为 `mcp_needs_setup` 或 `mcp_sign_in_required`。条目没有 `Authorization` 请求头而 Server 返回 401 时，错误码也是 `mcp_sign_in_required`。
 - 发现的工具以 `mcp__<server>__<tool>` 的形式加入扁平的工具命名空间。全名不符合 LLM 工具名规范（字母、数字、`_` 和 `-`，最多 128 个字符），或者 Server 重复列出的工具，会跳过并给出警告。其余工具与内置工具一样，走相同的[执行契约](#执行契约)（超时、截断、中断）和[审批](#审批)流程。
 
 ### 权限映射
@@ -472,4 +503,5 @@ tools:
 - 音频和二进制资源变成占位行；文本资源贡献自身的文本；`resource_link` 变成 `[resource: <uri>]` 加上其描述；未知块类型变成 `[unsupported content type: <type>]`。
 - 合并后的文本为空时，`structuredContent` 序列化为 JSON。
 - Server 报告 `isError` 时，调用以 `status: "fatal"` 结束，内容为 Server 的错误文本；若 Server 未发送错误文本，则为 `[tool reported an error with no message]`。
+- 工具在调用过程中要求输入（elicitation 或 sampling）时，调用失败并说明原因：PenguinHarness 不支持这类请求。
 - Session 结束时（`Environment.dispose`）会关闭所有 MCP 客户端，stdio 子进程也随之退出。

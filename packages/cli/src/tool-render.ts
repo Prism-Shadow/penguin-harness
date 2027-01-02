@@ -10,6 +10,8 @@
  * - run_subagent: `run_subagent <- {prompt}` or `run_subagent <- {description} ({prompt})`;
  * - input_subagent: `input_subagent <- {subagent_id} << {prompt}` or
  *   `input_subagent <- {description} ({subagent_id} << {prompt})`;
+ * - mcp_call: `mcp_call <- {server} / {tool} {arguments}`, once both names are complete: what
+ *   is called, and approved, is that server's tool;
  * - file tools (read_file / edit_file / write_file): `{name} {shortened path}` — the path is
  *   shortened to at most one parent directory (`…/parent/file.ts`); the full path stays in
  *   the arguments.
@@ -37,6 +39,7 @@
  * File-tool paths render only once complete — shortening a still-growing path would rewrite
  * the line.
  */
+import { MCP_CALL_NAME, readMcpCall } from "@prismshadow/penguin-core";
 import { cutText } from "@prismshadow/penguin-server/cli";
 
 /** Max length of the single-line preview for a payload (chars / prompt / description); truncated with an ellipsis beyond this, after which the preview stops growing. */
@@ -48,9 +51,23 @@ const MAX_APPROVAL_PAYLOAD_LINES = 24;
 /** Max characters per printed approval-payload line (the full text stays in the trace). */
 const MAX_APPROVAL_PAYLOAD_LINE = 200;
 
-/** Collapse to a single line: newlines/runs of whitespace become a single space, and leading/trailing whitespace is trimmed. */
+/**
+ * Control characters other than line breaks and tabs, shown as their escape: sent to the
+ * terminal, they could rewrite what somebody approves.
+ */
+function escapeControlChars(text: string): string {
+  return text.replace(
+    /(?![\n\t])\p{Cc}/gu,
+    (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
+/**
+ * Collapse to a single line: newlines/runs of whitespace become a single space, and
+ * leading/trailing whitespace is trimmed; other control characters show as their escape.
+ */
 function toSingleLine(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
+  return escapeControlChars(text.replace(/\s+/g, " ").trim());
 }
 
 /**
@@ -312,6 +329,14 @@ export function renderPartialToolCall(
     }
     return null;
   }
+  if (name === MCP_CALL_NAME) {
+    const call = readMcpCall(argsJson);
+    if (call !== null) {
+      return `${name} <- ${toSingleLine(`${call.target} ${call.argumentsText}`)}`;
+    }
+    // Arguments that name no target yet: they may once the rest arrives.
+    if (opts.final !== true && !argsComplete(argsJson)) return null;
+  }
   return `${name || "tool_call"}(${toSingleLine(argsJson)}`;
 }
 
@@ -337,7 +362,7 @@ export function renderFileToolApprovalPayload(name: string, argsJson: string): s
     if (value === undefined) return;
     if (typeof value === "string" && value.includes("\n")) {
       lines.push(`${label}:`);
-      for (const line of value.split("\n")) lines.push(`  | ${line}`);
+      for (const line of value.split(/\r?\n/)) lines.push(`  | ${line}`);
     } else {
       lines.push(`${label}: ${typeof value === "string" ? value : JSON.stringify(value)}`);
     }
@@ -361,9 +386,11 @@ export function renderFileToolApprovalPayload(name: string, argsJson: string): s
     elided = shown.length - MAX_APPROVAL_PAYLOAD_LINES;
     shown = shown.slice(0, MAX_APPROVAL_PAYLOAD_LINES);
   }
-  const capped = shown.map((l) =>
-    l.length > MAX_APPROVAL_PAYLOAD_LINE ? `${cutText(l, MAX_APPROVAL_PAYLOAD_LINE)}…` : l,
-  );
+  const capped = shown
+    .map(escapeControlChars)
+    .map((l) =>
+      l.length > MAX_APPROVAL_PAYLOAD_LINE ? `${cutText(l, MAX_APPROVAL_PAYLOAD_LINE)}…` : l,
+    );
   if (elided > 0) capped.push(`[… ${elided} more line${elided === 1 ? "" : "s"} not shown]`);
   return capped.join("\n");
 }
