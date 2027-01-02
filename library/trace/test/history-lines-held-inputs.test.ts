@@ -24,32 +24,14 @@ import {
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
-import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { HistoryLinesWindow } from "../src/index.js";
 import { historyLinesRoutes } from "../src/routes.js";
 import { makeTempRoot, makeTraceHarness, writeTraceFile } from "./helpers.js";
+import { sessionRow, StubAccess, uniqueUser } from "./route-app.js";
 
 const P = "project-h";
 const A = "agent-h";
 const S = "session-2026-07-22-10-00-00-aabb0201";
-
-/** An index row for `sessionId`; the scenario overrides what it depends on. */
-function sessionRow(sessionId: string, fields: Partial<SessionRow> = {}): SessionRow {
-  const now = new Date().toISOString();
-  return {
-    sessionId,
-    projectId: "default_project",
-    agentId: "default_agent",
-    provider: "custom",
-    modelId: "m1",
-    workspace: "/tmp/w",
-    approvalMode: "allow-all",
-    title: null,
-    createdAt: now,
-    lastActiveAt: now,
-    ...fields,
-  };
-}
 
 describe("a running Task's held inputs on the machine leg", () => {
   let root: string;
@@ -91,40 +73,45 @@ describe("a running Task's held inputs on the machine leg", () => {
 
   it("offers only the held inputs the window does not hold; the image rides as a stub", async () => {
     const row = sessionRow(S, { projectId: P, agentId: A });
-    const app = new Hono<AppEnv>();
-    app.use("*", async (c, next) => {
-      c.set("user", { userId: "u" } as never);
-      await next();
-    });
-    app.route(
-      "/api/sessions",
-      historyLinesRoutes({
-        traces: harness.service,
-        sessions: { findById: (id) => (id === S ? row : null) },
-        access: { requireProjectAccess: () => ({}) as never },
-        manager: {
-          statusOf: () => "running",
-          liveFragments: () => [],
-          liveRun: () => null,
-          pendingInputs: () => [prompt, image, unwritten],
-          pendingBootstrap: () => [],
-        },
-        channels: { get: () => ({ lastEventId: "e1-9" }) as never },
-      }),
-    );
-    const res = await app.request(`/api/sessions/${S}/history-lines?tailLimit=20`);
-    const events = (await res.text()).split("\n\n").map((block) => {
-      const lines = block.split("\n");
-      const field = (name: string) =>
-        lines.find((l) => l.startsWith(`${name}: `))?.slice(name.length + 2);
-      return { event: field("event"), data: field("data") };
-    });
-    const window = JSON.parse(
-      events.find((e) => e.event === "window")!.data!,
-    ) as HistoryLinesWindow;
-    expect(window.envelope.pendingInputs).toEqual([unwritten]);
-    expect(window.stubs.map((s) => (s.record.payload as { image_url?: string }).image_url)).toEqual(
-      [expect.stringContaining("/trace-image?")],
-    );
+    const access = new StubAccess([{ userId: "u", projectId: P }]);
+    try {
+      const app = new Hono<AppEnv>();
+      app.use("*", async (c, next) => {
+        c.set("user", uniqueUser("u"));
+        await next();
+      });
+      app.route(
+        "/api/sessions",
+        historyLinesRoutes({
+          traces: harness.service,
+          sessions: { findById: (id) => (id === S ? row : null) },
+          access,
+          manager: {
+            statusOf: () => "running",
+            liveFragments: () => [],
+            liveRun: () => null,
+            pendingInputs: () => [prompt, image, unwritten],
+            pendingBootstrap: () => [],
+          },
+          channels: { get: () => ({ lastEventId: "e1-9" }) },
+        }),
+      );
+      const res = await app.request(`/api/sessions/${S}/history-lines?tailLimit=20`);
+      const events = (await res.text()).split("\n\n").map((block) => {
+        const lines = block.split("\n");
+        const field = (name: string) =>
+          lines.find((l) => l.startsWith(`${name}: `))?.slice(name.length + 2);
+        return { event: field("event"), data: field("data") };
+      });
+      const window = JSON.parse(
+        events.find((e) => e.event === "window")!.data!,
+      ) as HistoryLinesWindow;
+      expect(window.envelope.pendingInputs).toEqual([unwritten]);
+      expect(
+        window.stubs.map((s) => (s.record.payload as { image_url?: string }).image_url),
+      ).toEqual([expect.stringContaining("/trace-image?")]);
+    } finally {
+      access.close();
+    }
   });
 });

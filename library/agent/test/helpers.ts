@@ -26,8 +26,12 @@ import type { LibraryPlugin } from "@prismshadow/penguin-core";
 import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
 import { TraceIndexService } from "@prismshadow/penguin-library-trace/trace-index";
 import { TraceService } from "@prismshadow/penguin-library-trace/trace-service";
+import { UserDraftsRepo } from "@prismshadow/penguin-library-auth/repos/user-drafts";
+import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { AgentApiRepo } from "@prismshadow/penguin-library-agent-api/agent-api-repo";
+import type { ErrorLog } from "@prismshadow/penguin-library-observability";
+import type { AgentPluginLibrary } from "../src/ports.js";
 import { AgentConfigService } from "../src/agent-config-service.js";
 import { AgentService } from "../src/agent-service.js";
 import { MemoryService } from "../src/memory-service.js";
@@ -125,12 +129,11 @@ export class TestAccess {
     this.projects = wire(ProjectsRepo, { db: this.db, scopeNodes });
     this.projects.setup();
     this.members = wire(MembersRepo, { db: this.db });
+    // `ProjectConfigService` requires TOML config files, models, and clock runtime;
+    // omit `projectConfig` here instead of casting a partial stub `as ProjectConfigStore`.
     this.inner = wire(ProjectAccess, {
       projects: this.projects,
       members: this.members,
-      projectConfig: {
-        getName: async (projectId: string) => projectId,
-      } as ProjectConfigStore,
     });
   }
 
@@ -171,8 +174,14 @@ export class TestAccess {
     return this.inner.accessibleProjectIds(userId);
   }
 
-  listProjects(userId: string) {
-    return this.inner.listProjects(userId);
+  async listProjects(userId: string) {
+    return this.projects.listAccessible(userId).map((row) => ({
+      projectId: row.projectId,
+      name: row.projectId,
+      role: row.role,
+      ownerUserId: row.ownerUserId,
+      createdAt: row.createdAt,
+    }));
   }
 
   close(): void {
@@ -221,9 +230,10 @@ export interface AgentWorldOpts {
 
 /**
  * The agent domain over a temp root and one in-memory database: the real services, the real
- * repos (`AgentsRepo`, `AgentApiRepo`, `SessionsRepo`, `TraceIndexRepo`, `SessionSources`),
- * and stand-ins at the remaining ports the server binds from above (`library`,
- * `pluginInstaller`, `pluginModules`, `workbenches`, `directorySkills`).
+ * repos (`AgentsRepo`, `AgentApiRepo`, `UserDraftsRepo`, `SchedulesRepo`, `SessionsRepo`,
+ * `TraceIndexRepo`, `SessionSources`), and narrow typed stand-ins at the ports bound from
+ * above (`library`, `pluginInstaller`, `pluginModules`, `workbenches`, `directorySkills`,
+ * `errorsRepo`).
  */
 export class AgentWorld {
   readonly root: string;
@@ -241,6 +251,8 @@ export class AgentWorld {
   readonly memoryService: MemoryService;
   readonly agentService: AgentService;
   readonly agentApi: AgentApiRepo;
+  readonly drafts: UserDraftsRepo;
+  readonly schedulesRepo: SchedulesRepo;
   readonly sessionsRepo: SessionsRepo;
   readonly traceIndex: TraceIndexService;
   readonly traces: TraceService;
@@ -273,6 +285,8 @@ export class AgentWorld {
       hostCreateAgent: coreCreateAgent,
     });
     this.agentApi = wire(AgentApiRepo, { db: this.db });
+    this.drafts = wire(UserDraftsRepo, { db: this.db });
+    this.schedulesRepo = wire(SchedulesRepo, { db: this.db });
     this.sessionsRepo = wire(SessionsRepo, { db: this.db });
     const sources = new SessionSources();
     this.traceIndex = wire(TraceIndexService, {
@@ -370,17 +384,19 @@ export class AgentWorld {
         work(),
       releaseAgent: async () => {},
     };
-    const rows = { deleteByAgent: () => {} };
+    // Narrow port double: `library/observability` depends on `library/project` which depends on
+    // `library/agent`, so importing `ErrorsRepo` here would introduce a package cycle.
+    const errorsRepo = { deleteByAgent: () => {} } satisfies Pick<ErrorLog, "deleteByAgent">;
 
     const agentsDeps: AgentsRouteDeps = {
       agentApi: this.agentApi,
       agentConfigService: this.agentConfig,
       agentService: this.agentService,
-      errorsRepo: rows,
+      errorsRepo,
       manager,
       access: this.access,
       orgService: census,
-      schedulesRepo: rows,
+      schedulesRepo: this.schedulesRepo,
       sessionService: {
         sessionStats: async () => ({
           sessionCount: 0,
@@ -390,7 +406,7 @@ export class AgentWorld {
       sessionsRepo: this.sessionsRepo,
       traceIndex: this.traceIndex,
       workbenches,
-      drafts: rows,
+      drafts: this.drafts,
     };
     const archiveDeps: AgentArchiveRouteDeps = {
       root: this.root,
@@ -453,8 +469,12 @@ export class AgentWorld {
   }
 }
 
-/** A plugin library with nothing in it: creation paths that pick nothing need nothing. */
-class EmptyPluginLibrary {
+/**
+ * A plugin library with nothing in it: creation paths that pick nothing need nothing.
+ * Kept as a typed `AgentPluginLibrary` double because `DiskPluginLibrary` lives in
+ * `library/plugin`, which depends on `library/project -> library/agent` (cycle).
+ */
+class EmptyPluginLibrary implements AgentPluginLibrary {
   list(): LibraryPlugin[] {
     return [];
   }
@@ -472,7 +492,11 @@ class EmptyPluginLibrary {
       throw new HttpError(404, "unknown_plugin", `No such library plugin: ${name}.`);
     });
   }
-  seed(picked: readonly string[]): string[] {
-    return [...picked];
+  seed(picked: readonly string[], defaults: readonly Pick<LibraryPlugin, "name">[]): string[] {
+    const out = [...picked];
+    for (const entry of defaults) {
+      if (!out.includes(entry.name)) out.push(entry.name);
+    }
+    return out;
   }
 }

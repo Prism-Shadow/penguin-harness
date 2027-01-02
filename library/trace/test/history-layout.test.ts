@@ -249,15 +249,19 @@ describe("history layout", () => {
     const source = read.sources[at]!;
     const k = historyFileKey(source.agentId, source.sessionId, source.fileIndex);
     const offsets = files.get(k)!.offsets;
+    const base = read.messages[at]!;
+    if (!("type" in base.payload) || base.payload.type !== "tool_call_output") {
+      throw new Error(`expected tool_call_output, got ${JSON.stringify(base.payload)}`);
+    }
     const stub: HistoryStub = {
       k,
       ordinal: source.ordinal,
       offset: offsets.starts[source.ordinal]!,
       length: offsets.ends[source.ordinal]! - offsets.starts[source.ordinal]!,
       record: {
-        ...read.messages[at]!,
-        payload: { ...read.messages[at]!.payload, output: "y…y" },
-      } as never,
+        ...base,
+        payload: { ...base.payload, output: "y…y" },
+      },
     };
     const bytes = onlyLayoutBytes(layout, [[k, stub.offset]]);
     expect(await assembleWindow(layout, bytes)).toBeNull();

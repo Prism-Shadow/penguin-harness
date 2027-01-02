@@ -17,7 +17,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { sessionMeta, userText } from "@prismshadow/penguin-core";
-import type { SessionMetaPayload, SessionSource } from "@prismshadow/penguin-core";
+import type { SessionMetaPayload } from "@prismshadow/penguin-core";
 import { TraceIndexService } from "../src/trace-index.js";
 import { makeTempRoot, makeTraceHarness, writeTraceFile } from "./helpers.js";
 
@@ -282,7 +282,7 @@ describe("trace-index", () => {
     };
     h.traceIndex.repo.upsertSession({ ...row, source: null });
     expect(h.traceIndex.repo.getSession(S1)?.source).toBeNull();
-    h.traceIndex.repo.upsertSession({ ...row, source: "benchmark" as unknown as SessionSource });
+    h.db.prepare("UPDATE trace_sessions SET source = ? WHERE session_id = ?").run("benchmark", S1);
     expect(h.traceIndex.repo.getSession(S1)?.source).toBe("cli");
   });
 

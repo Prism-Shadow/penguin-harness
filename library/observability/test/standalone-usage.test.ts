@@ -13,13 +13,14 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import { OBSERVABILITY_SCHEMA } from "../src/schema.js";
 import { UsageRepo } from "../src/repos/usage.js";
 import { UsageRecorder } from "../src/usage-recorder.js";
+import { createTestProjectsRepo, PROJECTS_TEST_SCHEMAS } from "./helpers/projects.js";
 
 it("keeps a standalone failure apart from the Session's metered request", async () => {
-  const db = openDatabase(":memory:", [OBSERVABILITY_SCHEMA]);
+  const db = openDatabase(":memory:", [OBSERVABILITY_SCHEMA, ...PROJECTS_TEST_SCHEMAS]);
   try {
     const ctx = { projectId: "p", agentId: "a", sessionId: "s", provider: "custom", modelId: "m" };
     const usage = wire(UsageRepo, { db });
-    const projects = { findById: (projectId: string) => ({ projectId }) };
+    const projects = createTestProjectsRepo(db, [ctx.projectId]);
     const recorder = wire(UsageRecorder, { usage, projects, clock: { now: () => new Date() } });
     const spent = { cache_read: 0, cache_write: 4, output: 2, total: 6 };
 

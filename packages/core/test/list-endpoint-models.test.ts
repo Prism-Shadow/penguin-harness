@@ -10,8 +10,8 @@
  * - Given no key, the client is built with no key at all, with the base URL when there is one.
  * - Given MMSP throws, the error propagates unchanged.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { AutoLLMClient } from "@prismshadow/mmsp";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AutoLLMClient } from "@prismshadow/mmsp";
 import { VERSION } from "../src/index.js";
 import { listEndpointModels } from "../src/llm/list-models.js";
 import { setAutoLLMClientFactory } from "../src/llm/model-client.js";
@@ -29,12 +29,12 @@ beforeEach(() => {
   captured.fail = undefined;
   setAutoLLMClientFactory((options) => {
     captured.options.push(options as Record<string, unknown>);
-    return {
-      async listModels(): Promise<string[]> {
-        if (captured.fail) throw captured.fail;
-        return captured.listing;
-      },
-    } as unknown as AutoLLMClient;
+    const client = new AutoLLMClient(options);
+    vi.spyOn(client, "listModels").mockImplementation(async () => {
+      if (captured.fail) throw captured.fail;
+      return captured.listing;
+    });
+    return client;
   });
 });
 
@@ -85,7 +85,8 @@ describe("listEndpointModels", () => {
     });
     try {
       await expect(
-        listEndpointModels({ clientType: "claude-5", apiKey: "sk-list-3" }),
+        // Uses a valid MMSP client type so AutoLLMClient actually constructs before listModels() throws.
+        listEndpointModels({ clientType: "openai-chat", apiKey: "sk-list-3" }),
       ).rejects.toMatchObject({ name: "UnsupportedOperationError" });
     } finally {
       captured.fail = undefined;

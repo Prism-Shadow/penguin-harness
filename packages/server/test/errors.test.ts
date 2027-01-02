@@ -322,11 +322,10 @@ describe("error-recorder", () => {
   });
 
   it("the recorder itself never throws (hooked on onError it would recurse forever)", () => {
-    const broken = {
-      insert() {
-        throw new Error("DB is closed");
-      },
-    } as unknown as ErrorsRepo;
+    const closedDb = openDatabase(":memory:", [OBSERVABILITY_SCHEMA]);
+    const broken = wire(ErrorsRepo, { db: closedDb });
+    closedDb.close();
+    expect(() => broken.insert(row("2026-07-06"))).toThrow();
     expect(() =>
       wire(ErrorRecorder, { errors: broken, clock: { now: () => new Date() } }).record({
         source: "http",
@@ -374,8 +373,7 @@ describe("error-recorder", () => {
 
   // —— Short-window dedup (the first line of defense against error storms) ——
 
-  const count = () =>
-    db.prepare("SELECT COUNT(*) AS n FROM error_records").get()!.n as unknown as number;
+  const count = () => Number(db.prepare("SELECT COUNT(*) AS n FROM error_records").get()!.n);
 
   it("short-window dedup: same-kind errors persist once per window, then resume", () => {
     let t = Date.parse("2026-07-06T10:00:00Z");

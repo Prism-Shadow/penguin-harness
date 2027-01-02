@@ -10,9 +10,9 @@
  * - Given an endpoint that reads no attribution header, or no base URL, only the User-Agent.
  * - Given a rotated credential, which rebuilds the client, the instance's id is kept.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { AutoLLMClient } from "@prismshadow/mmsp";
-import { VERSION } from "../src/index.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AutoLLMClient } from "@prismshadow/mmsp";
+import { VERSION, userText } from "../src/index.js";
 import { GenerativeModel } from "../src/llm/generative-model.js";
 import { setAutoLLMClientFactory } from "../src/llm/model-client.js";
 
@@ -22,7 +22,17 @@ beforeEach(() => {
   captured.options.length = 0;
   setAutoLLMClientFactory((options) => {
     captured.options.push(options as Record<string, unknown>);
-    return { getHistory: () => [] } as unknown as AutoLLMClient;
+    const client = new AutoLLMClient(options);
+    vi.spyOn(client, "streamingResponseStateful").mockImplementation(async function* () {
+      yield {
+        role: "assistant",
+        event_type: "stop",
+        content_items: [],
+        usage_metadata: null,
+        finish_reason: "stop",
+      };
+    });
+    return client;
   });
 });
 
@@ -83,7 +93,9 @@ describe("GenerativeModel attribution headers", () => {
       tools: [],
     });
     const before = lastHeaders()?.["x-opencode-session"];
-    await (model as unknown as { refreshApiKey(): Promise<void> }).refreshApiKey();
+    const stream = model.streamGenerate({ newMessages: [userText("hi")] });
+    let step = await stream.next();
+    while (!step.done) step = await stream.next();
     expect(captured.options.at(-1)?.apiKey).toBe("sk-rotated");
     expect(lastHeaders()?.["x-opencode-session"]).toBe(before);
   });

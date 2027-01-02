@@ -57,7 +57,16 @@ describe("requests to a Project model outside a chat turn", () => {
       .prepare(
         "SELECT session_id, agent_id, purpose, cache_read, cache_write, output, status FROM usage_records WHERE purpose IS NOT NULL ORDER BY id",
       )
-      .all() as unknown as UsageRow[];
+      .all()
+      .map((r) => ({
+        session_id: String(r.session_id),
+        agent_id: String(r.agent_id),
+        purpose: r.purpose === null ? null : String(r.purpose),
+        cache_read: Number(r.cache_read),
+        cache_write: Number(r.cache_write),
+        output: Number(r.output),
+        status: String(r.status),
+      }));
   const lastRow = (): UsageRow | undefined => rows().at(-1);
   const run = async (body: Record<string, unknown>) =>
     (await (await api.post("/api/acme/run", { model: MODEL, ...body })).json()) as {

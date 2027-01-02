@@ -267,18 +267,52 @@ describe("the parked-pty declaration", () => {
     // DECLARED_RESOURCES.terminal and this test names the member that would have blown up
     // on the first keystroke after a push.
     const declared = new Set<string>(PARKED.terminal);
-    const stub: Record<string, unknown> = {
+    type ParkedTerminalContract = Pick<
+      TerminalSession,
+      | "id"
+      | "seq"
+      | "ownerUserId"
+      | "alive"
+      | "exit"
+      | "info"
+      | "rename"
+      | "setSession"
+      | "capture"
+      | "write"
+      | "resize"
+      | "releaseSize"
+      | "restoreStream"
+      | "onOutput"
+      | "onExit"
+      | "kill"
+      | "dispose"
+    >;
+    const stub: ParkedTerminalContract = {
       id: "t1",
       seq: 1,
       ownerUserId: "u1",
       alive: true,
       exit: null,
-      info: () => ({ id: "t1", name: "sh" }),
+      info: () => ({
+        id: "t1",
+        seq: 1,
+        name: "sh",
+        cwd: "/tmp",
+        ownerUserId: "u1",
+        sessionId: null,
+        title: null,
+        cols: 80,
+        rows: 24,
+        pid: 1,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        alive: true,
+        exit: null,
+      }),
       rename: () => undefined,
       setSession: () => undefined,
-      capture: () => ({ lines: [] }),
+      capture: () => ({ lines: [], totalLines: 0 }),
       write: () => undefined,
-      resize: () => undefined,
+      resize: () => false,
       releaseSize: () => undefined,
       restoreStream: () => "",
       onOutput: () => () => undefined,
@@ -294,7 +328,7 @@ describe("the parked-pty declaration", () => {
         }
         return Reflect.get(target, prop, receiver) as unknown;
       },
-    }) as unknown as TerminalSession;
+    });
 
     const r = new HotResources();
     r.register("terminal:t1", strict);

@@ -17,24 +17,7 @@ import type { HistoryLinesRouteDeps } from "../src/routes.js";
 import { HISTORY_LINES_BEAT_MS } from "../src/history-lines.js";
 import { initialScanState } from "../src/message-window.js";
 import type { HistoryWindowRead } from "../src/index.js";
-
-/** An index row for `sessionId`; the scenario overrides what it depends on. */
-function sessionRow(sessionId: string, fields: Partial<SessionRow> = {}): SessionRow {
-  const now = new Date().toISOString();
-  return {
-    sessionId,
-    projectId: "default_project",
-    agentId: "default_agent",
-    provider: "custom",
-    modelId: "m1",
-    workspace: "/tmp/w",
-    approvalMode: "allow-all",
-    title: null,
-    createdAt: now,
-    lastActiveAt: now,
-    ...fields,
-  };
-}
+import { sessionRow, StubAccess, uniqueUser } from "./route-app.js";
 
 describe("history-lines while it plans", () => {
   beforeEach(() => {
@@ -47,13 +30,14 @@ describe("history-lines while it plans", () => {
   it("beats from the start, and the window follows the plan", async () => {
     let release: (read: HistoryWindowRead) => void = () => undefined;
     const row: SessionRow = sessionRow("s1", { projectId: "p", agentId: "a" });
+    const access = new StubAccess([{ userId: "u", projectId: "p" }]);
     const deps: HistoryLinesRouteDeps = {
       traces: {
         readHistoryWindow: () => new Promise((resolve) => (release = resolve)),
         historyTraceFiles: async () => [],
       },
       sessions: { findById: (id) => (id === "s1" ? row : null) },
-      access: { requireProjectAccess: () => ({}) as never },
+      access,
       manager: {
         statusOf: () => "idle",
         liveFragments: () => [],
@@ -61,33 +45,37 @@ describe("history-lines while it plans", () => {
         pendingInputs: () => [],
         pendingBootstrap: () => [],
       },
-      channels: { get: () => ({ lastEventId: "" }) as never },
+      channels: { get: () => ({ lastEventId: "" }) },
     };
-    const app = new Hono<AppEnv>();
-    app.use("*", async (c, next) => {
-      c.set("user", { userId: "u" } as never);
-      await next();
-    });
-    app.route("/api/sessions", historyLinesRoutes(deps));
-    const res = await app.request("/api/sessions/s1/history-lines?tailLimit=1");
-    expect(res.status).toBe(200);
-    const reader = res.body!.getReader();
-    const decoder = new TextDecoder();
-    let text = "";
-    const readUntil = async (needle: string) => {
-      while (!text.includes(needle)) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        text += decoder.decode(value, { stream: true });
-      }
-    };
-    await vi.advanceTimersByTimeAsync(HISTORY_LINES_BEAT_MS);
-    await readUntil("event: ping");
-    expect(text).not.toContain("event: window");
-    await vi.advanceTimersByTimeAsync(HISTORY_LINES_BEAT_MS);
-    release({ messages: [], sources: [], page: { prior: initialScanState().totals, units: 0 } });
-    await readUntil("event: done");
-    expect(text.match(/event: ping/g)?.length).toBeGreaterThanOrEqual(2);
-    expect(text.indexOf("event: window")).toBeGreaterThan(text.lastIndexOf("event: ping"));
+    try {
+      const app = new Hono<AppEnv>();
+      app.use("*", async (c, next) => {
+        c.set("user", uniqueUser("u"));
+        await next();
+      });
+      app.route("/api/sessions", historyLinesRoutes(deps));
+      const res = await app.request("/api/sessions/s1/history-lines?tailLimit=1");
+      expect(res.status).toBe(200);
+      const reader = res.body!.getReader();
+      const decoder = new TextDecoder();
+      let text = "";
+      const readUntil = async (needle: string) => {
+        while (!text.includes(needle)) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          text += decoder.decode(value, { stream: true });
+        }
+      };
+      await vi.advanceTimersByTimeAsync(HISTORY_LINES_BEAT_MS);
+      await readUntil("event: ping");
+      expect(text).not.toContain("event: window");
+      await vi.advanceTimersByTimeAsync(HISTORY_LINES_BEAT_MS);
+      release({ messages: [], sources: [], page: { prior: initialScanState().totals, units: 0 } });
+      await readUntil("event: done");
+      expect(text.match(/event: ping/g)?.length).toBeGreaterThanOrEqual(2);
+      expect(text.indexOf("event: window")).toBeGreaterThan(text.lastIndexOf("event: ping"));
+    } finally {
+      access.close();
+    }
   });
 });

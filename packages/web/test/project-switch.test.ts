@@ -69,22 +69,23 @@ const AGENTS: Record<string, readonly string[]> = {
   [B]: ["default_agent", "beta"],
 };
 
-const summary = (agentId: string) =>
-  ({
-    agentId,
-    activeSessionCount: 0,
-    sessionCount: 1,
-    sessionActivity: [],
-    toolCount: 0,
-    version: 1,
-    kernelOutdated: false,
-    vaultKeyCount: 0,
-    scheduleCount: 0,
-    skillCount: 0,
-    hookCount: 0,
-    workbenchCount: 0,
-    pluginUpdates: [],
-  }) as unknown as AgentSummary;
+const summary = (agentId: string): AgentSummary => ({
+  agentId,
+  activeSessionCount: 0,
+  sessionCount: 1,
+  sessionActivity: [],
+  toolCount: 0,
+  version: 1,
+  kernelOutdated: false,
+  vaultKeyCount: 0,
+  scheduleCount: 0,
+  skillCount: 0,
+  hookCount: 0,
+  workbenchCount: 0,
+  pluginUpdates: [],
+  memoryCount: 0,
+  apiEnabled: false,
+});
 
 function session(projectId: string, agentId: string): SessionInfo {
   return {
@@ -518,15 +519,26 @@ describe("pages over a Project switch", () => {
   });
 
   it("an organization Sessions answer for the Project just left does not replace the current one's", async () => {
-    const org = (projectId: string) =>
-      ({ projectId, orgId: "org", name: projectId }) as unknown as OrganizationSummary;
-    const desks = (projectId: string) =>
-      ({ desks: [], tickets: [], temp: [], projectId }) as unknown as OrgSessionsResponse;
+    const org = (projectId: string): OrganizationSummary => ({
+      projectId,
+      orgId: "org",
+      name: projectId,
+      mission: "",
+      status: "active",
+      employeeCount: 1,
+      runningCount: 0,
+      pausedCount: 0,
+      openTickets: 0,
+      blockedTickets: 0,
+      createdBy: "admin",
+      spend: { period: "2026-10", cost: 0 },
+    });
+    const desks = (): OrgSessionsResponse => ({ desks: [], tickets: [] });
     const heldA: { release?: () => void } = {};
     stubFetch(async (request) => {
       const projectId = /^\/api\/projects\/([^/]+)\//.exec(request.path)?.[1] ?? "";
       if (projectId === A) await new Promise<void>((resolve) => (heldA.release = resolve));
-      return json(desks(projectId));
+      return json(desks());
     });
     const store = createCompanyStore({ serverEnabled: true });
     store.setState({ organizations: [org(A), org(B)] });

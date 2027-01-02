@@ -1,13 +1,12 @@
-import path from "node:path";
-import fsSync from "node:fs";
 /**
  * The real-services assembly the project domain's route suites run on: the actual
  * ProjectConfigService, ProjectService and AgentService over an in-memory database and a
- * temp data root, wired the way the server's Providers wire them (Object.assign over the
- * decorator-injected fields — the kernel does not inject @Use on a hand-built instance),
- * with the ports no project route reaches stubbed to their empty answer. No server boot
- * and no auth stack: `client()` mounts every route group behind the auth middleware's own
- * variables for one user, so each user drives their own app through `app.request()`.
+ * temp data root, wired via `wire` from the kernel, with every in-DAG repo backed by real
+ * SQLite. Ports whose implementations live above `library/project` in the DAG (organization,
+ * plugin host) or need a live server runtime (channels, session runs) are narrow typed stubs.
+ * No server boot and no auth stack: `client()` mounts every route group behind the auth
+ * middleware's own variables for one user, so each user drives their own app through
+ * `app.request()`.
  */
 import type { DatabaseSync } from "node:sqlite";
 import fs from "node:fs/promises";
@@ -15,11 +14,19 @@ import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { AGENT_API_SCHEMA } from "@prismshadow/penguin-library-agent-api";
+import { AgentApiRepo } from "@prismshadow/penguin-library-agent-api/agent-api-repo";
 import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { UserDraftsRepo } from "@prismshadow/penguin-library-auth/repos/user-drafts";
 import { OBSERVABILITY_SCHEMA } from "@prismshadow/penguin-library-observability";
 import { SCOPE_SCHEMA, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
+import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import { SETTINGS_SCHEMA } from "@prismshadow/penguin-library-setting";
+import { ProjectDataMigrationsRepo } from "@prismshadow/penguin-library-setting/repos/project-data-migrations";
+import { TRACE_SCHEMA } from "@prismshadow/penguin-library-trace";
+import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
+import { TraceIndexService } from "@prismshadow/penguin-library-trace/trace-index";
 import { PROJECTS_SCHEMA } from "../src/schema.js";
 import { createAgent } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
@@ -28,6 +35,7 @@ import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/session
 import { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
 import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
+import { recordMigrated } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
 import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
 import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
 import { UsageRecorder } from "@prismshadow/penguin-library-observability/usage-recorder";
@@ -109,6 +117,8 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
     SETTINGS_SCHEMA,
     PROJECTS_SCHEMA,
     SESSION_SCHEMA,
+    AGENT_API_SCHEMA,
+    TRACE_SCHEMA,
     OBSERVABILITY_SCHEMA,
     SCOPE_SCHEMA,
   ]);
@@ -126,6 +136,12 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
   const members = wire(MembersRepo, { db });
   const agents = wire(AgentsRepo, { db });
   const sessions = wire(SessionsRepo, { db });
+  const schedulesRepo = wire(SchedulesRepo, { db });
+  const agentApiRepo = wire(AgentApiRepo, { db });
+  const draftsRepo = wire(UserDraftsRepo, { db });
+  const dataMigrationsRepo = wire(ProjectDataMigrationsRepo, { db });
+  const traceIndexRepo = wire(TraceIndexRepo, { db });
+  const traceIndex = wire(TraceIndexService, { paths: { root }, repo: traceIndexRepo });
   const errorsRepo = wire(ErrorsRepo, { db });
   const usageRepo = wire(UsageRepo, { db });
   const serverSettings = wire(ServerSettingsRepo, { db });
@@ -150,14 +166,21 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
     usage: usageRepo,
     errors: errorsRepo,
     errorRecorder,
-    schedules: { deleteByProject: () => undefined },
+    schedules: schedulesRepo,
+    // Reverse DAG dep: library/organization depends on library/project.
     orgCache: { deleteProject: () => undefined },
     projectConfig: projectConfigService,
+    // Runtime port: no live session runs exist in these route suites.
     manager: { abortProject: () => [] as Promise<void>[] },
-    traceIndex: { removeProject: () => undefined },
-    agentApi: { deleteByProject: () => undefined },
-    drafts: { deleteByProject: () => undefined },
-    dataMigrations: { recordMigrated: () => undefined },
+    traceIndex,
+    agentApi: agentApiRepo,
+    drafts: draftsRepo,
+    dataMigrations: {
+      recordMigrated: (projectId: string, at: string) => {
+        recordMigrated(dataMigrationsRepo, projectId, at);
+      },
+    },
+    // Reverse DAG dep: library/plugin depends on library/project.
     pluginModules: { preinstall: async () => undefined },
     appSeeds: { seedProject: async () => undefined },
     provisionAgents: async ({ root: r, projectId }: { root: string; projectId: string }) => {
@@ -248,7 +271,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
     [
       "/api/projects/:projectId/agents",
       agentsRoutes({
-        agentApi: { enabledAgents: () => [], deleteByAgent: () => undefined },
+        agentApi: agentApiRepo,
         agentConfigService,
         agentService,
         errorsRepo,
@@ -259,18 +282,19 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
           endAgentDeletion: () => undefined,
         },
         access,
+        // Reverse DAG dep: library/organization depends on library/project.
         orgService: {
           employmentCensus: async () => ({ employments: {}, unreadableCharts: [] }),
           employersOf: async () => [],
         },
-        schedulesRepo: { deleteByAgent: () => undefined },
+        schedulesRepo,
         sessionService: {
           sessionStats: async () => ({ sessionCount: 0, activity: [] }),
         },
         sessionsRepo: sessions,
-        traceIndex: { removeAgent: () => undefined },
+        traceIndex,
         workbenches: { releaseAgent: async () => undefined },
-        drafts: { deleteByAgent: () => undefined },
+        drafts: draftsRepo,
       } satisfies AgentsRouteDeps),
     ],
     ["/api/projects/:projectId/agents/:agentId/vault", vaultRoutes({ agentConfigService, access })],

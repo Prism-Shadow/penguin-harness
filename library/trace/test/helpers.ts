@@ -34,6 +34,7 @@ export function makeTraceHarness(
     lookupPricing?: PricingLookup;
   } = {},
 ): {
+  db: ReturnType<typeof openDatabase>;
   traceIndex: TraceIndexService;
   service: TraceService;
   sources: SessionSources;
@@ -55,7 +56,7 @@ export function makeTraceHarness(
     sources,
     observeShardRead: (p: string) => shardReads.push(p),
   });
-  return { traceIndex, service, sources, shardReads, close: () => db.close() };
+  return { db, traceIndex, service, sources, shardReads, close: () => db.close() };
 }
 
 /** Writes a Trace JSONL file directly (for building historical / discovery scenarios). */

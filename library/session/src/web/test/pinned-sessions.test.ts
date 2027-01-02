@@ -101,12 +101,12 @@ describe("persisted pins (per-Project localStorage)", () => {
   it("storage whose GETTER throws (blocked site data / partitioned iframe) degrades instead of escaping", () => {
     // These loaders run from useState initializers, so an escaping SecurityError would
     // take the sidebar's first render down — hence localStorage is resolved inside the try.
-    const hostile = {
+    const hostile: PinnedSessionsStorage = {
       get getItem(): never {
         throw new Error("SecurityError");
       },
       setItem: () => undefined,
-    } as unknown as PinnedSessionsStorage;
+    };
     expect(() => loadPinnedSessions("p1", hostile)).not.toThrow();
     expect(loadPinnedSessions("p1", hostile).size).toBe(0);
   });

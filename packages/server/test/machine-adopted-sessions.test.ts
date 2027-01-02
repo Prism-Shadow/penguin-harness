@@ -31,6 +31,7 @@ import type {
   SessionSource,
   SessionsResponse,
 } from "../src/api/types.js";
+import type { MachineApi } from "@prismshadow/penguin-library-machine/machine-api";
 import type { MachinesService } from "../src/machines/service.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -120,9 +121,46 @@ describe("a machine's Sessions, read by the server that adopted it", () => {
     machine = await createTestApp();
     machineCookie = (await loginAdmin(machine.app)).cookie;
     // The adopter's machines node: the one machine its default Project uses, with a client to
-    // that machine's API while it is connected. Whatever else the node offers is no part of
-    // these scenarios, and says so if anything reaches for it.
-    const used = {
+    // that machine's API while it is connected. Every method on the kernel Machines interface
+    // is defined explicitly (unused ones throw); TestAppOptions.machines requires the concrete
+    // class (which has private fields), so one boundary cast remains until helpers.ts accepts
+    // the narrow interface.
+    const unused = (name: string) => () => {
+      throw new Error(`machines.${name} is not part of this suite`);
+    };
+    type UsedMachines = Pick<
+      MachinesService,
+      | "start"
+      | "stop"
+      | "syncConfigEverywhere"
+      | "proxyTarget"
+      | "noteApiSeen"
+      | "projectApis"
+      | "list"
+      | "imageVersion"
+      | "job"
+      | "startInstall"
+      | "jobs"
+      | "startUse"
+      | "stopUsing"
+      | "addSshHost"
+      | "sshHost"
+      | "updateSshHost"
+      | "diagnose"
+      | "sshHosts"
+      | "addToProject"
+    >;
+    const api: MachineApi = {
+      request: async (method, path, body) => {
+        if (silent) return new Promise<never>(() => {});
+        const res = await asAdopter(method, path, body);
+        return { status: res.status, text: await res.text() };
+      },
+      postBytes: async () => {
+        throw new Error("machines.postBytes is not part of this suite");
+      },
+    };
+    const used: UsedMachines = {
       start: async () => {},
       stop: () => {},
       syncConfigEverywhere: async () => {},
@@ -135,29 +173,24 @@ describe("a machine's Sessions, read by the server that adopted it", () => {
               {
                 machineId: MACHINE,
                 alias: ALIAS,
-                api: connected
-                  ? {
-                      request: async (method: string, path: string, body?: unknown) => {
-                        if (silent) return new Promise<never>(() => {});
-                        const res = await asAdopter(method, path, body);
-                        return { status: res.status, text: await res.text() };
-                      },
-                    }
-                  : null,
+                api: connected ? api : null,
               },
             ],
+      list: unused("list"),
+      imageVersion: unused("imageVersion"),
+      job: unused("job"),
+      startInstall: unused("startInstall"),
+      jobs: unused("jobs"),
+      startUse: unused("startUse"),
+      stopUsing: unused("stopUsing"),
+      addSshHost: unused("addSshHost"),
+      sshHost: unused("sshHost"),
+      updateSshHost: unused("updateSshHost"),
+      diagnose: unused("diagnose"),
+      sshHosts: unused("sshHosts"),
+      addToProject: unused("addToProject"),
     };
-    const machines = new Proxy(used, {
-      get: (target, key) =>
-        key in target
-          ? Reflect.get(target, key)
-          : key === "then"
-            ? undefined
-            : () => {
-                throw new Error(`machines.${String(key)} is not part of this suite`);
-              },
-    }) as unknown as MachinesService;
-    adopter = await createTestApp({ machines });
+    adopter = await createTestApp({ machines: used as unknown as MachinesService });
   });
   afterAll(async () => {
     await adopter?.cleanup();
