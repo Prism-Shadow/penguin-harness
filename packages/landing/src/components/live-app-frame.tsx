@@ -17,7 +17,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { SyntheticEvent } from "react";
-import { DEMO_TAKEN_OVER } from "../../../ui-gallery/src/app/frame";
+import { DEMO_ENDED, DEMO_TAKEN_OVER } from "../../../ui-gallery/src/app/frame";
 import { S } from "../lib/strings";
 import { usePrefersReducedMotion } from "../lib/reduced-motion";
 import { frameSize, gallerySurfaceUrl, liveFrameSrc } from "../lib/live-frame";
@@ -101,18 +101,19 @@ export function LiveAppFrame({
   const interactive = fine || !!autoplay;
   useEffect(() => {
     if (!autoplay || !playing) return;
-    const takeOver = (event: MessageEvent) => {
+    // Either way the script has let go: the app stays as it is, and the button offers a new round.
+    const release = (event: MessageEvent) => {
       if (
         event.origin !== new URL(runningSrc, window.location.href).origin ||
         event.source !== iframe.current?.contentWindow ||
-        event.data !== DEMO_TAKEN_OVER
+        (event.data !== DEMO_TAKEN_OVER && event.data !== DEMO_ENDED)
       )
         return;
       setRetainedFrame(runningSrc);
       setPlaybackChoice(false);
     };
-    window.addEventListener("message", takeOver);
-    return () => window.removeEventListener("message", takeOver);
+    window.addEventListener("message", release);
+    return () => window.removeEventListener("message", release);
   }, [autoplay, playing, runningSrc]);
   const box = useRef<HTMLDivElement | null>(null);
   const [near, setNear] = useState(false);

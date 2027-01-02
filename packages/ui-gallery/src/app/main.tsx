@@ -26,7 +26,7 @@ import { dismissOnboarding } from "../../../web/src/lib/model-onboarding";
 import { requestSettings, requestSettingsPage } from "../../../web/src/lib/settings-request";
 import type { HostSettingsSectionKey } from "../../../web/src/lib/settings-sections";
 import "./app.css";
-import { DEMO_TAKEN_OVER, parseFrameParams } from "./frame";
+import { DEMO_ENDED, DEMO_TAKEN_OVER, parseFrameParams } from "./frame";
 import { installGuestFrame } from "./guest-frame";
 import { installFetchShim } from "./mock/fetch-shim";
 import { setTerminalStreamOpener } from "../../../../library/terminal/src/web/terminal-stream";
@@ -131,7 +131,9 @@ if (params.autoplay === "evolution") {
     },
     store.evolutionPlayback,
     () => store.clearEvolutionRounds(),
-    params.freshProject === true,
+    params.freshProject
+      ? () => window.parent.postMessage(DEMO_ENDED, window.location.origin)
+      : undefined,
   );
   if (params.freshProject && params.embedded) {
     const controls =
