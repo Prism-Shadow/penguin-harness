@@ -334,6 +334,14 @@ test("on the Chinese page the apps in the pictures are in English", async ({ pag
     await expect(app).not.toHaveText(/\p{Script=Han}/u);
   }
   await expect(race(page).getByRole("button", { name: "Take the wheel" })).toBeVisible();
+  const cases = page.locator("#cases");
+  const tabs = cases.getByRole("tab");
+  for (const tab of await tabs.all()) {
+    await tab.click();
+    const app = cases.locator(".case-window");
+    await expect(app).toHaveText(/[a-z]{3}/i);
+    await expect(app).not.toHaveText(/\p{Script=Han}/u);
+  }
 });
 
 const loopIn = async (page) => {

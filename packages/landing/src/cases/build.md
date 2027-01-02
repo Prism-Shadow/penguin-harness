@@ -19,7 +19,7 @@ In the Workspace. If `{{app}}` is already there or on the Agent, tell the user a
   icon.svg            the plugin's mark, one colour
   src/index.ts        one card and one workbench
   workbenches/{{workbench}}/
-    package.json      the manifest; appCenter with title, titleZh, icon and colorIcon
+    package.json      the manifest; appCenter with title, icon and colorIcon
     index.ts          the handler
     ui/
       index.html  page.tsx  page.css  mark.svg
