@@ -9,40 +9,15 @@ import type { AmspRecord } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { TRACE_SCHEMA } from "../src/schema.js";
-import type { SessionOrigins } from "@prismshadow/penguin-library-session";
+import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import type { PricingLookup } from "../src/cost.js";
-import type { RecordedSource } from "../src/listing.js";
 import { TraceIndexRepo } from "../src/repos/trace-index.js";
 import { TraceIndexService } from "../src/trace-index.js";
 import { TraceService } from "../src/trace-service.js";
 import type { TraceSessionIndex } from "../src/trace-service.js";
 
 export { makeTempRoot, removeTempRoot, removeTempRoots } from "@prismshadow/penguin-testing/edges";
-
-/**
- * The suite's stand-in for the server's SessionSources registry: a Map-backed SessionOrigins
- * the test records a Session's source in (from its session_meta) before a listing read. The
- * trace-file index's head reads and the service both read through the one instance a harness
- * holds, exactly as they share the server's registry in the app.
- */
-export class SessionSources implements SessionOrigins {
-  private readonly map = new Map<string, RecordedSource>();
-
-  /** Records a Session's source as read from session_meta (`null`: a head that records none). */
-  set(sessionId: string, source: RecordedSource): void {
-    this.map.set(sessionId, source);
-  }
-
-  /** What the Session's meta records; `undefined` when this registry has not seen it. */
-  get(sessionId: string): RecordedSource | undefined {
-    return this.map.get(sessionId);
-  }
-
-  /** Drops a deleted Session's entry (a stale entry is never matched again). */
-  delete(sessionId: string): void {
-    this.map.delete(sessionId);
-  }
-}
+export { SessionSources };
 
 /**
  * Index-backed TraceService for pure service tests: an in-memory DB with the real schema and

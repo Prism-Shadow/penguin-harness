@@ -18,7 +18,7 @@ import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { UserRow } from "@prismshadow/penguin-library-principal";
 import type { SessionVia } from "@prismshadow/penguin-library-auth";
-import type { SessionOrigins } from "@prismshadow/penguin-library-session";
+import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { sinkLog } from "@prismshadow/penguin-library-log";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { createAgent as coreCreateAgent } from "@prismshadow/penguin-core";
@@ -46,11 +46,18 @@ import type { Employment, UnreadableChart } from "../src/types.js";
 import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { openDatabase } from "../../db/src/index.js";
+import { makeTestUserRow } from "../../principal/test/testing.js";
 import { AGENT_API_SCHEMA } from "@prismshadow/penguin-library-agent-api";
 import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
 import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { TRACE_SCHEMA } from "@prismshadow/penguin-library-trace";
+import { ProjectAccess } from "../../project/src/access.js";
+import { AgentsRepo } from "../../project/src/repos/agents.js";
+import { MembersRepo } from "../../project/src/repos/members.js";
+import { ProjectsRepo } from "../../project/src/repos/projects.js";
 import { PROJECTS_SCHEMA } from "../../project/src/schema.js";
+import { SCOPE_SCHEMA } from "../../scope/src/schema.js";
+import { ScopeNodesRepo } from "../../scope/src/scope-nodes-repo.js";
 import { SETTINGS_SCHEMA } from "../../setting/src/schema.js";
 
 // The library/db connection is reached by relative path on purpose: it is not a declared
@@ -65,79 +72,111 @@ export function makeTempRoot(): Promise<string> {
 
 export { canCreateSymlink, removeTempRoot, removeTempRoots };
 
-/** A user row; only the routes the tests reach read `userId` and `isAdmin` off it. */
+/** A user row; delegates to the shared principal test fixture helper. */
 export function userRow(userId: string, opts: { isAdmin?: boolean } = {}): UserRow {
-  return {
-    userId,
+  return makeTestUserRow(userId, {
     passwordHash: "",
-    isAdmin: opts.isAdmin ?? false,
-    passwordIsInitial: false,
-    displayName: null,
-    avatar: null,
     createdAt: "2026-01-01T00:00:00Z",
-  };
+    ...(opts.isAdmin !== undefined ? { isAdmin: opts.isAdmin } : {}),
+  });
 }
 
 export type ProjectRole = "owner" | "member";
 
 /**
- * The Access the routes reach: who each Project's owner and members are, decided here alone
- * (the server's ProjectAccess reads the projects and members tables; the semantics — a
- * non-member's 404, a member's 403 — are copied from library/project/src/access.ts so the
- * routes cannot tell the stand-in from the real thing).
+ * The Access the routes reach, backed by real `ProjectsRepo`, `MembersRepo`, `ScopeNodesRepo`,
+ * and `ProjectAccess` over an in-memory SQLite database (`[PROJECTS_SCHEMA, SCOPE_SCHEMA]`).
+ * Projects are lazily seeded on first lookup so tests can target arbitrary `projectId`s while
+ * exercising the real owner/member authorization semantics.
  */
 export class TestAccess {
-  private readonly roles = new Map<string, ProjectRole>();
+  private readonly hasRoles: boolean;
+  private readonly ownerUserId: string;
+  private readonly memberUserIds: string[];
+  private readonly db = openDatabase(":memory:", [PROJECTS_SCHEMA, SCOPE_SCHEMA]);
+  private readonly projects: ProjectsRepo;
+  private readonly members: MembersRepo;
+  private readonly inner: ProjectAccess;
+  private readonly seeded = new Set<string>();
 
   constructor(roles: Record<string, ProjectRole> = {}) {
-    for (const [userId, role] of Object.entries(roles)) this.roles.set(userId, role);
+    this.db.exec("PRAGMA foreign_keys = OFF");
+    const entries = Object.entries(roles);
+    this.hasRoles = entries.length > 0;
+    let owner: string | undefined;
+    const members: string[] = [];
+    for (const [userId, role] of entries) {
+      if (role === "owner") {
+        if (owner !== undefined && owner !== userId) {
+          throw new Error(
+            `TestAccess supports at most one owner per project (got ${owner}, ${userId}).`,
+          );
+        }
+        owner = userId;
+      } else {
+        members.push(userId);
+      }
+    }
+    this.ownerUserId = owner ?? "u-owner";
+    this.memberUserIds = members;
+
+    const scopeNodes = wire(ScopeNodesRepo, { db: this.db });
+    scopeNodes.setup();
+    this.projects = wire(ProjectsRepo, { db: this.db, scopeNodes });
+    this.projects.setup();
+    this.members = wire(MembersRepo, { db: this.db });
+    this.inner = wire(ProjectAccess, {
+      projects: this.projects,
+      members: this.members,
+      projectConfig: {
+        getName: async (projectId: string) => projectId,
+      } as ProjectConfigStore,
+    });
+  }
+
+  private ensureProject(projectId: string): void {
+    if (!this.hasRoles || this.seeded.has(projectId)) return;
+    this.seeded.add(projectId);
+    this.projects.insert({
+      projectId,
+      ownerUserId: this.ownerUserId,
+      createdAt: "x",
+    });
+    for (const userId of this.memberUserIds) {
+      this.members.insert({ projectId, userId, createdAt: "x" });
+    }
   }
 
   find(userId: string, projectId: string) {
-    const role = this.roles.get(userId);
-    if (role === undefined) return null;
-    return { projectId, ownerUserId: "u-owner", createdAt: "x", role };
+    this.ensureProject(projectId);
+    return this.inner.find(userId, projectId);
   }
 
   requireProjectAccess(userId: string, projectId: string) {
-    const row = this.find(userId, projectId);
-    if (!row) {
-      throw new HttpError(
-        404,
-        "project_not_found",
-        "Project does not exist or you do not have access.",
-      );
-    }
-    return row;
+    this.ensureProject(projectId);
+    return this.inner.requireProjectAccess(userId, projectId);
   }
 
   canAccess(userId: string, projectId: string): boolean {
-    return this.find(userId, projectId) !== null;
+    this.ensureProject(projectId);
+    return this.inner.canAccess(userId, projectId);
   }
 
   requireProjectOwner(userId: string, projectId: string) {
-    const row = this.requireProjectAccess(userId, projectId);
-    if (row.role !== "owner") {
-      throw new HttpError(
-        403,
-        "owner_required",
-        "Only the Project owner can perform this operation.",
-      );
-    }
-    return row;
+    this.ensureProject(projectId);
+    return this.inner.requireProjectOwner(userId, projectId);
   }
 
   accessibleProjectIds(userId: string): string[] {
-    return this.roles.has(userId) ? ["p1"] : [];
+    return this.inner.accessibleProjectIds(userId);
   }
 
-  async listProjects(userId: string) {
-    return this.accessibleProjectIds(userId).map((projectId) => ({
-      projectId,
-      role: this.roles.get(userId)!,
-      ownerUserId: "u-owner",
-      createdAt: "x",
-    }));
+  listProjects(userId: string) {
+    return this.inner.listProjects(userId);
+  }
+
+  close(): void {
+    this.db.close();
   }
 }
 
@@ -182,10 +221,9 @@ export interface AgentWorldOpts {
 
 /**
  * The agent domain over a temp root and one in-memory database: the real services, the real
- * repos, and stand-ins at exactly the ports the server binds from above. `agents` is a memory
- * index (the server's AgentsRepo over the db, narrowed to the interface AgentService reads);
- * `library`, `pluginInstaller`, `pluginModules`, `workbenches` and `directorySkills` are
- * pass-through stubs the routes here never exercise past their happy path.
+ * repos (`AgentsRepo`, `AgentApiRepo`, `SessionsRepo`, `TraceIndexRepo`, `SessionSources`),
+ * and stand-ins at the remaining ports the server binds from above (`library`,
+ * `pluginInstaller`, `pluginModules`, `workbenches`, `directorySkills`).
  */
 export class AgentWorld {
   readonly root: string;
@@ -224,7 +262,7 @@ export class AgentWorld {
     });
     this.agentService = wire(AgentService, {
       paths: { root },
-      agents: new MemoryAgentIndex(),
+      agents: wire(AgentsRepo, { db: this.db }),
       agentConfig: this.agentConfig,
       snapshots: this.snapshots,
       library: new EmptyPluginLibrary(),
@@ -236,11 +274,7 @@ export class AgentWorld {
     });
     this.agentApi = wire(AgentApiRepo, { db: this.db });
     this.sessionsRepo = wire(SessionsRepo, { db: this.db });
-    const sources: SessionOrigins = {
-      set: () => {},
-      get: () => undefined,
-      delete: () => {},
-    };
+    const sources = new SessionSources();
     this.traceIndex = wire(TraceIndexService, {
       paths: { root },
       repo: wire(TraceIndexRepo, { db: this.db }),
@@ -261,8 +295,9 @@ export class AgentWorld {
     await coreCreateAgent({ root: this.root, projectId, agentId });
   }
 
-  /** Releases the in-memory SQLite handle. */
+  /** Releases the in-memory SQLite handles. */
   close(): void {
+    this.access.close();
     this.db.close();
   }
 
@@ -415,44 +450,6 @@ export class AgentWorld {
     );
     app.route("/api/projects/:projectId/agents/:agentId/api", agentApiRoutes(apiDeps));
     return app;
-  }
-}
-
-/** The agents index the server keeps in its db (the AgentIndex mechanism), in memory. */
-class MemoryAgentIndex {
-  private readonly rows = new Map<string, Map<string, string>>();
-
-  insertOrIgnore(row: { projectId: string; agentId: string; createdAt: string }): void {
-    this.of(row.projectId).set(row.agentId, row.createdAt);
-  }
-
-  exists(projectId: string, agentId: string): boolean {
-    return this.of(projectId).has(agentId);
-  }
-
-  list(projectId: string): { projectId: string; agentId: string; createdAt: string }[] {
-    return [...this.of(projectId).entries()].map(([agentId, createdAt]) => ({
-      projectId,
-      agentId,
-      createdAt,
-    }));
-  }
-
-  delete(projectId: string, agentId: string): void {
-    this.of(projectId).delete(agentId);
-  }
-
-  deleteByProject(projectId: string): void {
-    this.rows.delete(projectId);
-  }
-
-  private of(projectId: string): Map<string, string> {
-    let rows = this.rows.get(projectId);
-    if (!rows) {
-      rows = new Map();
-      this.rows.set(projectId, rows);
-    }
-    return rows;
   }
 }
 

@@ -3,7 +3,6 @@
  * requests via app.request() + building Trace files.
  * None of these tests listen on a port or make real LLM requests.
  */
-import fs from "node:fs/promises";
 import path from "node:path";
 import {
   canCreateSymlink,
@@ -11,9 +10,9 @@ import {
   registerBeforeRemoveRoot,
   removeTempRoot as removeSharedTempRoot,
   removeTempRoots,
+  waitFor,
 } from "@prismshadow/penguin-testing/edges";
 import type { Hono } from "hono";
-import type { AmspRecord } from "@prismshadow/penguin-core";
 import { usePreinstallExclusions } from "@prismshadow/penguin-core";
 import { bootAppDeps, createApp } from "../src/app.js";
 import type { ServerBoot } from "../src/app.js";
@@ -38,10 +37,7 @@ import type { AgentService } from "../src/services/agent-service.js";
 import type { AgentConfigService } from "../src/services/agent-config-service.js";
 import type { MemoryService } from "../src/services/memory-service.js";
 import type { SessionService } from "@prismshadow/penguin-library-session/session-service";
-import type {
-  PricingLookup,
-  UsageService,
-} from "@prismshadow/penguin-library-observability/usage-service";
+import type { UsageService } from "@prismshadow/penguin-library-observability/usage-service";
 import type { WorkspaceFilesService } from "@prismshadow/penguin-library-workspace/workspace-files-service";
 import type { PreviewTokenSigner } from "@prismshadow/penguin-library-platform/preview-token";
 import type { SnapshotService } from "../src/services/snapshot-service.js";
@@ -62,13 +58,9 @@ import type {
 } from "@prismshadow/penguin-library-platform/session-manager";
 import type { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import type { MachinesService } from "../src/machines/service.js";
-import { openDatabase } from "@prismshadow/penguin-library-db";
-import { TRACE_SCHEMA } from "@prismshadow/penguin-library-trace";
-import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
-import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
-import { TraceIndexService } from "../src/services/trace-index.js";
-import { TraceService } from "../src/services/trace-service.js";
-import type { TraceSessionIndex } from "../src/services/trace-service.js";
+import type { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
+import type { TraceIndexService } from "../src/services/trace-index.js";
+import type { TraceService } from "../src/services/trace-service.js";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { ADMIN_USER_ID } from "../src/auth/service.js";
 import type { ServerConfig } from "../src/config.js";
@@ -741,68 +733,8 @@ function clientWith(app: Hono<AppEnv>, credential: Record<string, string>) {
   };
 }
 
-/**
- * Index-backed TraceService for pure service tests: an in-memory DB with the real
- * schema, a real reconciler over the temp root, and a shared origin registry — the
- * same wiring app.ts assembles, minus the HTTP app.
- */
-export function makeTraceHarness(
-  root: string,
-  opts: {
-    sessions?: TraceSessionIndex;
-    sources?: SessionSources;
-    lookupPricing?: PricingLookup;
-  } = {},
-): {
-  traceIndex: TraceIndexService;
-  service: TraceService;
-  sources: SessionSources;
-  /** Paths of every Trace shard the service read from disk (windowed-read IO assertions); reset freely between calls. */
-  shardReads: string[];
-  close: () => void;
-} {
-  const db = openDatabase(":memory:", [TRACE_SCHEMA]);
-  const sources = opts.sources ?? new SessionSources();
-  const repo = wire(TraceIndexRepo, { db });
-  const traceIndex = wire(TraceIndexService, { paths: { root }, repo, sources });
-  const shardReads: string[] = [];
-  const service = wire(TraceService, {
-    paths: { root },
-    index: traceIndex,
-    store: repo,
-    ...(opts.sessions !== undefined ? { sessions: opts.sessions } : {}),
-    ...(opts.lookupPricing !== undefined ? { lookupPricing: opts.lookupPricing } : {}),
-    sources,
-    observeShardRead: (p: string) => shardReads.push(p),
-  });
-  return { traceIndex, service, sources, shardReads, close: () => db.close() };
-}
-
-/** Writes a Trace JSONL file directly (for building historical / discovery scenarios). */
-export async function writeTraceFile(
-  root: string,
-  projectId: string,
-  agentId: string,
-  dateDir: string,
-  sessionId: string,
-  index: number,
-  messages: AmspRecord[],
-): Promise<string> {
-  const dir = path.join(root, "projects", projectId, "agents", agentId, "traces", dateDir);
-  await fs.mkdir(dir, { recursive: true });
-  const file = path.join(dir, `${sessionId}_${String(index).padStart(3, "0")}.jsonl`);
-  await fs.writeFile(file, messages.map((m) => JSON.stringify(m)).join("\n") + "\n", "utf8");
-  return file;
-}
-
-/** Simple wait: until the condition is true or it times out. */
-export async function waitFor(cond: () => boolean, timeoutMs = 2000): Promise<void> {
-  const start = Date.now();
-  while (!cond()) {
-    if (Date.now() - start > timeoutMs) throw new Error("waitFor timed out");
-    await new Promise((r) => setTimeout(r, 5));
-  }
-}
+export { makeTraceHarness, writeTraceFile } from "../../../library/trace/test/helpers.js";
+export { waitFor };
 
 /**
  * A served page as its own file says it: without the audio script the server writes into every

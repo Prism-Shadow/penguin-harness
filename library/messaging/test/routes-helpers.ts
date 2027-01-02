@@ -20,32 +20,15 @@ import { ProjectConfigService } from "@prismshadow/penguin-library-project/proje
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { MessagingRouteDeps } from "../src/routes.js";
 import { MessagingBindingsRepo } from "../src/repos/messaging-bindings.js";
+
+export { sessionRow } from "../../session/test/testing.js";
 
 /** The one identity the middleware stamps every request with (the suite sets it per call). */
 export interface TestUser {
   userId: string;
   isAdmin: boolean;
-}
-
-/** One stored Session row, the shape the suite seeds (`fields` overrides what it depends on). */
-export function sessionRow(sessionId: string, fields: Partial<SessionRow> = {}): SessionRow {
-  const now = new Date().toISOString();
-  return {
-    sessionId,
-    projectId: "default_project",
-    agentId: "default_agent",
-    provider: "custom",
-    modelId: "m1",
-    workspace: "/tmp/w",
-    approvalMode: "allow-all",
-    title: null,
-    createdAt: now,
-    lastActiveAt: now,
-    ...fields,
-  };
 }
 
 /** A messaging bridge double: every connection method answers, nothing connects. */

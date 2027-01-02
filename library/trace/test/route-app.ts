@@ -10,15 +10,26 @@
  */
 import { Hono } from "hono";
 import type { Context } from "hono";
+import { wire } from "@prismshadow/penguin-core/kernel";
+import { openDatabase } from "@prismshadow/penguin-library-db";
 import type { AppEnv } from "@prismshadow/penguin-library-http";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
+import { SessionsRepo, type SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { readableSession } from "@prismshadow/penguin-library-session/access";
+import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import { AUTH_SCHEMA } from "../../auth/src/schema.js";
+import { makeTestUserRow } from "../../principal/test/testing.js";
+import { ProjectAccess } from "../../project/src/access.js";
+import { MembersRepo } from "../../project/src/repos/members.js";
+import { ProjectsRepo } from "../../project/src/repos/projects.js";
+import { PROJECTS_SCHEMA } from "../../project/src/schema.js";
+import { ScopeNodesRepo } from "../../scope/src/scope-nodes-repo.js";
+import { SCOPE_SCHEMA } from "../../scope/src/schema.js";
 import { agentTracesRoutes, historyLinesRoutes, historyRoutes } from "../src/routes.js";
 import {
   sessionMessages,
   sessionTraceImage,
-  type HistoryChannels,
   type HistorySessions,
   type SessionHistoryDeps,
 } from "../src/session-history.js";
@@ -26,85 +37,111 @@ import { sessionStreamImage } from "../src/stream-image.js";
 import type { StreamImages } from "@prismshadow/penguin-library-session/runtime/stream-images";
 import { makeTempRoot, makeTraceHarness, removeTempRoot } from "./helpers.js";
 
+// Test-only relative imports reach sibling libraries without modifying package.json/lockfile
+// (same pattern as library/agent/test/helpers.ts).
+
 /** The user shape the auth middleware injects, as the http package's AppEnv carries it. */
 type UserRow = AppEnv["Variables"]["user"];
 
 /** A user of the app, as the server's users table holds one; "admin" is an admin. */
 export function uniqueUser(userId: string): UserRow {
-  const now = new Date().toISOString();
-  return {
-    userId,
-    passwordHash: "",
-    isAdmin: userId === "admin",
-    passwordIsInitial: false,
-    displayName: null,
-    avatar: null,
-    createdAt: now,
-  };
+  return makeTestUserRow(userId, { isAdmin: userId === "admin" });
 }
 
-/** The sessions index the route groups and the TraceService read: in-memory, keyed by id. */
+/**
+ * The sessions index the route groups and the TraceService read: backed by a real in-memory
+ * SQLite database with `SESSION_SCHEMA` and the real `SessionsRepo`.
+ */
 export class InMemorySessions {
-  private readonly rows = new Map<string, SessionRow>();
+  private readonly db = openDatabase(":memory:", [SESSION_SCHEMA]);
+  private readonly repo = wire(SessionsRepo, { db: this.db });
 
   insert(row: SessionRow): void {
-    this.rows.set(row.sessionId, row);
+    // Preserve prior Map.set overwrite semantics for tests that re-insert an existing id.
+    this.db.prepare("DELETE FROM sessions WHERE session_id = ?").run(row.sessionId);
+    this.repo.insert(row);
   }
 
   findById(sessionId: string): SessionRow | null {
-    return this.rows.get(sessionId) ?? null;
+    return this.repo.findById(sessionId);
   }
 
   listByAgent(projectId: string, agentId: string): SessionRow[] {
-    return [...this.rows.values()].filter(
-      (r) => r.projectId === projectId && r.agentId === agentId,
-    );
+    return this.repo.listByAgent(projectId, agentId);
   }
 
   /** Registers an imported Trace's Session (the import path's uniqueness check reads this too). */
   insertOrIgnore(row: SessionRow): void {
-    if (!this.rows.has(row.sessionId)) this.rows.set(row.sessionId, row);
+    this.repo.insertOrIgnore(row);
+  }
+
+  close(): void {
+    this.db.close();
   }
 }
 
-/** The access the routes resolve by: granted per (user, project), owners beside members. */
+/**
+ * Project access backed by real in-memory SQLite tables (`AUTH_SCHEMA`, `PROJECTS_SCHEMA`,
+ * `SCOPE_SCHEMA`) and the real `ProjectAccess` / `ProjectsRepo` / `MembersRepo` / `ScopeNodesRepo`.
+ * Foreign keys are disabled so tests can grant access without seeding full user rows.
+ */
 export class StubAccess {
-  private readonly members = new Set<string>();
-  private readonly owners = new Set<string>();
+  private readonly db = openDatabase(":memory:", [AUTH_SCHEMA, PROJECTS_SCHEMA, SCOPE_SCHEMA]);
+  private readonly scopeNodes = wire(ScopeNodesRepo, { db: this.db });
+  private readonly projects = wire(ProjectsRepo, { db: this.db, scopeNodes: this.scopeNodes });
+  private readonly members = wire(MembersRepo, { db: this.db });
+  private readonly access = wire(ProjectAccess, {
+    projects: this.projects,
+    members: this.members,
+  });
 
   constructor(grants: Array<{ userId: string; projectId: string; owner?: boolean }> = []) {
+    this.db.exec("PRAGMA foreign_keys = OFF;");
     for (const g of grants) this.grant(g.userId, g.projectId, g);
   }
 
   /** Grants `userId` access to `projectId` (an owner can import; `StubAgentConfig` holds agents). */
   grant(userId: string, projectId: string, opts?: { owner?: boolean }): void {
-    this.members.add(`${userId}\n${projectId}`);
-    if (opts?.owner) this.owners.add(`${userId}\n${projectId}`);
+    const now = new Date().toISOString();
+    const existing = this.projects.findById(projectId);
+    if (opts?.owner) {
+      if (existing === null) {
+        this.projects.insert({ projectId, ownerUserId: userId, createdAt: now });
+      } else {
+        this.db
+          .prepare("UPDATE projects SET owner_user_id = ? WHERE project_id = ?")
+          .run(userId, projectId);
+      }
+      if (this.members.isMember(projectId, userId)) {
+        this.members.delete(projectId, userId);
+      }
+      return;
+    }
+    if (existing === null) {
+      this.projects.insert({ projectId, ownerUserId: "__test_unowned__", createdAt: now });
+    }
+    if (existing?.ownerUserId !== userId && !this.members.isMember(projectId, userId)) {
+      this.members.insert({ projectId, userId, createdAt: now });
+    }
   }
 
   requireProjectAccess(userId: string, projectId: string): void {
-    if (!this.members.has(`${userId}\n${projectId}`)) {
-      throw new HttpError(
-        404,
-        "project_not_found",
-        "Project does not exist or you do not have access.",
-      );
-    }
+    this.access.requireProjectAccess(userId, projectId);
   }
 
   requireProjectOwner(userId: string, projectId: string): void {
-    this.requireProjectAccess(userId, projectId);
-    if (!this.owners.has(`${userId}\n${projectId}`)) {
-      throw new HttpError(
-        403,
-        "owner_required",
-        "Only the Project owner can perform this operation.",
-      );
-    }
+    this.access.requireProjectOwner(userId, projectId);
+  }
+
+  close(): void {
+    this.db.close();
   }
 }
 
-/** The agent-config surface the import route checks: the agents a Project holds. */
+/**
+ * The agent-config surface the import route checks: kept as a small stand-in because existing
+ * tests mutate `t.agents.exists.add(...)` directly (`trace-import-export.test.ts:196`).
+ */
 export class StubAgentConfig {
   readonly exists = new Set<string>(["default_agent"]);
 
@@ -126,9 +163,9 @@ export function stubHistorySessions(): HistorySessions {
   };
 }
 
-/** The channel hub's cursor surface: every channel starts from its first event. */
-export function stubChannels(): HistoryChannels {
-  return { get: () => ({ lastEventId: "0" }) };
+/** Real `ChannelHub` kept under the historical helper name for compatibility. */
+export function stubChannels(): ChannelHub {
+  return new ChannelHub();
 }
 
 /** What a caller must name to reach the app (the auth stand-in's cookie). */
@@ -166,7 +203,7 @@ export async function makeTraceApp(opts: {
   const access = opts.access ?? new StubAccess();
   const agents = new StubAgentConfig();
   const manager = stubHistorySessions();
-  const channels = stubChannels();
+  const channels = new ChannelHub();
   const root = await makeTempRoot();
   const { traceIndex, service, close } = makeTraceHarness(root, { sessions });
 
@@ -219,34 +256,13 @@ export async function makeTraceApp(opts: {
     service,
     streamImages,
     removeRoot: async () => {
+      channels.dispose();
       close();
+      sessions.close();
+      access.close();
       await removeTempRoot(root);
     },
   };
 }
 
-let sequence = 0;
-
-/** A Session id no other test in this process holds, in the shape the server mints. */
-export function uniqueSessionId(): string {
-  sequence += 1;
-  return `session-2026-09-01-10-00-00-${sequence.toString(16).padStart(8, "0")}`;
-}
-
-/** An index row for `sessionId`; the scenario overrides what it depends on (its Project, its approval mode). */
-export function sessionRow(sessionId: string, fields: Partial<SessionRow> = {}): SessionRow {
-  const now = new Date().toISOString();
-  return {
-    sessionId,
-    projectId: "default_project",
-    agentId: "default_agent",
-    provider: "custom",
-    modelId: "m1",
-    workspace: "/tmp/w",
-    approvalMode: "allow-all",
-    title: null,
-    createdAt: now,
-    lastActiveAt: now,
-    ...fields,
-  };
-}
+export { sessionRow, uniqueSessionId } from "../../session/test/testing.js";

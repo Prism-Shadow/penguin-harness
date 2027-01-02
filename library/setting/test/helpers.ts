@@ -14,6 +14,7 @@ import {
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { UserRow } from "@prismshadow/penguin-library-principal";
+import { makeTestUserRow } from "../../principal/test/testing.js";
 
 export async function makeTempRoot(prefix = "penguin-setting-test-"): Promise<string> {
   return makeSharedTempRoot(prefix);
@@ -25,15 +26,7 @@ export async function removeTempRoot(root: string): Promise<void> {
 
 /** The row the auth middleware would have attached for a signed-in account. */
 export function userRow(userId: string, isAdmin: boolean): UserRow {
-  return {
-    userId,
-    passwordHash: "",
-    isAdmin,
-    passwordIsInitial: false,
-    displayName: null,
-    avatar: null,
-    createdAt: "2026-01-01T00:00:00.000Z",
-  };
+  return makeTestUserRow(userId, { isAdmin });
 }
 
 /**
