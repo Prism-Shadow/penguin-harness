@@ -124,6 +124,17 @@ describe("signing in", () => {
     expect(dialogText()).toContain(t.title("mail"));
   });
 
+  it("shows a sign-in that ended with the dialog closed, once the person is back", async () => {
+    const row = await show();
+    await click(button(t.signIn));
+    await waitFor(() => dialogText().includes("login.example"));
+    await click(buttonIn(topDialog(), t.signIn));
+    await click(buttonIn(topDialog(), en.common.cancel));
+    state = { name: "mail", signedIn: true };
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => row.textContent!.includes(t.signedIn));
+  });
+
   it("takes the pasted address when the browser didn't come back, and says when it is another", async () => {
     await show();
     await click(button(t.signIn));

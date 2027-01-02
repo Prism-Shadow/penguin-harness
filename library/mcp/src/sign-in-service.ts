@@ -2,10 +2,10 @@
  * Signing an Agent in to an MCP server.
  *
  * `start` asks the server how it is signed in to, registers this installation there and builds the
- * page the person is sent to. The browser's way back only *deposits* what it carries (`deposit`):
- * that route has no session to check, so it contacts nobody and stores nothing. The code is
- * redeemed on the owner's own signed-in poll, or when the owner pastes the address the browser
- * ended on.
+ * page the person is sent to. The sign-in is finished (`finish`) by what the browser brings back,
+ * or by the address of that page, pasted. It doesn't wait for the page it was started on, which may
+ * be closed by then. The browser that comes back may hold no session: the flow's `state` stands for
+ * the owner who started it, 32 random bytes that only the authorization address holds.
  *
  * Flows are kept in memory for ten minutes and are good for one answer. A restart drops them, which
  * costs a new sign-in. The PKCE verifier never leaves this process.
@@ -24,7 +24,7 @@ import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { McpCredentialsDeps, McpCredentialsService } from "./credentials-service.js";
 import { configuredClient, type McpEntry } from "./entry.js";
 import { McpSignIn } from "./mcp.js";
-import type { McpAuthorizationAnswer, McpFlowRef } from "./mcp.js";
+import type { McpAuthorizationAnswer, McpFinishedSignIn, McpFlowRef } from "./mcp.js";
 import {
   discover,
   McpSignInError,
@@ -59,7 +59,6 @@ interface Flow extends McpFlowRef {
   state: string;
   /** Dropped the moment the flow is spent. */
   verifier: string | null;
-  answer: McpAuthorizationAnswer | null;
   expiresAt: number;
   outcome: McpSignInFlowResponse;
 }
@@ -250,7 +249,6 @@ export class McpSignInService implements McpSignIn {
       scope: scope ?? null,
       state,
       verifier: codeVerifier,
-      answer: null,
       expiresAt: this.now() + FLOW_TTL_MS,
       outcome: { status: "pending" },
     });
@@ -265,29 +263,25 @@ export class McpSignInService implements McpSignIn {
     };
   }
 
-  deposit(answer: McpAuthorizationAnswer): { projectId: string; agentId: string; server: string } {
+  async finish(answer: McpAuthorizationAnswer): Promise<McpFinishedSignIn> {
     this.sweep();
     const flow = [...this.flows.values()].find((f) => f.state === answer.state);
-    if (flow === undefined || flow.verifier === null || flow.answer !== null) throw flowGone();
-    flow.answer = answer;
-    return { projectId: flow.projectId, agentId: flow.agentId, server: flow.entry.name };
+    if (flow === undefined || flow.verifier === null) throw flowGone();
+    // Spent before anything is waited for: a second answer finds nothing to redeem.
+    const { verifier } = flow;
+    flow.verifier = null;
+    try {
+      await this.redeem(flow, answer, verifier);
+      flow.outcome = { status: "done" };
+    } catch (err) {
+      flow.outcome = { status: "error", error: signInError(err, "refused").code };
+    }
+    const { projectId, agentId, entry, outcome } = flow;
+    return { projectId, agentId, server: entry.name, outcome };
   }
 
-  async poll(ref: McpFlowRef): Promise<McpSignInFlowResponse> {
-    const flow = this.require(ref);
-    const { answer, verifier } = flow;
-    if (answer !== null && verifier !== null) {
-      // Spent before anything is waited for: another poll finds nothing to redeem.
-      flow.answer = null;
-      flow.verifier = null;
-      try {
-        await this.redeem(flow, answer, verifier);
-        flow.outcome = { status: "done" };
-      } catch (err) {
-        flow.outcome = { status: "error", error: signInError(err, "refused").code };
-      }
-    }
-    return flow.outcome;
+  poll(ref: McpFlowRef): McpSignInFlowResponse {
+    return this.require(ref).outcome;
   }
 
   async paste(ref: McpFlowRef, url: string): Promise<McpSignInFlowResponse> {
@@ -304,8 +298,7 @@ export class McpSignInService implements McpSignIn {
         "This is not the address the sign-in ended on. Copy the whole address from the browser's address bar.",
       );
     }
-    this.deposit(answer);
-    return this.poll(ref);
+    return (await this.finish(answer)).outcome;
   }
 
   signOut(projectId: string, agentId: string, server: string): void {

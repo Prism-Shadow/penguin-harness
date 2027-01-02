@@ -12,7 +12,7 @@ An agent can sign in to `http` and `sse` MCP servers that require OAuth. The Pro
 ## Details
 
 - Saving an MCP server now checks the connection. The dialog closes once the server answers with its tools; it offers the sign-in when the server wants one, and otherwise says why the server doesn't connect or which vault keys are missing. The entry is saved in every case.
-- The sign-in belongs to the agent: everyone who uses it acts on the server with that account. The dialog names the host that asks for the approval before it opens the page.
+- The sign-in belongs to the agent: everyone who uses it acts on the server with that account. The dialog names the host that asks for the approval before it opens the page. Once approved, the sign-in is complete, also when that dialog was closed meanwhile.
 - Where the browser can't come back to PenguinHarness, the owner pastes the address it ended on. This also serves a server without a browser of its own.
 - Access is renewed on its own. The row asks for a new sign-in, or for more access, when it is needed.
 - An on-demand server uses the new sign-in from its next call. After a sign-out, the tools of the old account are no longer found.

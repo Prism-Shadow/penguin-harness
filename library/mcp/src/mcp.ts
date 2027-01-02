@@ -27,6 +27,14 @@ export interface McpAuthorizationAnswer {
   error?: string;
 }
 
+/** How a sign-in ended, and what it was for. */
+export interface McpFinishedSignIn {
+  projectId: string;
+  agentId: string;
+  server: string;
+  outcome: McpSignInFlowResponse;
+}
+
 /** Whose flow a poll or a paste is about. */
 export interface McpFlowRef {
   flowId: string;
@@ -48,13 +56,9 @@ export abstract class McpSignIn {
     /** The origin the person's browser is on. */
     origin: string;
   }): Promise<McpSignInStartResponse>;
-  /** Keeps what a redirect brought until the owner's next poll; contacts nobody. Answers what it was for. */
-  abstract deposit(answer: McpAuthorizationAnswer): {
-    projectId: string;
-    agentId: string;
-    server: string;
-  };
-  abstract poll(ref: McpFlowRef): Promise<McpSignInFlowResponse>;
+  /** Redeems what a redirect brought, for the flow its `state` names, and stores the tokens. */
+  abstract finish(answer: McpAuthorizationAnswer): Promise<McpFinishedSignIn>;
+  abstract poll(ref: McpFlowRef): McpSignInFlowResponse;
   /** Finishes a flow with the address the browser ended on. */
   abstract paste(ref: McpFlowRef, url: string): Promise<McpSignInFlowResponse>;
   abstract signOut(projectId: string, agentId: string, server: string): void;

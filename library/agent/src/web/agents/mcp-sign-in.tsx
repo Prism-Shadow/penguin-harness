@@ -59,7 +59,12 @@ export function useMcpSignIns({ projectId, agentId, machineId }: AgentRef) {
       () => undefined,
     );
   }, [projectId, agentId, machineId]);
-  useEffect(reload, [reload]);
+  useEffect(() => {
+    reload();
+    // Back from the browser's approval, the dialog may be closed: nothing else would tell.
+    window.addEventListener("focus", reload);
+    return () => window.removeEventListener("focus", reload);
+  }, [reload]);
   return { servers, reload };
 }
 

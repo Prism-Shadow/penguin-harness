@@ -5,13 +5,14 @@
  * - A server that answers 401, or an entry with an `oauth` block, shows "sign in", and one round
  *   through the browser signs in. A server that asks for nothing, is away, or has a header of its
  *   own isn't listed.
- * - The dialog is told the host the person will be sent to; the callback page says what for.
+ * - The dialog is told the host the person will be sent to. The browser's return finishes the
+ *   sign-in, also when nobody asks how it stands; its page says how it ended and what for.
  * - Where the browser can't come back, the pasted address finishes it.
  * - A scope the entry sets wins over the challenge, that over the metadata; offline_access is added.
  * - A 403 for a scope is offered as "more access", and the next sign-in asks for both.
  *
  * What must not happen:
- * - Nothing is redeemed by the callback itself, twice, after ten minutes, by a HEAD, with a
+ * - Nothing is redeemed twice, after ten minutes, by a HEAD, with a
  *   foreign state, or by a newer sign-in's older flow.
  * - No code is sent when `iss` is wrong, unreadable, or was promised and is missing; that answer's
  *   error isn't told either.
@@ -196,25 +197,32 @@ describe("a client the entry names", () => {
 });
 
 describe("the way back", () => {
-  it("names Project, Agent and server, and redeems nothing before the owner's poll", async () => {
+  it("finishes the sign-in without the page it was started on, and names what it was for", async () => {
     const started = await world.start();
+    expect(await world.poll(started.flowId)).toEqual({ status: "pending" });
     const res = await world.request("GET", as.approve(started.authorizeUrl));
     const html = await res.text();
-    for (const name of ["p1", "a1", "mail"]) expect(html).toContain(name);
+    for (const words of ["Signed in", "p1", "a1", "mail"]) expect(html).toContain(words);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(as.asked("/token")).toEqual([]);
+    expect(await world.servers()).toMatchObject([{ signedIn: true }]);
     expect(await world.poll(started.flowId)).toEqual({ status: "done" });
+  });
+
+  it("says on its page that a sign-in failed", async () => {
+    as.tokenFailure = { status: 400, body: { error: "invalid_grant" } };
+    const { authorizeUrl } = await world.start();
+    const res = await world.request("GET", as.approve(authorizeUrl));
+    expect(await res.text()).toContain("Sign-in not completed");
+    expect(await world.servers()).toMatchObject([{ signedIn: false }]);
   });
 
   it("takes an answer once, and a HEAD does not spend it", async () => {
     const started = await world.start();
     const address = as.approve(started.authorizeUrl);
     expect((await world.request("HEAD", address)).status).toBe(405);
-    expect(await land(address)).toBe(200);
+    expect((await Promise.all([land(address), land(address)])).sort()).toEqual([200, 400]);
     expect(await land(address)).toBe(400);
-    await Promise.all([world.poll(started.flowId), world.poll(started.flowId)]);
     expect(as.asked("/token")).toHaveLength(1);
-    expect(await land(address)).toBe(400);
   });
 
   it("refuses a foreign state, an older flow's answer, and any after ten minutes", async () => {
@@ -267,14 +275,13 @@ describe("the way back", () => {
     ["another issuer", async () => use({ oauth: { issuer: "https://other.example" } })],
   ])("%s while the code is redeemed keeps no tokens", async (_name, act) => {
     const started = await world.start();
-    await land(as.approve(started.authorizeUrl));
     let release!: () => void;
     as.hold = new Promise((done) => (release = done));
-    const polled = world.poll(started.flowId);
+    const landed = world.request("GET", as.approve(started.authorizeUrl));
     await expect.poll(() => as.asked("/token").length).toBe(1);
     await act();
     release();
-    expect(await polled).toMatchObject({ error: "entry_changed" });
+    expect(await (await landed).text()).toContain("Sign-in not completed");
     expect(world.row()).toBeUndefined();
   });
 });

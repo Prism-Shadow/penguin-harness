@@ -30,8 +30,8 @@ Members, plugins and the Agent itself can edit an entry; without this, a changed
 
 Many authorization servers accept a refresh token once and revoke the whole grant when it is seen again.
 
-### The callback only deposits
+### The browser's return finishes the sign-in
 
-> The route a browser is sent back to contacts nobody and stores nothing in the database; the code is redeemed on the owner's own signed-in poll or paste.
+> The route a browser is sent back to redeems the code, once, for the sign-in whose `state` it carries, whether or not the page it was started on is still open.
 
-That route cannot ask for a session: the browser an authorization server redirects may hold none.
+That route cannot ask for a session: the browser an authorization server redirects may hold none. The `state` is 32 random bytes that only the authorization address holds, and the code is worth nothing without the PKCE verifier, which stays here.

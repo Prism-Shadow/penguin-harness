@@ -61,7 +61,7 @@ async function signIn(): Promise<string> {
   });
   expect(page.status).toBe(200);
   expect(await page.text()).toContain(`用于 Project ${projectId} 中的 Agent worker`);
-  expect(rows()).toBe(0);
+  expect(rows()).toBe(1);
   const polled = await owner.get(`${agent()}/mcp-oauth/flows/${started.flowId}`);
   return ((await polled.json()) as { status: string }).status;
 }
