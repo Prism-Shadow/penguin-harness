@@ -1,10 +1,8 @@
 /**
  * Public disclosure projection for a saved Bento Slides document.
  *
- * Bento's runtime and `ui/sync.js` own document schema validity. This projection only decides
- * what leaves the author's private workspace: visible slides, transitively linked `stateOf`
- * variants, explicitly public document/slide fields, and only the `assets`/`fonts` referenced
- * by those visible slides.
+ * Uses explicit public-field allowlists across document, slide, and element levels so
+ * private fields (notes, comments, metadata, internal flags) never leak by default.
  */
 
 interface RawElement {
@@ -17,7 +15,6 @@ interface RawElement {
   asset?: string;
   grammarAssetId?: string;
   themeAssetId?: string;
-  metadata?: unknown;
   source?: { tableId?: unknown };
   [key: string]: unknown;
 }
@@ -50,6 +47,69 @@ const SLIDE_KEYS = [
   "stateOf",
   "hover",
   "unnumbered",
+] as const;
+const ELEMENT_KEYS = [
+  "id",
+  "type",
+  "name",
+  "role",
+  "x",
+  "y",
+  "w",
+  "h",
+  "z",
+  "zIndex",
+  "rotation",
+  "opacity",
+  "blend",
+  "blur",
+  "shadow",
+  "themeRefs",
+  "html",
+  "text",
+  "title",
+  "caption",
+  "align",
+  "valign",
+  "color",
+  "fontFamily",
+  "fontSize",
+  "fontStyle",
+  "fontWeight",
+  "lineHeight",
+  "letterSpacing",
+  "padding",
+  "shape",
+  "fill",
+  "fillGradient",
+  "stroke",
+  "strokeWidth",
+  "strokeDasharray",
+  "dash",
+  "border",
+  "borderRadius",
+  "cornerRadius",
+  "radius",
+  "points",
+  "lines",
+  "from",
+  "to",
+  "lineStart",
+  "lineEnd",
+  "src",
+  "poster",
+  "fit",
+  "asset",
+  "svg",
+  "code",
+  "lang",
+  "grammarAssetId",
+  "themeAssetId",
+  "columns",
+  "rows",
+  "header",
+  "items",
+  "option",
 ] as const;
 
 function pick(obj: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
@@ -97,10 +157,7 @@ export function publicDeck(
       if (doc.meta && el.type === "text" && typeof el.html === "string" && el.html.includes("{{")) {
         throw new Error("Replace the fields with plain text before publishing.");
       }
-      const next: RawElement = { ...el };
-      delete next.metadata;
-      delete next.link;
-      delete next.source;
+      const next = pick(el, ELEMENT_KEYS) as RawElement;
 
       if (typeof el.link === "string") {
         const target = byId.get(el.link);

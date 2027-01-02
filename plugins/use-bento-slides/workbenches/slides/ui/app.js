@@ -64,9 +64,8 @@ $("rail-toggle").setAttribute("aria-pressed", String(app.dataset.rail === "on"))
 $("prompt").placeholder = S.promptPlaceholder;
 $("start-prompt").placeholder = S.startPlaceholder;
 
-// A published workbench has one document and no Harness connection.
-const site = await (await fetch("./site.json")).json();
-const published = site !== null;
+// A published workbench ships a sibling `./site.json` snapshot and has no Harness connection.
+let published = false;
 let copy;
 const api = async (path, init) => {
   if (published) throw new Error(S.unsupportedTitle);
@@ -1151,7 +1150,8 @@ async function start() {
   }
 }
 
-async function openPublished() {
+async function openPublished(site) {
+  published = true;
   app.dataset.rail = "off";
   for (const id of ["show-decks", "new", "import", "history", "rail-toggle"]) $(id).remove();
   $("export").textContent = S.downloadEditor;
@@ -1162,5 +1162,18 @@ async function openPublished() {
   await openDeck("./site.json", (await copy.read()) ?? deckDocument(site));
 }
 
-if (!published) void start();
-else void openPublished().catch(() => notice(filesPage.openFailed, 0));
+async function boot() {
+  try {
+    const res = await fetch("./site.json");
+    const site = res.ok ? await res.json() : null;
+    if (site !== null) {
+      await openPublished(site);
+      return;
+    }
+  } catch {
+    // Live workbench mode has no sibling site.json snapshot.
+  }
+  await start();
+}
+
+void boot().catch(() => notice(filesPage.openFailed, 0));

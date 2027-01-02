@@ -123,7 +123,6 @@ import {
 import { compileWorkbenchUi, hasTsxPages, type UiBuild } from "./compile-ui.js";
 import { installHarnessTypes, readHarnessTable } from "./harness-types.js";
 import { normalizeLegacyHarnessTable } from "./workbench-compat.js";
-import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
 import {
@@ -136,9 +135,12 @@ import { AgentStateRepo, agentStateRepoDir } from "./repo.js";
 import type { AgentStateEngines } from "./engines.js";
 import { WorkbenchNotFound } from "./errors.js";
 import {
+  createWorkbenchPage,
+  EMPTY_WORKBENCH_TREE,
   hostDecl,
   loadWorkbenchDefs,
   readWorkbenchPackage,
+  resolveWorkbenchKind,
   webSlotsDecl,
   type WorkbenchPage,
 } from "./page.js";
@@ -175,13 +177,6 @@ export const TABS_SLOT = "sessionTabs";
 const WATCH_SETTLE_MS = 300;
 /** What `createSession` takes as `approvalMode`: the two modes that never wait for a person. */
 const WORKBENCH_APPROVAL_MODES: readonly WorkbenchApprovalMode[] = ["allow-all", "deny-all"];
-
-const emptyTree: ModuleTree = {
-  api: () => {
-    throw new Error("workbench has no booted modules");
-  },
-  dispose: () => undefined,
-} as unknown as ModuleTree;
 
 interface Loaded {
   folder: WorkbenchFolder;
@@ -685,48 +680,16 @@ export class WorkbenchService implements Workbenches {
         throw err;
       }
     }
-    const uiDir = (await this.resolveUiDir(dir, loaded.uiBuild)) ?? "";
-    const kind = loaded.uiBuild ? "tsx" : loaded.main ? "plain" : "static";
-    return {
-      kind,
+    return createWorkbenchPage({
+      kind: loaded.uiBuild ? "tsx" : resolveWorkbenchKind(loaded.folder.files, loaded.main !== null),
       dir,
-      uiDir,
+      uiSubdir: loaded.uiBuild ?? UI_DIR,
       pageId: this.pageIds.get(k) ?? ("" as PageSource),
       revision: loaded.folder.revision,
       manifests: loaded.manifests,
-      tree: loaded.tree ?? emptyTree,
+      tree: loaded.tree ?? EMPTY_WORKBENCH_TREE,
       main: loaded.main,
-      uiRuntime: loaded.uiBuild ? this.runtime() : null,
-      baseCss: () => this.readBaseCss(),
-      disposed: false,
-      dispose: () => undefined,
-    };
-  }
-
-  private async readBaseCss(): Promise<Uint8Array | null> {
-    const web = this.webFiles();
-    const css = "workbench-ui.css";
-    if (web.kind === "dir") {
-      const file = await containedFile(web.dir, css);
-      return file ? await fs.promises.readFile(file) : null;
-    }
-    const bytes = web.files.get(css);
-    return bytes ? new Uint8Array(bytes) : null;
-  }
-
-  private async resolveUiDir(dir: string, build: string | null): Promise<string | null> {
-    const rel = build ?? UI_DIR;
-    const segments = rel.split("/");
-    const target = path.join(dir, ...segments);
-    try {
-      const [realDir, realTarget] = await Promise.all([
-        fs.promises.realpath(dir),
-        fs.promises.realpath(target),
-      ]);
-      return realTarget === path.join(realDir, ...segments) ? target : null;
-    } catch {
-      return null;
-    }
+    });
   }
 
   async uiRuntimeFile(

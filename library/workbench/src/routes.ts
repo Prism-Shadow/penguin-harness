@@ -104,6 +104,7 @@ import { contributedAppIcon, WorkbenchNotFound } from "./service.js";
 import { workbenchManifest } from "./manifest.js";
 import { workbenchUiEntryPath, type WorkbenchPage } from "./page.js";
 import { snapshotPublishedSite, type SiteHost } from "./published-sites.js";
+import type { WebFiles } from "./ui-runtime.js";
 import { isWorkbenchId, readFolder, workbenchesDir } from "./store.js";
 
 const MIME: Record<string, string> = {
@@ -317,7 +318,8 @@ async function readWorkbenchRequest(c: Context, subPath: string): Promise<Workbe
 }
 
 export interface WorkbenchRouteDeps {
-  sites?: (owner: string) => SiteHost;
+  sites?: SiteHost;
+  webFiles?: () => WebFiles;
   access: WorkbenchAccess;
   workbenches: Workbenches;
   /** The archive routes write and read the folders themselves, under this data root. */
@@ -520,25 +522,26 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
         "publication_forbidden",
         "Only the project owner or an administrator can manage published sites.",
       );
-    return { projectId, agentId, id, sites: deps.sites(`${projectId}/${agentId}/${id}`) };
+    return { projectId, agentId, id, owner: `${projectId}/${agentId}/${id}`, sites: deps.sites };
   };
-  app.get("/:id/publications", async (c) =>
-    c.json({ publications: await publication(c).sites.list() }),
-  );
+  app.get("/:id/publications", async (c) => {
+    const { owner, sites } = publication(c);
+    return c.json({ publications: await sites.list(owner) });
+  });
   app.delete("/:id/publications/:site", async (c) => {
-    const { sites } = publication(c);
-    if (!(await sites.withdraw(c.req.param("site"))))
+    const { owner, sites } = publication(c);
+    if (!(await sites.withdraw(owner, c.req.param("site"))))
       throw new HttpError(404, "not_found", "No such publication.");
     return c.json({ ok: true });
   });
   app.post("/:id/publish", async (c) => {
-    const { projectId, agentId, id, sites } = publication(c);
+    const { projectId, agentId, id, owner, sites } = publication(c);
     const { at = "/" } = await readJson(c);
     if (typeof at !== "string" || !at.startsWith("/")) throw badRequest("Invalid page location");
     const page = await deps.workbenches.open(projectId, agentId, id).catch(notFound);
     if (page === null) throw new HttpError(404, "not_found", "No such workbench.");
-    const { title, entry, assets } = await snapshotPublishedSite(page, at);
-    return c.json({ url: (await sites.deploy(assets, title, entry)).href });
+    const site = await snapshotPublishedSite(page, at, deps.webFiles?.());
+    return c.json(await sites.deploy(owner, site));
   });
 
   /** A switch is the owner's, like the Agent's other settings switches. */
@@ -743,7 +746,8 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const rel = c.req.path.split(`/workbenches/${id}/ui/`)[1] ?? "";
     const decoded = safeDecode(rel);
     const page = decoded === null ? null : await deps.workbenches.open(projectId, agentId, id);
-    const file = page === null || !page.uiDir ? null : await containedFile(page.uiDir, decoded!);
+    const file =
+      page === null ? null : await containedFile(page.dir, `${page.uiSubdir}/${decoded!}`);
     if (file === null)
       throw new HttpError(404, "not_found", "No such file in the workbench's ui/.");
     const body = await fs.readFile(file);
