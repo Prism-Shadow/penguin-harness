@@ -33,6 +33,7 @@ import { describeFsError, errorCode, localFsPort } from "./fs-port.js";
 import type { FsPort } from "./fs-port.js";
 import { buildReplacementHunks, renderHunk } from "./diff.js";
 import { missingPathHint } from "./path-hint.js";
+import { secretStoreHit, secretStoreRefusalMessage } from "./secret-store-guard.js";
 import { describeArgumentError } from "./tool-arguments.js";
 
 /** Tool name constant (used only within this tool module, never exposed to Environment). */
@@ -214,6 +215,13 @@ export function createEditFileTool(definition: ToolDefinitionConfig): BuiltinToo
       // when the Session is confined, this process otherwise (see fs-port.ts).
       const fs = ctx.fs ?? localFsPort;
       const { sandboxed } = fs;
+      // Secret stores are refused before reading or editing — otherwise an approved edit
+      // would both tamper with configuration and echo surrounding secret lines via the diff.
+      const secretHit = await secretStoreHit(resolved, fs);
+      if (secretHit !== null) {
+        yield delta(secretStoreRefusalMessage("edit", filePath, secretHit));
+        return { status: "fatal" };
+      }
       // One file, one writer at a time: the read and the write that follows it are a single
       // critical section, so a concurrent edit lands entirely before or entirely after this
       // one instead of being overwritten by it.

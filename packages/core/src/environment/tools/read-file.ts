@@ -49,7 +49,6 @@
  */
 import { modelVisiblePath } from "../../internal/model-visible-path.js";
 import path from "node:path";
-import { realpath } from "node:fs/promises";
 import { describeFsError, errorCode, localFsPort } from "./fs-port.js";
 import type { FsPort } from "./fs-port.js";
 import { imageUrlMessage, partialToolCallOutput, userText } from "@prismshadow/amsp/records";
@@ -63,6 +62,7 @@ import type {
 } from "../../interfaces/index.js";
 import { formatSize, isHttpUrl, loadImage, looksLikeImageFile } from "./image-source.js";
 import { missingPathHint } from "./path-hint.js";
+import { secretStoreHit, secretStoreRefusalMessage } from "./secret-store-guard.js";
 import { describeArgumentError } from "./tool-arguments.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";
 
@@ -102,36 +102,6 @@ const NO_VISION_MODEL_MESSAGE =
   "No vision model is configured for this project. The current model does not accept " +
   "images; ask the user to pick a vision model in the model settings (vision_model) " +
   "to enable image reading.";
-
-/**
- * Secret stores the system prompt bans the model from reading; read_file refuses them by
- * basename regardless of directory. The tool needs its own guard because `permission: "r"`
- * makes it auto-approved under read-only approval (the shell tool stays rw-gated).
- */
-const SECRET_BASENAMES = new Set([".vault.toml", ".project_config.toml"]);
-
-/**
- * The secret-store name a path hits, or null. Checks the LOWERCASED basename of both the
- * lexical path and its realpath: a case-insensitive filesystem (macOS/Windows) opens
- * ".VAULT.TOML" as .vault.toml, and a symlink's own name says nothing about what it
- * dereferences to — either would slip past a plain case-sensitive basename check. On a
- * case-sensitive filesystem the lowercase compare can refuse a differently-cased sibling
- * that is NOT the secret store; for a guard, that false positive is the right trade.
- */
-async function secretStoreHit(resolved: string): Promise<string | null> {
-  let target = resolved;
-  try {
-    target = await realpath(resolved);
-  } catch {
-    // Missing file / permission error: the lexical name is still checked below, and the
-    // read path reports the real error afterwards.
-  }
-  for (const name of [path.basename(resolved), path.basename(target)]) {
-    const lower = name.toLowerCase();
-    if (SECRET_BASENAMES.has(lower)) return lower;
-  }
-  return null;
-}
 
 /** Renders one `cat -n` style line: 6-column right-aligned line number, tab, content. */
 export function numberedLine(lineNo: number, content: string): string {
@@ -444,14 +414,11 @@ export function createReadFileTool(
       const { sandboxed } = fs;
       // Secret stores are refused by name: read_file is auto-approved under read-only
       // approval, so it needs its own guard (aligned with the system prompt's ban).
-      // secretStoreHit resolves symlinks and compares case-insensitively — the lexical
-      // basename alone is bypassable via ".VAULT.TOML" (case-insensitive filesystems) or
-      // a symlink pointing at the store.
-      const secretHit = await secretStoreHit(resolved);
+      // secretStoreHit checks through the Session's FsPort across symlink chains,
+      // case variants, and Windows/NTFS trailing dot/space or ADS spellings.
+      const secretHit = await secretStoreHit(resolved, fs);
       if (secretHit !== null) {
-        yield delta(
-          `Refusing to read "${filePath}": ${secretHit} holds the user's secrets and must never enter the conversation.`,
-        );
+        yield delta(secretStoreRefusalMessage("read", filePath, secretHit));
         return { status: "fatal" };
       }
 

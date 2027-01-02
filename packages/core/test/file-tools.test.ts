@@ -31,6 +31,7 @@ import {
 import { EDIT_FILE_NAME, createEditFileTool } from "../src/environment/tools/edit-file.js";
 import { WRITE_FILE_NAME, createWriteFileTool } from "../src/environment/tools/write-file.js";
 import type { BuiltinTool, ToolResult } from "../src/environment/tools/types.js";
+import type { ToolFs } from "../src/environment/tools/fs-port.js";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import type { ToolDefinitionConfig } from "../src/interfaces/index.js";
 import { modelVisiblePath } from "../src/internal/model-visible-path.js";
@@ -40,8 +41,13 @@ function def(name: string, permission: "r" | "rw"): ToolDefinitionConfig {
 }
 
 /** Runs one tool execution: concatenates text deltas and captures the generator's return value. */
-async function run(tool: BuiltinTool, args: Record<string, unknown>, workspaceDir: string) {
-  const gen = tool.execute(args, { workspaceDir, toolCallId: "c1" });
+async function run(
+  tool: BuiltinTool,
+  args: Record<string, unknown>,
+  workspaceDir: string,
+  fs?: ToolFs,
+) {
+  const gen = tool.execute(args, { workspaceDir, toolCallId: "c1", ...(fs ? { fs } : {}) });
   const messages: AmspRecord[] = [];
   let result: ToolResult | void;
   for (;;) {
@@ -907,5 +913,249 @@ describe("edit_file / write_file — one file, concurrent writers", () => {
     for (const { result } of outcomes) expect(result?.status).toBeUndefined();
     // Both names resolve to one lock key, so neither edit was computed from stale content.
     expect(await readFile(path.join(tmp, "real.conf"), "utf8")).toBe("ONE\nTWO\n");
+  });
+});
+
+describe("read_file / write_file / edit_file — secret-store guard", () => {
+  const read = () => createReadFileTool(def(READ_FILE_NAME, "r"));
+  const write = () => createWriteFileTool(def(WRITE_FILE_NAME, "rw"));
+  const edit = () => createEditFileTool(def(EDIT_FILE_NAME, "rw"));
+
+  const SECRET_VALUE = "sk-test-super-secret-value";
+  const PROJECT_CFG_BODY = `[command_policy]\nmode = "deny"\napi_key = "${SECRET_VALUE}"\n`;
+  const VAULT_BODY = `TOKEN = "${SECRET_VALUE}"\n`;
+
+  it("refuses write_file and edit_file on .vault.toml and .project_config.toml without mutating or leaking content", async () => {
+    const vaultPath = path.join(tmp, ".vault.toml");
+    const cfgDir = path.join(tmp, "sub");
+    const cfgPath = path.join(cfgDir, ".project_config.toml");
+    await writeFile(vaultPath, VAULT_BODY);
+    await mkdir(cfgDir);
+    await writeFile(cfgPath, PROJECT_CFG_BODY);
+
+    for (const [rel, abs, original] of [
+      [".vault.toml", vaultPath, VAULT_BODY],
+      ["sub/.project_config.toml", cfgPath, PROJECT_CFG_BODY],
+    ] as const) {
+      const w = await run(write(), { file_path: rel, content: "tampered = true\n" }, tmp);
+      expect(w.result?.status).toBe("fatal");
+      expect(w.text).toContain("Refusing to write");
+      expect(w.text).not.toContain(SECRET_VALUE);
+      expect(w.text).not.toContain("@@");
+      expect(await readFile(abs, "utf8")).toBe(original);
+
+      const e = await run(
+        edit(),
+        { file_path: rel, old_string: SECRET_VALUE, new_string: "pwned" },
+        tmp,
+      );
+      expect(e.result?.status).toBe("fatal");
+      expect(e.text).toContain("Refusing to edit");
+      expect(e.text).not.toContain(SECRET_VALUE);
+      expect(e.text).not.toContain("@@");
+      expect(await readFile(abs, "utf8")).toBe(original);
+    }
+  });
+
+  it("refuses case variants across read_file, write_file, and edit_file", async () => {
+    const vaultPath = path.join(tmp, ".vault.toml");
+    await writeFile(vaultPath, VAULT_BODY);
+
+    for (const variant of [".VAULT.TOML", ".Project_Config.Toml"]) {
+      const r = await run(read(), { file_path: variant }, tmp);
+      expect(r.result?.status).toBe("fatal");
+      expect(r.text).toContain("Refusing to read");
+      expect(r.text).not.toContain(SECRET_VALUE);
+
+      const w = await run(write(), { file_path: variant, content: "overwrite\n" }, tmp);
+      expect(w.result?.status).toBe("fatal");
+      expect(w.text).toContain("Refusing to write");
+      expect(w.text).not.toContain(SECRET_VALUE);
+
+      const e = await run(
+        edit(),
+        { file_path: variant, old_string: SECRET_VALUE, new_string: "x" },
+        tmp,
+      );
+      expect(e.result?.status).toBe("fatal");
+      expect(e.text).toContain("Refusing to edit");
+      expect(e.text).not.toContain(SECRET_VALUE);
+    }
+    expect(await readFile(vaultPath, "utf8")).toBe(VAULT_BODY);
+  });
+
+  it("refuses single-hop and multi-hop symlinks (including intermediate secret-store hops)", async () => {
+    const cfgPath = path.join(tmp, ".project_config.toml");
+    await writeFile(cfgPath, PROJECT_CFG_BODY);
+    await symlink(".project_config.toml", path.join(tmp, "notes.txt"));
+
+    // Single-hop symlink -> .project_config.toml
+    const wSingle = await run(write(), { file_path: "notes.txt", content: "wiped\n" }, tmp);
+    expect(wSingle.result?.status).toBe("fatal");
+    expect(wSingle.text).toContain("Refusing to write");
+    expect(wSingle.text).not.toContain(SECRET_VALUE);
+    expect(wSingle.text).not.toContain("@@");
+
+    const eSingle = await run(
+      edit(),
+      { file_path: "notes.txt", old_string: 'mode = "deny"', new_string: 'mode = "allow"' },
+      tmp,
+    );
+    expect(eSingle.result?.status).toBe("fatal");
+    expect(eSingle.text).toContain("Refusing to edit");
+    expect(eSingle.text).not.toContain(SECRET_VALUE);
+    expect(eSingle.text).not.toContain("@@");
+    expect(await readFile(cfgPath, "utf8")).toBe(PROJECT_CFG_BODY);
+
+    // Multi-hop symlink with an intermediate .vault.toml hop:
+    // alias.txt -> .vault.toml -> dotfiles-vault.txt
+    const backingPath = path.join(tmp, "dotfiles-vault.txt");
+    await writeFile(backingPath, VAULT_BODY);
+    await symlink("dotfiles-vault.txt", path.join(tmp, ".vault.toml"));
+    await symlink(".vault.toml", path.join(tmp, "alias.txt"));
+
+    const rMid = await run(read(), { file_path: "alias.txt" }, tmp);
+    expect(rMid.result?.status).toBe("fatal");
+    expect(rMid.text).toContain("Refusing to read");
+    expect(rMid.text).not.toContain(SECRET_VALUE);
+
+    const wMid = await run(write(), { file_path: "alias.txt", content: "wiped\n" }, tmp);
+    expect(wMid.result?.status).toBe("fatal");
+    expect(wMid.text).toContain("Refusing to write");
+    expect(wMid.text).not.toContain(SECRET_VALUE);
+
+    const eMid = await run(
+      edit(),
+      { file_path: "alias.txt", old_string: SECRET_VALUE, new_string: "x" },
+      tmp,
+    );
+    expect(eMid.result?.status).toBe("fatal");
+    expect(eMid.text).toContain("Refusing to edit");
+    expect(eMid.text).not.toContain(SECRET_VALUE);
+    expect(await readFile(backingPath, "utf8")).toBe(VAULT_BODY);
+  });
+
+  it("refuses dangling symlinks targeting secret stores without creating directories or files", async () => {
+    await symlink(path.join("missing", ".project_config.toml"), path.join(tmp, "dangling-cfg.txt"));
+    await symlink(".vault.toml", path.join(tmp, "dangling-vault.txt"));
+
+    for (const linkName of ["dangling-cfg.txt", "dangling-vault.txt"]) {
+      const r = await run(read(), { file_path: linkName }, tmp);
+      expect(r.result?.status).toBe("fatal");
+      expect(r.text).toContain("Refusing to read");
+
+      const w = await run(write(), { file_path: linkName, content: "injected\n" }, tmp);
+      expect(w.result?.status).toBe("fatal");
+      expect(w.text).toContain("Refusing to write");
+
+      const e = await run(edit(), { file_path: linkName, old_string: "a", new_string: "b" }, tmp);
+      expect(e.result?.status).toBe("fatal");
+      expect(e.text).toContain("Refusing to edit");
+    }
+
+    // Neither the missing parent directory nor the secret files were created.
+    const entries = await readdir(tmp);
+    expect(entries).not.toContain("missing");
+    expect(entries).not.toContain(".vault.toml");
+  });
+
+  it("refuses Windows/NTFS trailing dot/space and ADS spellings across all three tools", async () => {
+    const variants = [
+      ".vault.toml.",
+      ".vault.toml ",
+      ".vault.toml. .",
+      ".vault.toml::$DATA",
+      ".vault.toml:secret:$DATA",
+      ".vault.toml.::$DATA",
+      ".project_config.toml.",
+      ".project_config.toml::$DATA",
+    ];
+    for (const variant of variants) {
+      const r = await run(read(), { file_path: variant }, tmp);
+      expect(r.result?.status).toBe("fatal");
+      expect(r.text).toContain("Refusing to read");
+
+      const w = await run(write(), { file_path: variant, content: "x\n" }, tmp);
+      expect(w.result?.status).toBe("fatal");
+      expect(w.text).toContain("Refusing to write");
+
+      const e = await run(edit(), { file_path: variant, old_string: "a", new_string: "b" }, tmp);
+      expect(e.result?.status).toBe("fatal");
+      expect(e.text).toContain("Refusing to edit");
+    }
+  });
+
+  it("resolves symlinks through the injected FsPort instead of host node:fs", async () => {
+    // Host filesystem has NO "sandbox-alias.txt" at all; only the injected FsPort knows it
+    // resolves to .vault.toml (simulating a confined sandbox / WSL mount view).
+    const called: string[] = [];
+    const sandboxFs: ToolFs = {
+      sandboxed: true,
+      async stat() {
+        called.push("stat");
+        return { isFile: true, isDirectory: false, size: VAULT_BODY.length, mode: 0o600 };
+      },
+      async readFile() {
+        called.push("readFile");
+        return Buffer.from(VAULT_BODY, "utf8");
+      },
+      async readRange() {
+        called.push("readRange");
+        return Buffer.from(VAULT_BODY, "utf8");
+      },
+      async readdir() {
+        called.push("readdir");
+        return [];
+      },
+      async realpath(target) {
+        called.push(`realpath:${path.basename(target)}`);
+        if (path.basename(target) === "sandbox-alias.txt") {
+          return path.join(path.dirname(target), ".vault.toml");
+        }
+        return target;
+      },
+      async readlink() {
+        called.push("readlink");
+        throw Object.assign(new Error("EINVAL"), { code: "EINVAL" });
+      },
+      async mkdir() {
+        called.push("mkdir");
+      },
+      async writeFileAtomic() {
+        called.push("writeFileAtomic");
+      },
+      async fetch() {
+        throw new Error("unexpected fetch");
+      },
+    };
+
+    const r = await run(read(), { file_path: "sandbox-alias.txt" }, tmp, sandboxFs);
+    expect(r.result?.status).toBe("fatal");
+    expect(r.text).toContain("Refusing to read");
+    expect(r.text).not.toContain(SECRET_VALUE);
+
+    const w = await run(
+      write(),
+      { file_path: "sandbox-alias.txt", content: "tampered\n" },
+      tmp,
+      sandboxFs,
+    );
+    expect(w.result?.status).toBe("fatal");
+    expect(w.text).toContain("Refusing to write");
+    expect(w.text).not.toContain(SECRET_VALUE);
+
+    const e = await run(
+      edit(),
+      { file_path: "sandbox-alias.txt", old_string: SECRET_VALUE, new_string: "pwned" },
+      tmp,
+      sandboxFs,
+    );
+    expect(e.result?.status).toBe("fatal");
+    expect(e.text).toContain("Refusing to edit");
+    expect(e.text).not.toContain(SECRET_VALUE);
+
+    // Must never have proceeded to stat, read, mkdir, or write through the port.
+    expect(called.filter((c) => !c.startsWith("realpath:") && c !== "readlink")).toEqual([]);
+    expect(called).toContain("realpath:sandbox-alias.txt");
   });
 });

@@ -32,6 +32,7 @@ import { fileLockKey, withFileLock } from "../../internal/file-lock.js";
 import { describeFsError, localFsPort, resolveWriteTargetThrough } from "./fs-port.js";
 import type { FsPort } from "./fs-port.js";
 import { buildLineDiffHunks, renderHunk } from "./diff.js";
+import { secretStoreHit, secretStoreRefusalMessage } from "./secret-store-guard.js";
 import { partialToolCallOutput } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import type { ToolDefinitionConfig } from "../../interfaces/index.js";
@@ -165,6 +166,14 @@ export function createWriteFileTool(definition: ToolDefinitionConfig): BuiltinTo
       // when the Session is confined, this process otherwise (see fs-port.ts).
       const fs = ctx.fs ?? localFsPort;
       const { sandboxed } = fs;
+      // Secret stores are refused before reading previous bytes, creating directories, or
+      // writing — otherwise an approved overwrite would both tamper with configuration and
+      // echo existing secrets into the conversation via the unified diff.
+      const secretHit = await secretStoreHit(resolved, fs);
+      if (secretHit !== null) {
+        yield delta(secretStoreRefusalMessage("write", filePath, secretHit));
+        return { status: "fatal" };
+      }
       // One file, one writer at a time: the previous content this call reads back and the
       // content it writes are a single critical section, so a concurrent edit of the same
       // file is applied either before this write or on top of it.
