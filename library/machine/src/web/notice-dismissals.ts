@@ -127,6 +127,12 @@ export function dismissNotice(id: string, items: readonly string[]): void {
     .catch(() => undefined);
 }
 
+function dismissedIn(s: NoticeStore, id: string, items: readonly string[]): boolean | null {
+  if (coveredBy(s.local[id], items)) return true;
+  if (s.map === null) return s.unreadable ? false : null;
+  return coveredBy(s.map[id], items);
+}
+
 /**
  * Whether the notice `id` about `items` is closed: true or false once known, null while the
  * account's map is still being read. Reading starts on first use.
@@ -135,8 +141,9 @@ export function useNoticeDismissed(id: string, items: readonly string[]): boolea
   useEffect(() => {
     hydrate();
   }, []);
-  const s = useSyncExternalStore(subscribe, () => state, () => state);
-  if (coveredBy(s.local[id], items)) return true;
-  if (s.map === null) return s.unreadable ? false : null;
-  return coveredBy(s.map[id], items);
+  return useSyncExternalStore(
+    subscribe,
+    () => dismissedIn(state, id, items),
+    () => dismissedIn(state, id, items),
+  );
 }

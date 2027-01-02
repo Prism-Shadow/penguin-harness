@@ -439,7 +439,7 @@ export {
   terminalIdInPath,
   terminalSources,
   terminalUrl,
-} from "@prismshadow/penguin-library-terminal/web";
+} from "@prismshadow/penguin-library-terminal/web/terminal-machines";
 
 // Leaf bindings consumed by the moved schedules/skills/ai-create/admin web halves:
 export * from "./lib/install-scope";

@@ -21,14 +21,22 @@ const here = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
 /** Real module (absolute path, no extension) → the mock that stands in for it. */
 export const SWAPPED_MODULES: Readonly<Record<string, string>> = {
   [here("../../../../web/src/api/client")]: here("./client.ts"),
-  [here("../../../../web/src/lib/workbench-tabs")]: here("./workbench-tabs.ts"),
+  [here("../../../../../library/workbench/src/web/workbench-tabs")]: here("./workbench-tabs.ts"),
   [here("../../../../web/src/api/sse")]: here("./sse.ts"),
 };
 
-/** The mock a relative import from `importer` should resolve to, or null for any other import. */
+/** Package specifiers whose imports also resolve to a gallery mock. */
+const SWAPPED_SPECIFIERS: Readonly<Record<string, string>> = {
+  "@prismshadow/penguin-library-workbench/web/workbench-tabs": here("./workbench-tabs.ts"),
+};
+
+/** The mock an import from `importer` should resolve to, or null for any other import. */
 export function swappedModuleFor(source: string, importer: string | undefined): string | null {
-  if (importer === undefined || !source.startsWith(".")) return null;
+  if (importer === undefined) return null;
   const from = importer.split("?")[0] ?? importer;
+  const bare = SWAPPED_SPECIFIERS[source];
+  if (bare !== undefined) return bare === from ? null : bare;
+  if (!source.startsWith(".")) return null;
   const target = resolve(dirname(from), source).replace(/\.tsx?$/, "");
   const mock = SWAPPED_MODULES[target];
   // A stand-in can import the original to delegate everything outside its own fixture.

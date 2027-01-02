@@ -11,7 +11,7 @@ import {
   terminalIdInPath,
   terminalSources,
   terminalUrl,
-} from "@prismshadow/penguin-library-terminal/web";
+} from "@prismshadow/penguin-library-terminal/web/terminal-machines";
 
 afterEach(() => forgetTerminalMachines());
 

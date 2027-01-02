@@ -79,9 +79,8 @@ export {
   retryStatus,
 } from "@prismshadow/penguin-library-machine/web";
 export type { MachineChoice, RetryReading } from "@prismshadow/penguin-library-machine/web";
+export { HttpStatusError, fetchJson } from "@prismshadow/penguin-library-terminal/web/terminal-http";
 export {
-  HttpStatusError,
-  fetchJson,
   liveTerminals,
   noteTerminalCreated,
   noteTerminalReowned,

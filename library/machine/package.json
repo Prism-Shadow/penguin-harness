@@ -270,6 +270,8 @@
       "import": "./dist/builtin-browser-vocab.js"
     },
     "./web": "./src/web/index.ts",
+    "./web/machine-link": "./src/web/machine-link.ts",
+    "./web/notice-dismissals": "./src/web/notice-dismissals.ts",
     "./web/*": "./src/web/*"
   },
   "scripts": {

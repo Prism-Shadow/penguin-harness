@@ -98,7 +98,7 @@ import {
   readMachineAgents,
   subscribeMachineAgentsChanged,
 } from "../lib/machine-agent-lists";
-import { setTerminalMachines } from "@prismshadow/penguin-library-terminal/web";
+import { setTerminalMachines } from "@prismshadow/penguin-library-terminal/web/terminal-machines";
 import { noteLocalShown, useLocalShown } from "../lib/local-first";
 import { machineIdOf } from "../lib/workspace-machines";
 import {

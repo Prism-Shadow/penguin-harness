@@ -12,7 +12,10 @@
  * week or month by its length.
  */
 import type { UsageGranularity, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
-import { cacheHitRate } from "@prismshadow/penguin-web/internal";
+function cacheHitRate(cacheRead: number, cacheWrite: number): number | null {
+  const total = cacheRead + cacheWrite;
+  return total > 0 ? cacheRead / total : null;
+}
 
 export interface SeriesColor {
   text: string;
