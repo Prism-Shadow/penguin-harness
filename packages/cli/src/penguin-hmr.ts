@@ -13,11 +13,14 @@
 // First import on purpose, as in penguin.ts: the pushed CLI bundle this entry loads
 // reaches node:sqlite the same way (see warnings.ts).
 import "./warnings.js";
-import "dotenv/config";
+import { config as loadDotenv } from "dotenv";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolveRoot } from "@prismshadow/penguin-core/runtime-env";
 import { exitBelowNodeFloor } from "./node-floor-check.js";
 import { resolveCli } from "@prismshadow/penguin-server/cli-shim";
+
+// Quiet: MCP stdio subcommands own stdout strictly for NDJSON frames.
+loadDotenv({ quiet: true });
 
 /** This file: the loader's own entry, which resolution answers with. */
 const SELF_ENTRY = fileURLToPath(import.meta.url);

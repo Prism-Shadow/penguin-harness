@@ -35,13 +35,15 @@ function enforceNodeFloor(): void {
   process.exit(EXIT_NODE_BELOW_FLOOR);
 }
 
-function notifyParent(message: Record<string, unknown>): void {
+async function notifyParent(message: Record<string, unknown>): Promise<void> {
   if (typeof process.send !== "function") return;
-  try {
-    process.send(message);
-  } catch {
-    // Parent already disconnected; keep running normally.
-  }
+  await new Promise<void>((resolve) => {
+    try {
+      process.send!(message, () => resolve());
+    } catch {
+      resolve();
+    }
+  });
   try {
     process.disconnect?.();
   } catch {
@@ -62,7 +64,7 @@ async function bindOrExit(
   } catch (error) {
     progress.done();
     if (!(error instanceof RootInUse)) throw error;
-    notifyParent({ type: "already-running", owner: error.owner });
+    await notifyParent({ type: "already-running", owner: error.owner });
     console.error(error.message);
     if (error.owner !== null) {
       console.error(`Existing instance: http://localhost:${error.owner.port}/`);
@@ -151,7 +153,7 @@ async function main(): Promise<void> {
       : listen,
     progress,
   );
-  notifyParent({ type: "bound", pid: process.pid, port: server.port, tls: server.tls });
+  await notifyParent({ type: "bound", pid: process.pid, port: server.port, tls: server.tls });
   const signals = installSignalShutdown(server, progress);
 
   try {

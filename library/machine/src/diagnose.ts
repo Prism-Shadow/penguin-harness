@@ -68,7 +68,7 @@ const TOOLS = ["curl", "tar", "gzip", "mktemp"];
 /** A release version as this module puts it in a URL: strict semver, no leading `v` or build metadata. */
 function checkedVersion(version: string): string {
   const parsed = semver.parse(version);
-  if (parsed === null || parsed.raw !== version || parsed.build.length > 0) {
+  if (parsed === null || parsed.version !== version) {
     throw new Error(`bad version ${version}`);
   }
   return version;

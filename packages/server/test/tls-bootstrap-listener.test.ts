@@ -1,11 +1,13 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import https from "node:https";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import tls from "node:tls";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  SYS_BOOTSTRAP_HEADER,
   SYS_TLS_CIPHERS,
   SYS_TLS_GROUPS,
   createSysAuthorizer,
@@ -94,7 +96,9 @@ describe.runIf(hasPqTlsRuntime)("bindServer TLS 1.3 + pre-auth gate", () => {
   let tmpDir: string;
   let ca: string;
   let server: BoundServer;
-  const fetchSpy = vi.fn(() => new Response("served", { status: 200 }));
+  const fetchSpy = vi.fn(
+    (req: Request) => new Response(req.headers.get("authorization") ?? "served", { status: 200 }),
+  );
   const upgradeSpy = vi.fn((_req, socket) =>
     socket.end(
       "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n",
@@ -146,7 +150,7 @@ describe.runIf(hasPqTlsRuntime)("bindServer TLS 1.3 + pre-auth gate", () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it("enforces fail-closed HTTP pre-auth before forwarding to target.fetch", async () => {
+  it("enforces fail-closed HTTP pre-auth and keeps app Authorization header separate", async () => {
     expect(server.tls).toBe(true);
     fetchSpy.mockClear();
     expect(await tlsGet(server.port, ca, {})).toMatchObject({
@@ -154,19 +158,24 @@ describe.runIf(hasPqTlsRuntime)("bindServer TLS 1.3 + pre-auth gate", () => {
       cacheControl: "no-store",
     });
     expect(
-      await tlsGet(server.port, ca, { Origin: "null", Authorization: `Bearer ${TOKEN}` }),
+      await tlsGet(server.port, ca, { Origin: "null", [SYS_BOOTSTRAP_HEADER]: TOKEN }),
     ).toMatchObject({ status: 403, cacheControl: "no-store" });
     expect(
       await tlsGet(server.port, ca, {
         Host: "evil.example:8443",
-        Authorization: `Bearer ${TOKEN}`,
+        [SYS_BOOTSTRAP_HEADER]: TOKEN,
       }),
     ).toMatchObject({ status: 403 });
     expect(fetchSpy).not.toHaveBeenCalled();
 
-    expect(await tlsGet(server.port, ca, { Authorization: `Bearer ${TOKEN}` })).toMatchObject({
+    expect(
+      await tlsGet(server.port, ca, {
+        [SYS_BOOTSTRAP_HEADER]: TOKEN,
+        Authorization: "Bearer app-api-token",
+      }),
+    ).toMatchObject({
       status: 200,
-      body: "served",
+      body: "Bearer app-api-token",
     });
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
@@ -177,21 +186,31 @@ describe.runIf(hasPqTlsRuntime)("bindServer TLS 1.3 + pre-auth gate", () => {
     expect(
       await tlsUpgrade(server.port, ca, {
         Origin: "https://evil.example",
-        Authorization: `Bearer ${TOKEN}`,
+        [SYS_BOOTSTRAP_HEADER]: TOKEN,
       }),
     ).toEqual({ upgraded: false, status: 403 });
     expect(
       await tlsUpgrade(server.port, ca, {
         Host: "evil.example:8443",
-        Authorization: `Bearer ${TOKEN}`,
+        [SYS_BOOTSTRAP_HEADER]: TOKEN,
       }),
     ).toEqual({ upgraded: false, status: 403 });
     expect(upgradeSpy).not.toHaveBeenCalled();
 
-    expect(await tlsUpgrade(server.port, ca, { Authorization: `Bearer ${TOKEN}` })).toEqual({
+    expect(await tlsUpgrade(server.port, ca, { [SYS_BOOTSTRAP_HEADER]: TOKEN })).toEqual({
       upgraded: true,
       status: 101,
     });
     expect(upgradeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("destroys raw sockets stuck mid-TLS-handshake promptly on close()", async () => {
+    const raw = net.connect({ host: "127.0.0.1", port: server.port });
+    await new Promise<void>((resolve) => raw.once("connect", resolve));
+    raw.on("error", () => {});
+    const startedAt = Date.now();
+    await server.close();
+    expect(Date.now() - startedAt).toBeLessThan(3_000);
+    raw.destroy();
   });
 });

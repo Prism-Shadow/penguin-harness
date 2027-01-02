@@ -30,6 +30,9 @@ interface RequestLike {
   req: { url: string; header(name: string): string | undefined };
 }
 
+/** Characters a single bare `host[:port]` never holds; a value with one names something else. */
+const NOT_A_HOST = /[/\\?#@,\s]/;
+
 /** A forwarded scheme as one value; `undefined` when the header is absent, `null` when it is anything else. */
 function forwardedScheme(value: string | undefined): "http" | "https" | null | undefined {
   if (value === undefined) return undefined;
@@ -41,11 +44,14 @@ function forwardedScheme(value: string | undefined): "http" | "https" | null | u
 function forwardedHost(value: string | undefined): string | null | undefined {
   if (value === undefined) return undefined;
   const host = value.trim();
-  const lowered = host.toLowerCase();
-  const url = URL.parse(`http://${lowered}`);
-  if (url === null) return null;
-  if (lowered !== url.host && lowered !== `${url.hostname}:80`) return null;
-  return host;
+  if (host === "" || NOT_A_HOST.test(host)) return null;
+  try {
+    new URL(`http://${host}`);
+    return host;
+  } catch {
+    // Not a host the URL parser accepts (a bad port, say).
+    return null;
+  }
 }
 
 export function publicOrigin(

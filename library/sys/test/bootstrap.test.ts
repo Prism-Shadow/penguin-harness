@@ -75,7 +75,7 @@ describe("Sys bootstrap validation and authorizer", () => {
   it("normalizes allowedHosts via WHATWG URL.parse and rejects malformed authorities", () => {
     expect(normalizeAllowedHosts(undefined)).toEqual(["127.0.0.1", "localhost", "[::1]"]);
     expect(normalizeAllowedHosts(["LocalHost:443", "127.0.0.1:8443", "[::1]"])).toEqual([
-      "localhost",
+      "localhost:443",
       "127.0.0.1:8443",
       "[::1]",
     ]);
@@ -87,50 +87,52 @@ describe("Sys bootstrap validation and authorizer", () => {
       "localhost:",
       "[::1]:",
       "0177.0.0.1",
+      "127.0.0.1,evil.example",
     ]) {
       expect(() => normalizeAllowedHosts([bad]), bad).toThrow(/invalid authority/);
     }
     expect(() => normalizeAllowedHosts([])).toThrow(/allowedHosts/);
   });
 
-  it("enforces Origin rejection, Host allowlist, and constant-time Bearer", () => {
+  it("enforces Origin rejection, Host allowlist (incl. :443 pin), and constant-time bootstrapToken", () => {
     const auth = createSysAuthorizer({
       token: TOKEN,
-      allowedHosts: ["127.0.0.1", "localhost:8443"],
+      allowedHosts: ["127.0.0.1", "localhost:443", "app.local:8443"],
     });
-    const ok = `Bearer ${TOKEN}`;
 
-    expect(auth({ origin: "null", host: "127.0.0.1:8443", authorization: ok })).toEqual({
+    expect(auth({ origin: "null", host: "127.0.0.1:8443", bootstrapToken: TOKEN })).toEqual({
       ok: false,
       status: 403,
       code: "origin_forbidden",
     });
-    expect(auth({ origin: undefined, host: "evil.example:8443", authorization: ok })).toEqual({
+    expect(auth({ origin: undefined, host: "evil.example:8443", bootstrapToken: TOKEN })).toEqual({
       ok: false,
       status: 403,
       code: "host_forbidden",
     });
-    expect(auth({ origin: undefined, host: "localhost:9999", authorization: ok })).toEqual({
+    expect(auth({ origin: undefined, host: "localhost:9999", bootstrapToken: TOKEN })).toEqual({
       ok: false,
       status: 403,
       code: "host_forbidden",
     });
-    expect(auth({ origin: undefined, host: "127.0.0.1:8443", authorization: undefined })).toEqual({
+    expect(auth({ origin: undefined, host: "localhost", bootstrapToken: TOKEN })).toEqual({
+      ok: true,
+    });
+    expect(auth({ origin: undefined, host: "localhost:443", bootstrapToken: TOKEN })).toEqual({
+      ok: true,
+    });
+    expect(auth({ origin: undefined, host: "127.0.0.1:8443", bootstrapToken: undefined })).toEqual({
       ok: false,
       status: 401,
       code: "unauthorized",
     });
     expect(
-      auth({
-        origin: undefined,
-        host: "127.0.0.1:8443",
-        authorization: `Bearer ${"b".repeat(64)}`,
-      }),
+      auth({ origin: undefined, host: "127.0.0.1:8443", bootstrapToken: "b".repeat(64) }),
     ).toEqual({ ok: false, status: 401, code: "unauthorized" });
-    expect(auth({ origin: undefined, host: "localhost:8443", authorization: ok })).toEqual({
+    expect(auth({ origin: undefined, host: "app.local:8443", bootstrapToken: TOKEN })).toEqual({
       ok: true,
     });
-    expect(auth({ origin: undefined, host: "127.0.0.1:9999", authorization: ok })).toEqual({
+    expect(auth({ origin: undefined, host: "127.0.0.1:9999", bootstrapToken: TOKEN })).toEqual({
       ok: true,
     });
   });

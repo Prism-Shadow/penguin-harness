@@ -85,6 +85,14 @@ export function parseHostEntries(
       visitInclude(node);
       continue;
     }
+    if (param === "match" && isSection(node)) {
+      for (const child of node.config) {
+        if (child.type === LineType.DIRECTIVE && child.param.toLowerCase() === "include") {
+          visitInclude(child);
+        }
+      }
+      continue;
+    }
     if (param !== "host" || !isSection(node)) continue;
     const aliases = directiveTokens(node.value).filter((alias) => !isPattern(alias));
     for (const alias of aliases) if (!into.has(alias)) into.set(alias, { alias });
@@ -310,7 +318,8 @@ export function replaceHostBlock(text: string, found: HostBlockFound, block: str
       : undefined;
   const oldTail =
     (nextMarker !== undefined ? section.config[section.config.length - 2] : lastChild) ?? section;
-  const extraBlanks = oldTail.after.length > 1 ? oldTail.after.slice(1) : "";
+  // Extract only pure blank lines after the first line break (never copy inline `#` text from `.after`).
+  const extraBlanks = /\r?\n((?:\r?\n)+)$/.exec(oldTail.after)?.[1] ?? "";
 
   const replacement = SSHConfig.parse(block);
   const newLast = replacement[replacement.length - 1];

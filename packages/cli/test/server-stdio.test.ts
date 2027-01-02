@@ -181,11 +181,11 @@ describe.runIf(hasPqTlsRuntime && fs.existsSync(CLI_BIN))("penguin server stdio 
       expect(
         await tlsStatus(bound.port, bootstrap.certPem, {
           Origin: "null",
-          Authorization: `Bearer ${TOKEN}`,
+          "x-penguin-bootstrap": TOKEN,
         }),
       ).toBe(403);
       const authed = await tlsStatus(bound.port, bootstrap.certPem, {
-        Authorization: `Bearer ${TOKEN}`,
+        "x-penguin-bootstrap": TOKEN,
       });
       expect(authed).not.toBe(401);
       expect(authed).not.toBe(403);

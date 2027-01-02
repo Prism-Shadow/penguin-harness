@@ -9,11 +9,12 @@
  * - Pure TCP TLS 1.3 with PQ-hybrid KEX (`SecP384r1MLKEM1024:MLKEM1024:MLKEM768`) and
  *   `TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256`, positive leaf allowlist
  *   (`ECDSA P-384` or `ML-DSA-65`).
- * - Bearer token (>= 32 printable ASCII chars) read once from `stdin` and retained only inside
+ * - Transport token (>= 32 printable ASCII chars) read once from `stdin` and retained only inside
  *   the authorizer closure (never placed in `argv`, `process.env`, URLs, or child env).
  * - Hard-rejects any `Origin` header (including `null`) with `403`, enforces a fail-closed
- *   `Host` authority allowlist (defaults to loopback) with `403`, and compares the Bearer token
- *   with `crypto.timingSafeEqual` (`401`).
+ *   `Host` authority allowlist (defaults to loopback) with `403`, and compares the dedicated
+ *   `X-Penguin-Bootstrap` header with `crypto.timingSafeEqual` (`401`) so application
+ *   `Authorization` (Bearer API tokens) and session cookies remain completely separate.
  */
 import crypto from "node:crypto";
 import type { ServerOptions as HttpsServerOptions } from "node:https";
@@ -21,6 +22,7 @@ import tls from "node:tls";
 
 export const SYS_TLS_GROUPS = "SecP384r1MLKEM1024:MLKEM1024:MLKEM768";
 export const SYS_TLS_CIPHERS = "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256";
+export const SYS_BOOTSTRAP_HEADER = "x-penguin-bootstrap";
 
 const MAX_BOOTSTRAP_BYTES = 256 * 1024;
 const DEFAULT_ALLOWED_HOSTS = ["127.0.0.1", "localhost", "[::1]"] as const;
@@ -35,7 +37,7 @@ export interface SysBootstrapConfig {
 export interface SysAuthHeaders {
   origin: string | null | undefined;
   host: string | null | undefined;
-  authorization: string | null | undefined;
+  bootstrapToken: string | null | undefined;
 }
 
 export type SysAuthResult = { ok: true } | { ok: false; status: 401 | 403; code: string };
@@ -56,12 +58,14 @@ export function sysHttpsServerOptions(
   };
 }
 
-function parseHost(raw: string): { host: string; hostname: string } | null {
+function parseHost(raw: string): { hostname: string; port: string } | null {
   const lowered = raw.trim().toLowerCase();
+  if (lowered.includes(",")) return null;
   const url = URL.parse(`https://${lowered}`);
   if (url === null) return null;
-  if (lowered !== url.host && lowered !== `${url.hostname}:443`) return null;
-  return { host: url.host, hostname: url.hostname };
+  if (lowered === url.host) return { hostname: url.hostname, port: url.port };
+  if (lowered === `${url.hostname}:443`) return { hostname: url.hostname, port: "443" };
+  return null;
 }
 
 export function normalizeAllowedHosts(raw: unknown): string[] {
@@ -72,7 +76,7 @@ export function normalizeAllowedHosts(raw: unknown): string[] {
   return raw.map((entry) => {
     const parsed = typeof entry === "string" ? parseHost(entry) : null;
     if (parsed === null) throw new Error("Bootstrap allowedHosts contains invalid authority");
-    return parsed.host;
+    return parsed.port !== "" ? `${parsed.hostname}:${parsed.port}` : parsed.hostname;
   });
 }
 
@@ -145,12 +149,13 @@ export function createSysAuthorizer(
     const authority = parseHost(headers.host ?? "");
     const allowed =
       authority !== null &&
-      (allowedHosts.has(authority.host) || allowedHosts.has(authority.hostname));
+      (allowedHosts.has(authority.hostname) ||
+        allowedHosts.has(`${authority.hostname}:${authority.port || "443"}`));
     if (!allowed) {
       return { ok: false, status: 403, code: "host_forbidden" };
     }
-    const auth = headers.authorization ?? "";
-    if (!auth.startsWith("Bearer ") || !timingEqualStrings(auth.slice(7), token)) {
+    const provided = headers.bootstrapToken ?? "";
+    if (!timingEqualStrings(provided, token)) {
       return { ok: false, status: 401, code: "unauthorized" };
     }
     return { ok: true };

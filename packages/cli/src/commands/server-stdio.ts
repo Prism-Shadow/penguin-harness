@@ -133,11 +133,11 @@ function resolveLaunchSpec(opts: Pick<StartDetachedOptions, "host" | "port" | "b
 export async function startDetachedServer(
   opts: StartDetachedOptions,
 ): Promise<StartDetachedResult> {
+  const { args, extraEnv } = resolveLaunchSpec(opts);
   const logsDir = path.join(opts.root, "logs");
   fs.mkdirSync(logsDir, { recursive: true });
   const logPath = path.join(logsDir, "server.log");
-  const logFd = fs.openSync(logPath, "a");
-  const { args, extraEnv } = resolveLaunchSpec(opts);
+  const logFd = fs.openSync(logPath, "a", 0o600);
 
   let child: ChildProcess;
   try {
@@ -203,6 +203,14 @@ export async function startDetachedServer(
     };
 
     const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
+      if (code === 3) {
+        finish({
+          ok: false,
+          error: "already_running",
+          detail: "Another server already owns this data root.",
+        });
+        return;
+      }
       const tail = readLogTail(logPath);
       finish({
         ok: false,

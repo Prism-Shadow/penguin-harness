@@ -187,4 +187,24 @@ describe("replaceHostBlock", () => {
       port: 22,
     });
   });
+
+  it("does not leak inline # text from a replaced directive's tail", () => {
+    const cfg = [
+      "# Added by PenguinHarness on 2026-09-05T12:00:00.000Z",
+      "Host app",
+      "  HostName prev.example",
+      "  SetEnv APP_PROFILE=team#blue",
+      "",
+      "Host manual",
+      "  HostName manual.example",
+    ].join("\n");
+    const found = findHostBlock(cfg, "app")!;
+    const next = replaceHostBlock(
+      cfg,
+      found,
+      renderHostBlock({ alias: "app", hostName: "next.example" }, AT),
+    );
+    expect(next).not.toContain("blue");
+    expect(next).toContain("\n\nHost manual\n  HostName manual.example");
+  });
 });

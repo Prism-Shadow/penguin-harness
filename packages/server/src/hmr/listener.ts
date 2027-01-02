@@ -18,6 +18,9 @@ import type { SysAuthorizer } from "@prismshadow/penguin-library-sys/bootstrap";
 import { acquireRootOwner, type ServerLock } from "../lock.js";
 import { answerStartingUpgrades, startingResponse } from "./starting.js";
 
+/** Dedicated transport pre-auth header (kept separate from app `Authorization` / cookies). */
+const BOOTSTRAP_HEADER = "x-penguin-bootstrap";
+
 /**
  * How long one request may take to arrive whole — headers and body — before Node answers it
  * 408 and closes the connection. Node's default is five minutes, which a hot update cannot meet
@@ -59,8 +62,12 @@ export interface BoundServer {
   close(teardown?: () => Promise<void>): Promise<void>;
 }
 
-/** Active upgraded sockets per listener (`server.closeAllConnections()` skips upgraded sockets). */
-const upgradedSockets = new WeakMap<HttpServer, Set<Duplex>>();
+/** Active raw/upgraded sockets per listener (`server.closeAllConnections()` skips upgraded and mid-TLS-handshake sockets). */
+const openSockets = new WeakMap<HttpServer, Set<Duplex>>();
+
+function singleHeader(value: string | string[] | undefined): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
 
 function refuseUpgrade(socket: Duplex, status: number): void {
   const reason = STATUS_CODES[status] ?? "Error";
@@ -82,7 +89,7 @@ function listenOnAddress(
         const check = authorize({
           origin: request.headers.get("origin"),
           host: request.headers.get("host"),
-          authorization: request.headers.get("authorization"),
+          bootstrapToken: request.headers.get(BOOTSTRAP_HEADER),
         });
         if (!check.ok) {
           return new Response(JSON.stringify({ error: check.code }), {
@@ -110,9 +117,9 @@ function listenOnAddress(
       if (event === "upgrade") {
         const [req, socket] = args as [IncomingMessage, Duplex];
         const check = authorize({
-          origin: req.headers.origin,
-          host: req.headers.host,
-          authorization: req.headers.authorization,
+          origin: singleHeader(req.headers.origin),
+          host: singleHeader(req.headers.host),
+          bootstrapToken: singleHeader(req.headers[BOOTSTRAP_HEADER]),
         });
         if (!check.ok) {
           refuseUpgrade(socket, check.status);
@@ -123,18 +130,20 @@ function listenOnAddress(
     }) as typeof server.emit;
   }
   const tracked = new Set<Duplex>();
-  upgradedSockets.set(server, tracked);
-  server.on("upgrade", (_req, socket) => {
+  openSockets.set(server, tracked);
+  const trackSocket = (socket: Duplex) => {
     tracked.add(socket);
     socket.once("close", () => tracked.delete(socket));
-  });
+  };
+  server.on("connection", trackSocket);
+  server.on("upgrade", (_req, socket) => trackSocket(socket));
   answerStartingUpgrades(server, () => current() !== undefined);
   return server;
 }
 
-/** Closes a listener and destroys all HTTP keep-alive and upgraded WebSocket connections. */
+/** Closes a listener and destroys all keep-alive, mid-TLS-handshake, and upgraded connections. */
 async function closeListener(server: HttpServer): Promise<void> {
-  const tracked = upgradedSockets.get(server);
+  const tracked = openSockets.get(server);
   if (tracked !== undefined) {
     for (const socket of tracked) socket.destroy();
     tracked.clear();
