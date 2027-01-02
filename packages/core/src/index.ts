@@ -208,6 +208,8 @@ export type {
   ControlEnvContext,
   CreateAgentOptions,
   CreateSessionOptions,
+  FreezeConfinementConfirmation,
+  FreezeConfinementContext,
   OpenAgentDirectoryOptions,
   ResumeSessionOptions,
 } from "./agent.js";

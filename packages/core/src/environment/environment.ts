@@ -37,6 +37,7 @@ import type {
   BackgroundTaskDoneEvent,
   EnvironmentConfig,
   EnvironmentInterface,
+  EvolutionFreezeGuardConfig,
   EnvironmentServices,
   SubagentMessageOptions,
   SubagentMessageOutcome,
@@ -54,6 +55,8 @@ import type {
 import type { BuiltinTool, ToolResult } from "./tools/types.js";
 import { BUILTIN_TOOL_FACTORIES } from "./tools/registry.js";
 import { SandboxedFsHost, fsWorkerArgv } from "./tools/fs-worker.js";
+import { EvolutionFreezeUnconfinedSessionError } from "../state/evolution-freeze.js";
+import { createFreezeGuardedToolFs } from "./tools/evolution-freeze-guard.js";
 import { lazyToolFs, localFsPort } from "./tools/fs-port.js";
 import type { ToolFs } from "./tools/fs-port.js";
 import { McpToolProvider } from "./mcp/provider.js";
@@ -202,6 +205,8 @@ export class Environment implements EnvironmentInterface {
   private readonly sessionScratchpadDir: string | null;
   /** The Session's confiner getter (see EnvironmentConfig.confineSpawn), for the stdio MCP servers and the file helper this Environment starts; commands take it through their session manager. */
   private readonly confineSpawn: (() => SpawnConfiner | null) | undefined;
+  /** Optional Evolution Freeze pre-IO guard applied to the Session's ToolFs (PRFC-0033). */
+  private evolutionFreezeGuard: EvolutionFreezeGuardConfig | null;
   /** The file tools' sandboxed helper (see tools/fs-worker.ts): started at the first confined file operation, kept for the Session, restarted when the confiner's answer changes. */
   private readonly fsHost = new SandboxedFsHost();
 
@@ -229,6 +234,7 @@ export class Environment implements EnvironmentInterface {
     });
     this.sessionScratchpadDir = config.sessionScratchpadDir ?? null;
     this.confineSpawn = config.confineSpawn;
+    this.evolutionFreezeGuard = config.evolutionFreezeGuard ?? null;
     this.subagentSessions = new SubagentSessionManager();
     // Background-task liveness fans in from both registries and from the subagent run-state
     // pings: the host's background-state listener hears every change of "what is still
@@ -305,18 +311,32 @@ export class Environment implements EnvironmentInterface {
    */
   private fileSystem(): ToolFs {
     const confiner = this.confineSpawn?.() ?? null;
-    if (confiner === null) return localFsPort;
-    const argv = fsWorkerArgv();
-    const confined = confiner(argv, {
-      cwd: this.workspaceDir,
-      workspaceDir: this.workspaceDir,
-      ...(this.sessionScratchpadDir !== null ? { scratchpadDir: this.sessionScratchpadDir } : {}),
-    });
-    const unchanged =
-      confined.env === undefined &&
-      confined.argv.length === argv.length &&
-      confined.argv.every((arg, i) => arg === argv[i]);
-    return unchanged ? localFsPort : this.fsHost.portFor(confined);
+    let port: ToolFs;
+    if (confiner === null) {
+      port = localFsPort;
+    } else {
+      const argv = fsWorkerArgv();
+      const confined = confiner(argv, {
+        cwd: this.workspaceDir,
+        workspaceDir: this.workspaceDir,
+        ...(this.sessionScratchpadDir !== null ? { scratchpadDir: this.sessionScratchpadDir } : {}),
+      });
+      const unchanged =
+        confined.env === undefined &&
+        confined.argv.length === argv.length &&
+        confined.argv.every((arg, i) => arg === argv[i]);
+      port = unchanged ? localFsPort : this.fsHost.portFor(confined);
+    }
+    if (this.evolutionFreezeGuard !== null) {
+      if (this.evolutionFreezeGuard.requireSandbox === true && !port.sandboxed) {
+        throw new EvolutionFreezeUnconfinedSessionError(
+          this.evolutionFreezeGuard.projectId,
+          this.evolutionFreezeGuard.agentId,
+        );
+      }
+      return createFreezeGuardedToolFs(port, this.evolutionFreezeGuard);
+    }
+    return port;
   }
 
   /**
@@ -343,6 +363,7 @@ export class Environment implements EnvironmentInterface {
     toolConfig: ToolConfig;
     vault: Record<string, string>;
     visionDescriber?: VisionDescriberService | null;
+    evolutionFreezeGuard?: EvolutionFreezeGuardConfig | null;
   }): void {
     const servers = config.toolConfig.mcpServers;
     if (this.mcp && servers.length > 0) {
@@ -354,6 +375,9 @@ export class Environment implements EnvironmentInterface {
     if (config.visionDescriber !== undefined) {
       if (config.visionDescriber === null) delete this.services.visionDescriber;
       else this.services.visionDescriber = config.visionDescriber;
+    }
+    if (config.evolutionFreezeGuard !== undefined) {
+      this.evolutionFreezeGuard = config.evolutionFreezeGuard;
     }
     this.equip(config.toolConfig);
     this.commandSessions.setVault(config.vault);

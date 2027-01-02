@@ -38,3 +38,4 @@ export type { PlaceFolderOptions } from "./place-folder.js";
 
 export * from "./plugin-workbenches.js";
 export { resolveMCPServer } from "../environment/mcp/config.js";
+export * from "./evolution-freeze.js";

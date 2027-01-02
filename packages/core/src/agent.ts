@@ -20,7 +20,15 @@ import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import {
   agentDir,
+  appendEvolutionFreezeAudit,
   assertValidId,
+  EvolutionFreezeError,
+  EvolutionFreezeInvalidSealError,
+  EvolutionFreezeMissingSealError,
+  EvolutionFreezeUnconfinedSessionError,
+  FROZEN_READ_ONLY_PROMPT_NOTICE,
+  verifyAgentEvolutionFreeze,
+  type EvolutionFreezeAgentCoords,
   assembleSystemPrompt,
   buildToolConfig,
   selectBuiltinToolsForModel,
@@ -55,6 +63,7 @@ import {
   tracesDirFrom,
   type AgentState,
   type CompactionConfig,
+  type EvolutionFreezeSeal,
   type ExistingAgentDirState,
   type InstalledHook,
   type ModelRef,
@@ -185,6 +194,19 @@ export interface CreateAgentOptions {
    */
   confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
   /**
+   * Explicit host confirmation that both active OS write confinement and host control-credential
+   * isolation (PRFC-0033 Layer 4 — e.g., `mask-paths` over `<root>/api-token` and `<root>/web.db`
+   * plus stripping `PENGUIN_API_TOKEN`, or equivalent Tier 2 OS/namespace isolation) are enforced
+   * for a frozen Agent on Session start and resume.
+   *
+   * Absent, or returning anything other than
+   * `{ sandboxConfined: true, controlCredentialsIsolated: true }`, fails closed with
+   * {@link EvolutionFreezeUnconfinedSessionError}.
+   */
+  confirmFreezeConfinement?: (
+    ctx: FreezeConfinementContext,
+  ) => FreezeConfinementConfirmation | null | Promise<FreezeConfinementConfirmation | null>;
+  /**
    * What a host adds to every Session this Agent assembles — see {@link AgentAssembly}.
    * Host policy like
    * `proxyEnv`: inherited by subagents' Agents, re-read at every Session creation so a
@@ -234,6 +256,22 @@ export interface ControlEnvContext {
   sessionId: string;
 }
 
+/** Context passed to {@link CreateAgentOptions.confirmFreezeConfinement} on Session start and resume. */
+export interface FreezeConfinementContext extends ControlEnvContext {
+  /** Lifecycle entry point requiring freeze confinement confirmation. */
+  lifecycle: "start" | "resume";
+  workspaceDir: string;
+  scratchpadDir: string;
+}
+
+/** Explicit host confirmation required by PRFC-0033 Layer 4 before starting or resuming a frozen Session. */
+export interface FreezeConfinementConfirmation {
+  /** Active OS sandbox write confinement (`workspace-write` or `read-only`, never `danger-full-access`). */
+  sandboxConfined: boolean;
+  /** Host control credentials (`<root>/api-token`, `<root>/web.db`, `PENGUIN_API_TOKEN`) are unreadable to frozen processes or equivalently isolated. */
+  controlCredentialsIsolated: boolean;
+}
+
 /**
  * Host identity supplied alongside an already-resolved Agent directory. Kept distinct from disk
  * location (`agentDir`): never used to derive paths or override the opened directory.
@@ -261,6 +299,9 @@ export interface OpenAgentDirectoryOptions {
   controlEnv?: (ctx: ControlEnvContext) => Record<string, string>;
   pathPrepend?: () => string[];
   confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
+  confirmFreezeConfinement?: (
+    ctx: FreezeConfinementContext,
+  ) => FreezeConfinementConfirmation | null | Promise<FreezeConfinementConfirmation | null>;
   assembly?: AgentAssembly;
 }
 
@@ -437,6 +478,8 @@ interface AssembledContext {
   hookPackages: InstalledHook[];
   /** The session_meta describing this context: the prompt and the model it runs with, and the Session-fixed facts. */
   meta: SessionMetaPayload;
+  /** Present when this Agent is sealed under Post-Deployment Evolution Freeze (PRFC-0033). */
+  frozenSeal?: EvolutionFreezeSeal;
 }
 
 // Compaction-threshold derivation (`effectiveMaxContextLength`) lives with the rest of the
@@ -642,6 +685,8 @@ export async function createAgent(opts: CreateAgentOptions = {}): Promise<Agent>
     opts.pathPrepend,
     opts.confineSpawn,
     opts.assembly,
+    undefined,
+    opts.confirmFreezeConfinement,
   );
 }
 
@@ -668,6 +713,10 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     /** See {@link CreateAgentOptions.assembly}; read at every Session creation. */
     private readonly assembly?: AgentAssembly,
     binding?: Pick<OpenAgentDirectoryOptions, "agentDir" | "projectConfig" | "identity">,
+    /** See {@link CreateAgentOptions.confirmFreezeConfinement}; evaluated on frozen Session start and resume. */
+    private readonly confirmFreezeConfinement?: (
+      ctx: FreezeConfinementContext,
+    ) => FreezeConfinementConfirmation | null | Promise<FreezeConfinementConfirmation | null>,
   ) {
     if (binding !== undefined) {
       this.dir = path.resolve(binding.agentDir);
@@ -707,6 +756,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       opts.confineSpawn,
       opts.assembly,
       opts,
+      opts.confirmFreezeConfinement,
     );
   }
 
@@ -719,6 +769,15 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     const root = this.identity?.root;
     const projectId = this.identity?.projectId;
     return root !== undefined && projectId !== undefined ? { root, projectId } : undefined;
+  }
+
+  private freezeCoords(): EvolutionFreezeAgentCoords {
+    return {
+      root: this.identity?.root ?? path.dirname(this.dir),
+      projectId: this.identity?.projectId ?? "",
+      agentId: this.identity?.agentId ?? path.basename(this.dir),
+      agentDir: this.dir,
+    };
   }
 
   private controlContext(sessionId: string): ControlEnvContext {
@@ -798,9 +857,57 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       projectConfig?: ProjectConfig;
       /** Legacy SDK Sessions keep their connection snapshot when policy is re-read from disk. */
       connectionConfig?: ProjectConfig;
+      /** Lifecycle entry point ("start" for createSession, "resume" for resumeSession / context rotation). */
+      lifecycle?: "start" | "resume";
     } = {},
   ): Promise<AssembledContext> {
     const dir = this.dir;
+    const freezeCoords = this.freezeCoords();
+    // Verify Evolution Freeze seal fail-closed against the actual opened agentDir before reading agent_state/ (PRFC-0033).
+    const freezeStatus = await verifyAgentEvolutionFreeze(freezeCoords);
+    const frozenSeal = freezeStatus.frozen ? freezeStatus.seal : undefined;
+    if (frozenSeal?.policy.require_sandbox) {
+      const lifecycle = opts.lifecycle ?? "start";
+      const scratchpadDir = sessionScratchpadDirFrom(dir, spec.sessionId);
+      const hostCtx = this.controlContext(spec.sessionId);
+      const confiner = this.confineSpawn?.(hostCtx) ?? null;
+      let confirmation: FreezeConfinementConfirmation | null = null;
+      let confirmationError: string | undefined;
+      if (this.confirmFreezeConfinement) {
+        try {
+          confirmation = await this.confirmFreezeConfinement({
+            ...hostCtx,
+            lifecycle,
+            workspaceDir: spec.workspaceDir,
+            scratchpadDir,
+          });
+        } catch (err) {
+          confirmation = null;
+          confirmationError = err instanceof Error ? err.message : String(err);
+        }
+      }
+      const sandboxConfined = confirmation?.sandboxConfined === true;
+      const controlCredentialsIsolated = confirmation?.controlCredentialsIsolated === true;
+      if (confiner === null || !sandboxConfined || !controlCredentialsIsolated) {
+        await appendEvolutionFreezeAudit(freezeCoords, {
+          event: "unconfined_refused",
+          actor: "runtime",
+          surface_root_digest: frozenSeal.surface_root_digest,
+          detail: {
+            session_id: spec.sessionId,
+            lifecycle,
+            has_spawn_confiner: confiner !== null,
+            sandbox_confined: sandboxConfined,
+            control_credentials_isolated: controlCredentialsIsolated,
+            ...(confirmationError !== undefined ? { confirmation_error: confirmationError } : {}),
+          },
+        }).catch(() => undefined);
+        throw new EvolutionFreezeUnconfinedSessionError(
+          freezeCoords.projectId,
+          freezeCoords.agentId,
+        );
+      }
+    }
     const state = await readExistingAgentDirState(dir);
     if (state === null) {
       throw new Error(
@@ -816,22 +923,44 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     // all the same: a package the model wrote during one context is consulted from the next.
     const child = spec.subagentDepth > 0 || spec.source === "subagent";
     const hookPackages =
-      child || state.systemConfig.hooks?.enabled === false ? [] : await listInstalledHooksFrom(dir);
-    let systemPrompt = opts.systemPrompt;
+      child ||
+      state.systemConfig.hooks?.enabled === false ||
+      frozenSeal?.policy.hooks_policy === "disabled"
+        ? []
+        : await listInstalledHooksFrom(dir);
+    // Always assemble the system prompt fresh across Evolution Freeze state transitions in both
+    // directions: when frozen (so a resumed pre-freeze Session drops mutable memory instructions
+    // and gains the read-only freeze notice), and when unfrozen if the recorded prompt still
+    // carries the frozen read-only notice (so a Session created while frozen regains the live
+    // mutable prompt after unfreeze).
+    const promptHasFreezeNotice =
+      opts.systemPrompt?.includes(FROZEN_READ_ONLY_PROMPT_NOTICE) === true;
+    let systemPrompt =
+      frozenSeal !== undefined || promptHasFreezeNotice ? undefined : opts.systemPrompt;
     if (systemPrompt === undefined) {
       const installedSkills = await listInstalledSkillsFrom(dir);
       // Schedule task names for the {{SCHEDULES}} roster (names only; the files' contents are
       // the server-side scheduler's concern).
       const scheduleNames = await listScheduleNamesFrom(dir);
-      // Memory for this Session: null when the Agent has Memory off; a temporary Workspace
-      // gets the user scope only (nothing written against it could ever be read back).
+      // Memory for this Session: null when the Agent has Memory off or Evolution Freeze
+      // disables memory; a temporary Workspace gets the user scope only.
       const legacyScope = this.legacyHostScope();
       const memory = await resolveSessionMemoryFrom({
         agentDir: dir,
         workspaceDir: spec.workspaceDir,
-        enabled: state.systemConfig.memory?.enabled !== false,
+        enabled:
+          state.systemConfig.memory?.enabled !== false &&
+          frozenSeal?.policy.memory_mode !== "disabled",
+        ...(frozenSeal !== undefined ? { readOnly: true } : {}),
         ...(legacyScope !== undefined ? { legacyScope } : {}),
       });
+      const promptSections = [...(this.assembly?.promptSections?.() ?? [])];
+      if (frozenSeal !== undefined) {
+        promptSections.push({
+          title: "Evolution Freeze (Read-Only)",
+          text: FROZEN_READ_ONLY_PROMPT_NOTICE,
+        });
+      }
       systemPrompt = withPromptSections(
         assembleSystemPrompt(
           state,
@@ -846,7 +975,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
           memory,
           scheduleNames,
         ),
-        this.assembly?.promptSections?.() ?? [],
+        promptSections,
       );
     }
 
@@ -938,6 +1067,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       compaction,
       hookPackages,
       meta,
+      ...(frozenSeal !== undefined ? { frozenSeal } : {}),
     };
   }
 
@@ -1055,13 +1185,12 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     // object's load-time snapshot — a long-lived Agent, a self-spawned subagent's for
     // instance, would otherwise start Sessions on stale configuration). When opened with a
     // dynamic ProjectConfig reader, reuse this createSession call's single local result.
-    const context = await this.assembleContext(
-      spec,
-      modelEntry,
-      this.readProjectConfig !== undefined
+    const context = await this.assembleContext(spec, modelEntry, {
+      ...(this.readProjectConfig !== undefined
         ? { projectConfig }
-        : { connectionConfig: projectConfig },
-    );
+        : { connectionConfig: projectConfig }),
+      lifecycle: "start",
+    });
     // The level is written at creation, never left to resolve later: the config default read
     // now, or the level asked for, as it applies on this model — so the Session holds what its
     // requests go out at, and its host stores and shows exactly that (Session.thinkingLevel).
@@ -1241,6 +1370,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       ...(this.readProjectConfig !== undefined
         ? { projectConfig }
         : { connectionConfig: projectConfig }),
+      lifecycle: "resume",
       ...(resumed.contextClosed
         ? {}
         : {
@@ -1330,6 +1460,9 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
         sessionTurns: resumed.sessionTurns,
         sessionTokens: resumed.sessionTokens,
         lastRequestTotal: resumed.lastRequestTotal,
+        // Keep an open context on its current Trace file across freeze/unfreeze prompt refreshes:
+        // rotating to a new shard without a closing compaction/switch would strand earlier turns in
+        // the previous file so subsequent resumes would lose pre-transition history.
         pendingTraceRotation: resumed.contextClosed,
         // A closed context is one a completed compaction (or switch) opened: the same fact drives
         // the deferred Trace rotation above and the "just compacted" compaction reason, but they
@@ -1413,7 +1546,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       trace,
       openNextContext: rt.openNextContext,
       // The first context's hooks; each context `openNextContext` opens brings its own.
-      hooks: this.sessionHooks(rt.subagentRunner, context.hookPackages, spec),
+      hooks: this.sessionHooks(rt.subagentRunner, context.hookPackages, spec, context.frozenSeal),
 
       createBareLLM: rt.createBareLLM,
       compaction: context.compaction,
@@ -1556,6 +1689,9 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
                 ...(parentAgent.controlEnv ? { controlEnv: parentAgent.controlEnv } : {}),
                 ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
+                ...(parentAgent.confirmFreezeConfinement
+                  ? { confirmFreezeConfinement: parentAgent.confirmFreezeConfinement }
+                  : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
               })
             : parentAgent;
@@ -1612,6 +1748,9 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
                 ...(parentAgent.controlEnv ? { controlEnv: parentAgent.controlEnv } : {}),
                 ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
+                ...(parentAgent.confirmFreezeConfinement
+                  ? { confirmFreezeConfinement: parentAgent.confirmFreezeConfinement }
+                  : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
               });
         const childSession = await childAgent.resumeSession({ sessionId });
@@ -1795,6 +1934,17 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       };
     };
     const visionDescriber = visionDescriberFor(initial.modelEntry);
+    const freezeCoords = this.freezeCoords();
+    const freezeGuardFor = (context: AssembledContext) =>
+      context.frozenSeal !== undefined
+        ? {
+            root: freezeCoords.root,
+            projectId: freezeCoords.projectId,
+            agentId: freezeCoords.agentId,
+            ...(freezeCoords.agentDir !== undefined ? { agentDir: freezeCoords.agentDir } : {}),
+            requireSandbox: context.frozenSeal.policy.require_sandbox,
+          }
+        : null;
     const scratchpad = sessionScratchpadDirFrom(this.dir, sessionId);
 
     // Environment binds the Workspace for the Session's lifetime and is equipped with the
@@ -1829,6 +1979,9 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
         ? {
             confineSpawn: () => this.confineSpawn!(hostCtx),
           }
+        : {}),
+      ...(freezeGuardFor(initial) !== null
+        ? { evolutionFreezeGuard: freezeGuardFor(initial)! }
         : {}),
     });
 
@@ -1914,6 +2067,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
         toolConfig: context.toolConfig,
         vault: context.vault,
         visionDescriber: visionDescriberFor(context.modelEntry, cfg) ?? null,
+        evolutionFreezeGuard: freezeGuardFor(context),
       });
     // What an assembled context tells the Session and its engine beyond its LLM (see
     // SessionOpenedContext): its meta and engine settings, its vision answer, and the hooks
@@ -1924,7 +2078,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       compaction: context.compaction,
       modelHasVision: context.modelEntry.vision !== false,
       modelHasAudio: context.modelHasAudio,
-      hooks: this.sessionHooks(subagentRunner, context.hookPackages, spec),
+      hooks: this.sessionHooks(subagentRunner, context.hookPackages, spec, context.frozenSeal),
     });
     // A switch target's entry once the switch is under way (the opener, or the never-run
     // re-assembly): validated a moment ago, so one that is gone by now is a failure, not the
@@ -1959,20 +2113,19 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       let next: AssembledContext;
       let nextConfig = target ? target.projectConfig : sessionProjectConfig;
       try {
-        next = await this.assembleContext(
-          spec,
-          entry,
-          target
+        next = await this.assembleContext(spec, entry, {
+          ...(target
             ? { projectConfig: target.projectConfig }
             : this.readProjectConfig !== undefined
               ? {}
-              : { connectionConfig: sessionProjectConfig },
-        );
+              : { connectionConfig: sessionProjectConfig }),
+          lifecycle: "resume",
+        });
         if (target !== null || this.readProjectConfig !== undefined) {
           nextConfig = next.projectConfig;
         }
       } catch (err) {
-        if (modelRef) throw err;
+        if (modelRef || err instanceof EvolutionFreezeError) throw err;
         const message = err instanceof Error ? err.message : String(err);
         next = current;
         nextConfig = sessionProjectConfig;
@@ -2062,6 +2215,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
         const target = await switchTargetEntry(ref);
         const next = await this.assembleContext(spec, target.entry, {
           projectConfig: target.projectConfig,
+          lifecycle: "resume",
         });
         equip(next, target.projectConfig);
         current = next;
@@ -2098,13 +2252,9 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     runner: SubagentRunner,
     installed: readonly InstalledHook[],
     spec: SessionSpec,
+    frozenSeal?: EvolutionFreezeSeal,
   ): SessionHooks {
     const ctx = this.controlContext(spec.sessionId);
-    // A hook script is spawned the way a command is: the same PATH front (see
-    // CreateAgentOptions.pathPrepend — only the environment half applies, a hook is run
-    // as `node <script>` with no shell to re-order PATH afterwards), and the same sandbox
-    // (CreateAgentOptions.confineSpawn, bound to this Session's coordinates and re-read
-    // at every run), with the Session's Workspace and scratchpad as its scope.
     const options: ScriptHookOptions = {
       ...(this.pathPrepend ? { pathPrepend: this.pathPrepend } : {}),
       ...(this.confineSpawn ? { confineSpawn: () => this.confineSpawn!(ctx) } : {}),
@@ -2117,23 +2267,85 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       ...options,
       ...(timeoutS !== undefined ? { timeoutS } : {}),
     });
+    const verifyCoords =
+      frozenSeal?.policy.hooks_policy === "read_only_verified" ? this.freezeCoords() : null;
+    const verifyHookSurface = async (
+      hookKind: "stop" | "pre_tool_use" | "user_prompt",
+      hookName: string,
+      phase: "pre_hook" | "post_hook",
+    ): Promise<void> => {
+      if (verifyCoords === null) return;
+      const status = await verifyAgentEvolutionFreeze(verifyCoords, {
+        actor: "hook",
+        recordAuditOk: true,
+      });
+      if (!status.frozen) {
+        throw new EvolutionFreezeMissingSealError(verifyCoords.projectId, verifyCoords.agentId);
+      }
+      if (status.seal.policy.hooks_policy !== "read_only_verified") {
+        throw new EvolutionFreezeInvalidSealError(
+          verifyCoords.projectId,
+          verifyCoords.agentId,
+          `hook "${hookName}" (${hookKind}/${phase}) refused because active hooks_policy is "${status.seal.policy.hooks_policy}".`,
+        );
+      }
+    };
+    const wrapVerifiedHook = <
+      TInput,
+      TResult,
+      THook extends { name: string; run(input: TInput): Promise<TResult> },
+    >(
+      hookKind: "stop" | "pre_tool_use" | "user_prompt",
+      inner: THook,
+    ): THook => {
+      if (verifyCoords === null) return inner;
+      return {
+        ...inner,
+        async run(input: TInput): Promise<TResult> {
+          await verifyHookSurface(hookKind, inner.name, "pre_hook");
+          let hookErr: unknown;
+          let hasErr = false;
+          let result!: TResult;
+          try {
+            result = await inner.run(input);
+          } catch (err) {
+            hookErr = err;
+            hasErr = true;
+          }
+          // Always re-verify the sealed surface after hook execution even if the hook failed,
+          // so a script that mutates agent_state/ and exits non-zero cannot evade tamper detection.
+          await verifyHookSurface(hookKind, inner.name, "post_hook");
+          if (hasErr) throw hookErr;
+          return result;
+        },
+      };
+    };
     const stop = installed.flatMap((hook) =>
       hook.stop.map((cmd) =>
-        scriptStopHook(hook.name, hook.dir, cmd.command, withTimeout(cmd.timeout)),
+        wrapVerifiedHook(
+          "stop",
+          scriptStopHook(hook.name, hook.dir, cmd.command, withTimeout(cmd.timeout)),
+        ),
       ),
     );
     const preToolUse = installed.flatMap((hook) =>
       hook.pre_tool_use.map((cmd) =>
-        scriptPreToolUseHook(hook.name, hook.dir, cmd.command, withTimeout(cmd.timeout)),
+        wrapVerifiedHook(
+          "pre_tool_use",
+          scriptPreToolUseHook(hook.name, hook.dir, cmd.command, withTimeout(cmd.timeout)),
+        ),
       ),
     );
     const userPrompt = installed.flatMap((hook) => {
       remindToUpdate(hook);
       return hook.user_prompt.map((cmd) =>
-        scriptUserPromptHook(hook.name, hook.dir, cmd.command, {
-          ...withTimeout(cmd.timeout),
-          trigger: userPromptTrigger(hook.version, cmd),
-        }),
+        wrapVerifiedHook(
+          "user_prompt",
+          scriptUserPromptHook(hook.name, hook.dir, cmd.command, {
+            ...withTimeout(cmd.timeout),
+            trigger: userPromptTrigger(hook.version, cmd),
+          }),
+        ),
       );
     });
     return {

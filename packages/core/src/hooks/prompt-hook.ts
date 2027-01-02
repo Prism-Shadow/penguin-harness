@@ -24,6 +24,7 @@
 import { hookEvent, userText } from "@prismshadow/amsp/records";
 import type { UserPromptOutcome } from "../interfaces/index.js";
 import type { UserPromptTrigger } from "../plugin/library.js";
+import { EvolutionFreezeError } from "../state/evolution-freeze.js";
 import { failedAnswer } from "./answer.js";
 
 export interface UserPromptHookInput {
@@ -69,6 +70,7 @@ export async function runUserPromptHooks(
     try {
       result = await hook.run(input);
     } catch (err) {
+      if (err instanceof EvolutionFreezeError) throw err;
       if (input.signal?.aborted) break;
       outcome.records.push(
         hookEvent({ hook: "user_prompt", name: hook.name, ...failedAnswer(err) }),

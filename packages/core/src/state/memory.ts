@@ -114,6 +114,8 @@ export interface SessionMemory {
   userIndex: string;
   /** The Workspace scope; `undefined` in a temporary Workspace, where the User scope is the only place to write. */
   workspace?: SessionWorkspaceMemory;
+  /** True under Post-Deployment Evolution Freeze (`memory_mode: "read_only"`): indexes are injected read-only without save/delete instructions. */
+  readOnly?: boolean;
 }
 
 /**
@@ -320,12 +322,16 @@ export async function resolveSessionMemoryFrom(args: {
   agentDir: string;
   workspaceDir: string;
   enabled: boolean;
+  /** When true (e.g. Post-Deployment Evolution Freeze), reads existing scopes without creating directories or files on disk. */
+  readOnly?: boolean;
   /** Optional legacy project scope so a cross-agent subagent inheriting a sibling's temp workspace still skips workspace memory. */
   legacyScope?: { root: string; projectId: string };
 }): Promise<SessionMemory | null> {
   if (!args.enabled) return null;
   try {
-    const userDir = await ensureUserMemoryDirIn(args.agentDir);
+    const userDir = args.readOnly
+      ? memoryScopeDirFrom(args.agentDir, USER_SCOPE_KEY)
+      : await ensureUserMemoryDirIn(args.agentDir);
     const userIndex = await readScopeIndex(userDir);
     const isTemp =
       (await isTemporaryWorkspaceInAgentDir(args.agentDir, args.workspaceDir)) ||
@@ -335,8 +341,24 @@ export async function resolveSessionMemoryFrom(args: {
           args.legacyScope.projectId,
           args.workspaceDir,
         )));
-    if (isTemp) return { userDir, userIndex };
+    if (isTemp) return { userDir, userIndex, ...(args.readOnly ? { readOnly: true } : {}) };
     const identity = await workspaceMemoryIdentity(args.workspaceDir);
+    if (args.readOnly) {
+      const dir = memoryScopeDirFrom(args.agentDir, identity.workspaceKey);
+      let dirExists = false;
+      try {
+        dirExists = (await fs.stat(dir)).isDirectory();
+      } catch {
+        dirExists = false;
+      }
+      if (!dirExists) return { userDir, userIndex, readOnly: true };
+      return {
+        userDir,
+        userIndex,
+        readOnly: true,
+        workspace: { key: identity.workspaceKey, dir, index: await readScopeIndex(dir) },
+      };
+    }
     const dir = await ensureWorkspaceMemoryDirIn(
       args.agentDir,
       identity.workspaceKey,
@@ -368,11 +390,14 @@ export async function resolveSessionMemory(args: {
   agentId: string;
   workspaceDir: string;
   enabled: boolean;
+  /** When true (e.g. Post-Deployment Evolution Freeze), reads existing scopes without creating directories or files on disk. */
+  readOnly?: boolean;
 }): Promise<SessionMemory | null> {
   return resolveSessionMemoryFrom({
     agentDir: agentDir(args.root, args.projectId, args.agentId),
     workspaceDir: args.workspaceDir,
     enabled: args.enabled,
+    ...(args.readOnly !== undefined ? { readOnly: args.readOnly } : {}),
     legacyScope: { root: args.root, projectId: args.projectId },
   });
 }

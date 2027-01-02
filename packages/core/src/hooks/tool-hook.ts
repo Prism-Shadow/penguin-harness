@@ -19,6 +19,7 @@
  */
 import { hookEvent } from "@prismshadow/amsp/records";
 import type { PreToolUseOutcome } from "../interfaces/index.js";
+import { EvolutionFreezeError } from "../state/evolution-freeze.js";
 import { failedAnswer } from "./answer.js";
 
 /** What a pre-tool-use hook is told: the call under decision, and where the Session's record is. */
@@ -64,6 +65,7 @@ export async function runPreToolUseHooks(
     try {
       result = await hook.run(input);
     } catch (err) {
+      if (err instanceof EvolutionFreezeError) throw err;
       result = failedAnswer(err);
     }
     if (!result) continue;
