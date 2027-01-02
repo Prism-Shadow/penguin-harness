@@ -12,7 +12,7 @@
  * 2. **The Project's new-chat default**: an absent `default_chat.thinking_level` becomes `medium`
  *    as it applies on the default model (the level `medium` runs as where that model does not list
  *    it, MMSP's `appliesAs`), `medium` when no default model resolves. Written after
- *    the Agents, which read the old value.
+ *    the Agents, which read the old value. A `default_chat` that is not a table is left alone.
  * 3. **Sessions** (desk Sessions included): an index row without a level gets its Agent's level as
  *    it applies on the row's model, the level its requests already went out at.
  * 4. **Agent API settings**: a row without a level gets its Agent's level as it applies on the
@@ -140,8 +140,10 @@ export async function migrateThinkingLevelsOnce(deps: ThinkingLevelMigrationDeps
 
   if (projectLevel === undefined) {
     const raw = await deps.projectConfig.readRaw(projectId);
-    const block = isTable(raw.default_chat) ? raw.default_chat : {};
-    if (block.thinking_level === undefined) {
+    const block = raw.default_chat ?? {};
+    // Not a table: nobody can tell what it was meant to say, the approval mode for one, so it is
+    // left for a person to mend rather than written over.
+    if (isTable(block) && block.thinking_level === undefined) {
       const level = onModel(config, config.default_model, SEED_THINKING_LEVEL);
       await deps.projectConfig.writeRaw(projectId, {
         ...raw,

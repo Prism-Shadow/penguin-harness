@@ -66,6 +66,14 @@
       "types": "./dist/plugin/host.d.ts",
       "import": "./dist/plugin/host.js"
     },
+    "./state": {
+      "types": "./dist/state/index.d.ts",
+      "import": "./dist/state/index.js"
+    },
+    "./model-registry": {
+      "types": "./dist/llm/model-registry.d.ts",
+      "import": "./dist/llm/model-registry.js"
+    },
     "./atomic-write": {
       "types": "./dist/internal/atomic-write.d.ts",
       "import": "./dist/internal/atomic-write.js"
@@ -93,7 +101,7 @@
     "@modelcontextprotocol/client": "^2.3.1",
     "@napi-rs/triples": "^2.2.1",
     "@prismshadow/amsp": "workspace:*",
-    "@prismshadow/mmsp": "^0.6.2",
+    "@prismshadow/mmsp": "^0.6.3",
     "@vscode/ripgrep": "^1.18.0",
     "arktype": "^2.2.3",
     "chevrotain": "^13.2.0",
@@ -123,5 +131,8 @@
   ],
   "publishConfig": {
     "access": "public"
-  }
+  },
+  "sideEffects": [
+    "./dist/penguin-kit/cli.js"
+  ]
 }

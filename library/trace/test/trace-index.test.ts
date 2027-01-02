@@ -7,12 +7,18 @@
  * / as `cli`, without being rewritten.
  * Four-digit shard filenames (`_1000.jsonl` and above) are indexed in numeric order while
  * non-canonical `_0001.jsonl` files are ignored.
+ *
+ * The first pass after a restart compares every file with the disk:
+ * - It writes only the rows that differ, reads no head again, and lets the event loop turn on
+ *   the way.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { wire } from "@prismshadow/penguin-core/kernel";
 import { sessionMeta, userText } from "@prismshadow/penguin-core";
 import type { SessionMetaPayload, SessionSource } from "@prismshadow/penguin-core";
+import { TraceIndexService } from "../src/trace-index.js";
 import { makeTempRoot, makeTraceHarness, writeTraceFile } from "./helpers.js";
 
 const P = "project-i";
@@ -180,6 +186,55 @@ describe("trace-index", () => {
     expect(files.map((f) => f.index)).toEqual([1]);
     // The forced pass also swept in the other blind-spot shard.
     expect(h.traceIndex.repo.listFilesBySession(P, A, OLD)).toHaveLength(2);
+  });
+
+  it("the first pass after a restart writes only what changed and gives way to other work", async () => {
+    const ids = Array.from({ length: 40 }, (_, i) => `session-2026-07-05-10-00-00-aabb${1000 + i}`);
+    const files = await Promise.all(
+      ids.map((id) => writeTraceFile(root, P, A, "2026-07-05", id, 1, [sessionMeta(meta(id))])),
+    );
+    await h.traceIndex.reconcileAgent(P, A);
+    await fs.appendFile(files[7]!, `${JSON.stringify(userText("more"))}\n`);
+
+    const { repo } = h.traceIndex;
+    const restarted = wire(TraceIndexService, { paths: { root }, repo, sources: h.sources });
+    const upsert = vi.spyOn(repo, "upsertFile");
+    // A millisecond per look at the clock: a slice is over after a few files.
+    let ms = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => (ms += 1));
+    let turns = 0;
+    let done = false;
+    const count = (): void => {
+      if (done) return;
+      turns += 1;
+      setImmediate(count);
+    };
+    setImmediate(count);
+    await restarted.reconcileAgent(P, A);
+    done = true;
+    clock.mockRestore();
+    expect(upsert.mock.calls.map(([row]) => row.sessionId)).toEqual([ids[7]]);
+    expect(restarted.counters.headReads).toBe(0);
+    expect(turns).toBeGreaterThan(3);
+  });
+
+  it("the same file in two days' directories: every start settles on the later day", async () => {
+    const real = [sessionMeta(meta(S1)), userText("the conversation"), userText("goes on")];
+    for (const [earlier, later] of [
+      [[userText("a copy")], real],
+      [real, [userText("a copy")]],
+    ] as const) {
+      await writeTraceFile(root, P, A, "2026-07-04", S1, 1, [...earlier]);
+      const file = await writeTraceFile(root, P, A, "2026-07-05", S1, 1, [...later]);
+      const { size } = await fs.stat(file);
+      const { repo } = h.traceIndex;
+      for (let start = 0; start < 4; start++) {
+        const index = wire(TraceIndexService, { paths: { root }, repo, sources: h.sources });
+        await index.reconcileAgent(P, A);
+        const rows = repo.listFilesBySession(P, A, S1);
+        expect(rows.map((r) => [r.date, r.sizeBytes])).toEqual([["2026-07-05", size]]);
+      }
+    }
   });
 
   it("import registers synchronously (rows + facts, no re-read); Session delete removes files and rows", async () => {

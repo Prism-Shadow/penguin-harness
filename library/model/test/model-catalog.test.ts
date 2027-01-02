@@ -4,8 +4,16 @@
  * default of new Projects keeps for its usage after a Project drops its row.
  * Given a new Project, GPT-6 Luna sends a Responses tool request through core's GenerativeModel
  * and the installed MMSP, through OpenAI, OpenRouter and OpenCode Go.
+ * Given a screenshot, the Kimi K3.2 Flash, Claude 5.6 and Gemini Helium presets send it to the
+ * selected vendor or gateway with its model id. A refusal sends no second request.
+ * The official Claude 5.6 presets withhold fast mode. OpenRouter keeps its Responses protocol.
+ * Given a Project with a gateway key, the selected chat preset sends the model id and key to
+ * the gateway's Chat Completions or Responses path, including when using a vendor's client.
+ * A Project can switch between Fireworks DeepSeek snapshots without sharing their prices.
  * Given a recording and a large Agent budget, the outgoing Penguin Go Argon request keeps
  * the audio and stays within the Gemini output limit. A smaller budget passes through unchanged.
+ * Given OpenCode Go's group key, its chat presets send tools and the Session header through Go.
+ * The separate Fast route costs double the regular Flash rate during and outside peak hours.
  * Given OpenCode Go's group key, Gemini 4 Argon streams a tool call through
  * Go's Interactions endpoint with the group key and conversation header, never Google's API.
  * Given a Nano Banana preset, asking for an image reaches its provider's image-capable
@@ -19,6 +27,7 @@ import {
   APP_URL,
   GenerativeModel,
   attributionHeaders,
+  imageUrlMessage,
   inlineData,
   userText,
   canonicalClientType,
@@ -73,6 +82,9 @@ const MIN_RATE_USD_PER_MTOK = 1e-4;
 const MAX_RATE_USD_PER_MTOK = 1000;
 /** The smallest context window a catalog row may carry, in tokens. */
 const MIN_CONTEXT_WINDOW = 32_768;
+/** One pixel for requests and generated image replies. */
+const PNG_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN4sAAAAASUVORK5CYII=";
 
 /**
  * What a stored row is used with, the way a Session builds it: the row's own values, then its
@@ -230,6 +242,84 @@ describe("model-catalog", () => {
     }
   }
 
+  it.each([
+    ["moonshot", "kimi-k3.2-flash", "api.moonshot.cn/v1/chat/completions"],
+    ["anthropic", "claude-opus-5-6", "api.anthropic.com/v1/messages"],
+    ["anthropic", "claude-sonnet-5-6", "api.anthropic.com/v1/messages"],
+    ["google", "gemini-helium", "generativelanguage.googleapis.com/v1beta/interactions"],
+    ["openrouter", "anthropic/claude-opus-5.6", "openrouter.ai/api/v1/responses"],
+    ["openrouter", "anthropic/claude-sonnet-5.6", "openrouter.ai/api/v1/responses"],
+    ["openrouter", "google/gemini-helium", "openrouter.ai/api/v1/responses"],
+    ["tokendance", "kimi-k3.2-flash", "tokendance.space/gateway/v1/chat/completions"],
+    ["tokendance", "glm-5.4", "tokendance.space/gateway/v1/chat/completions"],
+    ["tokendance", "minimax-m4", "tokendance.space/gateway/v1/responses"],
+    ["tokendance", "hy4.1-flash", "tokendance.space/gateway/v1/responses"],
+    ["openrouter", "moonshotai/kimi-k3.2-flash", "openrouter.ai/api/v1/chat/completions"],
+    ["openrouter", "tencent/hy4.1-flash", "openrouter.ai/api/v1/responses"],
+    [
+      "fireworks",
+      "accounts/fireworks/models/kimi-k3p2-flash",
+      "api.fireworks.ai/inference/v1/chat/completions",
+    ],
+    [
+      "fireworks",
+      "accounts/fireworks/models/hy4p1-flash",
+      "api.fireworks.ai/inference/v1/chat/completions",
+    ],
+    ["opencode-go", "hy4-flash", "opencode.ai/inference/go/openai/v1/chat/completions"],
+    ["siliconflow", "tencent/Hy4.1-flash", "api.siliconflow.cn/v1/chat/completions"],
+    [
+      "qwen-pay-as-you-go",
+      "kimi/kimi-k3.2-flash",
+      "dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+    ],
+    ["atlascloud", "zai-org/glm-5.4", "api.atlascloud.ai/v1/chat/completions"],
+    ["atlascloud", "openai/gpt-6.3-astra", "api.atlascloud.ai/v1/chat/completions"],
+    ["tokendance", "kimi-k3.1-pro-highspeed", "tokendance.space/gateway/v1/chat/completions"],
+    ["tokendance", "qwen3.8-omni-flash", "tokendance.space/gateway/v1/chat/completions"],
+    ["tokendance", "ling-3.2-flash", "tokendance.space/gateway/v1/messages"],
+  ])("sends a screenshot through %s with the %s preset", async (provider, modelId, endpoint) => {
+    const entry = presetModelEntries().find(
+      (row) => row.provider === provider && row.model_id === modelId,
+    )!;
+    expect(entry).toBeDefined();
+    expect(entry.vision).not.toBe(false);
+    const providers = presetProviderTable();
+    providers[provider] = { ...providers[provider], api_key: "group-key" };
+    const fake = stubFetch(() =>
+      Response.json({ error: { message: "Access required" } }, { status: 403 }),
+    );
+    try {
+      const model = new GenerativeModel({
+        ...storedConnection(entry, providers),
+        modelId: entry.model_id,
+        tools: [],
+      });
+      const stream = model.streamGenerate({
+        newMessages: [
+          userText("Describe this."),
+          imageUrlMessage(`data:image/png;base64,${PNG_BASE64}`),
+        ],
+      });
+      for await (const _ of stream) {
+        // Drain the refusal before checking which endpoint received the image.
+      }
+      expect(fake.calls).toHaveLength(1);
+      const request = fake.calls[0]!;
+      const url = new URL(request.url);
+      expect(url.origin + url.pathname).toBe(`https://${endpoint}`);
+      if (endpoint.endsWith("/messages")) {
+        expect(request.headers.get("x-api-key")).toBe("group-key");
+      } else if (provider !== "google") {
+        expect(request.headers.get("authorization")).toBe("Bearer group-key");
+      }
+      expect(JSON.parse(request.body).model).toBe(modelId);
+      expect(request.body).toContain(PNG_BASE64);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each(["openai", "openrouter", "opencode-go"])(
     "a new Project's GPT-6 Luna row sends a Responses tool request through %s with the installed MMSP",
     async (provider) => {
@@ -271,13 +361,21 @@ describe("model-catalog", () => {
   );
 
   it.each([
-    [
+    ...[
       "glm-5.3-flash",
+      "deepseek-v4.1-flash-fast",
+      "glm-5.4",
+      "hy4-flash",
+      "kimi-k3.2-flash",
+      "minimax-m4",
+      "step-5",
+    ].map((id) => [
+      id,
       "openai-chat",
       "/openai/v1/chat/completions",
       "authorization",
       "Bearer go-group",
-    ],
+    ]),
     ["gpt-6-luna", "openai-responses", "/openai/v1/responses", "authorization", "Bearer go-group"],
     ["claude-haiku-5-5", "ant-messages", "/anthropic/v1/messages", "x-api-key", "go-group"],
   ])(
@@ -455,10 +553,7 @@ describe("model-catalog", () => {
     ],
     ["penguin-go", "gemini-nano-banana-2.1", /^https:\/\/go\.penguin\.ooo\/api\/v1\/stream$/],
   ])("the %s Nano Banana preset returns the requested image", async (provider, model, endpoint) => {
-    const png = Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN4sAAAAASUVORK5CYII=",
-      "base64",
-    );
+    const png = Buffer.from(PNG_BASE64, "base64");
     // The provider's answer only; what MMSP puts in the request body is MMSP's to test.
     const fake = stubFetch(() => {
       if (provider === "openrouter") {
@@ -749,6 +844,34 @@ describe("model-catalog", () => {
     expect(fastModeProtocol("my-own-finetune", "openai-chat-vllm-adapter")).toBe("openai");
   });
 
+  it.each([
+    ["siliconflow", "tencent/Hy4.1-flash", "https://api.siliconflow.cn/v1"],
+    [
+      "qwen-pay-as-you-go",
+      "kimi/kimi-k3.2-flash",
+      "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    ],
+    ["atlascloud", "openai/gpt-6.3-astra", "https://api.atlascloud.ai/v1"],
+    ["atlascloud", "zai-org/glm-5.4", "https://api.atlascloud.ai/v1"],
+  ])(
+    "keeps %s's vision preset %s on its own Chat Completions endpoint",
+    (provider, id, baseUrl) => {
+      const entry = presetModelEntries().find(
+        (row) => row.provider === provider && row.model_id === id,
+      )!;
+      const providers = presetProviderTable();
+      providers[provider]!.api_key = "gateway-key";
+      expect(storedConnection(entry, providers)).toMatchObject({
+        baseUrl,
+        clientType: "openai-chat",
+        apiKey: "gateway-key",
+      });
+      expect(entry.vision).not.toBe(false);
+      expect(entry.context_window).toBeGreaterThanOrEqual(1_000_000);
+      if (provider === "atlascloud") expect(entry.max_output_tokens).toBe(131072);
+    },
+  );
+
   it("providerInfo matches by id; unknown ids return undefined", () => {
     for (const p of MODEL_PROVIDERS) expect(providerInfo(p.id), p.id).toEqual(p);
     expect(providerInfo("nonexistent")).toBeUndefined();
@@ -924,6 +1047,32 @@ describe("model-catalog", () => {
     }
   });
 
+  it("a new Project keeps Fireworks DeepSeek snapshot prices separate on the same gateway", () => {
+    const rows = presetModelEntries().filter((row) => row.provider === "fireworks");
+    const providers = presetProviderTable();
+    providers.fireworks!.api_key = "fireworks-key";
+    for (const [version, input, cached, output] of [
+      ["1017", 0.3, 0.006, 1.2],
+      ["1214", 0.15, 0.003, 0.6],
+    ] as const) {
+      const id = `accounts/fireworks/models/deepseek-v4p1-flash-${version}`;
+      const entry = rows.find((row) => row.model_id === id)!;
+      expect(entry, id).toBeDefined();
+      expect(storedConnection(entry, providers)).toMatchObject({
+        clientType: "openai-chat",
+        baseUrl: "https://api.fireworks.ai/inference/v1",
+        apiKey: "fireworks-key",
+      });
+      expect(entry.vision).not.toBe(false);
+      expect(entry.pricing).toEqual({
+        unit: "usd_per_mtok",
+        cache_write: input,
+        cache_read: cached,
+        output,
+      });
+    }
+  });
+
   it("a promoted row stores its list price and bills it less the promotion; any other unscheduled row bills its list price", () => {
     // The billed rate is derived from the two, never pasted beside them: change the list price
     // or the discount alone and the billed rate follows.
@@ -1051,10 +1200,17 @@ describe("MMSP's clients as the catalog reads them", () => {
         continue;
       }
       if (
+        (m.provider === "tokendance" || m.provider === "openrouter") &&
+        m.clientType === "moonshot-official"
+      ) {
+        expect(env!.envKey, m.modelId).toBe("MOONSHOT_API_KEY");
+        expect(env!.envBaseUrlKey, m.modelId).toBe("MOONSHOT_BASE_URL");
+        expect(m.baseUrl, m.modelId).toBe(provider.gatewayBaseUrl);
+        continue;
+      }
+      if (
         m.provider === "tokendance" &&
-        ["minimax-official", "zai-official", "moonshot-official", "deepseek-official"].includes(
-          m.clientType ?? "",
-        )
+        ["minimax-official", "zai-official", "deepseek-official"].includes(m.clientType ?? "")
       ) {
         // A vendor's own client on the gateway, pinned so the thinking level reaches the model:
         // its pair is the vendor's, which MMSP reads for no base URL only, so the row names the
@@ -1304,6 +1460,7 @@ describe("fastModeProtocol (which models may be offered MMSP's fast_mode, and on
     // The generations that reject the speed parameter are refused by name, whatever routes them.
     expect(fastModeProtocol("claude-sonnet-4-6")).toBeUndefined();
     expect(fastModeProtocol("claude-sonnet-5-5")).toBeUndefined();
+    expect(fastModeProtocol("Claude-Opus-5-6", "anthropic-official")).toBeUndefined();
     expect(fastModeProtocol("claude-haiku-5-5")).toBeUndefined();
     expect(fastModeProtocol("claude-fable-5-1")).toBeUndefined();
     // Opus 5.5 is the 5.5 model that keeps the fast tier.
@@ -1372,6 +1529,8 @@ describe("fastModeProtocol (which models may be offered MMSP's fast_mode, and on
     for (const id of [
       "claude-sonnet-4-6",
       "claude-sonnet-5-5",
+      "claude-opus-5-6",
+      "claude-sonnet-5-6",
       "claude-haiku-5-5",
       "claude-fable-5-1",
     ]) {
@@ -1413,6 +1572,19 @@ describe("off-peak schedules", () => {
   const S = DEEPSEEK_OFF_PEAK;
   /** Beijing is UTC+8 with no DST, so a Beijing wall clock is the UTC one minus 8 hours. */
   const beijing = (iso: string): Date => new Date(`${iso}+08:00`);
+
+  it("OpenCode Go charges twice the regular Flash rate on the Fast route across the peak boundary", () => {
+    const regular = catalogEntryFor("opencode-go", "deepseek-v4.1-flash")!;
+    const fast = catalogEntryFor("opencode-go", "deepseek-v4.1-flash-fast")!;
+    for (const time of ["2026-08-31T08:59", "2026-08-31T09:00"]) {
+      const at = beijing(time);
+      const standardPrice = effectivePricing(regular, at)!;
+      const fastPrice = effectivePricing(fast, at)!;
+      for (const bucket of ["cache_read", "cache_write", "output"] as const) {
+        expect(fastPrice[bucket]).toBeCloseTo(2 * standardPrice[bucket], 6);
+      }
+    }
+  });
 
   it("a scheduled row stores its peak price: off-peak it bills half, and the cost center files it under its own schedule alone", () => {
     // 2026-08-31 is a Monday: 10:00 Beijing is peak on both vendors' clocks, 23:00 off-peak on both.

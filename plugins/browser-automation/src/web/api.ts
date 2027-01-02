@@ -16,6 +16,7 @@ import type {
   BuiltinBrowserViewportResult,
   BrowserBackend,
   BrowserBackendResponse,
+  BrowserExtensionDownloadResponse,
   BrowserExtensionPairingResponse,
   BrowserExtensionsResponse,
   BrowserLinks,
@@ -93,6 +94,11 @@ export const putBrowserLinks = (links: BrowserLinks) =>
 export const createBrowserPairingCode = () =>
   apiFetch<BrowserExtensionPairingResponse>(builtinBrowserPath("/extension/pairings"), {
     method: "POST",
+    server: null,
+  });
+/** The extension's zip on the release mirror; null while the mirror has none to give. */
+export const getBrowserExtensionDownload = () =>
+  apiFetch<BrowserExtensionDownloadResponse>(builtinBrowserPath("/extension/download"), {
     server: null,
   });
 /** The Chromes paired to the caller's account, the connected one, and the admin's switch. */

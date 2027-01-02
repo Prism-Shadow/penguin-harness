@@ -164,6 +164,7 @@ describe("AppData", () => {
     const project = `${user.userId}-default_project`;
     const away = path.join(t.root, "away");
     await fs.mkdir(away, { recursive: true });
+    await t.deps.agentConfigService.requireExists(project, SYSTEM_AGENT_ID);
     const apps = path.join(agentDir(t.root, project, SYSTEM_AGENT_ID), "app");
     await fs.rm(apps, { recursive: true, force: true });
     await fs.symlink(away, apps, "dir");

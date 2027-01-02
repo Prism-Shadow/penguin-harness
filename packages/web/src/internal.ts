@@ -230,6 +230,7 @@ export {
   splitDroppedFiles,
 } from "./lib/file-drop";
 export type { DragSignal, DropRegionAction } from "./lib/file-drop";
+export { readPaste } from "./lib/paste-files";
 export * from "./lib/file-path";
 export { FIND_LOAD_OLDER_EVENT, FIND_MORE_ATTR } from "./lib/find-dom";
 export { FindRevealContext, useRegionRevealed } from "./lib/find-expand";
@@ -353,8 +354,9 @@ export { toolDisplayName } from "./lib/tool-alias";
 export * from "./lib/upload-limits";
 export { COARSE_POINTER_QUERY, useCoarsePointer } from "./lib/use-coarse-pointer";
 export { useFreshRead } from "./lib/use-fresh-read";
+export { requestClientAutoCheck, useDesktopUpdate } from "./lib/use-desktop-update";
 export { openAppInfo, useUpdateFlow } from "./lib/use-update-flow";
-export { useVersionInfo } from "./lib/use-version-info";
+export { useReleaseCheck, useVersionInfo } from "./lib/use-version-info";
 export * from "./lib/workspace-machines";
 export * from "./lib/workspace-tree";
 export * from "./state/sessions";

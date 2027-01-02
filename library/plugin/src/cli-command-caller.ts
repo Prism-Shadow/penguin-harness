@@ -25,7 +25,7 @@
  * boundary (auth/middleware.ts requireHuman).
  */
 import type { CliCommandCaller } from "@prismshadow/penguin-core/cli";
-import type { Users } from "@prismshadow/penguin-library-auth";
+import type { Users } from "@prismshadow/penguin-library-principal";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { SessionDrivers } from "@prismshadow/penguin-library-session";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";

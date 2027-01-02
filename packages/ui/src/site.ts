@@ -46,3 +46,9 @@ export * from "./components/showcase/showcase-layout-toggle";
 export * from "./components/showcase/carousel-rotation";
 export * from "./components/showcase/showcase-carousel";
 export * from "./components/showcase/product-page";
+// Charts and the dialog, in the site's palette (site-page.css). Give the dialog `scopeClass`.
+export { Sparkline } from "./components/charts/sparkline/sparkline";
+export { LineChart } from "./components/charts/cartesian/line-chart";
+export { useChartWidth } from "./components/charts/chart-frame/chart-frame";
+export { Modal } from "./components/overlays/modal/modal";
+export { useEscLayer } from "./components/overlays/esc-layers/esc-layers";

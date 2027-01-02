@@ -410,6 +410,18 @@ in `plugins/computer-use/src/pin.ts`.
 
 Source: <https://github.com/vercel-labs/agent-desktop>
 
+## Hunspell dictionaries — the desktop app's spell checker
+
+Not in any release archive or application: on Windows and Linux the desktop app downloads the one
+for the system's language from `releases/spellcheck-dictionaries/` in the OSS bucket of the
+releases. They are Chromium's dictionaries, byte for byte as Electron publishes them
+(`scripts/spellcheck-dictionaries.mjs`); each language has its own authors and licence, by language
+permissive (BSD style, MIT, Apache 2.0, CC BY), LGPL, MPL, GPL or a choice of these. The licence
+texts, every language's README and the word lists the files are made from are published beside them,
+under `source/<commit>/`.
+
+Source: <https://chromium.googlesource.com/chromium/deps/hunspell_dictionaries>
+
 ## PptxGenJS and JSZip — the Bento Slides PowerPoint exporter
 
 The Slides workbench includes the browser distribution of PptxGenJS 4.0.1 from its npm package. It includes JSZip. Their license notices ship beside the bundle in `plugins/use-bento-slides/workbenches/slides/ui/vendor/`.

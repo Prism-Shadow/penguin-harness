@@ -1,9 +1,10 @@
 /**
- * Update-check service: resolves the newest published release from the GitHub Releases
- * API and compares it with the running version (core's VERSION), for the web UI's
- * update reminder (GET /api/version/update-check).
+ * Update-check service: resolves the newest published release and compares it with the running
+ * version (core's VERSION), for the web UI's update reminder (GET /api/version/update-check).
+ * The GitHub Releases API is asked first. When it fails, or has not answered within a moment,
+ * the OSS mirror's `latest.json` is asked too, and the first valid answer wins.
  *
- * This is the server's only outbound internet call, so it is strictly fail-soft: check()
+ * It asks on its own, on every page load, so it is strictly fail-soft: check()
  * never throws and never surfaces an upstream failure as a 5xx — a failed lookup returns
  * a normal response with `error` set and `latestVersion` null. Outcomes are cached
  * in-memory (success for 1 hour, failure for 10 minutes) so a sidebar that opens on every
@@ -11,7 +12,7 @@
  * one in-flight lookup. `PENGUIN_UPDATE_CHECK=off` disables the lookup entirely (no
  * network call), for air-gapped or privacy-sensitive deployments.
  *
- * The request mirrors the CLI's fetchLatestVersion (packages/cli/src/commands/update.ts):
+ * The GitHub request mirrors the CLI's fetchLatestVersion (packages/cli/src/commands/update.ts):
  * same endpoint, same accept / user-agent headers, same 15s timeout — the server
  * cannot import the CLI package (the dependency runs the other way), hence the small
  * duplication. fetch and the clock are injectable so tests never touch the network.
@@ -28,7 +29,15 @@ import { Bind, Component, Interface, Use } from "@prismshadow/penguin-core/kerne
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Hono } from "hono";
 import type { ClassCtx, Opaque } from "@prismshadow/penguin-core/kernel";
-import { versionRoutes } from "@prismshadow/penguin-library-setting/version-routes";
+import {
+  coreVersionRoutes,
+  versionUpdateRoutes,
+} from "@prismshadow/penguin-library-setting/version-routes";
+import {
+  OSS_LATEST_JSON_URL,
+  latestMirroredRelease,
+} from "@prismshadow/penguin-library-setting/release-mirror";
+import { firstDocument } from "@prismshadow/penguin-library-plugin/mirror-fetch";
 import type { Clock, Config } from "../hmr/capabilities.js";
 import { processRestart } from "./process-restart.js";
 import { versionReport } from "../version-report.js";
@@ -44,6 +53,18 @@ export const LATEST_RELEASE_API = `https://api.github.com/repos/${REPO_SLUG}/rel
 export const SUCCESS_TTL_MS = 60 * 60 * 1000;
 /** How long a failed lookup is served from cache (short: transient failures should heal). */
 export const FAILURE_TTL_MS = 10 * 60 * 1000;
+
+/** GitHub's cap. The mirror is asked while it still runs, so their waits overlap. */
+const GITHUB_TIMEOUT_MS = 15_000;
+
+type UpdateCheckError = NonNullable<UpdateCheckResponse["error"]>;
+
+/** The newest release, as either source tells it. */
+interface LatestRelease {
+  version: string;
+  releaseUrl: string | null;
+  publishedAt: string | null;
+}
 
 /** The network, as the update check reaches it; a test stands in a canned one. */
 @Interface()
@@ -111,49 +132,86 @@ export class UpdateCheckService implements UpdateCheck {
   }
 
   /**
+   * GitHub's answer, or the mirror's when GitHub gives none. With both failing, the error is
+   * GitHub's: it is the source the reader knows, and the one the taxonomy describes.
+   */
+  private async resolveLatest(): Promise<UpdateCheckResponse> {
+    const checkedAt = this.clock.now().toISOString();
+    const base = { currentVersion: VERSION, buildDate: BUILD_DATE, checkedAt };
+    let error: UpdateCheckError = "network";
+    try {
+      const { version, releaseUrl, publishedAt } = await firstDocument(
+        [LATEST_RELEASE_API, OSS_LATEST_JSON_URL],
+        async (address, signal) => {
+          if (address === OSS_LATEST_JSON_URL) return this.fromMirror(signal);
+          const answer = await this.fromGitHub(signal);
+          if (typeof answer === "string") {
+            error = answer;
+            throw new Error(answer);
+          }
+          return answer;
+        },
+      );
+      return {
+        ...base,
+        latestVersion: version,
+        updateAvailable: compareVersions(version, VERSION) > 0,
+        releaseUrl,
+        publishedAt,
+      };
+    } catch {
+      return {
+        ...base,
+        latestVersion: null,
+        updateAvailable: false,
+        releaseUrl: null,
+        publishedAt: null,
+        error,
+      };
+    }
+  }
+
+  /**
    * Failure taxonomy mirrors the CLI's fetchLatestVersion: an unreachable endpoint or
    * timeout is "network"; a 403/429 is "rate_limited" (unauthenticated clients hit
    * GitHub's per-IP limit); any other non-2xx status, an unparsable body, or a body
    * without a usable tag_name is "bad_response".
    */
-  private async resolveLatest(): Promise<UpdateCheckResponse> {
-    const checkedAt = this.clock.now().toISOString();
-    const base = { currentVersion: VERSION, buildDate: BUILD_DATE, checkedAt };
-    const failure = (error: "network" | "rate_limited" | "bad_response"): UpdateCheckResponse => ({
-      ...base,
-      latestVersion: null,
-      updateAvailable: false,
-      releaseUrl: null,
-      publishedAt: null,
-      error,
-    });
-
+  private async fromGitHub(signal: AbortSignal): Promise<LatestRelease | UpdateCheckError> {
     let res: Response;
     try {
       res = await this.http.fetch(LATEST_RELEASE_API, {
         headers: { accept: "application/vnd.github+json", "user-agent": userAgent() },
-        signal: AbortSignal.timeout(15_000),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(GITHUB_TIMEOUT_MS)]),
       });
     } catch {
-      return failure("network");
+      return "network";
     }
-    if (res.status === 403 || res.status === 429) return failure("rate_limited");
-    if (!res.ok) return failure("bad_response");
+    if (res.status === 403 || res.status === 429) return "rate_limited";
+    if (!res.ok) return "bad_response";
 
     let body: { tag_name?: unknown; html_url?: unknown; published_at?: unknown };
     try {
       body = (await res.json()) as typeof body;
     } catch {
-      return failure("bad_response");
+      return "bad_response";
     }
-    const tag = typeof body.tag_name === "string" ? normalizeVersion(body.tag_name) : "";
-    if (tag === "") return failure("bad_response");
+    const version = typeof body.tag_name === "string" ? normalizeVersion(body.tag_name) : "";
+    if (version === "") return "bad_response";
     return {
-      ...base,
-      latestVersion: tag,
-      updateAvailable: compareVersions(tag, VERSION) > 0,
+      version,
       releaseUrl: typeof body.html_url === "string" ? body.html_url : null,
       publishedAt: typeof body.published_at === "string" ? body.published_at : null,
+    };
+  }
+
+  /** The mirror's newest release. Its pointer carries no publish date. */
+  private async fromMirror(signal: AbortSignal): Promise<LatestRelease> {
+    const { tag } = await latestMirroredRelease((url, init) => this.http.fetch(url, init), signal);
+    return {
+      version: normalizeVersion(tag),
+      releaseUrl: `https://github.com/${REPO_SLUG}/releases/tag/${tag}`,
+      publishedAt: null,
     };
   }
 }
@@ -163,6 +221,12 @@ export abstract class UpdateCheck {
   abstract check(force?: boolean): Promise<UpdateCheckResponse>;
 }
 
+/**
+ * The core's half of /api/version: the running release identity alone. Lives in the HTTP
+ * core (src/platform.ts) so it needs nothing of the desktop bridge or the plugin market;
+ * everything that reads the update job, the update check or the harness history is
+ * VersionUpdateRoutes, mounted by the desktop bridge.
+ */
 @Component({
   contributes: {
     "HttpModule.routes": [
@@ -177,19 +241,41 @@ export abstract class UpdateCheck {
 })
 export class VersionRoutes {
   @Use() private readonly config!: Config;
+  @Bind("VersionModule.routes") routes!: Hono<AppEnv>;
+  setup() {
+    this.routes = coreVersionRoutes({ config: this.config, versionReport });
+  }
+}
+
+/**
+ * The desktop bridge's half of the same prefix: the update-check reminder, the admin
+ * self-update with its restart, and the version history. Mounted beside the bridge's
+ * other update plumbing (src/platform.ts); the core boots without it.
+ */
+@Component({
+  contributes: {
+    "HttpModule.routes": [
+      {
+        id: "VersionUpdateModule.routes",
+        prefix: "/api/version",
+        auth: "user",
+        order: 21,
+      },
+    ],
+  },
+})
+export class VersionUpdateRoutes {
   @Use() private readonly updateCheck!: UpdateCheck;
   @Use() private readonly updateJob!: UpdateJob;
   @Use() private readonly history!: HarnessHistoryIface;
-  @Bind("VersionModule.routes") routes!: Hono<AppEnv>;
+  @Bind("VersionUpdateModule.routes") routes!: Hono<AppEnv>;
   setup() {
-    this.routes = versionRoutes({
-      config: this.config,
+    this.routes = versionUpdateRoutes({
       updateCheck: this.updateCheck,
       updateJob: this.updateJob,
       // The platform's own, claimed from nothing: the environment and the process it runs in.
       restart: processRestart(),
       history: this.history,
-      versionReport,
     });
   }
 }

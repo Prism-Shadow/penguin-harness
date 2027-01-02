@@ -93,7 +93,7 @@ The dividing line between the two levels is the **resource registry**. It sits o
 
 ### Swap semantics
 
-**Unparked state HARD-STOPS** at a swap. Pending approvals are denied and active runs abort. The scheduler, the messaging bridge and machine connections stop with their App, and the next App rebuilds them from the claimed capabilities. Between the old App's dispose and the new App's boot, the kernel waits for the aborted runs to drain, for up to 5 s.
+**Running work rides across.** Running Tasks, pending approvals and queued messages are parked in the registry and go on as they are. A build whose Agent state has another shape cannot take them over: the old App stops those runs first, and the new App starts them again. The scheduler and the messaging bridge stop with their App, and the next App rebuilds them from what is on record.
 
 What rides across:
 
@@ -101,6 +101,7 @@ What rides across:
 | --- | --- |
 | Terminal ptys | Parked in the registry; the new App reclaims their handles |
 | Machine tunnels | ssh child processes the successor adopts by pid |
+| Agent state | Running Tasks, pending approvals and loaded Sessions, parked in the registry as `agent:state` |
 | Process-level singletons | Live in the process core, outside every App |
 
 ### Resource interface contracts

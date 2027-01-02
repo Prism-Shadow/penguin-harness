@@ -23,7 +23,7 @@ The CLI and the server load a `.env` file from the working directory on startup.
 | `PENGUIN_TRUST_PROXY` | `1` trusts the `x-forwarded-proto` and `x-forwarded-host` headers | Unset: both are ignored. The desktop app's server sets it |
 | `PENGUIN_SEED_ADMIN_PASSWORD` | Fixed initial password for the seeded built-in admin (automated tests / e2e) | Unset: a random password is generated |
 | `PENGUIN_LANG` | CLI language (`en` / `zh`), set with `penguin config lang` | `en` |
-| `PENGUIN_UPDATE_CHECK` | `off` disables the Web App's new-release check | Enabled |
+| `PENGUIN_UPDATE_CHECK` | `off` disables the automatic new-release check of the server and the desktop app | Enabled |
 | `PENGUIN_NO_LOGIN_SHELL_ENV` | Any non-empty value stops the desktop app from importing the login shell's environment on macOS/Linux GUI launches | Unset: the import runs |
 | `PENGUIN_SHELL` | The shell that runs agent commands (an executable name or path) | Unset: picked automatically, see [Tools & Approval](/tools#command-sessions) |
 | `PENGUIN_CLI_ENTRY` | The CLI entry script this installation offers the agents it runs (see [PATH launcher](#path-launcher)) | Set by `penguin server` / `penguin web` and by the desktop app |
@@ -34,7 +34,7 @@ Notes:
 - `PENGUIN_SEED_ADMIN_PASSWORD`: without it, the seed generates a random password that is hashed and discarded unseen, and you claim the account through the first-login link.
 - `PENGUIN_GO_ORIGIN`: server configuration, not an endpoint the browser can name. It must be a bare HTTPS origin; plain HTTP is accepted only for `localhost`, `127.0.0.1` and `[::1]`, for integration environments. A path, credentials, a query string or a fragment is rejected at startup. See [Connect an account](/models#connect-an-account).
 - `MODELSCOPE_BRIDGE_URL`: server configuration like `PENGUIN_GO_ORIGIN`, not an endpoint the browser can name. It must be an HTTPS address with no credentials, query string or fragment. Unlike `PENGUIN_GO_ORIGIN`, a path prefix **is** allowed, because the production bridge lives under `https://go.penguin.ooo/modelscope`. See [Connect an account](/models#connect-an-account).
-- `PENGUIN_UPDATE_CHECK`: `off` turns off the automatic release check, nothing else. Model requests, an enabled remote-control connection, provider key authorization and the proxy test still reach the network.
+- `PENGUIN_UPDATE_CHECK`: `off` turns off the automatic release check, the server's and the desktop app's, and nothing else. Model requests, an enabled remote-control connection, provider key authorization and the proxy test still reach the network.
 - `PENGUIN_NO_LOGIN_SHELL_ENV`: without it, the import fills only variables the launch left unset. See [Desktop quickstart](/quickstart-desktop).
 - `PENGUIN_CLI_ENTRY`: without it, a server started from a source checkout offers that checkout's own CLI (see [PATH launcher](#path-launcher)). The dev entry points `pnpm dev`, `pnpm desktop` and `pnpm penguin` clear a value they inherit, such as one a terminal of the installed app hands on, and always use the checkout's CLI; a packaged or installed launch still honours it.
 
@@ -103,7 +103,9 @@ A new Project writes no `base_url` for these seven first-party groups, so their 
 
 ### Model entries
 
-Gemini 4 Argon uses `model_id = "gemini-4-argon"` in the `google` and `penguin-go` groups, and `model_id = "google/gemini-4-argon"` in `openrouter`. The presets use Google's official Interactions client, MMSP HTTP and OpenRouter Responses respectively. Gemini 4 Neon uses `model_id = "gemini-4-neon"` in `google` and `model_id = "google/gemini-4-neon"` in `openrouter`, through Google's official Interactions client and OpenRouter Responses. Existing Projects can add these entries with **Add new models** on the models page.
+Gemini 4 Argon uses `model_id = "gemini-4-argon"` in the `google` and `penguin-go` groups, and `model_id = "google/gemini-4-argon"` in `openrouter`. The presets use Google's official Interactions client, MMSP HTTP and OpenRouter Responses respectively.
+
+For Gemini Helium and Gemini 4 Neon, the `google` group uses `gemini-helium` and `gemini-4-neon` through Google Interactions. The `openrouter` group uses `google/gemini-helium` and `google/gemini-4-neon` through OpenRouter Responses. Existing Projects can add these entries with **Add new models** on the models page.
 
 A row whose protocol differs from its group's stores its own `client_type`. OpenRouter's image preset, for example, pins the Images client while the group uses Responses:
 
@@ -141,6 +143,10 @@ Field notes:
 - `api_key`: when empty, the entry uses its group key, unless the entry's own `base_url` is on another origin than the group's (see [Group connections](#group-connections)). With neither, it uses the client's own environment variable only when no `base_url` resolves for it or the one that does is the client's default endpoint (see [Provider credential variables](#provider-credential-variables)); every other entry needs a key of its own or its group's.
 
 For Hy4, set `provider = "tokendance"` and `model_id = "hy4"`, or `provider = "openrouter"` and `model_id = "tencent/hy4"`. Both presets use `client_type = "openai-responses"`.
+
+For HY4.1 Flash, keep the same client and set `model_id` to `hy4.1-flash` on TokenDance or `tencent/hy4.1-flash` on OpenRouter. Choose `none` to disable thinking. The other levels all use `high`.
+
+For HY4.1 Flash over Chat Completions (`client_type = "openai-chat"`), use `accounts/fireworks/models/hy4p1-flash` on Fireworks Serverless, `hy4-flash` on OpenCode Go and `tencent/Hy4.1-flash` on SiliconFlow. Keep the capitalization and punctuation exactly as shown.
 
 ```toml
 default_model = { provider = "deepseek", model_id = "deepseek-flash" }
@@ -213,7 +219,7 @@ The file is the only source of these values. The built-in catalog is a reference
 
 ### New chat defaults
 
-The `[default_chat]` block prefills new chats in the Web App. It is managed on the **Defaults** tab of **Project settings**. Every key is optional and independent, and an invalid value is dropped on load without affecting the other keys.
+The `[default_chat]` block prefills new chats in the Web App. It is managed on the **Defaults** tab of **Project settings**. Every key is optional and independent, and an invalid value is dropped on load without affecting the other keys. `approval_mode` is the exception: a value that is no mode, such as a misspelled one, reads as `always-ask`, never as no default. The **Defaults** tab then quotes the line as written, and the server log names the file and the value once.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -247,7 +253,7 @@ The Plugins page does not offer package-global Delete plugin, which would remove
 
 The `[command_policy]` block is the Project's guardrail for shell commands: a list of rules applied at the approval boundary itself. A rule either refuses a matching command (`deny`) or holds it until a person allows it (`ask`).
 
-The policy applies only while the block says `enabled = true`. A block without the key, or no block at all, is off. A new Project starts with the factory rules in place and the policy off.
+The policy applies only while the block says `enabled = true`. A block without the key, or no block at all, is off. What the file states in a way that cannot be read never loosens the policy: see [Values that cannot be read](#values-that-cannot-be-read). A new Project starts with the factory rules in place and the policy off.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -287,6 +293,19 @@ enabled = false
 ```
 
 Manage the policy on the **Security policy** tab of **Project settings** in the Web App, and turn on **Enable policy** there to put the rules into effect. Only the Project owner can edit it; members see the effective policy.
+
+### Values that cannot be read
+
+A value that is misspelled or of the wrong type takes the stricter reading. The **Security policy** tab says which one it is and what applies instead, the server log names the file and the value once, and the next save writes the policy shown on the tab.
+
+| In the file | What applies |
+| --- | --- |
+| An `enabled` that is neither `true` nor `false`, or a `command_policy` that is not a table | The policy is on |
+| A `rules` that is not a list | The factory set |
+| A rule without a `name` | The rule, named by its place in the list (`rule 2`) |
+| A rule's `enabled` that is not a boolean | The rule is on |
+| A rule's `action` other than `"deny"` or `"ask"` | `deny` |
+| A rule without a `pattern` | Nothing: there is no pattern to match, so the rule guards nothing |
 
 ### Enforcement
 

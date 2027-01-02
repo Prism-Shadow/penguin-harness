@@ -1,0 +1,260 @@
+<!doctype html>
+<!--
+  A small shop's back office to practise browser automation on: a sign-in, the day's orders, and a
+  report form. It has no server: the orders, the reports and the sign-in stay in the browser that
+  opens it. The Harness Map's browser scenario sends people here, and
+  packages/web/e2e/walks/browser-operations.mjs walks this very file.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Practice shop</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body {
+        font:
+          16px/1.6 system-ui,
+          sans-serif;
+        max-width: 640px;
+        margin: 0 auto;
+        padding: 24px;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 24px;
+        align-items: center;
+        margin-bottom: 32px;
+      }
+      nav select {
+        margin-left: auto;
+      }
+      h1 {
+        font-size: 24px;
+      }
+      h2 {
+        font-size: 18px;
+        margin-top: 32px;
+      }
+      table {
+        border-collapse: collapse;
+        margin-bottom: 16px;
+      }
+      th,
+      td {
+        padding: 6px 24px 6px 0;
+        text-align: left;
+        border-bottom: 1px solid #8884;
+      }
+      label {
+        display: block;
+        margin: 12px 0;
+      }
+      input {
+        display: block;
+        font: inherit;
+        padding: 6px 8px;
+        width: 240px;
+      }
+      button,
+      select {
+        font: inherit;
+        padding: 6px 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <a class="signed-in" href="#orders" data-text="orders"></a>
+      <a class="signed-in" href="#report" data-text="report"></a>
+      <button class="signed-in" id="reset" type="button" data-text="reset"></button>
+      <select id="language" aria-label="Language">
+        <option value="en">English</option>
+        <option value="zh">中文</option>
+      </select>
+    </nav>
+
+    <main id="sign-in" hidden>
+      <h1 data-text="signIn"></h1>
+      <p data-text="account"></p>
+      <form>
+        <label><span data-text="user"></span><input name="user" autocomplete="off" /></label>
+        <label>
+          <span data-text="password"></span>
+          <input name="password" type="password" autocomplete="off" />
+        </label>
+        <button data-text="signIn"></button>
+        <p role="alert"></p>
+      </form>
+    </main>
+
+    <main id="orders" hidden>
+      <h1 data-text="orders"></h1>
+      <table>
+        <thead>
+          <tr>
+            <th data-text="order"></th>
+            <th data-text="item"></th>
+            <th data-text="amount"></th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <button id="add" type="button" data-text="add"></button>
+    </main>
+
+    <main id="report" hidden>
+      <h1 data-text="report"></h1>
+      <form>
+        <label>
+          <span data-text="count"></span>
+          <input name="orders" type="number" min="0" step="1" required />
+        </label>
+        <label>
+          <span data-text="total"></span>
+          <input name="total" type="number" min="0" step="0.01" required />
+        </label>
+        <button data-text="submit"></button>
+      </form>
+      <h2 data-text="filed"></h2>
+      <p id="none" data-text="none"></p>
+      <ul></ul>
+    </main>
+
+    <script type="module">
+      const WORDS = {
+        en: {
+          title: "Practice shop",
+          account:
+            "This shop is for practice. Sign in with the user keeper and the password open-sesame.",
+          signIn: "Sign in",
+          user: "User",
+          password: "Password",
+          wrong: "The user is keeper and the password is open-sesame.",
+          orders: "Orders today",
+          order: "Order",
+          item: "Item",
+          amount: "Amount",
+          items: ["Blue mug", "Tea towel", "Notebook", "Desk lamp"],
+          add: "Add an order",
+          report: "Daily report",
+          count: "Number of orders",
+          total: "Total amount",
+          submit: "Submit the report",
+          filed: "Reports filed",
+          none: "None yet",
+          line: (count, total, time) => `${count} orders, ${total} in total, filed at ${time}`,
+          reset: "Sign out and clear",
+        },
+        zh: {
+          title: "练习商店",
+          account: "这是练习用的商店。用账号 keeper、密码 open-sesame 登录。",
+          signIn: "登录",
+          user: "账号",
+          password: "密码",
+          wrong: "账号是 keeper，密码是 open-sesame。",
+          orders: "今日订单",
+          order: "单号",
+          item: "商品",
+          amount: "金额",
+          items: ["蓝色马克杯", "茶巾", "笔记本", "台灯"],
+          add: "加一笔订单",
+          report: "日报",
+          count: "订单笔数",
+          total: "合计金额",
+          submit: "提交日报",
+          filed: "已提交的日报",
+          none: "还没有",
+          line: (count, total, time) => `${count} 笔订单，合计 ${total}，${time} 提交`,
+          reset: "清空并退出",
+        },
+      };
+      const KEY = "practice-shop";
+      const COOKIE = "practice-shop";
+      const $ = (selector) => document.querySelector(selector);
+      const language = $("#language");
+      const read = () => ({
+        language: navigator.language.startsWith("zh") ? "zh" : "en",
+        amounts: [40, 35.5, 24.5],
+        reports: [],
+        ...JSON.parse(localStorage.getItem(KEY) ?? "{}"),
+      });
+      const write = (change) => {
+        localStorage.setItem(KEY, JSON.stringify({ ...read(), ...change }));
+        show();
+      };
+      const signedIn = () => document.cookie.split("; ").includes(`${COOKIE}=signed-in`);
+      const sign = (seconds) => {
+        document.cookie = `${COOKIE}=signed-in; path=${location.pathname}; max-age=${seconds}; samesite=lax`;
+      };
+      const element = (tag, ...children) => {
+        const made = document.createElement(tag);
+        made.append(...children);
+        return made;
+      };
+
+      function show() {
+        const state = read();
+        const words = WORDS[state.language];
+        document.documentElement.lang = state.language === "zh" ? "zh-CN" : "en";
+        document.title = words.title;
+        language.value = state.language;
+        for (const part of document.querySelectorAll("[data-text]"))
+          part.textContent = words[part.dataset.text];
+        for (const part of document.querySelectorAll(".signed-in")) part.hidden = !signedIn();
+        const view = !signedIn() ? "sign-in" : location.hash === "#report" ? "report" : "orders";
+        for (const main of document.querySelectorAll("main")) main.hidden = main.id !== view;
+        $("#orders tbody").replaceChildren(
+          ...state.amounts.map((amount, at) =>
+            element(
+              "tr",
+              element("td", String(at + 1)),
+              element("td", words.items[at % words.items.length]),
+              element("td", amount.toFixed(2)),
+            ),
+          ),
+        );
+        $("#none").hidden = state.reports.length > 0;
+        $("#report ul").replaceChildren(
+          ...state.reports.map(({ orders, total, time }) =>
+            element("li", words.line(orders, total.toFixed(2), time)),
+          ),
+        );
+      }
+
+      $("#sign-in form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const { user, password } = Object.fromEntries(new FormData(event.target));
+        const right = user.trim() === "keeper" && password.trim() === "open-sesame";
+        $("#sign-in [role=alert]").textContent = right ? "" : WORDS[read().language].wrong;
+        if (!right) return;
+        event.target.reset();
+        sign(7 * 24 * 60 * 60);
+        show();
+      });
+      $("#add").addEventListener("click", () => write({ amounts: [...read().amounts, 60] }));
+      $("#report form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const { orders, total } = Object.fromEntries(new FormData(event.target));
+        const time = new Date().toTimeString().slice(0, 5);
+        event.target.reset();
+        write({
+          reports: [...read().reports, { orders: Number(orders), total: Number(total), time }],
+        });
+      });
+      $("#reset").addEventListener("click", () => {
+        localStorage.removeItem(KEY);
+        sign(0);
+        show();
+      });
+      language.addEventListener("change", () => write({ language: language.value }));
+      addEventListener("hashchange", show);
+      // Another tab of the shop filed a report.
+      addEventListener("storage", show);
+      show();
+    </script>
+  </body>
+</html>

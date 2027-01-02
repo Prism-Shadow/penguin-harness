@@ -8,11 +8,11 @@ import type { ReactNode } from "react";
 import { S } from "../lib/strings";
 import {
   CLI_INSTALLERS,
-  GITHUB_LATEST_DOWNLOAD,
   INSTALL_CMD,
   INSTALL_CMD_WINDOWS,
   OFFLINE_INSTALL_CMDS,
 } from "../lib/links";
+import { releaseFileUrl, useDownloadSource } from "../lib/use-download-source";
 import { Section } from "../components/section";
 import { CodeCard } from "../components/code-card";
 import {
@@ -54,6 +54,30 @@ function StepHeading({ step, title }: { step: string; title: string }) {
       <span className="mr-2 text-gray-500 dark:text-gray-400">{step}</span>
       {title}
     </h3>
+  );
+}
+
+/** The offline packages of one system, from the source the download page would pick. */
+function OfflinePackages({ os }: { os: InstallOs }) {
+  const { source, mirror } = useDownloadSource();
+  return (
+    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+      {CLI_INSTALLERS[os].map(({ file, variant }) => (
+        <a
+          key={file}
+          href={releaseFileUrl(source ?? "github", mirror, file)}
+          className="flex min-w-0 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-left transition-colors hover:border-gray-300 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-gray-700 dark:hover:bg-gray-800"
+        >
+          <DownloadIcon className="h-4 w-4 shrink-0" />
+          <span className="min-w-0">
+            <strong className="block text-xs font-semibold">{variant}</strong>
+            <span className="block truncate font-mono text-xs text-gray-500 dark:text-gray-400">
+              {file}
+            </span>
+          </span>
+        </a>
+      ))}
+    </div>
   );
 }
 
@@ -209,23 +233,7 @@ export function Quickstart() {
                 <p className="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">
                   {S.quickstart.install.offlineDesc}
                 </p>
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                  {CLI_INSTALLERS[os].map(({ file, variant }) => (
-                    <a
-                      key={file}
-                      href={`${GITHUB_LATEST_DOWNLOAD}/${file}`}
-                      className="flex min-w-0 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-left transition-colors hover:border-gray-300 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-gray-700 dark:hover:bg-gray-800"
-                    >
-                      <DownloadIcon className="h-4 w-4 shrink-0" />
-                      <span className="min-w-0">
-                        <strong className="block text-xs font-semibold">{variant}</strong>
-                        <span className="block truncate font-mono text-xs text-gray-500 dark:text-gray-400">
-                          {file}
-                        </span>
-                      </span>
-                    </a>
-                  ))}
-                </div>
+                <OfflinePackages os={os} />
                 <details className="mt-3 text-xs">
                   <summary className="cursor-default font-medium text-brand-700 dark:text-brand-300">
                     {S.quickstart.install.offlineCommand}

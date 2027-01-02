@@ -5,7 +5,6 @@ import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import {
   AppGlyphIcon,
   Dropdown,
-  Heading,
   ICON_SIZE,
   ICONS,
   MenuItem,
@@ -14,6 +13,7 @@ import {
   TextAction,
 } from "@prismshadow/penguin-ui";
 import {
+  PENGUIN_LOGO_ON_LIGHT_URL,
   PENGUIN_LOGO_URL,
   S,
   VersionStamp,
@@ -26,6 +26,7 @@ import {
 import { EXAMPLE_TASKS, type ExampleTaskId } from "./example-tasks";
 import { PromptActionRow, type PromptAction } from "./prompt-action-row";
 import { SavedPrompts } from "./saved-prompts";
+import { publishableApps } from "./publishable-apps";
 import { useProjectApps, type ProjectApps } from "./use-project-apps";
 
 export interface StartDashboardProps {
@@ -60,18 +61,22 @@ export function StartDashboard({
     <div className="ui-start anim-fade flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3 md:px-4">
       <div className="mx-auto my-auto w-full min-w-0 max-w-3xl shrink-0 py-4">
         <div data-slot="brand" className="mb-5 flex flex-col items-center gap-1 text-center">
-          <div className="flex max-w-full items-center justify-center gap-3">
+          {/* The name is the logo's, not the theme's display title: one face, size and ink in every
+              theme. Where the two do not fit on one line, the name moves under the mark. */}
+          <div className="flex max-w-full flex-wrap items-center justify-center gap-3">
             <div data-slot="brand-mark" className="size-12 shrink-0">
-              <PenguinLogo src={PENGUIN_LOGO_URL} className="h-full w-full rounded-[24%]" />
+              <PenguinLogo
+                src={PENGUIN_LOGO_URL}
+                srcOnLight={PENGUIN_LOGO_ON_LIGHT_URL}
+                className="h-full w-full rounded-[24%]"
+              />
             </div>
-            <Heading
-              level={1}
-              display
+            <h1
               data-slot="title"
-              className="min-w-0 [overflow-wrap:anywhere]"
+              className="site-ui-brand-name min-w-0 max-w-full whitespace-normal text-3xl"
             >
               <AppName />
-            </Heading>
+            </h1>
           </div>
           <p className="text-sm text-fg-muted">{S.chat.start.tagline}</p>
         </div>
@@ -92,8 +97,8 @@ export function StartDashboard({
 
 /**
  * The product's name with a break opportunity between its words ("Penguin" / "Harness"): one
- * word to a reader, but a display title too wide for a phone column at the largest text size
- * breaks there instead of pushing the page sideways.
+ * word to a reader, but in a pane narrower than the name it breaks there instead of pushing the
+ * page sideways.
  */
 function AppName() {
   const words = S.appName.split(/(?=[A-Z])/);
@@ -275,10 +280,9 @@ function ExamplesSection({
 }) {
   const { locale } = useLocale();
   const appList = useProjectApps(projectId, machineId);
-  // An app a library plugin installed is published already: it is not offered for publishing.
   const unpublished: ProjectApps = {
     ...appList,
-    apps: appList.apps?.filter((app) => app.plugin === undefined) ?? null,
+    apps: appList.apps === null ? null : publishableApps(appList.apps),
   };
   const [openMenu, setOpenMenu] = useState<AppTaskId | null>(null);
 

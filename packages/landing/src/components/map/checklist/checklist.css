@@ -1,0 +1,144 @@
+/* Two cards side by side; the shorter one stays in sight beside the longer. */
+.ck-both {
+  display: grid;
+  align-items: start;
+  gap: 1.5rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ck {
+  padding: 1rem 1.5rem 0.75rem;
+  border: 1px solid var(--map-line);
+  border-radius: 16px;
+  background: var(--map-raised);
+}
+@media (min-width: 1200px) {
+  .ck:last-child {
+    position: sticky;
+    top: 5rem;
+  }
+}
+.ck h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+}
+.ck table {
+  display: table;
+  width: 100%;
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+.ck :is(th, td) {
+  height: 2rem;
+  padding: 0 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  text-align: center;
+  white-space: nowrap;
+}
+.ck thead th:not(:first-child) {
+  width: 6.75rem;
+}
+.ck th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.ck thead th {
+  padding-block: 0.5rem;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  text-wrap: balance;
+  vertical-align: bottom;
+  white-space: normal;
+}
+@media (min-width: 768px) {
+  .ck:first-child thead th:not(:first-child) {
+    width: 8.5rem;
+  }
+}
+/* "Agent" and what it reads, in two lines on a phone; the heads of the other table are too long. */
+.ck-both > :first-child thead th {
+  word-break: keep-all;
+}
+.ck thead b {
+  display: block;
+  color: var(--map-ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.ck tbody tr > * {
+  border-top: 1px solid var(--map-line);
+}
+.ck tbody th {
+  font-weight: 500;
+}
+.ck tbody th > span {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.ck tbody th svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  color: var(--g);
+}
+.ck small {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+.ck td :is(a, .ck-none) {
+  display: inline-grid;
+  width: 2rem;
+  height: 1.625rem;
+  border-radius: 6px;
+  color: var(--map-done);
+  place-items: center;
+}
+.ck td .ck-none {
+  color: var(--map-lack);
+}
+.ck td a:hover {
+  background: color-mix(in srgb, var(--map-done) 14%, transparent);
+}
+.ck td svg {
+  width: 1rem;
+  height: 1rem;
+}
+/* The cross drawn as heavy as the tick. */
+.ck-none svg {
+  stroke-width: 2;
+}
+@media (max-width: 1199px) {
+  .ck-both {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 767px) {
+  .ck {
+    padding-inline: 1rem;
+  }
+  .ck :is(th, td) {
+    padding-inline: 0.25rem;
+  }
+  .ck thead th {
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+  .ck thead th:not(:first-child) {
+    width: 4.25rem;
+  }
+  .ck tbody th {
+    white-space: normal;
+  }
+  .ck small {
+    display: none;
+  }
+}
