@@ -12,8 +12,7 @@
  */
 // First import on purpose, as in penguin.ts: the pushed CLI bundle this entry loads
 // reaches node:sqlite the same way (see warnings.ts).
-import "./warnings.js";
-import "dotenv/config";
+import { loadCliDotenv } from "./warnings.js";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolveRoot } from "@prismshadow/penguin-core/runtime-env";
 import { exitBelowNodeFloor } from "./node-floor-check.js";
@@ -59,7 +58,8 @@ export async function loadCli(
 /** Only when run as the entry point, so tests can import loadCli. */
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
   exitBelowNodeFloor();
-  loadCli(resolveRoot())
+  loadCliDotenv()
+    .then(() => loadCli(resolveRoot()))
     .then((cli) => cli(process.argv.slice(2)))
     .then((code) => {
       process.exitCode = code;

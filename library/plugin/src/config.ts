@@ -43,7 +43,7 @@ import type {
   PluginConfigTableRow,
   PluginConfiguration,
 } from "./types.js";
-import type { Settings } from "@prismshadow/penguin-library-setting";
+import type { PluginSettingsStore } from "./ports.js";
 import { maskApiKey } from "@prismshadow/penguin-library-http/mask";
 import { pluginHostFrom, pluginPackageDisplayOf, pluginPackageOf, pluginTitleOf } from "./host.js";
 import type { PluginPackageDisplay } from "./host.js";
@@ -782,7 +782,7 @@ export abstract class PluginConfigEntries {
 }
 
 export interface PluginConfigStoreDeps {
-  settings: Pick<Settings, "get" | "set">;
+  settings: Pick<PluginSettingsStore, "get" | "set">;
   groups: () => readonly SettingsGroup[];
   /** The npm package of the plugin a module belongs to; undefined for the host's own modules. */
   packageOf?: (module: string) => string | undefined;
@@ -885,7 +885,7 @@ export class PluginConfigStore {
 /** The store as a node: values in the settings repo, groups from the declarations on its slot. */
 @Module()
 export class PluginConfigProvider {
-  @Use() private readonly settings!: Settings;
+  @Use() private readonly settings!: PluginSettingsStore;
   @Provide() pluginConfig!: PluginConfig;
   @Provide() pluginConfigEntries!: PluginConfigEntries;
   setup({ contributions, resources }: ClassCtx) {

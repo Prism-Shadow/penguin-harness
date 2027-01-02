@@ -10,7 +10,7 @@
  * - `./repos` - the trace-index storing component.
  */
 export * from "./trace.js";
-export * from "./ports.js";
+export { TracePaths, TracePricing } from "./ports.js";
 export { TraceIndexService, traceFilePath } from "./trace-index.js";
 export {
   TraceService,
@@ -19,8 +19,6 @@ export {
   toolExecutionInterval,
 } from "./trace-service.js";
 export type { TraceSessionIndex } from "./trace-service.js";
-export { sessionIdCreatedAt } from "./session-id.js";
-export { fallbackTitle } from "./titles.js";
 export {
   requestCostUsd,
   ZERO_COST_PARTS,

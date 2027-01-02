@@ -2,11 +2,10 @@
  * The Session listing rule and the source a Session reads as — every piece computed on
  * each read from the Session's own facts, so nothing on disk is ever rewritten to move a
  * Session between lists. Shared by the server's list paths and the trace service's
- * Agent-panel listing. Moved from the trace domain package (services+http+cli restack
- * S14, which needed the rule at runtime); the trace package re-exports it unchanged.
+ * Agent-panel listing. Owned by the session domain package.
  */
 import { isPageSource, type SessionSource } from "@prismshadow/amsp";
-import type { SessionCategory } from "@prismshadow/penguin-library-trace";
+import type { SessionCategory } from "./contract.js";
 import type { SessionRow } from "./repos/sessions.js";
 
 /**

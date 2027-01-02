@@ -1,8 +1,8 @@
 [
   {
     "key": "libraries",
-    "limit": 27,
-    "reason": "24 when the limits began on 2026-12-22. 27 since 2026-12-28: log, principal and sys were split out of server, auth and the libraries that each kept their own clock."
+    "limit": 28,
+    "reason": "24 when the limits began on 2026-12-22. 27 since 2026-12-28 (log, principal, sys). 28 since 2027-01-02: rescue was extracted from trace and web as a hard-embedded recovery library."
   },
   {
     "key": "packages",
@@ -11,13 +11,13 @@
   },
   {
     "key": "commands",
-    "limit": 121,
-    "reason": "What exists on 2026-12-22, when the limits began."
+    "limit": 122,
+    "reason": "121 on 2026-12-22. 122 since 2027-01-02: added `penguin server stdio` (MCP-over-stdio server lifecycle control)."
   },
   {
     "key": "dependencies",
-    "limit": 68,
-    "reason": "What exists on 2026-12-22, when the limits began."
+    "limit": 72,
+    "reason": "68 when the limits began on 2026-12-22. 69 since 2027-01-01 (tldts for isolated Workbench preview site origins). 72 since 2027-01-02: @modelcontextprotocol/server + zod in CLI for MCP stdio, and ssh-config + semver in library/machine replacing hand-rolled parsers."
   },
   {
     "key": "skills",

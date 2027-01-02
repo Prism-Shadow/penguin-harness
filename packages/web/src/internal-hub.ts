@@ -22,8 +22,6 @@ export {
 // Domain halves that already moved out of features/ into library/*/src/web:
 export * from "@prismshadow/penguin-library-session/web";
 export * from "@prismshadow/penguin-library-session/web/chat/history-loading";
-export * from "@prismshadow/penguin-library-agent/web/skills";
-export * from "@prismshadow/penguin-library-agent/web/ai-create";
 export * from "@prismshadow/penguin-library-auth/web";
 export {
   AgentSelect,
@@ -100,4 +98,3 @@ export type { TerminalInfo } from "@prismshadow/penguin-library-terminal/web";
 export * from "@prismshadow/penguin-library-plugin/web";
 export { MessagingBindingModal } from "@prismshadow/penguin-library-messaging/web";
 export { SettingsDialog } from "@prismshadow/penguin-library-setting/web";
-export * from "@prismshadow/penguin-library-workbench/web";

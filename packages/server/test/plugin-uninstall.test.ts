@@ -253,6 +253,16 @@ describe("uninstalling a plugin from an Agent", { timeout: 30_000 }, () => {
     expect(await skillNames(base)).toEqual(["gone-guide"]);
   });
 
+  it("keeps a disabled workbench document even before its first launch after upgrade", async () => {
+    const { base, agentId } = await agentWith(["kit"]);
+    const dir = path.join(agentStateDir(t.root, PROJECT, agentId), "workbenches", "kitboard");
+    await fs.writeFile(path.join(dir, ".disabled"), "");
+    await fs.writeFile(path.join(dir, "state.json"), '{"count":7}');
+    expect((await owner.delete(`${base}/plugins/kit`)).status).toBe(200);
+    const data = workbenchDataDir(t.root, PROJECT, agentId, "kitboard");
+    expect(await fs.readFile(path.join(data, "state.json"), "utf8")).toBe('{"count":7}');
+  });
+
   it("keeps the workbench's data, names it, finds it again on a reinstall, and deletes it only when asked", async () => {
     const { base, agentId } = await agentWith(["kit"]);
     const data = workbenchDataDir(t.root, PROJECT, agentId, "kitboard");

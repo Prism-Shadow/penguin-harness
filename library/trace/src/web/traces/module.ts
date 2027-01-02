@@ -1,7 +1,6 @@
 import { mainPanelDefinition as mainPaneltrace } from "./main-dock-panel";
-/** Trace observation: the dock's Trace panel (trace-dock-panel.tsx). */
+/** Trace observation: the dock's Trace panel (`main-dock-panel.tsx`). */
 import { Bind, Module } from "@prismshadow/penguin-core/kernel";
-import { TraceDockPanel } from "./trace-dock-panel";
 
 @Module({
   contributes: {

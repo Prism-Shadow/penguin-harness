@@ -9,9 +9,15 @@
  */
 import { useState } from "react";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { Button, GlyphIcon, ICONS, Modal } from "@prismshadow/penguin-ui";
+import {
+  AiCreatePanel,
+  Button,
+  GlyphIcon,
+  ICONS,
+  Modal,
+  composeAiPrompt,
+} from "@prismshadow/penguin-ui";
 import { S, agentDisplayName } from "@prismshadow/penguin-web/internal";
-import { AiCreatePanel, composeAiPrompt } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { scheduleExamples } from "./schedule-suggestions";
 
 export interface ScheduleAiModalProps {
@@ -80,9 +86,14 @@ function ScheduleAiDialog({
         onChange={setValue}
         examples={scheduleExamples("session")}
         tail={tail}
-        agents={agents}
-        agentId={agentId}
         byLine={agent !== null ? S.schedule.byAgentInSession(agentDisplayName(agent)) : null}
+        labels={{
+          placeholder: S.aiCreate.placeholder,
+          promptLabel: S.aiCreate.promptLabel,
+          examplesTitle: S.aiCreate.examplesTitle,
+          fullPromptTitle: S.aiCreate.fullPrompt,
+          copyPromptLabel: S.aiCreate.copyPrompt,
+        }}
       />
     </Modal>
   );

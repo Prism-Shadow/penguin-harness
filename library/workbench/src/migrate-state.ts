@@ -4,7 +4,7 @@
  *
  *   <agentDir>/workbenches/<id>/                → <agentDir>/agent_state/workbenches/<id>/: `state.json`
  *                                                 and the server's dot entries travel as they are
- *   <agentDir>/workbenches-history/<id>/<rev>/  → the id's versions as commits (./repo.ts), oldest first
+ *   <agentDir>/workbenches-history/<id>/<rev>/  → the id's versions as commits in Agent State, oldest first
  *                                                 and dated with each one's `savedAt`
  *   <agentDir>/workbenches-history/<id>/        → <agentDir>/.workbench-migration/backup/workbenches-history/<id>/
  *   <agentDir>/workbenches/<anything else>      → <agentDir>/.workbench-migration/backup/workbenches/<name>
@@ -36,8 +36,8 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { GitEngine } from "@prismshadow/penguin-core/plugin";
-import { AgentStateRepo, agentStateRepoDir } from "./repo.js";
+import type { AgentStateHistory } from "@prismshadow/penguin-library-agent-state";
+import type { VersionStore } from "@prismshadow/penguin-library-agent-state";
 import {
   DISABLED_MARKER,
   isWorkbenchId,
@@ -61,8 +61,8 @@ export interface StateMigrationOptions {
   settled?: boolean;
   /** Files with mtimeMs <= settledBefore were written by workflow conversion and need not wait. */
   settledBefore?: number;
-  /** The deployment's Agent State engine (or lazy getter), resolved only when legacy history exists. */
-  engine?: GitEngine | (() => GitEngine);
+  /** Open Agent State history only for folders with legacy versions. */
+  historyStore?: AgentStateHistory;
 }
 
 /** One version a `versions.json` lists, readable, with the time it was recorded. */
@@ -183,18 +183,7 @@ export async function migrateWorkbenchesIntoState(
   }
   const history = path.join(agentDir, "workbenches-history");
   if (ready.length > 0) {
-    let repo: AgentStateRepo | null = null;
-    const resolveRepo = (): AgentStateRepo | null => {
-      if (repo !== null) return repo;
-      if (opts.engine === undefined) return null;
-      const resolved = typeof opts.engine === "function" ? opts.engine() : opts.engine;
-      repo = new AgentStateRepo({
-        gitdir: agentStateRepoDir(agentDir),
-        log: (line) => log(`[workbenches] ${line}`),
-        engine: resolved,
-      });
-      return repo;
-    };
+    let repo: VersionStore | null = null;
     await fs.mkdir(target, { recursive: true });
     for (const folder of ready) {
       const copies = path.join(history, folder.id);
@@ -209,27 +198,24 @@ export async function migrateWorkbenchesIntoState(
         continue;
       }
       if (hasHistory) {
-        if (opts.engine === undefined) {
+        if (opts.historyStore === undefined) {
           // Leave history-bearing folders pending until a caller with an engine runs.
           pending.push(folder.id);
           continue;
         }
-        let activeRepo: AgentStateRepo | null;
         try {
-          activeRepo = resolveRepo();
+          repo ??= opts.historyStore.open(agentDir);
         } catch (err) {
           log(`[workbenches] ${folder.id}: engine unavailable, keeping pending: ${messageOf(err)}`);
           pending.push(folder.id);
           continue;
         }
-        if (activeRepo !== null) {
-          try {
-            await importVersions(activeRepo, folder, copies, log);
-          } catch (err) {
-            // Best-effort legacy import: still move the live workbench and back up the old copies
-            // so a broken repo never strands the workbench (pinned by workbench-state-migration.test.ts).
-            log(`[workbenches] ${folder.id}: old versions not imported: ${messageOf(err)}`);
-          }
+        try {
+          await importVersions(repo, folder, copies, log);
+        } catch (err) {
+          // Best-effort legacy import: still move the live workbench and back up the old copies
+          // so a broken repo never strands the workbench (pinned by workbench-state-migration.test.ts).
+          log(`[workbenches] ${folder.id}: old versions not imported: ${messageOf(err)}`);
         }
       }
       try {
@@ -312,7 +298,7 @@ async function entrySettled(file: string, settledBefore?: number): Promise<boole
  * imported: a deleted workbench lists no history.
  */
 async function importVersions(
-  repo: AgentStateRepo,
+  repo: VersionStore,
   folder: WorkbenchFolder,
   historyDir: string,
   log: (line: string) => void,

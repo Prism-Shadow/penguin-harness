@@ -19,8 +19,8 @@
  * download or a page is not JSON.
  */
 import { createHash } from "node:crypto";
-import type { MiddlewareHandler } from "hono";
-import type { AppEnv } from "./app-env.js";
+import type { Env, MiddlewareHandler } from "hono";
+import { IfNoneMatch } from "@remix-run/headers/if-none-match";
 import { isJsonAnswer, replaceAnswer } from "./json-answer.js";
 
 /** The weak ETag of one JSON answer: its content type and bytes, hashed. */
@@ -30,21 +30,17 @@ export function jsonEtag(contentType: string, body: Uint8Array): string {
 }
 
 /**
- * Whether `If-None-Match` names `etag`, by RFC 9110's weak comparison: the header is a list, and
- * `W/"x"` and `"x"` are the same tag. `*` matches any answer that exists.
+ * Whether `If-None-Match` names `etag`, by RFC 9110's weak comparison (`@remix-run/headers`).
  */
 export function ifNoneMatchHits(header: string | undefined, etag: string): boolean {
   if (header === undefined) return false;
-  if (header.trim() === "*") return true;
-  const bare = (tag: string) => tag.trim().replace(/^W\//, "");
-  const want = bare(etag);
-  return header.split(",").some((tag) => bare(tag) === want);
+  return IfNoneMatch.from(header).matches(etag);
 }
 
 /** The headers a 304 does not carry: they describe a body it does not have. */
 const BODY_HEADERS = ["content-type", "content-length", "content-encoding", "transfer-encoding"];
 
-export function jsonValidators(): MiddlewareHandler<AppEnv> {
+export function jsonValidators<E extends Env = Env>(): MiddlewareHandler<E> {
   return async (c, next) => {
     await next();
     const res = c.res;
@@ -58,6 +54,7 @@ export function jsonValidators(): MiddlewareHandler<AppEnv> {
       etag = jsonEtag(res.headers.get("content-type") ?? "", body);
       const headers = new Headers(res.headers);
       headers.set("etag", etag);
+      headers.set("content-length", String(body.byteLength));
       // The original's body is read: what goes on is a fresh answer over the same bytes.
       answer = new Response(body, { status: 200, headers });
       replaceAnswer(c, answer);

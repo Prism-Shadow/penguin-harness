@@ -20,7 +20,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import {
   BALANCE_CACHE_MS,
   ModelBalances,

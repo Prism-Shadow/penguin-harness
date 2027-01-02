@@ -25,6 +25,7 @@ import {
   formatRelativeShort,
 } from "../lib/format";
 import { useTheme } from "../state/theme";
+import { canExecuteCommand, executeCommand, listCommands, registerCommand } from "../lib/commands";
 import { requestSettingsPage } from "../lib/settings-request";
 import { toastApiError } from "../lib/toast-api-error";
 import { toneDot, toneInk, toneSurface } from "../lib/tone";
@@ -46,6 +47,10 @@ provideWebHost({
   failureNode,
   toastApiError,
   requestSettings: requestSettingsPage,
+  executeCommand,
+  registerCommand,
+  canExecuteCommand,
+  listCommands,
   navigate: navigateApp,
   openPanel,
   isTabShown,

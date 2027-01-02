@@ -36,7 +36,7 @@
  * control environment), so the file records the employee rather than the token's user — see
  * {@link callerSessionId} for why only the control environment may make that claim.
  */
-import type { SessionVia, UserDraftsStore } from "@prismshadow/penguin-library-auth";
+import type { UserDraftsStore } from "@prismshadow/penguin-library-workspace";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { isValidId } from "@prismshadow/penguin-core";
@@ -49,7 +49,7 @@ import type {
   OrganizationDeleteResponse,
   OrganizationsResponse,
 } from "./types.js";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { Amr, AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { ProjectLifecycle } from "@prismshadow/penguin-library-project";
 import { deleteOrganizationWithAgents } from "./organization-deletion.js";
@@ -119,11 +119,11 @@ function nullableString(
  * takes the Session to attach in the same field, and the Web App sends it over a cookie.
  */
 function callerSessionId(
-  c: { var: { sessionVia: SessionVia } },
+  c: { var: { amr?: Amr } },
   body: Record<string, unknown>,
 ): string | undefined {
   const sessionId = optionalString(body, "sessionId", { minLen: 1, maxLen: 200 });
-  return c.var.sessionVia === "token" ? sessionId : undefined;
+  return c.var.amr?.isToken ? sessionId : undefined;
 }
 
 /**
@@ -138,13 +138,13 @@ function callerSessionId(
  * ownership check the wrong principal.
  */
 function actorOf(
-  c: { var: { user: { userId: string }; sessionVia: SessionVia } },
+  c: { var: { user: { userId: string }; amr?: Amr } },
   body: Record<string, unknown>,
   opts: { identityAgentId?: boolean } = {},
 ): Actor {
   const sessionId = callerSessionId(c, body);
   const agentId =
-    opts.identityAgentId !== false && c.var.sessionVia === "token"
+    opts.identityAgentId !== false && c.var.amr?.isToken
       ? optionalString(body, "agentId", { minLen: 2, maxLen: 64 })
       : undefined;
   return {
@@ -161,7 +161,7 @@ function actorOf(
  * so a cookie request's query parameters are dropped and the read is answered as that person.
  */
 function actorOfQuery(c: Context<AppEnv>): Actor {
-  const byToken = c.var.sessionVia === "token";
+  const byToken = c.var.amr?.isToken ?? false;
   const sessionId = c.req.query("sessionId");
   const agentId = c.req.query("agentId");
   return {

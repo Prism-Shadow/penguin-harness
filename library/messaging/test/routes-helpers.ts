@@ -13,7 +13,7 @@ import { SCOPE_SCHEMA, ScopeNodesRepo } from "@prismshadow/penguin-library-scope
 import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { AUTH_SCHEMA } from "../../auth/src/schema.js";
 import { MESSAGING_SCHEMA } from "../src/schema.js";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import { ProjectConfigService } from "@prismshadow/penguin-library-project/project-config-service";

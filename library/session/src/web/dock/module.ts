@@ -17,14 +17,8 @@ import {
   type Contributed,
 } from "@prismshadow/penguin-core/kernel";
 
-import {
-  S,
-  glyphOf,
-  parseSessionWorkbenchPage,
-  registerSessionAppDockAdapter,
-  sessionWorkbenchPage,
-  zh,
-} from "@prismshadow/penguin-web/internal";
+import { parseSessionWorkbenchPage, sessionWorkbenchPage } from "./session-workbenches";
+import { S, glyphOf, registerSessionAppDockAdapter, zh } from "@prismshadow/penguin-web/internal";
 
 import type {
   DockLayoutListener,
@@ -114,6 +108,9 @@ export class DockModule {
         const definition = dockPanelDefinition(ref.kind);
         if (!definition) return null;
         return sessionWorkbenchPage(ref.kind, ref.address, definition.label());
+      },
+      address(page) {
+        return parseSessionWorkbenchPage(page)?.address ?? null;
       },
       existingPanelId(page) {
         return parseSessionWorkbenchPage(page)?.kind ?? null;

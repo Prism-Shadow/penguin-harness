@@ -125,19 +125,15 @@ const CONFIG = [
 ].join("\n");
 
 describe("findHostBlock", () => {
-  it("reads back a block this app wrote, marker included, trailing blanks excluded", () => {
+  it("reads back a block this app wrote and flags ours=true", () => {
     expect(findHostBlock(CONFIG, "orchid-2")).toEqual({
-      start: 6,
-      end: 11,
       ours: true,
       entry: { alias: "orchid-2", hostName: "10.0.0.9", user: "k", port: 2222 },
     });
   });
 
-  it("finds a hand-written block but says it is not ours", () => {
+  it("finds a hand-written block with ours=false", () => {
     expect(findHostBlock(CONFIG, "lab")).toEqual({
-      start: 13,
-      end: 16,
       ours: false,
       entry: { alias: "lab", hostName: "lab.example.net" },
     });
@@ -146,6 +142,24 @@ describe("findHostBlock", () => {
   it("does not match a line declaring several aliases, or an alias that is not there", () => {
     expect(findHostBlock(CONFIG, "nas")).toBeNull();
     expect(findHostBlock(CONFIG, "nope")).toBeNull();
+  });
+
+  it("parses = separators and quoted values via ssh-config AST", () => {
+    const cfg = [
+      "Host box",
+      "  HostName=10.0.0.42",
+      "  Port=2202",
+      '  IdentityFile "~/.ssh/my key"',
+    ].join("\n");
+    expect(findHostBlock(cfg, "box")).toEqual({
+      ours: false,
+      entry: {
+        alias: "box",
+        hostName: "10.0.0.42",
+        port: 2202,
+        identityFile: "~/.ssh/my key",
+      },
+    });
   });
 });
 
@@ -172,5 +186,25 @@ describe("replaceHostBlock", () => {
       hostName: "10.0.0.10",
       port: 22,
     });
+  });
+
+  it("does not leak inline # text from a replaced directive's tail", () => {
+    const cfg = [
+      "# Added by PenguinHarness on 2026-09-05T12:00:00.000Z",
+      "Host app",
+      "  HostName prev.example",
+      "  SetEnv APP_PROFILE=team#blue",
+      "",
+      "Host manual",
+      "  HostName manual.example",
+    ].join("\n");
+    const found = findHostBlock(cfg, "app")!;
+    const next = replaceHostBlock(
+      cfg,
+      found,
+      renderHostBlock({ alias: "app", hostName: "next.example" }, AT),
+    );
+    expect(next).not.toContain("blue");
+    expect(next).toContain("\n\nHost manual\n  HostName manual.example");
   });
 });

@@ -62,3 +62,17 @@ export function installWarningFilter(): () => void {
 }
 
 installWarningFilter();
+
+/**
+ * Loads `.env` via upstream `dotenv/config` while routing any dotenv `console.log`
+ * diagnostics to stderr so MCP stdio subcommands keep stdout strictly pure NDJSON.
+ */
+export async function loadCliDotenv(): Promise<void> {
+  const originalLog = console.log;
+  console.log = (...args: unknown[]) => console.error(...args);
+  try {
+    await import("dotenv/config");
+  } finally {
+    console.log = originalLog;
+  }
+}

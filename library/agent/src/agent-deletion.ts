@@ -21,7 +21,7 @@
  */
 import { HttpError } from "@prismshadow/penguin-library-http";
 import { settleWithin } from "@prismshadow/penguin-library-http/settle";
-import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
+import type { UserDraftsStore } from "@prismshadow/penguin-library-workspace";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { ErrorLog } from "@prismshadow/penguin-library-observability";
 import type { Schedules, SessionIndex } from "@prismshadow/penguin-library-session";
@@ -54,8 +54,8 @@ export interface AgentDeletionDeps {
   manager: AgentDeletionRuns;
   workbenches: AgentDeletionWorkbenches;
   /** Users' unsent drafts, which go with the Agent's Sessions. */
-  drafts: Pick<UserDraftsStore, "deleteByAgent">;
-  sessionsRepo: Pick<SessionIndex, "deleteByAgent">;
+  drafts: Pick<UserDraftsStore, "deleteBySessions">;
+  sessionsRepo: Pick<SessionIndex, "listByAgent" | "deleteByAgent">;
   traceIndex: Pick<TraceIndex, "removeAgent">;
   schedulesRepo: Pick<Schedules, "deleteByAgent">;
   errorsRepo: Pick<ErrorLog, "deleteByAgent">;
@@ -153,8 +153,9 @@ async function removeOne(
   // One rename takes the folder out of every list and route; its contents are removed in
   // the background, which the answer reports and GET /agent-deletions/:id follows.
   const deletion = await deps.agentService.deleteAgent(projectId, agentId);
-  // Found through the Session index, so before its rows go.
-  deps.drafts.deleteByAgent(projectId, agentId);
+  // Read the Agent's Sessions before deleting its index rows so drafts go with them.
+  const sessionIds = deps.sessionsRepo.listByAgent(projectId, agentId).map((s) => s.sessionId);
+  deps.drafts.deleteBySessions(sessionIds);
   deps.sessionsRepo.deleteByAgent(projectId, agentId);
   // Trace-index rows describe files that just left: drop them with the Agent.
   deps.traceIndex.removeAgent(projectId, agentId);

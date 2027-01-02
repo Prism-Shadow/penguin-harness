@@ -13,12 +13,23 @@
  * filesystem.
  */
 
-/** Config keywords that introduce host blocks; matched case-insensitively, as ssh does. */
-const HOST_KEYWORD = /^host\s+(.*)$/i;
-const INCLUDE_KEYWORD = /^include\s+(.*)$/i;
+import SSHConfig, { LineType, type Directive, type Line, type Section } from "ssh-config";
 
 /** A pattern entry configures other hosts instead of naming one, so it is not a target. */
 const isPattern = (alias: string) => /[*?!]/.test(alias);
+
+function isSection(line: Line): line is Section {
+  return line.type === LineType.DIRECTIVE && "config" in line;
+}
+
+function directiveTokens(value: Directive["value"]): string[] {
+  if (typeof value === "string") return value === "" ? [] : [value];
+  return value.map((item) => item.val).filter((val) => val !== "");
+}
+
+function directiveText(value: Directive["value"]): string {
+  return typeof value === "string" ? value.trim() : directiveTokens(value).join(" ").trim();
+}
 
 /**
  * Host aliases declared in a config, in file order and de-duplicated. `readInclude` resolves
@@ -34,29 +45,7 @@ export function parseHostAliases(
   readInclude: (pattern: string) => string[],
   depth = 0,
 ): string[] {
-  const out: string[] = [];
-  for (const raw of text.split("\n")) {
-    const line = raw.trim();
-    if (line === "" || line.startsWith("#")) continue;
-    const include = INCLUDE_KEYWORD.exec(line);
-    if (include && depth < 8) {
-      // One Include may name several files or globs, as ssh_config(5) allows
-      // (`Include config.d/* ~/.orbstack/ssh/config`): each is read in turn.
-      for (const pattern of include[1]!.trim().split(/\s+/)) {
-        for (const included of readInclude(pattern)) {
-          out.push(...parseHostAliases(included, readInclude, depth + 1));
-        }
-      }
-      continue;
-    }
-    const host = HOST_KEYWORD.exec(line);
-    if (!host) continue;
-    // `Host a b c` declares several aliases for one block.
-    for (const alias of host[1]!.split(/\s+/)) {
-      if (alias !== "" && !isPattern(alias)) out.push(alias);
-    }
-  }
-  return [...new Set(out)];
+  return parseHostEntries(text, readInclude, depth).map((entry) => entry.alias);
 }
 
 /** What one host's own block says about reaching it, for the add dialog's rows. */
@@ -80,40 +69,50 @@ export function parseHostEntries(
   depth = 0,
   into: Map<string, SshHostLines> = new Map(),
 ): SshHostLines[] {
-  let current: string[] = [];
-  for (const raw of text.split("\n")) {
-    const line = raw.trim();
-    if (line === "" || line.startsWith("#")) continue;
-    const include = INCLUDE_KEYWORD.exec(line);
-    if (include && depth < 8) {
-      for (const pattern of include[1]!.trim().split(/\s+/)) {
-        for (const included of readInclude(pattern)) {
-          parseHostEntries(included, readInclude, depth + 1, into);
+  const visitInclude = (directive: Directive) => {
+    if (depth >= 8) return;
+    for (const pattern of directiveTokens(directive.value)) {
+      for (const included of readInclude(pattern)) {
+        parseHostEntries(included, readInclude, depth + 1, into);
+      }
+    }
+  };
+
+  for (const node of SSHConfig.parse(text)) {
+    if (node.type !== LineType.DIRECTIVE) continue;
+    const param = node.param.toLowerCase();
+    if (param === "include") {
+      visitInclude(node);
+      continue;
+    }
+    if (param === "match" && isSection(node)) {
+      for (const child of node.config) {
+        if (child.type === LineType.DIRECTIVE && child.param.toLowerCase() === "include") {
+          visitInclude(child);
         }
       }
       continue;
     }
-    const host = HOST_KEYWORD.exec(line);
-    if (host) {
-      current = host[1]!.split(/\s+/).filter((alias) => alias !== "" && !isPattern(alias));
-      for (const alias of current) if (!into.has(alias)) into.set(alias, { alias });
-      continue;
-    }
-    if (/^match\s/i.test(line)) {
-      current = [];
-      continue;
-    }
-    const option = /^(\S+?)\s*(?:=|\s)\s*(.*)$/.exec(line);
-    if (option === null || current.length === 0) continue;
-    const key = option[1]!.toLowerCase();
-    const value = option[2]!.trim();
-    for (const alias of current) {
-      const entry = into.get(alias)!;
-      if (key === "hostname" && entry.hostName === undefined) entry.hostName = value;
-      else if (key === "user" && entry.user === undefined) entry.user = value;
-      else if (key === "port" && entry.port === undefined) {
-        const port = Number(value);
-        if (Number.isInteger(port)) entry.port = port;
+    if (param !== "host" || !isSection(node)) continue;
+    const aliases = directiveTokens(node.value).filter((alias) => !isPattern(alias));
+    for (const alias of aliases) if (!into.has(alias)) into.set(alias, { alias });
+    for (const child of node.config) {
+      if (child.type !== LineType.DIRECTIVE) continue;
+      const key = child.param.toLowerCase();
+      if (key === "include") {
+        visitInclude(child);
+        continue;
+      }
+      if (aliases.length === 0) continue;
+      const value = directiveText(child.value);
+      for (const alias of aliases) {
+        const entry = into.get(alias)!;
+        if (key === "hostname" && entry.hostName === undefined) entry.hostName = value;
+        else if (key === "user" && entry.user === undefined) entry.user = value;
+        else if (key === "port" && entry.port === undefined) {
+          const port = Number(value);
+          if (Number.isInteger(port)) entry.port = port;
+        }
       }
     }
   }
@@ -234,58 +233,108 @@ export function renderHostBlock(entry: SshHostEntry, at: Date): string {
 
 /** The comment `renderHostBlock` leads with; a block that carries it is one this app wrote. */
 const MARKER = /^# Added by PenguinHarness on /;
-const OPTION = /^(\S+)\s+(.*)$/;
 
-/** A host block found in a config: its lines (`start` to `end`, exclusive), what it says, and whether this app wrote it. */
+/** A host block found in a config: what it says, and whether this app wrote it. */
 export interface HostBlockFound {
-  start: number;
-  end: number;
   entry: SshHostEntry;
   ours: boolean;
 }
 
-/**
- * The block declaring exactly `alias` — a `Host` line naming that one alias and nothing
- * else — with the options this app knows read back out of it. The block runs to the next
- * `Host` or `Match` line or the end of the file, less any trailing blank lines, and takes in
- * the marker comment above it when there is one, so replacing the block replaces the
- * comment too. A `Host a b` line is not a match: it configures two aliases at once, and
- * rewriting it as one would drop the other.
- */
-export function findHostBlock(text: string, alias: string): HostBlockFound | null {
-  const lines = text.split("\n");
-  for (let i = 0; i < lines.length; i++) {
-    const host = HOST_KEYWORD.exec(lines[i]!.trim());
-    if (!host) continue;
-    const aliases = host[1]!.split(/\s+/).filter((entry) => entry !== "");
+interface LocatedSection {
+  config: SSHConfig;
+  index: number;
+  section: Section;
+  markerHolder?: { list: SSHConfig; index: number };
+}
+
+function locateHostSection(text: string, alias: string): LocatedSection | null {
+  const config = SSHConfig.parse(text);
+  for (let i = 0; i < config.length; i++) {
+    const node = config[i]!;
+    if (!isSection(node) || node.param.toLowerCase() !== "host") continue;
+    const aliases = directiveTokens(node.value);
     if (aliases.length !== 1 || aliases[0] !== alias) continue;
-    let end = i + 1;
-    while (end < lines.length && !/^(host|match)\s/i.test(lines[end]!.trim())) end++;
-    while (end > i + 1 && lines[end - 1]!.trim() === "") end--;
-    const ours = i > 0 && MARKER.test(lines[i - 1]!.trim());
-    const entry: SshHostEntry = { alias, hostName: "" };
-    for (const raw of lines.slice(i + 1, end)) {
-      const line = raw.trim();
-      if (line === "" || line.startsWith("#")) continue;
-      const option = OPTION.exec(line);
-      if (!option) continue;
-      const key = option[1]!.toLowerCase();
-      const value = option[2]!.trim();
-      if (key === "hostname") entry.hostName = value;
-      else if (key === "user") entry.user = value;
-      else if (key === "port") {
-        const port = Number(value);
-        if (Number.isInteger(port)) entry.port = port;
-      } else if (key === "identityfile") entry.identityFile = value;
+
+    // A marker comment immediately before `Host` lives either at `config[i - 1]` (before the
+    // first section) or as the final node of the preceding section's `.config`.
+    let markerHolder: { list: SSHConfig; index: number } | undefined;
+    const prev = i > 0 ? config[i - 1] : undefined;
+    if (prev !== undefined) {
+      const container = isSection(prev) ? prev.config : config;
+      const idx = isSection(prev) ? prev.config.length - 1 : i - 1;
+      const candidate = container[idx];
+      if (
+        candidate !== undefined &&
+        candidate.type === LineType.COMMENT &&
+        candidate.after === "\n" &&
+        MARKER.test(candidate.content.trim())
+      ) {
+        markerHolder = { list: container, index: idx };
+      }
     }
-    return { start: ours ? i - 1 : i, end, entry, ours };
+    return { config, index: i, section: node, ...(markerHolder ? { markerHolder } : {}) };
   }
   return null;
 }
 
-/** The config with `found`'s lines replaced by a freshly rendered block. */
+/**
+ * The block declaring exactly `alias` — a `Host` line naming that one alias and nothing
+ * else — read from `ssh-config`'s AST. A `Host a b` line is not a match: it configures two
+ * aliases at once, and rewriting it as one would drop the other.
+ */
+export function findHostBlock(text: string, alias: string): HostBlockFound | null {
+  const located = locateHostSection(text, alias);
+  if (located === null) return null;
+  const entry: SshHostEntry = { alias, hostName: "" };
+  for (const child of located.section.config) {
+    if (child.type !== LineType.DIRECTIVE) continue;
+    const key = child.param.toLowerCase();
+    const value = directiveText(child.value);
+    if (key === "hostname") entry.hostName = value;
+    else if (key === "user") entry.user = value;
+    else if (key === "port") {
+      const port = Number(value);
+      if (Number.isInteger(port)) entry.port = port;
+    } else if (key === "identityfile") entry.identityFile = value;
+  }
+  return { entry, ours: located.markerHolder !== undefined };
+}
+
+/** Replaces `found`'s section (and its marker comment, if ours) using `ssh-config` AST + stringify. */
 export function replaceHostBlock(text: string, found: HostBlockFound, block: string): string {
-  const lines = text.split("\n");
-  lines.splice(found.start, found.end - found.start, ...block.replace(/\n$/, "").split("\n"));
-  return lines.join("\n");
+  const located = locateHostSection(text, found.entry.alias);
+  if (located === null) return text;
+  const { config, section, markerHolder } = located;
+  let { index } = located;
+
+  // Preserve a trailing marker comment belonging to the next Host block, plus blank-line gaps.
+  const lastChild = section.config[section.config.length - 1];
+  const nextMarker =
+    lastChild !== undefined &&
+    lastChild.type === LineType.COMMENT &&
+    lastChild.after === "\n" &&
+    MARKER.test(lastChild.content.trim())
+      ? lastChild
+      : undefined;
+  const oldTail =
+    (nextMarker !== undefined ? section.config[section.config.length - 2] : lastChild) ?? section;
+  // Extract only pure blank lines after the first line break (never copy inline `#` text from `.after`).
+  const extraBlanks = /\r?\n((?:\r?\n)+)$/.exec(oldTail.after)?.[1] ?? "";
+
+  const replacement = SSHConfig.parse(block);
+  const newLast = replacement[replacement.length - 1];
+  if (newLast !== undefined && isSection(newLast)) {
+    const newTail = newLast.config[newLast.config.length - 1] ?? newLast;
+    if (extraBlanks !== "") newTail.after = `\n${extraBlanks}`;
+    if (nextMarker !== undefined) newLast.config.push(nextMarker);
+  } else if (newLast !== undefined && extraBlanks !== "") {
+    newLast.after = `\n${extraBlanks}`;
+  }
+
+  if (markerHolder !== undefined) {
+    markerHolder.list.splice(markerHolder.index, 1);
+    if (markerHolder.list === config && markerHolder.index < index) index--;
+  }
+  config.splice(index, 1, ...replacement);
+  return SSHConfig.stringify(config);
 }

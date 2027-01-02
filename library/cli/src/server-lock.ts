@@ -69,11 +69,9 @@ function pidAlive(pid: number): boolean {
   }
 }
 
-function portAccepts(port: number): Promise<boolean> {
+function tcpAccepts(host: string, port: number): Promise<boolean> {
   return new Promise((resolve) => {
-    // 127.0.0.1 rather than localhost: this is a raw TCP liveness probe, not an App
-    // request, and the server binds 127.0.0.1 (plus ::1) on loopback setups.
-    const socket = net.connect({ host: "127.0.0.1", port, timeout: PROBE_TIMEOUT_MS });
+    const socket = net.connect({ host, port, timeout: PROBE_TIMEOUT_MS });
     const done = (ok: boolean) => {
       socket.destroy();
       resolve(ok);
@@ -82,6 +80,11 @@ function portAccepts(port: number): Promise<boolean> {
     socket.once("timeout", () => done(false));
     socket.once("error", () => done(false));
   });
+}
+
+async function portAccepts(port: number): Promise<boolean> {
+  // Probe IPv4 loopback first, then IPv6 loopback for `::1`-only binds.
+  return (await tcpAccepts("127.0.0.1", port)) || tcpAccepts("::1", port);
 }
 
 /** True when the lock's process is alive AND its port accepts connections. */

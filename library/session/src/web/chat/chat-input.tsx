@@ -100,9 +100,10 @@ import type {
   RecalledMessageResponse,
   SessionSandbox,
   SessionStatus,
+  SkillMetadataItem,
   SteerRequest,
 } from "@prismshadow/penguin-server/api";
-import type { SkillMetadataItem, TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
+import type { TaskInputPart } from "../../contract";
 import {
   AgentAvatar,
   AttachmentAudio,
@@ -127,10 +128,13 @@ import {
   PickerList,
   ProviderLogo,
   SendButton,
+  SkillIcon,
+  SkillPickList,
   SlashMenuRows,
   noAutofill,
   toastError,
   toastInfo,
+  toggleSkillName,
   type MenuSelectOption,
   type TagInputChip,
 } from "@prismshadow/penguin-ui";
@@ -166,15 +170,12 @@ import {
   ModelCatalogSelect,
   ModelPickerModal,
   SELECTABLE_THINKING_LEVELS,
-  SkillIcon,
-  SkillPickList,
   ThinkingLevelSelect,
   employeesLast,
   isEmployee,
   modelLabel,
   sameModelRef,
   thinkingLevelLabel,
-  toggleSkillName,
 } from "@prismshadow/penguin-web/internal-hub";
 import type {
   ComposerReference,
@@ -374,10 +375,7 @@ function SkillSelect({
   disabled: boolean;
   direction?: "up" | "down";
 }) {
-  // Icon only, the + button's square; the selected count rides the corner (the chip row above
-  // the input mirrors the selection too). The panel is unmounted while closed, so its search box
-  // starts empty on every open. As wide as reasonably possible so descriptions stay readable;
-  // portal placement clamps it to the viewport.
+  const { locale } = useLocale();
   return (
     <MenuSelect
       trigger={{
@@ -392,8 +390,11 @@ function SkillSelect({
       <SkillPickList
         skills={skills}
         selected={selected}
+        locale={locale}
         onToggle={onToggle}
         emptyHint={S.chat.skillsEmptyHint}
+        searchPlaceholder={S.chat.skillsSearchPlaceholder}
+        noMatchHint={S.chat.skillsNoMatch}
       />
     </MenuSelect>
   );

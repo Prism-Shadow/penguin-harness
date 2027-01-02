@@ -1,13 +1,13 @@
 /** `penguin`: the CLI built into this binary. */
 // First import on purpose: it installs the node:sqlite warning filter, and the graph
 // below reaches that builtin while it loads (see warnings.ts).
-import "./warnings.js";
-import "dotenv/config";
+import { loadCliDotenv } from "./warnings.js";
 import { cli } from "./index.js";
 import { exitBelowNodeFloor } from "./node-floor-check.js";
 
 exitBelowNodeFloor();
-cli(process.argv.slice(2))
+loadCliDotenv()
+  .then(() => cli(process.argv.slice(2)))
   .then((code) => {
     process.exitCode = code;
   })

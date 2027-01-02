@@ -84,10 +84,10 @@ import {
   useFormDraft,
   type SheetSnap,
 } from "@prismshadow/penguin-ui";
-
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
+  executeCommand,
   formatBytes,
   formatRelativeDate,
   useAuth,
@@ -99,7 +99,6 @@ import {
   downloadArchive,
   failureNode,
 } from "@prismshadow/penguin-web/internal";
-import { useAiBridge } from "@prismshadow/penguin-web/internal-hub";
 import { buildMemoryAddPrompt, buildMemoryEditPrompt } from "./memory-chat-prompts";
 import {
   MemoryDocumentError,
@@ -187,7 +186,6 @@ export function MemoryTab({
   /** Config writes happen here directly, so the settings page must refetch its own copy — otherwise a later Prompt-tab save from stale data would silently revert them (e.g. the inserted placeholder). */
   onConfigChanged?: () => void;
 }) {
-  const { openAiChat } = useAiBridge();
   const { locale } = useLocale();
   const userId = useAuth().user?.userId ?? null;
   const { currentProject, reloadAgents: reloadHere } = useProject();
@@ -459,7 +457,7 @@ export function MemoryTab({
    * Session reads the very index it is about to change.
    */
   const openChatWithDraft = (text: string, workspacePath: string | undefined) => {
-    openAiChat({
+    void executeCommand("session.openAiChat", {
       agentId,
       text,
       ...(workspacePath !== undefined ? { workspace: workspacePath } : {}),

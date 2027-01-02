@@ -60,6 +60,16 @@ function standInHost(calls: unknown[][]): WebHost {
     failureNode: () => null,
     toastApiError: record("toastApiError"),
     requestSettings: record("requestSettings"),
+    executeCommand: async (id, input) => {
+      calls.push(["executeCommand", id, input]);
+      return { status: "handled" };
+    },
+    registerCommand: (id) => {
+      calls.push(["registerCommand", id]);
+      return () => undefined;
+    },
+    canExecuteCommand: () => false,
+    listCommands: () => [],
     navigate: record("navigate"),
     openPanel: record("openPanel"),
     isTabShown: () => false,

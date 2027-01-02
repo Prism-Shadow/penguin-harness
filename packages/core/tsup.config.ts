@@ -33,6 +33,8 @@ export default defineConfig([
       "src/llm/context-limits.ts",
       // Hot-update kernel: zero-dependency subpath so web can bundle it directly.
       "src/kernel/index.ts",
+      // Symmetric command registry and contracts: zero-dependency subpath shared by web, server, and harnesses.
+      "src/commands/index.ts",
       // Minimal Node-only runtime defaults shared by CLI and server pre-bind paths.
       "src/runtime-env.ts",
       // Narrow Node-only plugin host / library discovery surface (shares singleton state with root).

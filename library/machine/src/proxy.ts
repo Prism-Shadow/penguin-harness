@@ -15,7 +15,7 @@
 import http from "node:http";
 import { Readable } from "node:stream";
 import { buffer } from "node:stream/consumers";
-import { ADOPTED_AT_HEADER } from "@prismshadow/penguin-library-trace/listing";
+import { ADOPTED_AT_HEADER } from "@prismshadow/penguin-library-session/listing";
 import { answerOf } from "@prismshadow/penguin-library-http/socket-stream-answer";
 import { MachineAnswers, keepable, keptResponse } from "./answer-cache.js";
 import type { AnswerReader, KeptAnswer } from "./answer-cache.js";

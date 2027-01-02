@@ -16,12 +16,15 @@ import type { ServerEvent } from "../api/types.js";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import type { Users } from "@prismshadow/penguin-library-principal";
 import type { Traces } from "@prismshadow/penguin-library-trace";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { Hono } from "hono";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import { MachineAnswers } from "@prismshadow/penguin-library-machine/answer-cache";
 import { MachineEventHub } from "@prismshadow/penguin-library-machine/event-hub";
 import { machineHistory } from "@prismshadow/penguin-library-machine/history-routes";
+import type { WorkbenchManifestForwarder } from "@prismshadow/penguin-library-workbench/full";
+import { forwardToMachine } from "@prismshadow/penguin-library-machine/proxy";
+import { MachineSocketRelay } from "@prismshadow/penguin-library-machine/socket-relay";
 import { MachineSockets } from "@prismshadow/penguin-library-machine/machine-sockets";
 import {
   MachinesService,
@@ -101,6 +104,7 @@ export class MachinesModule {
   /** This server's Projects: an analysis is priced here only for a Project it has config for. */
   @Use() private readonly projects?: Projects;
   @Provide() machines!: Machines;
+  @Provide() manifestForward!: WorkbenchManifestForwarder;
   /** Session-level requests for a machine's Session, routed by its id (session-forward.ts). */
   @Provide() sessionForward!: MachineSessionForward;
   @Bind("MachinesModule.routes") routes!: Hono<AppEnv>;
@@ -204,6 +208,7 @@ export class MachinesModule {
       revocation: (c) =>
         streamRevocation(c, c.var.user, { liveStreams: this.liveStreams, auth: this.auth }),
     });
+    this.manifestForward = machineManifestForward(machines, sockets, events);
     this.sessionForward = machineSessionForward(
       machines,
       { sockets, events, history, answers },
@@ -237,3 +242,26 @@ export class MachinesModule {
 }
 
 export * from "@prismshadow/penguin-library-machine/service";
+
+export function machineManifestForward(
+  machines: Machines,
+  sockets: MachineSockets,
+  events: MachineEventHub,
+): WorkbenchManifestForwarder {
+  // Forward only the public manifest path, never the browser request or its cookies.
+  const relay = new MachineSocketRelay(console.log, { sockets, events });
+  return {
+    async forwardManifest(projectId, agentId, machineId, id, tabKey) {
+      const target = await machines.proxyTarget(machineId).catch(() => null);
+      if (target === null) return null;
+      const remotePath =
+        `/api/projects/${encodeURIComponent(projectId)}` +
+        `/agents/${encodeURIComponent(agentId)}` +
+        `/workbenches/${encodeURIComponent(id)}` +
+        (tabKey === undefined ? "" : `/tabs/${encodeURIComponent(tabKey)}`) +
+        "/manifest.webmanifest";
+      const request = new Request(`http://localhost${remotePath}`, { method: "GET" });
+      return forwardToMachine(request, { machineId, remotePath }, target, relay);
+    },
+  };
+}

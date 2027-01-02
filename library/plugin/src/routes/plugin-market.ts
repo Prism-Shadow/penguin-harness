@@ -17,7 +17,7 @@
  */
 import { Hono } from "hono";
 import { ICON_CONTENT_TYPES } from "@prismshadow/penguin-core";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { marketPicturePaths, marketResponse } from "../market.js";
 import type { MarketSource } from "../market.js";
 import type { MarketPicture, MarketPictures } from "../market-pictures.js";
