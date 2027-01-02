@@ -200,6 +200,12 @@ export class ApiSocket {
   /** The user the identity last settled as; undefined until it is first settled. */
   #identityUser: string | null | undefined = undefined;
   /**
+   * Run when the server says that nobody is signed in any more on a page that was: its session
+   * expired or was revoked under it. With no socket to open, no call reaches the server to
+   * bring back the 401 that would tell the page.
+   */
+  onSignedOut: (() => void) | null = null;
+  /**
    * Which identity the queued calls belong to. Bumped whenever the page's identity is known
    * to have moved, so a call Alice queued while the socket was down can never be flushed
    * under Bob's authorization (see `#identityMoved`).
@@ -397,7 +403,10 @@ export class ApiSocket {
           this.#identityMoved();
         }
         this.#identityUser = userId;
-        if (userId === null) return this.#noSocket();
+        if (userId === null) {
+          if (typeof settled === "string") this.onSignedOut?.();
+          return this.#noSocket();
+        }
         this.#open(this.urlFor(userId), userId);
         break; // one attempt made; its outcome is read below
       }
