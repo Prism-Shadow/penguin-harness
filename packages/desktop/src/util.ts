@@ -202,7 +202,7 @@ export const APP_WINDOW_OPTIONS = {
   focusable: true,
   hiddenInMissionControl: false,
   enableLargerThanScreen: false,
-  autoHideMenuBar: true,
+  autoHideMenuBar: false,
 } as const;
 
 /**
