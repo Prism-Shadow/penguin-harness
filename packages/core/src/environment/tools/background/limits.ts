@@ -14,12 +14,17 @@ export const MIN_YIELD_MS = 250;
 /** Margin (ms) reserved between the yield upper bound and the tool's `timeoutMs`: the yield must happen before the timeout fallback. */
 const TIMEOUT_MARGIN_MS = 1_000;
 
+/** The longest wait a tool with this `timeoutMs` grants; no limit when `timeoutMs <= 0`. */
+export function maxYieldMs(timeoutMs: number): number {
+  if (timeoutMs <= 0) return Number.POSITIVE_INFINITY;
+  return Math.max(timeoutMs - TIMEOUT_MARGIN_MS, MIN_YIELD_MS);
+}
+
 /** Clamps the raw argument to `[MIN_YIELD_MS, timeoutMs - margin]`; falls back to `fallback` if not a number, no upper bound when `timeoutMs <= 0`. */
 export function clampYield(raw: unknown, fallback: number, timeoutMs?: number): number {
   const n = typeof raw === "number" && Number.isFinite(raw) ? raw : fallback;
   const lower = Math.max(n, MIN_YIELD_MS);
-  if (timeoutMs === undefined || timeoutMs <= 0) return lower;
-  return Math.min(lower, Math.max(timeoutMs - TIMEOUT_MARGIN_MS, MIN_YIELD_MS));
+  return timeoutMs === undefined ? lower : Math.min(lower, maxYieldMs(timeoutMs));
 }
 
 /** Cap (characters) on the output tail a background completion report carries. */

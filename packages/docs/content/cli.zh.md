@@ -67,7 +67,7 @@ penguin run -m <message> [options]
 
 `--timeout` 到时后，`run` 打印目前已渲染的内容和一行暗色的仍在运行提示（附 session id），然后退出 0，不中止 Task。`--json` 下则打印 `{sessionId, status: "running", text}`。`--timeout 0` 在 POST 完成后立即返回，`--json` 下打印 `{sessionId, status: "running"}`，不含 `text`。对目标模式运行，最终 JSON 对象里的 `status` 就是目标结果。
 
-`run` 返回 Agent 的最终答案。Task 完成时，若 Agent 以 `run_in_background` 启动的命令或子智能体还欠着回报，`run` 继续等待：回报开启 Session 的下一个 Task，`run` 一并渲染，直到 Session 不再欠任何回报才退出。退出码与 `--json` 的 `status` 取最后一个 Task 的结局。从不回报的工作（例如超过让位时间仍在运行的开发服务器）不会拖住 `run`。早于这一行为的服务器不会告知是否欠着回报，此时 `run` 仍在第一个 Task 结束时退出。
+`run` 返回 Agent 的最终答案。Task 完成时，若 Agent 以 `run_in_background` 启动的命令或子智能体还欠着回报，`run` 继续等待：回报开启 Session 的下一个 Task，`run` 一并渲染，直到 Session 不再欠任何回报才退出。退出码与 `--json` 的 `status` 取最后一个 Task 的结局。只是超过让位时间仍在运行的命令（例如开发服务器）不会拖住 `run`。早于这一行为的服务器不会告知是否欠着回报，此时 `run` 仍在第一个 Task 结束时退出。
 
 在审批提示处按 Ctrl-C 会拒绝这一次工具调用。`run` 等待后台回报期间没有 Task 在运行：此时按 Ctrl-C 立即结束等待，以已有的答案（最后一个 Task 的）返回，并按该 Task 的结局退出；后台工作继续运行，其回报稍后作为新的 Task 回到 Session。其他任何时候按 Ctrl-C 都会在服务器上中止 Task。
 

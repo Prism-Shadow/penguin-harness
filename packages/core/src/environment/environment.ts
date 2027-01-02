@@ -454,11 +454,11 @@ export class Environment implements EnvironmentInterface {
     return this.subagentSessions.hasRunning();
   }
 
-  /** Whether a command or child that will report its completion is still running (see EnvironmentInterface.hasReportingBackgroundWork). */
+  /** Whether a command or child whose completion report is awaited is still running (see EnvironmentInterface.hasReportingBackgroundWork). */
   hasReportingBackgroundWork(): boolean {
     const command = this.commandSessions
       .list()
-      .some(({ session }) => session.running && session.hasExitReport);
+      .some(({ session }) => session.running && session.hasExitReport && session.reportAwaited);
     return command || this.subagentSessions.hasReportingRound();
   }
 

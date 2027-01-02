@@ -177,12 +177,23 @@ export class ManagedSubagentSession {
     if (this.killed) throw new Error("subagent session disposed");
     if (this.isRunning) throw new Error("subagent is still running");
     this.isRunning = true;
+    this.roundStartedAt = Date.now();
+    this.roundEndedAt = null;
     this.exitInfo = null;
     this.reportCurrentRun = opts?.suppressDoneReport !== true;
     this.roundText = roundInputText(messages);
     this.runCtrl = new AbortController();
     this.notifyState();
     this.settled = this.pump(messages, this.runCtrl);
+  }
+
+  private roundStartedAt: number | null = null;
+  private roundEndedAt: number | null = null;
+
+  /** How long the current round has run, or the last one ran (ms); 0 before the first, as in a child resumed only to be read. */
+  get roundMs(): number {
+    if (this.roundStartedAt === null) return 0;
+    return (this.roundEndedAt ?? Date.now()) - this.roundStartedAt;
   }
 
   /** The text the current (or last) round was started with; empty before any round or for a round started without text. */
@@ -522,6 +533,7 @@ export class ManagedSubagentSession {
         if (this.killed) await this.handle.dispose();
       } finally {
         this.isRunning = false;
+        this.roundEndedAt = Date.now();
         this.wakeSignal.notify();
         this.notifyState();
         this.fireSettleWatcher();

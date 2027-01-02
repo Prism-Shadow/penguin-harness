@@ -46,7 +46,14 @@ import {
   resultForSubagentExit,
 } from "./subagent/index.js";
 import { collectWindow } from "./subagent/collect.js";
-import { clampYield, collectUntil, reportLabel, tailForReport } from "./background/index.js";
+import {
+  afterRunTime,
+  clampYield,
+  collectUntil,
+  reportLabel,
+  runTimeText,
+  tailForReport,
+} from "./background/index.js";
 import { describeArgumentError } from "./tool-arguments.js";
 import { subagentReuseHint } from "../../internal/subagent-reuse-hint.js";
 
@@ -246,7 +253,8 @@ export function createSubagentTool(
           return {
             status: "completed",
             note:
-              `[subagent running with subagent_id ${id}; it keeps running in the background and ` +
+              `[subagent running with subagent_id ${id}; it has run for ` +
+              `${runTimeText(session.roundMs)} and keeps running in the background, and ` +
               `its completion will arrive on its own as a [background_task_done] user message — ` +
               `no need to poll. input_subagent with an empty prompt only shows its intermediate ` +
               `output; a prompt steers it. Session ID: ${session.sessionId}]` +
@@ -259,7 +267,10 @@ export function createSubagentTool(
         // handled in `finally`; retain its identity for follow-ups.
         const completed = resultForSubagentExit(session.exit);
         const address = manager.remember(session);
-        const identity = `[subagent idle with subagent_id ${address}; Session ID: ${session.sessionId}]`;
+        const after = afterRunTime(session.roundMs);
+        const identity =
+          `[subagent idle with subagent_id ${address}; ${after ? `finished${after}; ` : ""}` +
+          `Session ID: ${session.sessionId}]`;
         const note = completed.note ? completed.note + " " + identity : identity;
         return {
           ...completed,
@@ -330,6 +341,7 @@ export function armSubagentDoneReport(
       label: reportLabel(prompt),
       status: exit?.status ?? "completed",
       detail: exit?.note ?? "",
+      ranMs: session.roundMs,
       output: tailForReport(session.lastAssistantText ?? ""),
     });
   });

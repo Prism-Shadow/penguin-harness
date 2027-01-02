@@ -27,6 +27,7 @@ import type { CompactionMode } from "@prismshadow/amsp/records";
 // The seeded compaction threshold is declared beside the derivation that caps it, so the
 // default and the cap cannot drift apart.
 import { DEFAULT_MAX_CONTEXT_LENGTH } from "../llm/context-limits.js";
+import { maxYieldMs } from "../environment/tools/background/limits.js";
 import { KERNEL_VERSION } from "./kernel-history.js";
 
 /** Docs: /docs/configuration § "System prompt placeholders". */
@@ -493,7 +494,7 @@ Communicate with the user precisely and concisely, yet with warmth, and always r
 - Never guess a name. A path, command flag, package, API or URL you have not seen in this environment is looked up before you use it.
 - Send independent tool calls together in one turn — several file reads, unrelated checks — they run concurrently; a call that needs an earlier result, or writes the same file as another, waits for the next turn.
 - Run commands non-interactively (\`-y\`/\`--yes\` for installers and scaffolders; no editors, pagers or REPLs): a command waiting for input is stuck, not slow — feed it the input or kill it instead of polling. For unattended Debian installs, set \`DEBIAN_FRONTEND=noninteractive\` on the installer and supply any required package choices. If a service must outlive the session, start it independently and verify the requested interface from a separate client. If delivery depends on the command, check its exit status and result.
-- Never block on long work. Start anything likely to take more than a minute or two — builds, full test suites, long research, multi-file implementation, waiting on a slow service — in the background: \`run_subagent\` with \`run_in_background: true\`, or \`exec_command\` with \`run_in_background: true\` for a single command. Its completion arrives on its own as a \`[background_task_done]\` message, so keep doing work that does not depend on it, or answer the user, instead of waiting in \`input_subagent\` / \`input_command\` polls — poll only for intermediate output. A foreground \`run_subagent\` that outlives its \`yield_time_ms\` moves to the background and reports on its own too, but a foreground \`exec_command\` that does is not reported and must be polled, so start long commands in the background up front; keep foreground \`run_subagent\` for short subtasks whose result the very next step needs. When only waiting is left, end the turn with a short status of what is running and what comes next — unless \`run_subagent\` is not in your tool list: then you are the subagent, your final answer is what your caller receives, so wait for your own background work before giving it.
+- Never block on long work. Start anything likely to take more than a minute or two — builds, full test suites, long research, multi-file implementation, waiting on a slow service — in the background: \`run_subagent\` or \`exec_command\` with \`run_in_background: true\`. A call that outlives its \`yield_time_ms\` goes on there by itself. Either way its completion arrives on its own as a \`[background_task_done]\` message, so keep doing work that does not depend on it, or answer the user, and poll only for intermediate output. When only waiting is left, end the turn with a short status of what is running and what comes next — unless \`run_subagent\` is not in your tool list: then you are the subagent, your final answer is what your caller receives, so wait for your own background work before giving it.
 - To see which of your subagents are still running, run \`penguin session subagents\` (add \`--running\` for only the running ones, \`--json\` to parse it).
 - For anything on the internet, browse with your shell tool: prefer Playwright when it is installed — it handles dynamic sites — otherwise \`curl\` for pages and APIs.
 
@@ -647,7 +648,7 @@ export const DEFAULT_COMPACTION_PROMPT = `The context window is nearly full. Com
 
 Reply with the summary in exactly the format below, and nothing after its closing tag. When there is detail worth more than a paragraph (a plan, findings, a decision log, data, drafts), also save it to files under ${COMPACTION_SCRATCHPAD_PLACEHOLDER}/handoff/ with write_file or edit_file (absolute paths), in the same reply as the summary when you can. Give each hand-off file a new name rather than overwriting an earlier one, so nothing has to be read first; a file that already exists must be read before it is overwritten. Only read_file, and write_file/edit_file inside that scratchpad, work now: no commands, no other writes.
 
-Aim to be done within about three tool rounds, and in one reply when you can: put the calls a step needs into the same reply instead of one call per reply. You do not have to count rounds. After each one the harness says how many you have used, and it stops running tool calls when the compaction has gone on too long. Name every hand-off file by its absolute path and do not repeat its content.
+Aim to be done within about three tool rounds, and in one reply when you can: put the calls a step needs into the same reply instead of one call per reply. You do not have to count rounds: after each one the harness says how many are left. Name every hand-off file by its absolute path and do not repeat its content.
 
 [summary]
 ## Request
@@ -666,7 +667,7 @@ The remaining work in order, and the exact next action.
 
 /** Built-in default `compaction.reminder`: `{{ROUNDS_USED}}` and `{{ROUNDS_LEFT}}` are filled when it is sent. */
 export const DEFAULT_COMPACTION_REMINDER =
-  "Tool round {{ROUNDS_USED}} done. Reply with the summary as soon as the hand-off files are written.";
+  "Tool round {{ROUNDS_USED}} done, {{ROUNDS_LEFT}} left. Reply with the summary as soon as the hand-off files are written.";
 
 /**
  * Built-in default `compaction.handoff_note`: `{{ERROR}}`, `{{USER_MESSAGES}}`, `{{LAST_TURN}}`
@@ -699,6 +700,9 @@ Carry on with the task from where it stopped. Consent does not carry over: anyth
  * Docs: /docs/tools § "Built-in tools".
  */
 function defaultBuiltinTools(): ToolDefinitionConfig[] {
+  // Named because the longest wait each description states follows from them.
+  const COMMAND_TIMEOUT_MS = 120_000;
+  const SUBAGENT_TIMEOUT_MS = 600_000;
   return [
     {
       name: "read_file",
@@ -805,8 +809,8 @@ function defaultBuiltinTools(): ToolDefinitionConfig[] {
         "everything the file tools don't cover. " +
         "Run long-lived commands (servers, watchers, builds) through this tool, never backgrounded " +
         "with `&` — the whole process group is cleaned up when the shell command exits. Past " +
-        "yield_time_ms they keep running in the background with a process_id; set run_in_background " +
-        "up front for a long command whose result you need, so its completion is reported on its own.",
+        "yield_time_ms they keep running in the background with a process_id, and their completion " +
+        "is reported on its own; set run_in_background to start a long command there at once.",
       parameters: {
         type: "object",
         properties: {
@@ -826,8 +830,7 @@ function defaultBuiltinTools(): ToolDefinitionConfig[] {
           },
           yield_time_ms: {
             type: "number",
-            description:
-              "How long to wait for the command before yielding. If it is still running when this elapses, the tool returns the output so far plus a process_id, and the command keeps running in the background (drive it with input_command). Defaults to 60000; minimum 250, capped below the tool timeout.",
+            description: `How long to wait for the command before yielding. If it is still running when this elapses, the tool returns the output so far plus a process_id, and the command keeps running in the background (drive it with input_command) and reports its completion on its own. Defaults to 60000; minimum 250, maximum ${maxYieldMs(COMMAND_TIMEOUT_MS)}.`,
           },
           run_in_background: {
             type: "boolean",
@@ -839,13 +842,13 @@ function defaultBuiltinTools(): ToolDefinitionConfig[] {
       },
       permission: "rw",
       call_description: true,
-      timeoutMs: 120000,
+      timeoutMs: COMMAND_TIMEOUT_MS,
       maxOutputLength: 16000,
     },
     {
       name: "input_command",
       description:
-        "Interact with a running command session started by exec_command: write to its stdin, send Ctrl-C, poll for new output, or terminate it with kill: true. Identify the session with its process_id. A command started with run_in_background reports its exit on its own as a [background_task_done] user message — do not poll just to wait for it.",
+        "Interact with a running command session started by exec_command: write to its stdin, send Ctrl-C, poll for new output, or terminate it with kill: true. Identify the session with its process_id. A command in the background reports its exit on its own as a [background_task_done] user message — do not poll just to wait for it.",
       parameters: {
         type: "object",
         properties: {
@@ -870,8 +873,7 @@ function defaultBuiltinTools(): ToolDefinitionConfig[] {
           },
           yield_time_ms: {
             type: "number",
-            description:
-              "How long to wait for new output or exit before returning. Non-empty writes default to 250; empty polls default to 110000 so one poll waits out most builds (output still streams as it arrives, and the wait ends early on exit — pass a smaller value to peek at a long-lived process). Minimum 250, capped below the tool timeout.",
+            description: `How long to wait for new output or exit before returning. Non-empty writes default to 250; empty polls default to 110000 so one poll waits out most builds (output still streams as it arrives, and the wait ends early on exit — pass a smaller value to peek at a long-lived process). Minimum 250, maximum ${maxYieldMs(COMMAND_TIMEOUT_MS)}.`,
           },
         },
         required: ["description", "process_id"],
@@ -879,7 +881,7 @@ function defaultBuiltinTools(): ToolDefinitionConfig[] {
       permission: "rw",
       call_description: true,
       // Same tier as exec_command; an empty poll's default wait (110000) sits under it (the yield ceiling is derived from timeoutMs, clamped inside the tool).
-      timeoutMs: 120000,
+      timeoutMs: COMMAND_TIMEOUT_MS,
       maxOutputLength: 16000,
     },
     {
@@ -923,8 +925,7 @@ function defaultBuiltinTools(): ToolDefinitionConfig[] {
           },
           yield_time_ms: {
             type: "number",
-            description:
-              "How long to wait for the subagent before yielding. If it is still working when this elapses, the tool returns the output so far plus a subagent_id, and the subagent continues in the background; its completion arrives automatically as a [background_task_done] user message (drive it with input_subagent, whose messages return at once). Defaults to 60000; minimum 250, capped below the tool timeout.",
+            description: `How long to wait for the subagent before yielding. If it is still working when this elapses, the tool returns the output so far plus a subagent_id, and the subagent continues in the background; its completion arrives automatically as a [background_task_done] user message (drive it with input_subagent, whose messages return at once). Defaults to 60000; minimum 250, maximum ${maxYieldMs(SUBAGENT_TIMEOUT_MS)}.`,
           },
           run_in_background: {
             type: "boolean",
@@ -937,7 +938,7 @@ function defaultBuiltinTools(): ToolDefinitionConfig[] {
       permission: "rw",
       call_description: true,
       // Subagent tasks typically run far longer than a single command, so the timeout ceiling is raised accordingly.
-      timeoutMs: 600000,
+      timeoutMs: SUBAGENT_TIMEOUT_MS,
       maxOutputLength: 16000,
     },
     {
@@ -969,8 +970,7 @@ function defaultBuiltinTools(): ToolDefinitionConfig[] {
           },
           yield_time_ms: {
             type: "number",
-            description:
-              "Empty polls only: how long to wait for new output or completion before returning. Defaults to 10000; minimum 250, capped below the tool timeout. Ignored when a prompt is given — a message returns as soon as it is delivered.",
+            description: `Empty polls only: how long to wait for new output or completion before returning. Defaults to 10000; minimum 250, maximum ${maxYieldMs(SUBAGENT_TIMEOUT_MS)}. Ignored when a prompt is given — a message returns as soon as it is delivered.`,
           },
         },
         required: ["description", "subagent_id"],
@@ -978,7 +978,7 @@ function defaultBuiltinTools(): ToolDefinitionConfig[] {
       permission: "rw",
       call_description: true,
       // Same generous timeout tier as run_subagent: an empty poll can wait a long time for the subagent to wrap up.
-      timeoutMs: 600000,
+      timeoutMs: SUBAGENT_TIMEOUT_MS,
       maxOutputLength: 16000,
     },
   ];
