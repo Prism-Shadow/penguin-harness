@@ -37,22 +37,31 @@ export const downloadsStore = createDownloadsStore(
   panelWasOpen,
 );
 
-export const downloads = createDownloadManager({
-  store: downloadsStore,
-  storage,
-  picker: savePicker(),
-  memorySink: () => new MemorySink(),
-  shell,
-  openUrl: (url) => window.open(url, "_blank", "noopener"),
-  newId: () => randomHex(16),
-  now: () => Date.now(),
-  every: (ms, tick) => {
-    const timer = setInterval(tick, ms);
-    return () => clearInterval(timer);
-  },
-  baseUrl: () => location.href,
-  panelWasOpen,
-});
+function buildDownloads() {
+  return createDownloadManager({
+    store: downloadsStore,
+    storage,
+    picker: savePicker(),
+    memorySink: () => new MemorySink(),
+    shell: shellDownloads(),
+    openUrl: (url) => window.open(url, "_blank", "noopener"),
+    newId: () => randomHex(16),
+    now: () => Date.now(),
+    every: (ms, tick) => {
+      const timer = setInterval(tick, ms);
+      return () => clearInterval(timer);
+    },
+    baseUrl: () => location.href,
+    panelWasOpen,
+  });
+}
+
+export let downloads = buildDownloads();
+
+/** Test seam: rebinds `downloads` to the current `window.penguinWindow.downloads` under `isolate: false`. */
+export function rebindDownloadsForTest(): void {
+  downloads = buildDownloads();
+}
 
 /**
  * Downloads one file through the app's downloader. Call it from the click itself. Resolves to the

@@ -108,6 +108,8 @@ interface Entry<T> {
   pending: Promise<void> | null;
 }
 
+const FILE_HOOKS_KEY = Symbol.for("web-test-file-hooks");
+
 export function createReadStore<T>(
   options: {
     storage?: ReadStorage<T>;
@@ -123,6 +125,8 @@ export function createReadStore<T>(
   const entries = new Map<string, Entry<T>>();
   const listeners = new Map<string, Set<() => void>>();
   resets.add(() => entries.clear());
+  const g = globalThis as Record<symbol, Set<() => void> | undefined>;
+  (g[FILE_HOOKS_KEY] ??= new Set()).add(resetReadStores);
 
   const load = (key: string): T | null => {
     if (storage === undefined) return null;

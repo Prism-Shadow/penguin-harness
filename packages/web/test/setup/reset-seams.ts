@@ -1,18 +1,41 @@
 /**
- * Resets shared minimal web test seams after each test with zero static app imports, so
- * `isolate: false` keeps `setup` near 0ms while guaranteeing no seam override leaks across files.
+ * Resets shared minimal web test seams with zero static app imports, so `isolate: false` keeps
+ * `setup` near 0ms while guaranteeing no seam override or file-scoped state leaks across files.
  */
-import { afterEach } from "vitest";
+import { afterAll, afterEach } from "vitest";
 
-const RESETS_KEY = Symbol.for("penguin.web.testResets");
+const TEST_RESETS_KEY = Symbol.for("web-test-resets");
+const FILE_HOOKS_KEY = Symbol.for("web-test-file-hooks");
+
+function runHooks(key: symbol, clear: boolean): void {
+  const hooks = (globalThis as Record<symbol, Set<() => void> | undefined>)[key];
+  if (hooks !== undefined) {
+    for (const hook of hooks) hook();
+    if (clear) hooks.clear();
+  }
+}
 
 afterEach(() => {
-  const resets = (globalThis as Record<symbol, Set<() => void> | undefined>)[RESETS_KEY];
-  if (resets !== undefined) {
-    for (const reset of resets) reset();
-    resets.clear();
-  }
+  runHooks(TEST_RESETS_KEY, true);
   if (typeof document !== "undefined" && document.body) {
     document.body.innerHTML = "";
+  }
+});
+
+afterAll(() => {
+  runHooks(FILE_HOOKS_KEY, false);
+  try {
+    if (typeof localStorage !== "undefined" && typeof localStorage.clear === "function") {
+      localStorage.clear();
+    }
+  } catch {
+    // Storage unavailable or blocked in this environment.
+  }
+  try {
+    if (typeof sessionStorage !== "undefined" && typeof sessionStorage.clear === "function") {
+      sessionStorage.clear();
+    }
+  } catch {
+    // Storage unavailable or blocked in this environment.
   }
 });

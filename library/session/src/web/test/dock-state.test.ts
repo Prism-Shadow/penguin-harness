@@ -57,10 +57,11 @@
  * - Given fullscreen docks in several Sessions, crossing the narrow breakpoint clears all of
  *   them; fullscreen chosen in the merged view still survives switching Sessions.
  */
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 let dock: typeof import("@prismshadow/penguin-library-session/web/dock/dock-state");
+const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
 
 beforeAll(async () => {
   // Not vi.stubGlobal: the package config unstubs globals before every test, and the module
@@ -70,6 +71,11 @@ beforeAll(async () => {
     value: memoryStorage(),
   });
   dock = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+});
+
+afterAll(() => {
+  if (originalLocalStorage) Object.defineProperty(globalThis, "localStorage", originalLocalStorage);
+  else delete (globalThis as { localStorage?: unknown }).localStorage;
 });
 
 let scopeSeq = 0;

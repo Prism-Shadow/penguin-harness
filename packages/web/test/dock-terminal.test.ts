@@ -21,7 +21,7 @@
  * - Given a list fetched while this window starts a shell, the stale answer is not applied and
  *   the list is read again.
  */
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryStorage } from "./helpers/storage";
 import { apiError, json, stubFetch, type FetchRequest } from "./helpers/fetch";
 
@@ -30,6 +30,8 @@ let terminal: typeof import("@prismshadow/penguin-library-session/web/dock/dock-
 let list: typeof import("@prismshadow/penguin-library-terminal/web");
 let machines: typeof import("../src/lib/terminal-machines");
 let commands: typeof import("../src/lib/shortcuts/dispatcher");
+
+const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
 
 beforeAll(async () => {
   // Not vi.stubGlobal: the package config unstubs globals before every test, and the stores read
@@ -43,6 +45,11 @@ beforeAll(async () => {
   list = await import("@prismshadow/penguin-library-terminal/web");
   machines = await import("../src/lib/terminal-machines");
   commands = await import("../src/lib/shortcuts/dispatcher");
+});
+
+afterAll(() => {
+  if (originalLocalStorage) Object.defineProperty(globalThis, "localStorage", originalLocalStorage);
+  else delete (globalThis as { localStorage?: unknown }).localStorage;
 });
 
 /** A shell as a server holds it; `sessionId` undefined = a server that records no owner. */

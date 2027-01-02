@@ -54,6 +54,7 @@ describe("the exit ball's remembered placement", () => {
     const broken = blockedStorage();
     expect(() => writeExitBall({ side: "left", ratio: 0.5, tucked: true }, broken)).not.toThrow();
     expect(readExitBall(broken)).toEqual(readExitBall(memoryStorage()));
+    const prevLocalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
     vi.stubGlobal("localStorage", undefined);
     Object.defineProperty(globalThis, "localStorage", {
       configurable: true,
@@ -61,7 +62,12 @@ describe("the exit ball's remembered placement", () => {
         throw new DOMException("The operation is insecure.", "SecurityError");
       },
     });
-    expect(() => writeExitBall({ side: "left", ratio: 0.5, tucked: true })).not.toThrow();
-    expect(readExitBall()).toEqual(readExitBall(memoryStorage()));
+    try {
+      expect(() => writeExitBall({ side: "left", ratio: 0.5, tucked: true })).not.toThrow();
+      expect(readExitBall()).toEqual(readExitBall(memoryStorage()));
+    } finally {
+      if (prevLocalStorage) Object.defineProperty(globalThis, "localStorage", prevLocalStorage);
+      else delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
   });
 });

@@ -225,7 +225,7 @@ function webLinkBehavior(url: string, openWeb: (href: string) => boolean): LinkB
 type ReplyLinkObserver = (href: string | undefined, behavior: LinkBehavior) => void;
 let replyLinkObserver: ReplyLinkObserver | undefined;
 
-const RESETS_KEY = Symbol.for("penguin.web.testResets");
+const RESETS_KEY = Symbol.for("web-test-resets");
 
 /** Test seam to observe the behavior computed for each rendered link without `vi.mock()`. Pass `undefined` to reset. */
 export function setReplyLinkObserver(observer: ReplyLinkObserver | undefined): void {

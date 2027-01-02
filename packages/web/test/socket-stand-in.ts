@@ -65,7 +65,7 @@ export interface ApiSocketOverrides {
 
 let activeOverrides: ApiSocketOverrides | undefined;
 
-const RESETS_KEY = Symbol.for("penguin.web.testResets");
+const RESETS_KEY = Symbol.for("web-test-resets");
 function registerReset(fn: () => void): void {
   const g = globalThis as Record<symbol, Set<() => void> | undefined>;
   (g[RESETS_KEY] ??= new Set()).add(fn);
@@ -134,17 +134,29 @@ const standIn = {
 };
 
 /**
- * The page's socket: the real client when this suite scripted a WebSocket of its own (see
- * `FakeSocket.scripted`) and a `location` to open on, the stand-in everywhere else — jsdom
- * included, whose own `location` and `WebSocket` would otherwise have the real client try to
- * reach a server no suite is running. Read at module load, which the suites that play a page
- * arrange with `vi.resetModules()` and a dynamic import.
+ * The page's socket: routes dynamically to `standIn` whenever `overrideApiSocket(...)` is active
+ * or `globalThis.WebSocket.scripted !== true` (so `isolate: false` workers never leak a
+ * `FakeSocket` test's `ApiSocket` instance into later files); lazily builds a real `ApiSocket`
+ * only while a suite has scripted `WebSocket` (`FakeSocket.scripted === true`) and `location`.
  */
-const scripted = (globalThis as { WebSocket?: { scripted?: unknown } }).WebSocket;
-export const apiSocket =
-  scripted?.scripted === true && typeof location !== "undefined"
-    ? new ApiSocket(
-        () => `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/socket`,
-        whoAmI,
-      )
-    : standIn;
+let realSocket: ApiSocket | undefined;
+function getActiveSocket() {
+  if (activeOverrides !== undefined) return standIn;
+  const scripted = (globalThis as { WebSocket?: { scripted?: unknown } }).WebSocket;
+  if (scripted?.scripted === true && typeof location !== "undefined") {
+    realSocket ??= new ApiSocket(
+      () => `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/socket`,
+      whoAmI,
+    );
+    return realSocket;
+  }
+  return standIn;
+}
+
+export const apiSocket = new Proxy(standIn, {
+  get(_target, prop, receiver) {
+    const active = getActiveSocket();
+    const value = Reflect.get(active, prop, active === standIn ? receiver : active);
+    return typeof value === "function" ? value.bind(active) : value;
+  },
+});

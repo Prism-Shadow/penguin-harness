@@ -93,7 +93,7 @@ export interface SseStreamOverrides {
 
 let streamOverrides: SseStreamOverrides | undefined;
 
-const RESETS_KEY = Symbol.for("penguin.web.testResets");
+const RESETS_KEY = Symbol.for("web-test-resets");
 
 /** Installs per-test overrides on SSE stream openers without `vi.mock()`. Reset with `resetSseStreams()`. */
 export function overrideSseStreams(overrides: SseStreamOverrides): void {
