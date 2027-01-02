@@ -811,7 +811,57 @@ type TicketProse = Pick<
   "goal" | "acceptanceCriteria" | "progress" | "result" | "extraSections"
 >;
 
-/** The prose half: the four fixed sections, plus any others kept as written. */
+/**
+ * A `## ` line inside a section's own text would open a new section when the file is read
+ * back, so it is written as `\## `, Markdown's literal form, and read back as it was typed.
+ */
+function escapeHeadings(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => (/^\\*## /.test(line) ? `\\${line}` : line))
+    .join("\n");
+}
+
+function unescapeHeading(line: string): string {
+  return /^\\+## /.test(line) ? line.slice(1) : line;
+}
+
+function progressEntries(lines: string[]): string[] {
+  return lines.filter((l) => l.trim() !== "").map((l) => l.trim().replace(/^[-*]\s+/, ""));
+}
+
+/**
+ * The sections of a whole ticket body handed in at once (`--body-file`). Only the four fixed
+ * headings split it: any other heading is part of the text it stands in, and what comes before
+ * the first of the four is the goal.
+ */
+export function ticketFromBody(
+  body: string,
+): Pick<TicketDoc, "goal" | "acceptanceCriteria" | "progress" | "result"> {
+  const lines = {
+    goal: [] as string[],
+    acceptanceCriteria: [] as string[],
+    progress: [] as string[],
+    result: [] as string[],
+  };
+  let key: keyof typeof lines = "goal";
+  for (const line of body.split("\n")) {
+    const heading = /^## (.+)$/.exec(line)?.[1]?.trim().toLowerCase() ?? "";
+    if (Object.hasOwn(SECTION_KEYS, heading)) key = SECTION_KEYS[heading]!;
+    else lines[key].push(line);
+  }
+  return {
+    goal: lines.goal.join("\n").trim(),
+    acceptanceCriteria: lines.acceptanceCriteria.join("\n").trim(),
+    progress: progressEntries(lines.progress),
+    result: lines.result.join("\n").trim(),
+  };
+}
+
+/**
+ * The prose half: the four fixed sections, plus any others kept as written. A fixed section
+ * that appears more than once keeps the text of every appearance, in order.
+ */
 function ticketSections(body: string): ParseResult<TicketProse> {
   const out: TicketProse = {
     goal: "",
@@ -828,7 +878,7 @@ function ticketSections(body: string): ParseResult<TicketProse> {
       current = { heading: h[1]!.trim(), body: [] };
       sections.push(current);
     } else if (current) {
-      current.body.push(line);
+      current.body.push(unescapeHeading(line));
     } else if (line.trim() !== "") {
       return fail(`text before the first section heading: ${line}`);
     }
@@ -837,11 +887,9 @@ function ticketSections(body: string): ParseResult<TicketProse> {
     const key = SECTION_KEYS[s.heading.toLowerCase()];
     const text = trimBlank(s.body).join("\n");
     if (key === "progress") {
-      out.progress = trimBlank(s.body)
-        .filter((l) => l.trim() !== "")
-        .map((l) => l.trim().replace(/^[-*]\s+/, ""));
+      out.progress.push(...progressEntries(s.body));
     } else if (key !== undefined) {
-      out[key] = text;
+      out[key] = [out[key], text].filter((t) => t !== "").join("\n\n");
     } else {
       out.extraSections.push({ heading: s.heading, body: text });
     }
@@ -887,11 +935,11 @@ export function serializeTicket(doc: TicketDoc): string {
   const history = yamlDoc.get("history", true);
   if (isSeq(history)) for (const item of history.items) if (isMap(item)) item.flow = true;
   const sections: string[] = [
-    `## Goal\n${doc.goal}`,
-    `## Acceptance criteria\n${doc.acceptanceCriteria}`,
+    `## Goal\n${escapeHeadings(doc.goal)}`,
+    `## Acceptance criteria\n${escapeHeadings(doc.acceptanceCriteria)}`,
     `## Progress\n${doc.progress.map((p) => `- ${p}`).join("\n")}`,
-    `## Result\n${doc.result}`,
-    ...doc.extraSections.map((s) => `## ${s.heading}\n${s.body}`),
+    `## Result\n${escapeHeadings(doc.result)}`,
+    ...doc.extraSections.map((s) => `## ${s.heading}\n${escapeHeadings(s.body)}`),
   ];
   const yaml = yamlDoc.toString({ lineWidth: 0, flowCollectionPadding: false });
   return `---\n${yaml}---\n\n${sections.map((s) => s.trimEnd()).join("\n\n")}\n`;

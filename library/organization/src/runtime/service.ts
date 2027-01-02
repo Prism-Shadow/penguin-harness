@@ -73,6 +73,7 @@ import {
   serializeOrgChart,
   slugSuffix,
   slugify,
+  ticketFromBody,
 } from "../files.js";
 import { isTicketId, ticketCreatedDate, TICKET_SLUG_PATTERN } from "../ticket-id.js";
 import { renderHandbook } from "../handbook.js";
@@ -1710,10 +1711,14 @@ export class OrganizationService {
         ...(req.due !== undefined ? { due: req.due } : {}),
         sessions: [],
         history: [],
-        goal: (req.body ?? req.goal ?? "").trim(),
-        acceptanceCriteria: req.body !== undefined ? "" : (req.acceptanceCriteria ?? "").trim(),
-        progress: [],
-        result: "",
+        ...(req.body !== undefined
+          ? ticketFromBody(req.body)
+          : {
+              goal: (req.goal ?? "").trim(),
+              acceptanceCriteria: (req.acceptanceCriteria ?? "").trim(),
+              progress: [],
+              result: "",
+            }),
         extra: {},
         extraSections: [],
       };
