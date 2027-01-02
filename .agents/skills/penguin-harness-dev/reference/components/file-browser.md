@@ -13,7 +13,7 @@ The Files panel and the file API behind it: list, read, write, move, delete and 
 | `packages/server/src/services/reveal-path.ts` | Shows a file in the system's file manager |
 | `library/workspace/src/web/` | The panel's container (`workspace-browser.tsx`) and the picker |
 | `packages/ui/src/components/files/`, `content/workspace-file-editor/` | What it looks like |
-| `packages/web/src/lib/reply-link.ts`, `file-path.ts` | Which links and paths in a reply open the panel |
+| `packages/web/src/lib/reply-link.ts`, `library/workspace/src/web/file-path.ts` | Which links and paths in a reply open the panel |
 
 No CLI and no data of its own: the state is the files.
 

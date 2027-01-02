@@ -33,7 +33,7 @@ const SWAPPED_SPECIFIERS: Readonly<Record<string, string>> = {
 /** The mock an import from `importer` should resolve to, or null for any other import. */
 export function swappedModuleFor(source: string, importer: string | undefined): string | null {
   if (importer === undefined) return null;
-  const from = importer.split("?")[0] ?? importer;
+  const from = resolve(importer.split("?")[0] ?? importer);
   const cleanSource = source.split("?")[0] ?? source;
   const bare = SWAPPED_SPECIFIERS[cleanSource];
   if (bare !== undefined) return bare === from ? null : bare;
