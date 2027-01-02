@@ -1,3 +1,4 @@
+import { AppNavigation } from "./app-pages";
 /**
  * The App Center: the Project's home screen of the system apps and the workbench shortcuts, one of
  * the nav's three fixed entries, lit there on the system apps' pages too, and the carrier of their
@@ -51,10 +52,12 @@ import { SystemAppPage } from "./system-app-page";
         order: 70,
       },
     ],
+    "WebAppModule.sessionProviders": [{ id: "app-center.navigation", order: 30 }],
     "WebAppModule.layers": [{ id: "app-center.windows", order: 40, area: "page" }],
   },
 })
 export class AppCenterModule {
+  @Bind("app-center.navigation") navigation = AppNavigation;
   @Bind("app-center.page") page = AppCenterPage;
   @Bind("app-center.windows") windows = AppCenterWindows;
   @Bind("app-center.system-app") systemApp = SystemAppPage;

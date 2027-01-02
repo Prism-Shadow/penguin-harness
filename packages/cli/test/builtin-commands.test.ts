@@ -32,6 +32,8 @@ const KEYS = [
   "exec",
   "plugin",
   "run",
+  "kit",
+  "kit.run",
   "server",
   "server.reset-admin-password",
   "web",

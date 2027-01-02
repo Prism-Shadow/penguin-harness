@@ -5,8 +5,10 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { wire } from "@prismshadow/penguin-core/kernel";
+import { Amr } from "../src/app-env.js";
 import { AuthorizerService } from "../src/authorizer.js";
-import { AuthSessionsRepo } from "../src/repos/auth-sessions.js";
+import { requireHuman } from "../src/require-human.js";
+import { AuthSessionsRepo, sessionTokenHash } from "../src/repos/auth-sessions.js";
 import { createAuthTestApp, type AuthTestApp } from "./standalone-app.js";
 
 describe("factor authentication", () => {
@@ -100,5 +102,71 @@ describe("factor authentication", () => {
     expect(check(["human"], "human")).toEqual({ allowed: true });
     expect(check(["human"], "totp")).toMatchObject({ allowed: false, code: "factor_required" });
     expect(check(["password", "totp"], "totp")).toEqual({ allowed: true });
+  });
+
+  it("rejects conflicting origins and sparse arrays on issue, and fails closed without touching tampered DB rows", () => {
+    expect(() =>
+      sessions.issue({ userId: "admin", amr: ["remote", "setup"], now, ttlMs: 3_600_000 }),
+    ).toThrow(/Conflicting session origin/);
+    expect(() =>
+      sessions.issue({ userId: "admin", amr: new Array<string>(1), now, ttlMs: 3_600_000 }),
+    ).toThrow(/Invalid AMR identifier/);
+    expect(() => sessions.issue({ userId: "admin", amr: [], now, ttlMs: 3_600_000 })).toThrow(
+      /Session AMR must be non-empty/,
+    );
+    expect(() =>
+      sessions.issue({ userId: "admin", amr: ["token"], now, ttlMs: 3_600_000 }),
+    ).toThrow(/API token AMR cannot be stored in a cookie session/);
+
+    const issued = sessions.issue({
+      userId: "admin",
+      amr: ["password"],
+      now: new Date(now.getTime() - 25 * 86_400_000),
+      ttlMs: 30 * 86_400_000,
+    });
+    // Both cookie and Bearer verification return frozen AuthContext and frozen amr array.
+    const verifiedCookie = verify(issued.token, false);
+    expect(verifiedCookie).not.toBeNull();
+    expect(Object.isFrozen(verifiedCookie!.context)).toBe(true);
+    expect(Object.isFrozen(verifiedCookie!.context.amr)).toBe(true);
+
+    const before = t.db
+      .prepare("SELECT expires_at FROM auth_sessions WHERE token_hash = ?")
+      .get(sessionTokenHash(issued.token)) as { expires_at: string };
+    for (const tampered of ['["remote","setup"]', "[]", "token", '["token"]']) {
+      t.db.prepare("UPDATE auth_sessions SET via = ?").run(tampered);
+      expect(verify(issued.token, true)).toBeNull();
+    }
+    const after = t.db
+      .prepare("SELECT expires_at FROM auth_sessions WHERE token_hash = ?")
+      .get(sessionTokenHash(issued.token)) as { expires_at: string };
+    expect(after.expires_at).toBe(before.expires_at);
+  });
+
+  it("authorizer denies invalid, empty, or conflicting AMR without throwing for both admin and factor checks", () => {
+    const authorizer = new AuthorizerService();
+    for (const badAmr of [[], ["remote", "setup"], ["BAD TAG"]]) {
+      expect(
+        authorizer.check({ principalId: "admin", isAdmin: true, amr: badAmr }, { kind: "admin" }),
+      ).toMatchObject({ allowed: false, status: 403, code: "invalid_auth_context" });
+      expect(
+        authorizer.check(
+          { principalId: "admin", isAdmin: true, amr: badAmr },
+          { kind: "amr", factor: "human" },
+        ),
+      ).toMatchObject({ allowed: false, status: 403, code: "invalid_auth_context" });
+    }
+    expect(
+      authorizer.check({ principalId: "admin", isAdmin: true, amr: ["token"] }, { kind: "admin" }),
+    ).toEqual({ allowed: true });
+  });
+
+  it("requireHuman fails closed for missing amr, empty AMR, and token sessions", () => {
+    expect(() => requireHuman({ var: {} })).toThrow(/person's sign-in/);
+    expect(() => requireHuman({ var: { amr: Amr.of() } })).toThrow(/person's sign-in/);
+    expect(() => requireHuman({ var: { amr: Amr.TOKEN } })).toThrow(/person's sign-in/);
+    expect(() => requireHuman({ var: { amr: Amr.PASSWORD } })).not.toThrow();
+    expect(() => requireHuman({ var: { amr: Amr.DESKTOP } })).not.toThrow();
+    expect(() => requireHuman({ var: { amr: Amr.HUMAN } })).not.toThrow();
   });
 });

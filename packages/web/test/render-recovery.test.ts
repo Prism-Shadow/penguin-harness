@@ -1,9 +1,9 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ErrorBoundary } from "../src/rescue/error-boundary";
-import { RescuePanel } from "../src/rescue/rescue-panel";
-import { setSafeMode } from "../src/rescue/safe-mode";
+import { ErrorBoundary } from "@prismshadow/penguin-library-rescue/web/error-boundary";
+import { RescuePanel } from "@prismshadow/penguin-library-rescue/web/rescue-panel";
+import { setSafeMode } from "@prismshadow/penguin-library-rescue/web/safe-mode";
 import { setPlatformForTests } from "../src/lib/shortcuts/platform";
 import { configureKeybindingsStoreForTests } from "../src/lib/shortcuts/store";
 import { setActiveStrings, zh } from "../src/lib/strings";

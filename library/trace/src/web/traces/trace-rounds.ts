@@ -10,7 +10,7 @@
  * stays a bounded number of heads however long the file is.
  */
 import type { AmspRecord } from "@prismshadow/amsp";
-import type { TraceEventsResponse } from "@prismshadow/penguin-server/api";
+import type { TraceEventsResponse } from "@prismshadow/penguin-library-trace/types";
 
 /** Round cards drawn per step: the panel opens on the newest this many, and each "earlier" click adds this many more. */
 export const TRACE_ROUNDS_PAGE = 50;

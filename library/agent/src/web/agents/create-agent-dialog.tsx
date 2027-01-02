@@ -32,12 +32,8 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 
-import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import type {
-  AgentCreateRequest,
-  PluginItem,
-  SkillMetadataItem,
-} from "@prismshadow/penguin-library-plugin/types";
+import type { AgentSummary, PluginItem, SkillMetadataItem } from "@prismshadow/penguin-server/api";
+import type { AgentCreateRequest } from "../../types";
 import {
   Button,
   ConfirmModal,
@@ -50,20 +46,18 @@ import {
   Input,
   MenuSelectBody,
   Modal,
-  Textarea,
-  discardUnsaved,
-  useFormDraft,
-  useGuardedClose,
-} from "@prismshadow/penguin-ui";
-import * as api from "@prismshadow/penguin-web/internal";
-import { S, SEMANTIC_ID_PATTERN, failureNode } from "@prismshadow/penguin-web/internal";
-import {
   SkillPickList,
+  Textarea,
   addSkillNames,
+  discardUnsaved,
   removeSkillNames,
   toggleSkillName,
+  useFormDraft,
+  useGuardedClose,
   type PickableItem,
-} from "../skills";
+} from "@prismshadow/penguin-ui";
+import * as api from "@prismshadow/penguin-web/internal";
+import { S, SEMANTIC_ID_PATTERN, failureNode, useLocale } from "@prismshadow/penguin-web/internal";
 import {
   SemanticIdField,
   WorkspaceSelect,
@@ -177,6 +171,7 @@ function CreateAgentForm({
   onImport,
   onCreated,
 }: CreateAgentDialogProps) {
+  const { locale } = useLocale();
   const [defaults, setDefaults] = useState<string[]>(() => defaultPicks(libraryHere));
   const form = useFormDraft(initial === undefined ? EMPTY : { ...EMPTY, ...initial }, {
     normalize: normalizeCreate(defaults),
@@ -463,6 +458,7 @@ function CreateAgentForm({
               <SkillPickList
                 skills={library ?? []}
                 selected={plugins}
+                locale={locale}
                 onToggle={(pluginName) =>
                   setDraft((d) => ({
                     ...d,
@@ -484,6 +480,9 @@ function CreateAgentForm({
                 emptyHint={library === null ? S.common.loading : S.agent.createPluginsEmpty}
                 searchPlaceholder={S.plugins.searchPlaceholder}
                 noMatchHint={S.chat.pluginsNoMatch}
+                selectedCountLabel={S.skills.selectedCount}
+                selectAllLabel={S.skills.selectAll}
+                selectNoneLabel={S.skills.selectNone}
               />
             </FormPicker>
             {libraryError ? (
@@ -529,6 +528,7 @@ function CreateAgentForm({
                   <SkillPickList
                     skills={dirSkills}
                     selected={pickedDirSkills}
+                    locale={locale}
                     onToggle={(skillName) =>
                       setDraft((d) => ({
                         ...d,
@@ -545,6 +545,11 @@ function CreateAgentForm({
                       }))
                     }
                     emptyHint={S.agent.createDirSkillsEmpty}
+                    searchPlaceholder={S.chat.skillsSearchPlaceholder}
+                    noMatchHint={S.chat.skillsNoMatch}
+                    selectedCountLabel={S.skills.selectedCount}
+                    selectAllLabel={S.skills.selectAll}
+                    selectNoneLabel={S.skills.selectNone}
                   />
                 </FormPicker>
               </div>

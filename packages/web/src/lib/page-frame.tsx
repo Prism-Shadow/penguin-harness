@@ -1,7 +1,7 @@
 /**
  * The frame of a server-contributed page: the iframe a contributed page (web-app/frame-page.tsx),
  * a system app's window and its full page draw the page's document in. It is framed the way a
- * workflow's page is (lib/workbench-theme.ts): the same sandbox, the app's appearance copied in on
+ * workflow's page is (lib/frame-theme.ts): the same sandbox, the app's appearance copied in on
  * load and on every change, and its keys forwarded so the app's shortcuts still answer once the
  * reader has clicked into it. Its root also carries the interface language and the current
  * Project (lib/frame-context.ts), kept current. It paints no background of its own, so the
@@ -23,7 +23,7 @@ import {
   PAGE_FRAME_SANDBOX,
   readDocumentTheme,
   themeWorkbenchFrame,
-} from "./workbench-theme";
+} from "./frame-theme";
 
 export interface PageFrameProps extends FrameLocation {
   src: string;

@@ -24,6 +24,7 @@ const NOTES: Record<string, Text> = {
   "agent-api": t("对外接口的密钥", "keys of the Agent API"),
   auth: t("账号与登录", "accounts and sign-in"),
   principal: t("用户名单", "who the users are"),
+  rescue: t("故障逃生与版本回滚", "crash recovery and rollback"),
   setting: t("设置、主题、语言", "settings, themes, i18n"),
   http: t("接口共用的部分", "shared by all routes"),
   db: t("SQLite 的表", "the SQLite tables"),
@@ -36,7 +37,19 @@ const NOTES: Record<string, Text> = {
 };
 
 /** Needed by every capability, so made for none in particular. */
-const BASE = ["auth", "principal", "setting", "http", "db", "scope", "docs", "cli", "log", "sys"];
+const BASE = [
+  "auth",
+  "principal",
+  "rescue",
+  "setting",
+  "http",
+  "db",
+  "scope",
+  "docs",
+  "cli",
+  "log",
+  "sys",
+];
 
 const library = (name: string, title: Text, line: Text, more?: Text): MapNodeInput => ({
   id: `libraries/${name}`,
@@ -188,6 +201,14 @@ export const nodes: MapNodeInput[] = [
     "principal",
     t("principal", "principal"),
     t("每个用户是谁，其他库都从这里查。", "Who each user is; the other libraries look it up here."),
+  ),
+  library(
+    "rescue",
+    t("rescue", "rescue"),
+    t(
+      "故障逃生面板、安全模式与版本回滚。",
+      "Crash recovery panel, safe mode and version rollback.",
+    ),
   ),
   library(
     "setting",

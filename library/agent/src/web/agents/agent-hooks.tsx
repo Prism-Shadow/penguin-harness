@@ -23,7 +23,7 @@
  */
 import { useState } from "react";
 import type { ReactNode } from "react";
-import type { HookItem } from "@prismshadow/penguin-library-plugin/types";
+import type { HookItem } from "@prismshadow/penguin-server/api";
 import {
   Badge,
   ConfirmModal,
@@ -34,6 +34,7 @@ import {
   ICON_SIZE,
   IconButton,
   ListRow,
+  SkillTile,
   toastSuccess,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -47,7 +48,6 @@ import {
   toastApiError,
   cardBodyClick,
 } from "@prismshadow/penguin-web/internal";
-import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import { ChatOrZipImportDialog } from "./chat-or-zip-import-dialog";
 import { buildHookImportPrompt } from "./hook-import";
 import type { PartRef, PartSource } from "./plugins-subpages";
@@ -114,7 +114,13 @@ export function useHookRows({
   const row = (hook: HookItem) => {
     const description = localizedText(locale, hook.description, hook.descriptionZh);
     const source = sourceOf(hook.name);
-    const open = () => onOpenFiles({ kind: "hook", name: hook.name, title: hook.name });
+    const open = () =>
+      onOpenFiles({
+        folder: "hooks",
+        lead: ["README.md", "hooks.json"],
+        name: hook.name,
+        title: hook.name,
+      });
     return (
       <ListRow
         key={`hook:${hook.name}`}

@@ -27,7 +27,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import { MESSAGING_ACCOUNTS_PATH } from "../src/account-holders.js";
 import type { FleetMachine } from "../src/account-holders.js";

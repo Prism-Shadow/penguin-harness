@@ -14,7 +14,7 @@ import type {
   AgentPluginsInstallResponse,
   PluginItem,
   PluginLibraryResponse,
-} from "@prismshadow/penguin-library-plugin/types";
+} from "@prismshadow/penguin-server/api";
 import {
   offered,
   promptHooksField,

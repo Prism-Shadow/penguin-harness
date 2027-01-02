@@ -10,6 +10,8 @@
  * own onKeyDown and prevent the default, which this listener respects by skipping any event that
  * arrives already `defaultPrevented`.
  */
+import { COMMAND_DECLINED } from "@prismshadow/penguin-core/commands";
+import { webCommands } from "../commands";
 import { matchShortcut } from "./match";
 import { currentPlatform } from "./platform";
 import { commandById } from "./registry";
@@ -18,14 +20,6 @@ import type { CommandId } from "./types";
 
 /** Returning false declines the command so an earlier-registered handler may take it; anything else handles it. */
 export type CommandHandler = () => boolean | void;
-
-interface Registration {
-  run: CommandHandler;
-  when: () => boolean;
-}
-
-const handlers = new Map<CommandId, Registration[]>();
-const watchers = new Set<() => void>();
 
 /**
  * Registers a handler; the last registered runs first. Returns the unregister function.
@@ -38,17 +32,10 @@ export function onCommand(
   handler: CommandHandler,
   when: () => boolean = () => true,
 ): () => void {
-  const list = handlers.get(id) ?? [];
-  const registration = { run: handler, when };
-  list.push(registration);
-  handlers.set(id, list);
-  for (const watcher of watchers) watcher();
-  return () => {
-    const index = list.indexOf(registration);
-    if (index < 0) return;
-    list.splice(index, 1);
-    for (const watcher of watchers) watcher();
-  };
+  return webCommands.register(id, {
+    run: () => (handler() === false ? COMMAND_DECLINED : undefined),
+    when,
+  });
 }
 
 /**
@@ -56,33 +43,27 @@ export function onCommand(
  * returns its unsubscribe.
  */
 export function watchCommands(watcher: () => void): () => void {
-  watchers.add(watcher);
+  const stopRegistry = webCommands.watch(watcher);
   const stopWatchingLayers = watchBlocker?.(watcher);
   return () => {
-    watchers.delete(watcher);
+    stopRegistry();
     stopWatchingLayers?.();
   };
 }
 
 /** Whether some handler would take the command now. */
 export function canRunCommand(id: CommandId): boolean {
-  return handlers.get(id)?.some(({ when }) => when()) ?? false;
+  return webCommands.canExecute(id);
 }
 
 /** Whether any surface currently answers the command (a chord with no handler goes on to whatever it meant before). */
 export function hasCommandHandler(id: CommandId): boolean {
-  return (handlers.get(id)?.length ?? 0) > 0;
+  return webCommands.hasHandler(id);
 }
 
 /** Runs the command; true when some handler took it. */
 export function runCommand(id: CommandId): boolean {
-  const list = handlers.get(id);
-  if (list === undefined) return false;
-  for (let i = list.length - 1; i >= 0; i--) {
-    const { run, when } = list[i]!;
-    if (when() && run() !== false) return true;
-  }
-  return false;
+  return webCommands.executeSync(id, undefined, { caller: "shortcut" });
 }
 
 let blocker: (() => boolean) | null = null;

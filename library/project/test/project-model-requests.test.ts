@@ -20,7 +20,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Hono } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { UniEvent } from "@prismshadow/penguin-library-model";
 import type { UsageResponse } from "@prismshadow/penguin-library-observability";
 import { makeProjectHarness, type ApiClient, type ProjectHarness } from "./standalone-app.js";

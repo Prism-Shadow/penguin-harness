@@ -15,7 +15,7 @@ import { Notice } from "@prismshadow/penguin-ui";
 import * as api from "../api/endpoints";
 import { dismissHostNotice, pickHostNotice, readDismissedHostNotices } from "../lib/host-notice";
 import { toastApiError } from "../lib/toast-api-error";
-import { hostCommandActions } from "../rescue/palette";
+import { hostCommandActions } from "@prismshadow/penguin-library-rescue/web/palette";
 import { S } from "../lib/strings";
 import { useAuth } from "../state/auth";
 import { useLocale } from "../state/locale";

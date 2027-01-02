@@ -8,7 +8,7 @@
  * (`penguin.agentsGroupBy`, `penguin.agentsGroupsFolded`).
  */
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import type { AgentAuthor } from "@prismshadow/penguin-library-plugin/types";
+import type { AgentAuthor } from "../../types";
 
 /** The section order of the grouping by author. */
 export const AGENT_AUTHORS: readonly AgentAuthor[] = ["user", "agent", "company"];

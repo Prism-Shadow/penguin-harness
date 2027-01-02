@@ -16,7 +16,7 @@ import { Hono } from "hono";
 import { agentDir, isValidId } from "@prismshadow/penguin-core";
 import type { Clock } from "@prismshadow/penguin-library-sys";
 import type { AgentArchiveImportResponse, AgentArchiveQuery } from "../types.js";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { formatLocalDate } from "@prismshadow/penguin-library-trace/dates";
 import type { AgentConfig, AgentLifecycle, Snapshots } from "../contract.js";
 import type { Access } from "@prismshadow/penguin-library-project";
@@ -87,7 +87,8 @@ export function agentArchiveRoutes(deps: AgentArchiveRouteDeps): Hono<AppEnv> {
     deps.access.requireProjectAccess(userId, projectId);
     const bytes = Buffer.from(await c.req.arrayBuffer());
     if (bytes.byteLength === 0) throw badRequest("The import package is empty.");
-    const agentId = c.req.query("agentId") || (isZip(bytes) ? zipTopDirectory(bytes) : undefined);
+    const agentId =
+      c.req.query("agentId") || (isZip(bytes) ? await zipTopDirectory(bytes) : undefined);
     if (agentId === undefined) {
       throw badRequest("agentId is required: the package does not name its Agent.");
     }

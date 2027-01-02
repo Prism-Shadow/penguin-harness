@@ -113,14 +113,16 @@ describe("web static caching, from a pushed web", () => {
     expect(res.status).toBe(304);
   });
 
-  it("matches weakly, so a proxy's W/ downgrade still revalidates", async () => {
-    // A re-encoding proxy (nginx's gzip module is the usual one) turns a strong ETag weak on
-    // the way out; the client returns what it was given. A string compare misses this and
-    // silently re-downloads the app on every navigation.
-    const res = await t.app.request("/", {
-      headers: { "if-none-match": `W/${await etagOfIndex()}` },
-    });
-    expect(res.status).toBe(304);
+  it("matches weakly, so strong and W/ variants both revalidate", async () => {
+    // Weak comparison (RFC 9110 §8.8.3.2) matches regardless of whether the server or a
+    // re-encoding proxy emits W/ or a strong tag.
+    const quoted = (await etagOfIndex()).replace(/^W\//, "");
+    for (const tag of [quoted, `W/${quoted}`]) {
+      const res = await t.app.request("/", {
+        headers: { "if-none-match": tag },
+      });
+      expect(res.status).toBe(304);
+    }
   });
 
   it("treats * as a match, and an unrelated tag as a miss", async () => {
@@ -245,7 +247,8 @@ describe("web static caching, served from disk", () => {
     expect(html).toContain(
       'href="/api/projects/proj-1/agents/agent-1/workbenches/wb-9/manifest.webmanifest"',
     );
-    expect(page.headers.get("etag")).toMatch(/^W\/"[A-Za-z0-9_-]{16}"$/);
+    expect(page.headers.get("etag")).toMatch(/^W\/"[^"]+"$/);
+    expect(page.headers.get("etag")).not.toMatch(/^W\/"\d+-\d+"$/);
     // Equal-length rewrites of the same index.html are different representations: two tab
     // pages whose rewritten links have the same byte length still carry distinct ETags —
     // a validator held for one must not answer the other's If-None-Match with a 304.

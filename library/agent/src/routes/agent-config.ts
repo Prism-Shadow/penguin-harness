@@ -26,7 +26,7 @@ import type {
   AgentKernelUpdateResponse,
   McpServerTestResponse,
 } from "../types.js";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
 import {
   badRequest,

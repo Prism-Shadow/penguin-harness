@@ -26,7 +26,7 @@
  * server keeps the routes and re-exports the shapes.
  */
 import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
-import type { SessionCategory, TraceIndexStore } from "@prismshadow/penguin-library-trace";
+import type { TraceIndexStore } from "@prismshadow/penguin-library-trace";
 import { isPageSource } from "@prismshadow/amsp";
 import type { SessionSource } from "@prismshadow/amsp";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
@@ -54,6 +54,7 @@ import type {
   ArchivedSessionsQuery,
   ArchivedSessionsResponse,
   ArchivedSessionsRowsQuery,
+  SessionCategory,
 } from "./contract.js";
 export type {
   ArchivedSessionGroup,

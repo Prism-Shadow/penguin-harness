@@ -10,6 +10,10 @@
  * sort; what manages a workbench itself (version history, download, removal) lives in its Agent's
  * settings, on the Workbenches sub-page.
  */
+import {
+  appArtOfEntry,
+  appIdOf,
+} from "@prismshadow/penguin-library-workbench/web/app-center/app-marks";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import {
@@ -30,8 +34,6 @@ import {
 import {
   PAGE_DRAG_TYPE,
   S,
-  appArtOfEntry,
-  appIdOf,
   reloadPage,
   setAppMuted,
   useAppAudioOf,

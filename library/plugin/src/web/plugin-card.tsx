@@ -58,6 +58,8 @@
  * `CoverCard`, `EntityCardAction`, `StatusMark` through plugin-marks.tsx, `MetaLine`); this
  * module fills them for one plugin and owns its dialogs.
  */
+import { locatedAppKey } from "@prismshadow/penguin-library-workbench/web/lib/app-center-path";
+import { getWorkbench, reloadWorkbench } from "@prismshadow/penguin-library-workbench/web/api";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
@@ -78,18 +80,17 @@ import {
   IconProgress,
   MetaLine,
   Skeleton,
+  SkillTile,
   STORE_ROW_ICON_PX,
   StoreRow,
   StoreRowAction,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import {
   useAgentAvatarSrc,
   S,
   cardBodyClick,
   apiUrl,
-  locatedAppKey,
   downloadArchive,
   useLocale,
   agentDisplayName,
@@ -599,9 +600,9 @@ export function PluginCard(props: PluginCardProps) {
         if (signal?.aborted === true) return out;
         try {
           const info = reload
-            ? (await api.reloadWorkbench(projectId, target.agent.agentId, app, machineId)).workbench
+            ? (await reloadWorkbench(projectId, target.agent.agentId, app, machineId)).workbench
             : (
-                await api.getWorkbench(projectId, target.agent.agentId, app, machineId)
+                await getWorkbench(projectId, target.agent.agentId, app, machineId)
               ).workbenches.find((w) => w.id === app);
           out.push({ target: key, app, error: info === undefined ? null : info.error });
         } catch (e) {

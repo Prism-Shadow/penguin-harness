@@ -100,19 +100,32 @@ describe("an Agent's parts by plugin", () => {
     const [charts] = groups;
     expect(names(charts!.parts)).toEqual({ skills: ["chart", "plot"], hooks: ["charts"] });
     expect(charts!.parts.mcpServers.map((m) => m.name)).toEqual(["chart-api"]);
-    expect(charts!.parts.workbenches.map((w) => w.id)).toEqual(["board"]);
+    expect(charts!.parts.workbenches.map((w) => w.name)).toEqual(["board"]);
     expect(names(own)).toEqual({ skills: ["notes"], hooks: ["mine"] });
     expect(own.workbenches.map((w) => w.id)).toEqual(["todo"]);
     expect(own.mcpServers).toEqual([]);
   });
 
+  it("keeps a receipt-only installation when the management UI is absent", () => {
+    const plugin = { ...CHARTS, skills: [], hooks: [], mcpServers: [] };
+    const { groups, available } = agentPluginGroups(
+      lib(["tools", [plugin]]),
+      installed({ skills: [], hooks: [], mcpServers: [] }),
+      undefined,
+      [],
+    );
+    expect(groups).toMatchObject([
+      { name: "charts", status: "installed", parts: { workbenches: [{ name: "board" }] } },
+    ]);
+    expect(available).toEqual([]);
+  });
   it("keeps the recorded parts of a plugin gone from the library, and gives its Skills to the user", () => {
     const { groups, own } = agentPluginGroups([], installed(), [workbench("board")], []);
     expect(groups.map((g) => [g.name, g.status, g.plugin])).toEqual([
       ["charts", "not-in-library", null],
     ]);
     expect(names(groups[0]!.parts)).toEqual({ skills: [], hooks: ["charts"] });
-    expect(groups[0]!.parts.workbenches.map((w) => w.id)).toEqual(["board"]);
+    expect(groups[0]!.parts.workbenches.map((w) => w.name)).toEqual(["board"]);
     expect(names(own)).toEqual({ skills: ["chart", "plot", "notes"], hooks: ["mine"] });
   });
 

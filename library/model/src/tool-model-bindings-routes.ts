@@ -7,7 +7,7 @@
  */
 import { Hono } from "hono";
 import type { ToolModelBindingUpdate, ToolModelBindingsResponse } from "./model.js";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { ToolModelBindings } from "./tool-model-bindings.js";
 import { toolBindingKeyFault } from "./tool-binding-key.js";
 import {

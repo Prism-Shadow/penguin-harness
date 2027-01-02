@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { SessionSource } from "@prismshadow/penguin-core";
-import { listCategory } from "../src/listing.js";
+import { listCategory } from "@prismshadow/penguin-library-session/listing";
 
 const unmarked = { archivedAt: null, keptAt: null };
 const archived = { archivedAt: "2026-10-11T08:00:00.000Z", keptAt: null };

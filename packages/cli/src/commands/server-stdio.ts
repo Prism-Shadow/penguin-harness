@@ -17,9 +17,9 @@ import { z } from "zod";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 import type { Messages } from "@prismshadow/penguin-server/cli";
-import { resolveRootOption } from "@prismshadow/penguin-server/cli";
+import { autoStartEntry as cliEntryFor, resolveRootOption } from "@prismshadow/penguin-server/cli";
 import { readMachineStatus } from "@prismshadow/penguin-server/machine-status";
-import { DEFAULT_HOST, DEFAULT_PORT, SERVE_CHILD_ENV, cliEntryFor } from "./serve.js";
+import { DEFAULT_HOST, DEFAULT_PORT, SERVE_CHILD_ENV } from "./serve.js";
 import { stopServer } from "./server-stop.js";
 
 const BIND_TIMEOUT_MS = 30_000;

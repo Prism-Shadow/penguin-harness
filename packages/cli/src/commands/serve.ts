@@ -27,12 +27,17 @@
  */
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import path from "node:path";
 import {
   DEFAULT_SERVER_PORT,
   SERVER_RESTART_EXIT_CODE,
   resolveRoot,
 } from "@prismshadow/penguin-core/runtime-env";
+import {
+  autoStartEntry,
+  prepareKitPreview,
+  STARTING_TEXT,
+  STARTING_WAIT_MS,
+} from "@prismshadow/penguin-server/cli";
 import { isRootOwned, liveServerLock } from "@prismshadow/penguin-server/lock";
 import type { Command } from "commander";
 import type { CliMessages, WebProbeFailureKind } from "../messages/index.js";
@@ -104,18 +109,6 @@ export function appPagePath(spec: string): string {
     );
   }
   return `app/${parts.map(encodeURIComponent).join("/")}`;
-}
-
-/**
- * The CLI entry script advertised to the server for the admin self-update endpoint
- * (POST /api/version/update re-runs it as `node <entry> update --yes`), or null when it
- * must not be advertised. Only entries plain `node` can execute qualify: a dev CLI run
- * through tsx has a .ts entry that node would reject with a syntax error, and reporting
- * "unsupported" beats a misleading failure. Exported for unit tests.
- */
-export function cliEntryFor(argv1: string | undefined): string | null {
-  if (!argv1) return null;
-  return /\.(js|mjs|cjs)$/i.test(argv1) ? path.resolve(argv1) : null;
 }
 
 /**
@@ -197,7 +190,7 @@ async function startServer(
   // so it is visible however the server captures its environment; when the server was not
   // started through the CLI (or the entry is not re-runnable by plain node, e.g. a tsx dev
   // run) the variable stays unset and the endpoint reports "unsupported".
-  const cliEntry = cliEntryFor(process.argv[1]);
+  const cliEntry = autoStartEntry(process.argv[1]);
   if (cliEntry !== null) {
     process.env.PENGUIN_CLI_ENTRY = cliEntry;
   }
@@ -300,13 +293,14 @@ export function describeReadinessFailure(error: unknown): ReadinessFailure {
   return { kind, detail };
 }
 
-/** Polls the service root path until it responds (any HTTP response counts as ready); retains the last connection failure for diagnostics on timeout. Exported for unit tests. */
+/** Polls the service root path until it responds (503 means unavailable); retains the last connection failure for diagnostics on timeout. Exported for unit tests. */
 export async function waitForReady(
   url: string,
   timeoutMs = 15_000,
   intervalMs = 300,
 ): Promise<ReadinessResult> {
-  const deadline = Date.now() + timeoutMs;
+  const started = Date.now();
+  let deadline = started + timeoutMs;
   let lastError: unknown;
   for (;;) {
     try {
@@ -318,7 +312,12 @@ export async function waitForReady(
       // so treat that 302 as ready rather than chasing it to a name that may resolve to ::1.
       const res = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(1000) });
       void res.body?.cancel();
-      return { ready: true };
+      if (res.status !== 503) return { ready: true };
+      lastError = new Error("HTTP 503");
+      if (!res.headers.has("retry-after")) {
+        return { ready: false, failure: describeReadinessFailure(lastError) };
+      }
+      deadline = Math.max(deadline, started + STARTING_WAIT_MS);
     } catch (error) {
       // The service isn't listening yet (or this probe timed out): retain the reason and keep polling.
       lastError = error;
@@ -481,4 +480,53 @@ export class WebCommand {
       },
     };
   }
+}
+
+@Component({
+  contributes: {
+    "CliCommandsModule.commands": [
+      {
+        id: "cli.kit",
+        key: "kit",
+        summary: { en: "Develop Workbenches", zh: "开发工作台" },
+      },
+      {
+        id: "cli.kit.run",
+        key: "kit.run",
+        summary: {
+          en: "Build and run a trusted Workbench directory with separate development data",
+          zh: "编译并运行可信工作台目录，开发稿与已安装应用分开保存",
+        },
+      },
+    ],
+  },
+})
+export class KitRunCommand {
+  @Bind("cli.kit") kit!: CliCommandCode<CliMessages>;
+  @Bind("cli.kit.run") run!: CliCommandCode<CliMessages>;
+  setup() {
+    this.kit = { register: () => {} };
+    this.run = {
+      register: (command, ctx) => {
+        node(command)
+          .argument("<directory>")
+          .option("--no-open", ctx.messages.serve.noOpen)
+          .action(async (directory: string, opts: { open: boolean }) => {
+            const url = await runKit(directory);
+            console.log(url);
+            if (opts.open) openBrowser(url);
+          });
+      },
+    };
+  }
+}
+
+async function runKit(directory: string): Promise<string> {
+  const preview = await prepareKitPreview(directory, resolveRoot());
+  if (!preview.compiler) return preview.open();
+  const { buildWorkbench } = await import("@prismshadow/penguin-library-toolchain/workbench");
+  if (!buildWorkbench(preview.compiler, preview.dir, { outputRoot: preview.build })) {
+    throw Error('Expected a Workbench with main set to "./dist/index.js"');
+  }
+  return preview.open();
 }

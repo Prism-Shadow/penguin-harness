@@ -13,6 +13,8 @@ import type { ContributedSettingsKey, SettingsSectionKey } from "./settings-sect
 export interface SettingsRequest {
   /** The page to open on; absent opens the viewer's first page, as the menu row does. */
   section?: SettingsSectionKey;
+  /** Target scope (null or absent = this server) for scoped settings pages. */
+  scopeId?: string | null;
 }
 
 type Listener = (request: SettingsRequest) => void;

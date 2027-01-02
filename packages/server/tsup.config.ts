@@ -145,6 +145,7 @@ export default defineConfig({
     "@prismshadow/penguin-library-observability",
     "@prismshadow/penguin-library-trace",
     "@prismshadow/penguin-library-project",
+    "@prismshadow/penguin-library-rescue",
     "@prismshadow/penguin-library-session",
     "@prismshadow/penguin-library-messaging",
     "@prismshadow/penguin-library-organization",
@@ -180,6 +181,11 @@ export default defineConfig({
   onSuccess: async () => {
     const here = path.dirname(fileURLToPath(import.meta.url));
     const repo = path.join(here, "..", "..");
+    // A standalone Workbench needs the shared stylesheet even without a Web App build.
+    fs.copyFileSync(
+      path.join(here, "../web/public/workbench-ui.css"),
+      path.join(here, "dist/workbench-ui.css"),
+    );
     for (const { name, from } of FAR_SIDE_SCRIPTS) {
       fs.copyFileSync(path.join(repo, from), path.join(here, "dist", name));
     }

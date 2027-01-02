@@ -23,7 +23,10 @@
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AmspRecord } from "@prismshadow/amsp";
-import type { TraceAnalysisResponse, TraceTaskStats } from "@prismshadow/penguin-server/api";
+import type {
+  TraceAnalysisResponse,
+  TraceTaskStats,
+} from "@prismshadow/penguin-library-trace/types";
 import { TraceFileView } from "@prismshadow/penguin-library-trace/web/traces/trace-file-view";
 import { S, ThemeProvider } from "@prismshadow/penguin-web/internal";
 import {

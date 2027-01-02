@@ -1,9 +1,8 @@
 /**
  * The server's HTTP vocabulary as a library package: the error shape every route throws
  * and every client reads, the request-validation helpers, the JSON answer rules
- * (validators, compression), the public origin and page CSP, and the Hono env the auth
- * middleware fills. One package, no server dependencies — packages/server imports these;
- * nothing here imports the server.
+ * (validators, compression), the public origin, and page CSP. One package, no server or
+ * auth dependencies — packages/server and library/auth import these.
  */
 export {
   HttpError,
@@ -15,7 +14,6 @@ export {
   modelCredentialMissing,
 } from "./errors.js";
 export type { ErrorBody, ErrorDetails } from "./errors.js";
-export type { AppEnv } from "./app-env.js";
 export {
   pathParam,
   requireValidId,
@@ -37,7 +35,6 @@ export {
 export type { StringRule, NumberRule } from "./validate.js";
 export { mediaType } from "./media-type.js";
 export { isJsonAnswer, replaceAnswer } from "./json-answer.js";
-export { COMPRESS_MIN_BYTES, pickEncoding, jsonCompression } from "./json-compression.js";
 export { jsonEtag, ifNoneMatchHits, jsonValidators } from "./json-validators.js";
 export { settleWithin } from "./settle.js";
 export { attributedProjectId } from "./attribution.js";
@@ -63,7 +60,15 @@ export {
   skillTooLarge,
 } from "./skill-import-limits.js";
 export type { UnzipLimits } from "./skill-import-limits.js";
-export { CONTROL_CHARACTER, specialEntries, assertDistinctPaths } from "./zip-entries.js";
+export {
+  CONTROL_CHARACTER,
+  MAX_ZIP_METADATA_ENTRIES,
+  readZipEntries,
+  specialEntries,
+  zipFirstTopDirectory,
+  assertDistinctPaths,
+} from "./zip-entries.js";
+export type { ReadZipOptions, SpecialEntriesOptions, ZipEntryMeta } from "./zip-entries.js";
 
 export * from "./socket-frames.js";
 export * from "./socket-credit-window.js";
