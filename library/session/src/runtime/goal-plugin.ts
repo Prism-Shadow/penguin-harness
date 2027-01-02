@@ -6,23 +6,16 @@
  * Session's own answer stays the backstop: a package that declares no host-triggered
  * `user_prompt` command is on disk and still cannot start a goal.
  */
-import fs from "node:fs/promises";
-import path from "node:path";
-import { hooksDir } from "@prismshadow/penguin-core";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { GOAL_HOOK_NAME } from "./goal-events.js";
+import { hasHookPackage } from "./session-modes.js";
 
 export async function hasGoalHookPackage(
   root: string,
   projectId: string,
   agentId: string,
 ): Promise<boolean> {
-  try {
-    await fs.access(path.join(hooksDir(root, projectId, agentId), GOAL_HOOK_NAME, "hooks.json"));
-    return true;
-  } catch {
-    return false;
-  }
+  return hasHookPackage(root, projectId, agentId, GOAL_HOOK_NAME);
 }
 
 /** The refusal both checks answer with — the 409 the Web's plugin notice stands in front of. */

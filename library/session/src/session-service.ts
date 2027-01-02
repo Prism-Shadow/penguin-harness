@@ -404,6 +404,7 @@ export class SessionService {
       approvalMode: row.approvalMode,
       sandbox: this.sandboxView(this.sandboxOf(row)),
       ...(row.thinkingLevel ? { thinkingLevel: row.thinkingLevel } : {}),
+      modes: [...(row.modes ?? [])],
       ...(row.title !== null ? { title: row.title } : {}),
       ...(source !== undefined ? { source } : {}),
       createdAt: row.createdAt,
@@ -807,6 +808,8 @@ export class SessionService {
     approvalMode?: ApprovalMode;
     /** The composer's sandbox picks; omitted halves take the server's settings. */
     sandbox?: Partial<SessionSandbox>;
+    /** The conversation modes to start with, checked by the caller; none when omitted. */
+    modes?: readonly string[];
     /** Whether the creator is an administrator (may loosen past the settings). Default false. */
     isAdmin?: boolean;
     /**
@@ -912,6 +915,7 @@ export class SessionService {
       ...(session.thinkingLevel !== undefined ? { thinkingLevel: session.thinkingLevel } : {}),
       approvalMode: this.startApproval(args.approvalMode, args.client),
       sandbox,
+      ...(args.modes !== undefined ? { modes: args.modes } : {}),
       title: null,
       // The creator's hint: "cli" when the CLI created this Session through the API,
       // "org" when the organization runtime opened a desk or a ticket session, "api" when an

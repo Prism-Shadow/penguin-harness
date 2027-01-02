@@ -174,9 +174,9 @@ function rawLastActive(db: DatabaseSync, sessionId: string): unknown {
 }
 
 describe("openDatabase column upgrade", () => {
-  it("adds client/has_trace to a sessions table formed before the columns existed", () => {
+  it("adds client/has_trace/modes to a sessions table formed before the columns existed", () => {
     const dbPath = path.join(dir, "web.db");
-    // A database formed by the pre-#139 schema: sessions without client / has_trace.
+    // A database formed by the pre-#139 schema: sessions without client / has_trace / modes.
     seedDatabase(dbPath, (old) => {
       old.exec(`CREATE TABLE sessions (
         session_id    TEXT PRIMARY KEY,
@@ -202,11 +202,12 @@ describe("openDatabase column upgrade", () => {
     try {
       const repo = wire(SessionsRepo, { db: db });
       // The legacy row reads back with the grandfathered defaults: client NULL (treated as
-      // web — it stays in the default list) and has_trace false.
+      // web — it stays in the default list), has_trace false and no conversation mode on.
       const legacy = repo.findById("session-legacy");
       expect(legacy).not.toBeNull();
       expect(legacy!.client).toBeNull();
       expect(legacy!.hasTrace).toBe(false);
+      expect(legacy!.modes).toEqual([]);
       expect(
         db.prepare("SELECT fork_count FROM sessions WHERE session_id = ?").get("session-legacy"),
       ).toEqual({ fork_count: 0 });
@@ -233,6 +234,8 @@ describe("openDatabase column upgrade", () => {
         "session-new",
         "session-legacy",
       ]);
+      repo.updateModes("session-legacy", ["plan"]);
+      expect(repo.findById("session-legacy")!.modes).toEqual(["plan"]);
       repo.markHasTrace("session-legacy");
       expect(repo.findById("session-legacy")!.hasTrace).toBe(true);
     } finally {

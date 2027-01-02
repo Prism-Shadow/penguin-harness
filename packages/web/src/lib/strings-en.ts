@@ -5547,11 +5547,23 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Invalid budget: use a positive number with an optional k/m suffix (500k, 2m)",
     goalBudgetSave: "Save budget",
     goalRemove: "Exit goal mode",
-    /** The remove label of a composer switch's chip (a plugin's mode, e.g. Plan mode). */
-    switchOff: (title: string): string => `Turn off ${title}`,
-    /** The end of a "+" menu row for a composer mode the Agent lacks: picking it installs the plugin on the Agent, then turns the mode on. */
-    switchInstall: "Install",
-    switchInstalling: "Installing…",
+    /** The button beside "+" and the menu it opens: what stays on in a conversation. */
+    modes: "Conversation modes",
+    /** The remove label of a mode's chip above the text. */
+    modeOff: (title: string): string => `Turn off ${title}`,
+    /** The end of a row for a mode the Agent lacks: picking it installs the plugin on the Agent and turns the mode on. */
+    modeAdd: "Add",
+    modeAdding: "Adding…",
+    /** The menu's note after a change during a run, and while a goal is engaged. */
+    modesNextMessage: "Takes effect with your next message.",
+    modesGoal: "A goal runs without modes.",
+    /** Behind a mode's "?": the modes that are never on beside it. Turning one on turns the other off. */
+    modeNotWith: (titles: string[]): string => `Does not run together with ${titles.join(", ")}.`,
+    /** Why no mode was changed. */
+    modesArchived: "This conversation is archived. Unarchive it to change its modes.",
+    /** Why a mode was not turned on: another one, which it does not go with, is still at work here. */
+    modeUnderWay: (running: string, wanted: string): string =>
+      `${running} is still running in this conversation. Stop it first, then turn on ${wanted}.`,
     /** The notice above the composer when goal mode is engaged on an Agent without the goal plugin, and its install button. */
     goalPluginMissing: "Goal mode needs the goal plugin: install it on this Agent to start a goal.",
     goalPluginInstall: "Install on this Agent",

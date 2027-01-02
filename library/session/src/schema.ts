@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   has_trace     INTEGER NOT NULL DEFAULT 0,        -- cache: a Trace record exists
   fork_count    INTEGER NOT NULL DEFAULT 0,        -- monotonically allocated child-fork number
   sandbox       TEXT,                              -- Session's sandbox policy snapshot (JSON SandboxSettings)
+  modes         TEXT,                              -- conversation modes that are on (JSON list of plugin names); NULL = none
   last_active_at TEXT,                             -- last activity this server drove for the session (ISO)
   created_at    TEXT NOT NULL
 );`),
@@ -34,6 +35,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   new AddColumn("ALTER TABLE sessions ADD COLUMN thinking_level TEXT;"),
   new AddColumn("ALTER TABLE sessions ADD COLUMN sandbox TEXT;"),
   new AddColumn("ALTER TABLE sessions ADD COLUMN kept_at TEXT;"),
+  new AddColumn("ALTER TABLE sessions ADD COLUMN modes TEXT;"),
   new CreateIndex(
     `CREATE INDEX IF NOT EXISTS idx_sessions_agent_created ON sessions(project_id, agent_id, created_at DESC);`,
   ),

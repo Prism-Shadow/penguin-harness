@@ -22,6 +22,7 @@ export type {
   SessionBackgroundEvent,
   SessionCreatedEvent,
   SessionDeletedEvent,
+  SessionModesEvent,
   SessionServerEvent,
   SessionServiceEvent,
   SessionStateEvent,

@@ -49,6 +49,8 @@ export interface FakeSessionState {
   approvalMode: string;
   thinkingLevel?: string;
   title?: string;
+  /** The conversation modes that are on (`SessionInfo.modes`). */
+  modes?: string[];
   archived: boolean;
   /** The source its Trace head records (`SessionInfo.source`); absent reads as a person's. */
   source?: string;
@@ -639,6 +641,7 @@ export class FakeServer {
       approvalMode: s.approvalMode,
       ...(s.thinkingLevel !== undefined ? { thinkingLevel: s.thinkingLevel } : {}),
       ...(s.title !== undefined ? { title: s.title } : {}),
+      modes: s.modes ?? [],
       createdAt: s.createdAt,
       lastActiveAt: s.lastActiveAt,
       status: s.status,
@@ -2255,6 +2258,7 @@ export class FakeServer {
           ...(typeof body?.modelId === "string" ? { modelId: body.modelId } : {}),
           ...(typeof body?.provider === "string" ? { provider: body.provider } : {}),
           ...(typeof body?.approvalMode === "string" ? { approvalMode: body.approvalMode } : {}),
+          ...(Array.isArray(body?.modes) ? { modes: body.modes as string[] } : {}),
           // The server's listing rule: a Session `penguin run` opens is archived until someone
           // keeps it, so `session ls` shows it only with -a.
           ...(body?.source === "cli" ? { archived: true } : {}),
@@ -2410,6 +2414,7 @@ export class FakeServer {
         if (typeof body?.thinkingLevel === "string") session.thinkingLevel = body.thinkingLevel;
         if (typeof body?.approvalMode === "string") session.approvalMode = body.approvalMode;
         if (typeof body?.title === "string") session.title = body.title;
+        if (Array.isArray(body?.modes)) session.modes = body.modes as string[];
         return this.json({ session: this.sessionInfo(session) });
       }
       // The Agent panel's listing (routes/sessions.ts): newest first, `limit` per page, and a

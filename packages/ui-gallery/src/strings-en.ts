@@ -712,6 +712,31 @@ export const en: GalleryStrings = {
       inlineRead: "Read aloud",
       inlineFork: "Fork from here",
       inlineBusy: "Preparing",
+      toggle: "Conversation modes",
+      toggleHint:
+        'The button beside "+": it keeps the accent\'s tint while a mode is on. The menu stays open, and a mode that is not there yet is added from the same list.',
+      modesLabel: "Conversation modes",
+      modes: [
+        {
+          name: "review",
+          label: "Double check",
+          description: "Checks the answer before giving it",
+        },
+        {
+          name: "branches",
+          label: "Side by side",
+          description: "Works on two versions and compares them",
+          limit: "Does not run together with Double check.",
+        },
+        {
+          name: "sources",
+          label: "With sources",
+          description: "Looks up what it says and links to it",
+        },
+      ],
+      modeAdd: "Add",
+      modeAdding: "Adding…",
+      modesHeld: "A goal runs without modes.",
       record: "Dictation button",
       recordHint:
         "It sits just before Send and keeps its place for the whole recording: the microphone at rest, a press to finish while recording, a spinner while it transcribes.",

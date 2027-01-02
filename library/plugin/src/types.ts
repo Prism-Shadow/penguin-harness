@@ -735,10 +735,17 @@ export interface PluginItem {
   quickStart?: QuickStartItem;
   /** The workbench the Plugins page opens after installing on an Agent (the card's `onboarding`); absent = no auto-open. */
   onboarding?: string;
-  /** The card's `composerMode`: an Agent with the hook package gets it as a switch in the composer's "+" menu (sent as `TaskCreateRequest.promptHooks`). */
+  /** The card's `composerMode`: the plugin is a mode a conversation can have on (`SessionInfo.modes`), offered beside the composer's "+". */
   composerMode?: true;
-  /** Optional slash name contributed by this composer mode. */
+  /** The mode's name and description in that menu, where the card gives them; absent = `title` and `shortDescription`. */
+  composerTitle?: string;
+  composerTitleZh?: string;
+  composerDescription?: string;
+  composerDescriptionZh?: string;
+  /** Optional slash name contributed by this mode. */
   composerCommand?: string;
+  /** The library's modes this one does not go with, whichever of the two declares it: turning one on turns the other off. Absent for none, and from a server that predates the field. */
+  composerExcludes?: string[];
   /** The card's `defaultInstall`: every new Agent gets the plugin (see `AgentCreateRequest.defaultPlugins`); absent on a server that predates the field, and for a plugin an admin installed. */
   defaultInstall?: true;
   /** The MCP servers the plugin installs into an Agent's `tools.mcpServers` (its mcpServers contributions); `[]` without any. */
@@ -822,7 +829,8 @@ export interface TaskCreateRequest {
   goal?: { budget?: number };
   /**
    * Hook packages installed on the Agent whose `trigger: "host"` `user_prompt` command this
-   * Task runs (the composer's switches, see `PluginItem.composerMode`): each one's `context`
+   * Task runs, in place of the modes that are on in the Session (`SessionInfo.modes`), which a
+   * request without the field takes along; `[]` = none for this message. Each one's `context`
    * follows the user's message, stamped `sender: "harness"`, in the order named. Run when the
    * request is accepted, so a queued or interrupting input waits with its contexts; a steered
    * input takes none. A package that is not installed, or declares no such command, is 409

@@ -35,6 +35,8 @@ export interface StopHookInput {
    * segment (compaction rotates to a new file). Absent for a Session without a Trace.
    */
   tracePath?: string;
+  /** The conversation modes in force (Session.modes). */
+  modes?: readonly string[];
   /** The run's abort signal. */
   signal?: AbortSignal;
 }

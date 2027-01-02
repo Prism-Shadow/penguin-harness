@@ -212,15 +212,19 @@ describe("script hooks", () => {
     await write(
       "stop.mjs",
       answering(
-        '{ decision: "stop", reason: `${input.hook} ${input.session_id} ${input.trace_path}` }',
+        '{ decision: "stop", reason: `${input.hook} ${input.session_id} ${input.trace_path} ${JSON.stringify(input.modes)}` }',
       ),
     );
     const hook = scriptStopHook("demo", dir, "stop.mjs", { timeoutS: 5 });
     expect(hook.name).toBe("demo");
     expect(await hook.run({ sessionId: "s1", tracePath: "/t/s1_001.jsonl" })).toEqual({
       decision: "stop",
-      reason: "stop s1 /t/s1_001.jsonl",
+      reason: "stop s1 /t/s1_001.jsonl []",
     });
+    // The conversation modes that are on, for a package that acts on one of them only.
+    expect(
+      await hook.run({ sessionId: "s1", tracePath: "/t/s1_001.jsonl", modes: ["demo", "plan"] }),
+    ).toEqual({ decision: "stop", reason: 'stop s1 /t/s1_001.jsonl ["demo","plan"]' });
   });
 });
 
@@ -372,7 +376,7 @@ describe("Session user-prompt hook", () => {
         'import fs from "node:fs";',
         'const input = JSON.parse(fs.readFileSync(0, "utf8"));',
         "process.stdout.write(JSON.stringify({",
-        "  context: `${input.hook}/${input.session_id}/${input.prompt}/${input.budget} @ ${input.scratchpad_dir}`,",
+        "  context: `${input.hook}/${input.session_id}/${input.prompt}/${input.budget}/${input.modes} @ ${input.scratchpad_dir}`,",
         "}));",
       ].join("\n"),
     );
@@ -407,7 +411,11 @@ describe("Session user-prompt hook", () => {
       },
     });
     const result = await session.runUserPromptHook("goal", "ship it", { budget: 500 });
-    expect(result?.context).toBe(`user_prompt/session-1/ship it/500 @ ${scratchpad}`);
+    expect(result?.context).toBe(`user_prompt/session-1/ship it/500/ @ ${scratchpad}`);
+    session.modes = ["goal"];
+    expect((await session.runUserPromptHook("goal", "again"))?.context).toContain(
+      "/again/undefined/goal @",
+    );
     expect(await session.runUserPromptHook("not-installed", "x")).toBeNull();
   });
 });
@@ -511,8 +519,8 @@ describe("Session stop hooks", () => {
     expect(llm.inputs).toEqual(["hello", "again"]);
     // The hook is told where to look, nothing more.
     expect(seen).toEqual([
-      { sessionId: "session-1", tracePath: "/traces/session-1_001.jsonl" },
-      { sessionId: "session-1", tracePath: "/traces/session-1_001.jsonl" },
+      { sessionId: "session-1", tracePath: "/traces/session-1_001.jsonl", modes: [] },
+      { sessionId: "session-1", tracePath: "/traces/session-1_001.jsonl", modes: [] },
     ]);
     // The stream: the hook event, then the injected user input, then the second Task.
     const kinds = stream.map((m) =>

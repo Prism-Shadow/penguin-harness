@@ -22,7 +22,7 @@ import { Spinner } from "../../icons/spinner/spinner";
 export type RecordButtonState = "idle" | "recording" | "waiting";
 
 const SQUARE =
-  "flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors duration-150";
+  "flex h-8 w-8 shrink-0 @max-xs:w-7 items-center justify-center rounded-md transition-colors duration-150";
 
 const LOOK: Record<RecordButtonState, string> = {
   idle: "text-fg-muted hover:bg-surface-muted hover:text-fg disabled:cursor-not-allowed disabled:opacity-50",

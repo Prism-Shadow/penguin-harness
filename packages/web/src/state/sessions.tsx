@@ -270,6 +270,8 @@ interface SessionsContextValue {
   setStatus: (sessionId: string, status: SessionStatus, row?: LiveRowFields) => void;
   /** session_title server event → update the title in place. */
   setTitle: (sessionId: string, title: string) => void;
+  /** The conversation modes that are on, from a `session_modes` event or this tab's own change. */
+  setModes: (sessionId: string, modes: string[]) => void;
 }
 
 /**
@@ -444,6 +446,8 @@ interface SessionsStoreState {
   noteListingChange: (change: ListingChange) => void;
   setStatus: (sessionId: string, status: SessionStatus, row?: LiveRowFields) => void;
   setTitle: (sessionId: string, title: string) => void;
+  /** The conversation modes that are on, from a `session_modes` event or this tab's own change. */
+  setModes: (sessionId: string, modes: string[]) => void;
   /**
    * A Session of this Project changed run state while no loaded page holds it — a conversation
    * resumed from the CLI, say. It is the most recently active row there is, so it belongs at the
@@ -1592,6 +1596,14 @@ export function createSessionsStore() {
         });
       },
 
+      /** Same drop rule as `setTitle`: an unlisted id is ignored, an equal list is a no-op. */
+      setModes: (sessionId, modes) => {
+        const prev = get().sessions;
+        const target = prev.find((s) => s.sessionId === sessionId);
+        if (!target || target.modes?.join() === modes.join()) return;
+        set({ sessions: prev.map((s) => (s.sessionId === sessionId ? { ...s, modes } : s)) });
+      },
+
       /**
        * Same drop rule as `setStatus` and `setTitle`: an unlisted id is ignored, and equal
        * counts leave the array untouched (a ping that changed nothing must not re-render every
@@ -1731,6 +1743,10 @@ export function applyUserEvent(
   // opens (another tab's session, a subagent) get their titles the same way.
   if (ev.type === "session_title") {
     store.getState().setTitle(ev.sessionId, ev.title);
+    return;
+  }
+  if (ev.type === "session_modes") {
+    store.getState().setModes(ev.sessionId, ev.modes);
     return;
   }
   // A Session's background work changed — a command promoted past its yield window, a
@@ -2205,6 +2221,7 @@ export function SessionsProvider({
       replace: state.replace,
       setStatus: state.setStatus,
       setTitle: state.setTitle,
+      setModes: state.setModes,
     };
   }, [
     state,

@@ -36,6 +36,8 @@ export interface UserPromptHookInput {
   prompt: string;
   /** Flow-specific scalar fields the host adds beside the fixed ones (goal mode: `budget`). */
   extras?: Record<string, string | number | boolean>;
+  /** The conversation modes in force (Session.modes). */
+  modes?: readonly string[];
   signal?: AbortSignal;
 }
 

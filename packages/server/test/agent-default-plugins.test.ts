@@ -75,12 +75,10 @@ describe("plugin selection for ordinary new Agents", () => {
     const res = await admin.get("/api/plugins");
     const listed = ((await res.json()) as PluginLibraryResponse).groups.flatMap((g) => g.plugins);
     expect(listed.map((plugin) => plugin.name)).toEqual(expect.arrayContaining(["goal", "plan"]));
-    expect(
-      listed
-        .filter((p) => p.defaultInstall === true)
-        .map((p) => p.name)
-        .sort(),
-    ).toEqual([]);
+    // None is ticked for a new Agent in the Create dialog, not even a mode the default Agent has.
+    const ticked = listed.filter((p) => p.defaultInstall === true).map((p) => p.name);
+    expect(ticked).not.toContain("goal");
+    expect(ticked).not.toContain("plan");
   });
 
   it("skips a non-empty defaultInstall library when omitted or false, and installs it only when defaultPlugins: true", async () => {

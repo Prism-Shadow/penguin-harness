@@ -30,6 +30,8 @@ export interface PreToolUseHookInput {
   toolCallId: string;
   /** The call's raw argument JSON, as the model wrote it. */
   argumentsJson: string;
+  /** The conversation modes in force (Session.modes). */
+  modes?: readonly string[];
   signal?: AbortSignal;
 }
 

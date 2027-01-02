@@ -83,6 +83,7 @@ export abstract class SessionIndex {
   abstract updateApprovalMode(sessionId: string, mode: ApprovalMode): void;
   abstract updateSandbox(sessionId: string, sandbox: SandboxSettings): void;
   abstract updateThinkingLevel(sessionId: string, level: ThinkingLevelName): void;
+  abstract updateModes(sessionId: string, modes: readonly string[]): void;
   abstract updateTitle(sessionId: string, title: string): void;
   abstract updateTitleIfNull(sessionId: string, title: string): void;
   abstract updateModel(sessionId: string, provider: string, modelId: string): void;
@@ -204,6 +205,8 @@ export interface QueuedFollowUp {
   interrupt?: true;
   /** The signed-in person who queued it: the driver of the run it becomes (RuntimeEntry.runDriver). */
   driver?: string;
+  /** The conversation modes that were on when it was sent, which its run goes by; absent = the Session's when it starts. */
+  modes?: readonly string[];
 }
 
 /** One undelivered steering entry: the display info broadcast on task_state, plus what a recall needs — the exact input list core queued (its unsteer handle) and the original content. */
@@ -263,6 +266,8 @@ export interface RuntimeSession {
    * omit it.
    */
   thinkingLevel?: ThinkingLevelName;
+  /** The conversation modes the next run's hooks are told (core `Session.modes`, plain state). Optional: test fakes may omit it. */
+  modes?: readonly string[];
   /** Whether compaction is possible and why; when not ok, compact() yields no messages (see core ContextEngine.compactability). */
   compactability(): CompactAvailability;
   /** Queues a mid-run steering input (core `Session.steer`); false when no Task is running. */
@@ -299,6 +304,7 @@ export interface RuntimeSession {
     name: string,
     prompt: string,
     extras?: Record<string, string | number | boolean>,
+    modes?: readonly string[],
   ): Promise<{ context?: string } | null>;
   /** A tool's permission level from the running context's toolset (core `Session.toolPermission`; strict-tier — rebuilt at rotation). */
   toolPermission(name: string): "r" | "rw" | undefined;

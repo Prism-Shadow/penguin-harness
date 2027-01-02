@@ -183,6 +183,12 @@ function readCard(table: PluginTable, warnings: string[]): LibraryContributions[
     if (typeof value === "boolean") card[key] = value;
     else warnings.push(`${at}.${key} must be true or false; ignored`);
   }
+  for (const key of COMPOSER_TEXTS) {
+    const value = text(entry[key], `${at}.${key}`, warnings);
+    if (value === undefined) continue;
+    if (card.composerMode === true) card[key] = value;
+    else warnings.push(`${at}.${key} needs composerMode; ignored`);
+  }
   if (entry.composerCommand !== undefined) {
     if (
       card.composerMode &&
@@ -195,10 +201,37 @@ function readCard(table: PluginTable, warnings: string[]): LibraryContributions[
         `${at}.composerCommand needs a composer mode and a lowercase command name; ignored`,
       );
   }
+  if (entry.composerExcludes !== undefined) {
+    const names = entry.composerExcludes;
+    if (
+      card.composerMode === true &&
+      Array.isArray(names) &&
+      names.every((name) => typeof name === "string" && PLUGIN_NAME_PATTERN.test(name))
+    )
+      card.composerExcludes = [...names];
+    else warnings.push(`${at}.composerExcludes needs a composer mode and plugin names; ignored`);
+  }
+  if (entry.composerStateFile !== undefined) {
+    const file = entry.composerStateFile;
+    if (card.composerMode === true && typeof file === "string" && /^[\w-]+\.json$/.test(file))
+      card.composerStateFile = file;
+    else
+      warnings.push(
+        `${at}.composerStateFile needs a composer mode and the bare name of a .json file; ignored`,
+      );
+  }
   const quickStart = readQuickStart(entry.quickStart, `${at}.quickStart`, warnings);
   if (quickStart !== undefined) card.quickStart = quickStart;
   return card;
 }
+
+/** The card's words for its conversation mode, each falling back to the card's own. */
+export const COMPOSER_TEXTS = [
+  "composerTitle",
+  "composerTitleZh",
+  "composerDescription",
+  "composerDescriptionZh",
+] as const;
 
 /** A card's quick start: a prompt is required; a part of the wrong type is dropped on its own. */
 function readQuickStart(value: unknown, at: string, warnings: string[]): QuickStart | undefined {

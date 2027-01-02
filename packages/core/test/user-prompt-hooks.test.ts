@@ -279,6 +279,7 @@ describe("Session user-prompt hooks", () => {
         sessionId: "session-1",
         tracePath: path.join(dir, "trace_001.jsonl"),
         scratchpadDir: path.join(dir, "scratchpad", "session-1"),
+        modes: [],
         prompt: "what time is it",
       },
     ]);

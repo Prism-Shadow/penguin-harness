@@ -568,6 +568,26 @@ describe("the library's reading, on a fixture library", () => {
     });
     expect(Object.keys(looper.hooks!.files).sort()).toEqual(["lib.mjs", "start.mjs", "stop.mjs"]);
   });
+
+  it("offers a conversation mode for a hook package with a command at any point, under the card's own name for it", async () => {
+    const card = {
+      composerMode: true,
+      composerTitle: "Watch mode",
+      composerTitleZh: "值守模式",
+      composerDescription: "Looks again before stopping",
+      composerExcludes: ["other"],
+      composerStateFile: "WATCH.json",
+    };
+    const stop = [{ command: "stop.mjs", timeout: 60 }];
+    await library({
+      watcher: {
+        content: { card, hooks: { version: "2026.10.04.1", stop } },
+        files: { "hooks/stop.mjs": "export {};\n" },
+      },
+    });
+
+    expect(libraryPlugin("watcher")).toMatchObject(card);
+  });
 });
 
 describe("packages the operator installed on the server", () => {

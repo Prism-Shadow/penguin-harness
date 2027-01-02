@@ -97,13 +97,7 @@ import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 import { ChatInput } from "../chat-input";
 import type { ComposerControl } from "../chat-input";
 import { goalPluginGate } from "../goal-plugin-gate";
-import {
-  offered,
-  promptHooksField,
-  saveSessionPromptModes,
-  usePromptModes,
-  type ComposerSwitches,
-} from "../prompt-modes";
+import { offered, promptHooksField, usePromptModes, type ComposerSwitches } from "../prompt-modes";
 import { discardUnstartedSession } from "../unstarted-session";
 import { APPROVAL_MODES } from "../approval-mode";
 
@@ -561,7 +555,7 @@ export function DraftView({
    */
   const selectedAgent = agents.find((a) => a.agentId === agentId) ?? null;
   const resolvedAgentId = selectedAgent?.agentId ?? null;
-  // The composer's switches the draft's Agent offers, and the ones on (prompt-modes.ts).
+  // The modes the draft's Agent has, and the ones on (prompt-modes.ts).
   const promptModes = usePromptModes(projectId, resolvedAgentId, workspaceMachine);
   const switches = useMemo<ComposerSwitches>(
     () => ({
@@ -888,6 +882,7 @@ export function DraftView({
         body.modelId = modelInfo.modelId;
         body.provider = modelInfo.provider;
         if (workspace.trim()) body.workspace = workspace.trim();
+        if (switches.on.length > 0) body.modes = switches.on;
         // Created ON the machine that owns the workspace: that server runs the agent in it.
         const created = await api.createSession(projectId, agentId, body, workspaceMachine);
         createdId = created.session.sessionId;
@@ -895,11 +890,9 @@ export function DraftView({
         await handOverSession(dockScope, createdId);
         const res = await api.postTask(createdId, {
           input,
-          ...(goal ? { goal } : promptHooksField(switches.on)),
+          ...(goal ? { goal } : promptHooksField(created.session, switches.on)),
         });
         await handOverSession(createdId, res.sessionId);
-        // The switches hold for the conversation, so the new Session keeps them on.
-        if (userId) saveSessionPromptModes(userId, res.sessionId, switches.on);
         // postTask answers with the CURRENT id: a Session with no Trace whose process
         // restarted in between self-heals into a new one. Everything recorded a moment ago
         // under the id we created is then about a Session that no longer answers to it, and

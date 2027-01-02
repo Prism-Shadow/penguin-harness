@@ -5,6 +5,7 @@
  *   the local attachment markers to its own copy, and outlives the source's deletion.
  * - A fork is a person's conversation (`user`), whatever kind its source was: a fork of a
  *   `penguin run` (`cli`) Session lists as `user` and its Trace head records `user`.
+ * - It keeps the source's conversation modes, as it keeps its approval mode.
  * - Forks of one source share a persistent number sequence, whatever reply they start from; a
  *   source with no title forks under a readable numbered fallback.
  * - A fork that fails after its row was committed removes the row and the cloned files.
@@ -132,6 +133,7 @@ describe("session fork", () => {
       modelId: "fork-model",
       workspace,
       approvalMode: "always-ask",
+      modes: ["plan"],
       title: "Attachment discussion",
       client: "web",
       hasTrace: true,
@@ -206,6 +208,7 @@ describe("session fork", () => {
       modelId: "fork-model",
       workspace,
       approvalMode: "always-ask",
+      modes: ["plan"],
       title: "Attachment discussion (1)",
       archived: false,
       hasTrace: true,

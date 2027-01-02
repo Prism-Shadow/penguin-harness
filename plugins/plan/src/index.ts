@@ -2,7 +2,7 @@ import { Component } from "@prismshadow/penguin-core/plugin";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
 
 /**
- * Plan mode: a switch in the composer's "+" menu (`composerMode`). While it is on, each message
+ * Plan mode: a mode of a conversation (`composerMode`). While it is on, each message
  * the user sends runs `hooks/discuss.mjs`, whose prompt follows the message and asks the Agent to
  * settle the approach with the user before carrying it out. Data only: the class has no body and
  * the package no entry point; `build` writes this literal into `ifaces.json`.

@@ -76,7 +76,7 @@ export function ContextRing({
     />
   );
   // The toolbar's icon square, the size of the controls beside it.
-  const square = `flex h-8 w-8 shrink-0 items-center justify-center ${ink}`;
+  const square = `flex h-8 w-8 shrink-0 @max-xs:w-7 items-center justify-center ${ink}`;
   if (onClick === undefined) {
     return (
       <span data-tooltip={label} aria-label={label} role="img" className={square}>

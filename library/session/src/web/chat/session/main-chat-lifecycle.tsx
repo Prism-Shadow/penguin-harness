@@ -30,7 +30,7 @@ import { RouteProbe } from "../route-probe";
 
 import { CHAT_DEFAULTS_CHANGED_EVENT, chatDefaultsChangedDetail } from "../chat-defaults-event";
 import { goalPluginGate } from "../goal-plugin-gate";
-import { usePromptModes, useSessionSwitches } from "../prompt-modes";
+import { usePromptModes, useSessionModes } from "../prompt-modes";
 import { useAgentSkills } from "../use-agent-skills";
 import { applyUsageFetch } from "../header-stats";
 
@@ -81,6 +81,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     setModelSwitchAsk,
     routeSessionId,
     draft,
+    replace,
     setFetchedSession,
     listed,
     probeKey,
@@ -124,10 +125,21 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         : null,
     [projectId, selectedAgentId, selectedAgentMachine],
   );
-  // The composer's switches the Session's Agent offers, and the ones on in this Session
-  // (prompt-modes.ts): every send but a goal carries them.
+  // A fresh Session row from the server, applied wherever the page reads the row from: the
+  // paged list, and the direct lookup's copy for a row the list does not hold (see
+  // resolveRoutedSession).
+  const applySessionRow = useCallback(
+    (session: SessionInfo) => {
+      replace(session);
+      setFetchedSession((cur) =>
+        cur !== null && cur.sessionId === session.sessionId ? session : cur,
+      );
+    },
+    [replace],
+  );
+  // The modes the Session's Agent has, and the ones on in this Session (prompt-modes.ts).
   const promptModes = usePromptModes(projectId, selectedAgentId, selectedAgentMachine);
-  const switches = useSessionSwitches(user?.userId ?? null, selectedSessionId, promptModes);
+  const switches = useSessionModes(selected, promptModes, applySessionRow);
   // The thinking level pinned on THIS Session, read straight off the Session row
   // (SessionInfo.thinkingLevel, written by the picker through PATCH — see
   // applyTurnThinkingLevel): "" = never pinned, and the picker then displays the Agent
@@ -857,6 +869,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     selectedSessionId,
     selectedAgentId,
     goalPlugin,
+    applySessionRow,
     switches,
     turnThinkingLevel,
     selectedAgentKnown,

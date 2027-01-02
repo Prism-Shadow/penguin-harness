@@ -9,7 +9,9 @@
  *         stop hook (`trace_path` absent for a Trace-less Session); a pre_tool_use hook
  *         additionally gets `tool_name`, `tool_call_id` and `arguments` (the raw argument
  *         JSON string); a user_prompt hook additionally gets `scratchpad_dir` and `prompt`,
- *         plus the host's flow extras when the host started it by name.
+ *         plus the host's flow extras when the host started it by name. Every hook gets
+ *         `modes`, the conversation modes in force (Session.modes), its own among them or not:
+ *         a mode's hooks run while it is off too, and decide for themselves.
  * stdout: empty = no opinion; otherwise the point's result as JSON — a StopHookResult
  *         (`decision` continue/stop, `input`, `reason`, `output`, `subagent`), a
  *         PreToolUseHookResult (`decision` allow/deny, `reason`, `output`) or a
@@ -294,6 +296,7 @@ export function scriptUserPromptHook(
             trace_path: input.tracePath,
             scratchpad_dir: input.scratchpadDir,
             prompt: input.prompt,
+            modes: input.modes ?? [],
             ...input.extras,
           },
           input.signal,
@@ -323,6 +326,7 @@ export function scriptPreToolUseHook(
             tool_name: input.toolName,
             tool_call_id: input.toolCallId,
             arguments: input.argumentsJson,
+            modes: input.modes ?? [],
           },
           input.signal,
         ),
@@ -344,7 +348,12 @@ export function scriptStopHook(
     async run(input: StopHookInput): Promise<StopHookResult | undefined> {
       return parseStopHookResult(
         await run(
-          { hook: "stop", session_id: input.sessionId, trace_path: input.tracePath },
+          {
+            hook: "stop",
+            session_id: input.sessionId,
+            trace_path: input.tracePath,
+            modes: input.modes ?? [],
+          },
           input.signal,
         ),
       );

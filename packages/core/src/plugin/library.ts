@@ -74,13 +74,31 @@ export interface PluginCard {
    */
   defaultInstall?: boolean;
   /**
-   * Offer the hook package as a switch in the chat composer's "+" menu, titled by this card: while
-   * it is on, every message the user sends runs the package's `trigger: "host"` `user_prompt`
-   * command and its `context` follows the message. Needs such a command; ignored without one.
+   * Offer the plugin as a mode of a conversation: a switch in the menu beside the composer's "+",
+   * kept with the Session. Needs a hook package; ignored without one. While the mode is on, a
+   * `trigger: "host"` `user_prompt` command runs with every message a person sends and its
+   * `context` follows the message; all of the package's commands read which modes are on in the
+   * `modes` of their input, and run whether theirs is on or not.
    */
   composerMode?: boolean;
+  /** The mode's name and one-line description in that menu, where they differ from the card's title and short description. */
+  composerTitle?: string;
+  composerTitleZh?: string;
+  composerDescription?: string;
+  composerDescriptionZh?: string;
   /** Optional slash name for this composer mode, without the leading slash. */
   composerCommand?: string;
+  /**
+   * The composer modes, by plugin name, this one does not go with. One side's word is enough:
+   * turning either on turns the other off. A name the library does not have means nothing.
+   */
+  composerExcludes?: string[];
+  /**
+   * For a mode whose work goes on after the reply: the name of a JSON file in the Session's
+   * scratchpad whose `status` is `running` for as long as it does. While it is, a mode that does
+   * not go with this one is refused instead of turning this one off.
+   */
+  composerStateFile?: string;
   quickStart?: QuickStart;
   /** Optional name of one workbench shipped by this package to open after installing on an Agent. */
   onboarding?: string;

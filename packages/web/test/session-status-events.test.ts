@@ -10,6 +10,7 @@
  *   the status.
  * - session_approvals sets the named row's pending-approval count, zero included.
  * - session_title renames the named row in place.
+ * - session_modes sets the named row's conversation modes.
  * - An event for a Session no loaded page holds changes nothing (a status from another Project;
  *   one of this Project's is fetched — sessions-store.test.ts), and one that matches the row
  *   already is a no-op (the same array, so nothing re-renders).
@@ -206,6 +207,19 @@ describe("session_title on the user channel", () => {
     applyUserEvent(store, [], titleEvent("b", "Login page bug"), neverReload);
     expect(rowOf(store, "b").title).toBe("Login page bug");
     expect(rowOf(store, "a").title).toBeUndefined();
+  });
+});
+
+describe("session_modes on the user channel", () => {
+  it("sets the named row's conversation modes, changed on whichever device", () => {
+    const store = storeWith(session("a"), session("b", { modes: ["plan"] }));
+    const event: ServerEvent = { type: "session_modes", sessionId: "b", modes: ["plan", "review"] };
+    applyUserEvent(store, [], event, neverReload);
+    expect(rowOf(store, "b").modes).toEqual(["plan", "review"]);
+    expect(rowOf(store, "a").modes).toBeUndefined();
+    const { sessions } = store.getState();
+    applyUserEvent(store, [], { ...event }, neverReload);
+    expect(store.getState().sessions).toBe(sessions);
   });
 });
 

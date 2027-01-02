@@ -1,9 +1,9 @@
 /**
  * 按钮: the Button in its five variants and five sizes, the icon button, disabled and loading, the
  * link in a sentence and on its own, the flat glyph action inline after a name (a link and a
- * button), the inline icon button at the end of a stats line, the composer's dictation button in
- * its three states and the microphone meter beside it, the keyboard hint, and the floating ball on
- * a stage of its own, where it drags, docks to either edge and tucks away.
+ * button), the inline icon button at the end of a stats line, the composer's mode menu, its
+ * dictation button in its three states and the microphone meter beside it, the keyboard hint, and
+ * the floating ball on a stage of its own, where it drags, docks to either edge and tucks away.
  */
 import { useEffect, useState, type MouseEvent } from "react";
 import {
@@ -19,6 +19,7 @@ import {
   Link,
   METER_BARS,
   MicrophoneMeter,
+  ModeMenu,
   PlusIcon,
   RecordButton,
   Spinner,
@@ -152,6 +153,9 @@ export function ButtonsBoard() {
           </div>
         </div>
       </BoardGroup>
+      <BoardGroup title={t.toggle} aside={t.toggleHint}>
+        <ModeMenuStage />
+      </BoardGroup>
       <BoardGroup title={t.record} aside={t.recordHint}>
         <RecordButtonStage />
       </BoardGroup>
@@ -207,6 +211,55 @@ function FloatingBallStage() {
           presses,
         )}
       </span>
+    </div>
+  );
+}
+
+/** The composer's mode menu: nothing on, two on with one to add, and one held with its note. */
+function ModeMenuStage() {
+  const { S } = useGallery();
+  const t = S.library.buttons;
+  const glyphs = [ICONS.sparkle, ICONS.gitBranch, ICONS.search];
+  const items = t.modes.map((mode, i) => ({
+    ...mode,
+    glyph: <GlyphIcon d={glyphs[i]!} size={ICON_SIZE.iconButton} />,
+  }));
+  const [on, setOn] = useState<string[]>(items.slice(0, 2).map((mode) => mode.name));
+  const [added, setAdded] = useState(false);
+  const flip = (name: string) =>
+    setOn((names) => (names.includes(name) ? names.filter((n) => n !== name) : [...names, name]));
+  const words = { add: t.modeAdd, adding: t.modeAdding };
+  const has = added ? items : items.slice(0, 2);
+  return (
+    <div className="flex items-center gap-4">
+      <ModeMenu
+        label={t.modesLabel}
+        modes={items.map((mode) => ({ ...mode, on: false }))}
+        onToggle={() => {}}
+        words={words}
+        direction="down"
+      />
+      <ModeMenu
+        label={t.modesLabel}
+        modes={has.map((mode) => ({ ...mode, on: on.includes(mode.name) }))}
+        onToggle={flip}
+        offers={items.slice(has.length).map((mode) => ({ ...mode, adding: false }))}
+        onAdd={(name) => {
+          setAdded(true);
+          setOn((names) => [...names, name]);
+        }}
+        words={words}
+        direction="down"
+      />
+      <ModeMenu
+        label={t.modesLabel}
+        modes={items.map((mode) => ({ ...mode, on: false }))}
+        onToggle={() => {}}
+        words={words}
+        held
+        note={t.modesHeld}
+        direction="down"
+      />
     </div>
   );
 }
