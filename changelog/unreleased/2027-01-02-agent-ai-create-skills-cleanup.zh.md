@@ -3,6 +3,7 @@
 - **Date:** 2027-01-02
 - **Type:** refactor
 - **Scope:** `ui`, `agent`, `session`, `workbench`, `plugin`, `model`, `organization`, `setting`, `web`
+- **PR:** [#2648](https://github.com/Prism-Shadow/penguin-harness/pull/2648)
 
 [English](2027-01-02-agent-ai-create-skills-cleanup.md)
 
