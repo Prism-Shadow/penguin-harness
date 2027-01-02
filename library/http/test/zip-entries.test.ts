@@ -3,6 +3,7 @@
  * in standard and ZIP64 archives, verifies local-header references, central CRC/length, and
  * backslash path rejections, and fails closed on corrupt or ambiguous central directories.
  */
+import crypto from "node:crypto";
 import zlib from "node:zlib";
 import AdmZip from "adm-zip";
 import { zipSync } from "fflate";
@@ -118,15 +119,13 @@ describe("unzipBounded integrity guards", () => {
   });
 
   it("accepts a 5 MiB DEFLATE file even when compressedSize slightly exceeds 5 MiB", () => {
-    const payload = Buffer.alloc(MAX_FILE_BYTES);
-    // Deterministic high-entropy bytes so DEFLATE adds framing overhead (> MAX_FILE_BYTES).
-    for (let i = 0; i < payload.length; i++) {
-      payload[i] = ((i * 1103515245 + 12345) >>> 16) & 0xff;
-    }
+    const payload = crypto.randomBytes(MAX_FILE_BYTES);
     const zip = new AdmZip();
     const entry = zip.addFile("blob.bin", payload);
     entry.header.method = 8; // DEFLATE
     const buf = zip.toBuffer();
+    const parsed = new AdmZip(buf).getEntry("blob.bin")!;
+    expect(parsed.header.compressedSize).toBeGreaterThan(MAX_FILE_BYTES);
     const out = unzipBounded(new Uint8Array(buf));
     expect(out["blob.bin"]?.byteLength).toBe(MAX_FILE_BYTES);
   });

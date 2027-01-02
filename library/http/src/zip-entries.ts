@@ -56,6 +56,18 @@ export function specialEntries(zip: Uint8Array, opts: SpecialEntriesOptions = {}
     ) {
       throw badRequest("The zip archive contains an invalid local file header reference.");
     }
+    const localNameLen = buf.readUInt16LE(offset + 26);
+    const localExtraLen = buf.readUInt16LE(offset + 28);
+    if (
+      offset +
+        LOCAL_FILE_HEADER_BYTES +
+        localNameLen +
+        localExtraLen +
+        entry.header.compressedSize >
+      buf.length
+    ) {
+      throw badRequest("The zip archive contains a truncated local file entry.");
+    }
     const host = entry.header.made >>> 8;
     const type = (entry.header.attr >>> 16) & 0o170000;
     if (host === 3 && type !== 0 && type !== 0o100000 && type !== 0o040000) {

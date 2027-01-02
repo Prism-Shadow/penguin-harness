@@ -55,18 +55,27 @@ export const isAgentImport = (method: string, apiPath: string): boolean =>
 /** A zip's magic bytes (a `.tar.gz` starts with gzip's 1f 8b instead). */
 export const isZip = (bytes: Uint8Array): boolean => bytes[0] === 0x50 && bytes[1] === 0x4b;
 
+const STOP_SCAN = Symbol("stop_scan");
+
 /** The top-level folder of a zip's first entry: the id the package names. Nothing is inflated. */
 export function zipTopDirectory(bytes: Uint8Array): string | undefined {
   let top: string | undefined;
+  let seen = 0;
   try {
     unzipSync(bytes, {
       filter: ({ name }) => {
-        if (top === undefined && name.indexOf("/") > 0) top = name.slice(0, name.indexOf("/"));
+        seen += 1;
+        if (seen > MAX_ENTRIES) throw STOP_SCAN;
+        const slash = name.indexOf("/");
+        if (slash > 0) {
+          top = name.slice(0, slash);
+          throw STOP_SCAN;
+        }
         return false;
       },
     });
   } catch {
-    // Not a zip after all: the unpack says so.
+    // Stopped once the first folder (or MAX_ENTRIES) was reached, or not a zip: unpack says so.
   }
   return top;
 }
