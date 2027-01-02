@@ -11,7 +11,7 @@ import {
   registerBeforeRemoveRoot,
   removeTempRoot as removeSharedTempRoot,
   removeTempRoots,
-} from "@prismshadow/penguin-testing";
+} from "@prismshadow/penguin-testing/edges";
 import type { Hono } from "hono";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { usePreinstallExclusions } from "@prismshadow/penguin-core";

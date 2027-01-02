@@ -6,7 +6,10 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Hono } from "hono";
 import { wire } from "@prismshadow/penguin-core/kernel";
-import { makeTempRoot as makeTestingTempRoot, removeTempRoot } from "@prismshadow/penguin-testing";
+import {
+  makeTempRoot as makeTestingTempRoot,
+  removeTempRoot,
+} from "@prismshadow/penguin-testing/edges";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { UsersRepo } from "@prismshadow/penguin-library-principal";
 import type { UserInfo } from "@prismshadow/penguin-library-principal";

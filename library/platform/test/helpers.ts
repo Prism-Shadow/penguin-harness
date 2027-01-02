@@ -5,9 +5,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { AmspRecord } from "@prismshadow/penguin-core";
-import { makeTempRoot as createTempRoot } from "@prismshadow/penguin-testing";
+import { makeTempRoot as createTempRoot } from "@prismshadow/penguin-testing/edges";
 
-export { removeTempRoot, waitFor } from "@prismshadow/penguin-testing";
+export { removeTempRoot, waitFor } from "@prismshadow/penguin-testing/edges";
 
 /** A fresh empty directory under the OS temp root, for a test's own root. */
 export async function makeTempRoot(): Promise<string> {

@@ -13,7 +13,7 @@ import {
   makeTempRoot as makeSharedTempRoot,
   removeTempRoot,
   removeTempRoots,
-} from "@prismshadow/penguin-testing";
+} from "@prismshadow/penguin-testing/edges";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { UserRow } from "@prismshadow/penguin-library-principal";

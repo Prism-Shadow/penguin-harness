@@ -68,4 +68,4 @@ export function windowRecords(events: readonly StreamEvent[]): unknown[] {
     .map((l) => JSON.parse(l) as unknown);
 }
 
-export { waitFor } from "@prismshadow/penguin-testing";
+export { waitFor } from "@prismshadow/penguin-testing/edges";

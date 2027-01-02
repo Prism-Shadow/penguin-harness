@@ -7,7 +7,7 @@
  * Delegates to `@prismshadow/penguin-testing`'s `setupLibraryHost`, which updates both the
  * Vite module graph copy of `penguin-core` and any injected snapshot copy under `.pnpm`.
  */
-import { setupLibraryHost } from "@prismshadow/penguin-testing";
+import { setupLibraryHost } from "@prismshadow/penguin-testing/edges";
 import { serverPackageDir } from "../../src/plugin/library-host.js";
 
 const host = serverPackageDir();

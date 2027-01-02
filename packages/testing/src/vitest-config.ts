@@ -137,11 +137,17 @@ export interface LibraryVitestOptions {
    * Set to `false` only for pure-Node libraries without a web half (`db`, `http`, `platform`).
    */
   excludeWeb?: boolean;
+  /**
+   * Isolate module registries between files. Defaults to `false` (with `restoreMocks: true`)
+   * so pure suites reuse one worker module graph; set `true` only when a file calls `vi.mock`.
+   */
+  isolate?: boolean;
 }
 
 /**
  * Shared Vitest config for `library/*` Node suites:
  * - Uniform Windows CI deadlines and single test retry; POSIX keeps fast 5s/10s defaults.
+ * - Shares one worker module registry (`isolate: false`, `restoreMocks: true`) unless opted out.
  * - Excludes `src/web/**` by default so web tests run under `packages/web/vitest.config.ts`.
  */
 export function libraryVitestConfig(opts: LibraryVitestOptions = {}) {
@@ -149,6 +155,8 @@ export function libraryVitestConfig(opts: LibraryVitestOptions = {}) {
     ...(opts.aliases && opts.aliases.length > 0 ? { resolve: { alias: opts.aliases } } : {}),
     test: {
       environment: "node",
+      isolate: opts.isolate ?? false,
+      restoreMocks: true,
       testTimeout: process.platform === "win32" ? 60_000 : 5_000,
       hookTimeout: process.platform === "win32" ? 30_000 : 10_000,
       retry: process.platform === "win32" ? 1 : 0,

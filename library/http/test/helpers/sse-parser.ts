@@ -3,4 +3,4 @@
  * to events (src/socket-sse-text.ts writes them). Re-exports the shared parser from
  * `@prismshadow/penguin-testing`.
  */
-export { SseParser } from "@prismshadow/penguin-testing";
+export { SseParser } from "@prismshadow/penguin-testing/edges";

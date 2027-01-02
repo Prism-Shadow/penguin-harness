@@ -10,7 +10,7 @@
 import {
   makeTempRoot as makeSharedTempRoot,
   removeTempRoot as removeSharedTempRoot,
-} from "@prismshadow/penguin-testing";
+} from "@prismshadow/penguin-testing/edges";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { UserRow } from "@prismshadow/penguin-library-principal";

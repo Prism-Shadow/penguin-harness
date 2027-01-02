@@ -9,6 +9,9 @@
       "@prismshadow/penguin-hmr": ["${configDir}/../../packages/hmr/src/index.ts"],
       "@prismshadow/penguin-hmr/*": ["${configDir}/../../packages/hmr/src/*"],
       "@prismshadow/penguin-testing": ["${configDir}/../../packages/testing/src/index.ts"],
+      "@prismshadow/penguin-testing/edges": [
+        "${configDir}/../../packages/testing/src/edges/index.ts"
+      ],
       "@prismshadow/penguin-testing/*": ["${configDir}/../../packages/testing/src/*"],
       "@prismshadow/penguin-library-agent": ["${configDir}/../../library/agent/src/index.ts"],
       "@prismshadow/penguin-library-agent/*": ["${configDir}/../../library/agent/src/*"],

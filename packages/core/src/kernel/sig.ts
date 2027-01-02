@@ -106,6 +106,12 @@ export interface Mismatch {
   why: string;
 }
 
+// Memoize top-level (seen.size === 0) structural checks over immutable interface table objects.
+const satisfiesCache = new WeakMap<
+  TableLike,
+  WeakMap<IfaceDecl, WeakMap<IfaceDecl, readonly Mismatch[]>>
+>();
+
 /** offered satisfies required ⇔ every required method exists on offered with an assignable signature. */
 export function satisfies(
   offered: IfaceDecl,
@@ -113,6 +119,11 @@ export function satisfies(
   table: TableLike = {},
   seen: Set<string> = new Set(),
 ): Mismatch[] {
+  const canCache = seen.size === 0;
+  if (canCache) {
+    const cached = satisfiesCache.get(table)?.get(offered)?.get(required);
+    if (cached !== undefined) return [...cached];
+  }
   const out: Mismatch[] = [];
   for (const [method, want] of Object.entries(required.methods)) {
     const have = offered.methods[method];
@@ -142,6 +153,20 @@ export function satisfies(
         why: `field is ${show(have)}, caller expects ${show(want)}`,
       });
     }
+  }
+  if (canCache) {
+    let byOffered = satisfiesCache.get(table);
+    if (byOffered === undefined) {
+      byOffered = new WeakMap();
+      satisfiesCache.set(table, byOffered);
+    }
+    let byRequired = byOffered.get(offered);
+    if (byRequired === undefined) {
+      byRequired = new WeakMap();
+      byOffered.set(offered, byRequired);
+    }
+    byRequired.set(required, out);
+    return [...out];
   }
   return out;
 }

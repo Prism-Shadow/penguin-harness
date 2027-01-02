@@ -10,4 +10,4 @@ export {
   type FetchCall,
   type FetchFake,
   type FetchScript,
-} from "@prismshadow/penguin-testing";
+} from "@prismshadow/penguin-testing/edges";

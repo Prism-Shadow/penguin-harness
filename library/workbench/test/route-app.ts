@@ -14,7 +14,7 @@
  */
 import { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
-import { makeTempRoot, removeTempRoot } from "@prismshadow/penguin-testing";
+import { makeTempRoot, removeTempRoot } from "@prismshadow/penguin-testing/edges";
 import type { AppEnv } from "@prismshadow/penguin-library-http";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { Channels, Config, Paths } from "@prismshadow/penguin-library-http/host-ports";

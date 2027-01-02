@@ -17,7 +17,7 @@ import { TraceIndexService } from "../src/trace-index.js";
 import { TraceService } from "../src/trace-service.js";
 import type { TraceSessionIndex } from "../src/trace-service.js";
 
-export { makeTempRoot, removeTempRoot, removeTempRoots } from "@prismshadow/penguin-testing";
+export { makeTempRoot, removeTempRoot, removeTempRoots } from "@prismshadow/penguin-testing/edges";
 
 /**
  * The suite's stand-in for the server's SessionSources registry: a Map-backed SessionOrigins

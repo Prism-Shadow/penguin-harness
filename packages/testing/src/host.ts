@@ -3,15 +3,13 @@
  *
  * Layer 1 (once per worker): boots `TestHostModule` together with every registered `*TestModule`
  * class (`@Module()` + `@Bind("<env>")`) to collect `TestEnricher` blueprints for an env name,
- * then sorts them in a deterministic topological order derived from `ifaces.json` module edges
- * and workspace `package.json` dependencies condensed via Tarjan's SCC algorithm.
+ * then sorts them in a deterministic topological order derived purely from declared
+ * `TestEnricher.deps` edges (zero filesystem scanning on worker startup).
  *
  * Layer 2 (once per test, or per file): `withEnv()` wraps Vitest's `test.extend` to hand each
  * test a lazy temp root and automatic teardown while merging minimal system-edge replacements
- * in topological order (host-supplied overrides win last).
+ * in topological order (last-wins; host-supplied overrides win last).
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
 import { test } from "vitest";
 import {
   bootModules,
@@ -85,7 +83,7 @@ export interface LiftChain<Opts = Record<string, unknown>> {
 
 /** Options for {@link composeLiftChain}. */
 export interface ComposeLiftChainOptions {
-  /** Repository root used to read `ifaces.json` and workspace `package.json` graphs. */
+  /** Kept optional for source compatibility; sorting uses declared `TestEnricher.deps`. */
   readonly repoRoot?: string;
 }
 
@@ -152,8 +150,8 @@ export function testModuleDefOf(cls: ModuleClass, includeChildren = true): Modul
 }
 
 /**
- * Flatten a `@Module()` test-module class and all its transitive `children` and `TestEnricher.deps`
- * into a deduplicated list of `*TestModule` classes.
+ * Flatten a `@Module()` test-module class and all its transitive `children` and per-env
+ * `TestEnricher.deps` into a deduplicated list of `*TestModule` classes.
  */
 function collectTestModuleClasses(roots: readonly ModuleClass[], env: string): ModuleClass[] {
   const seen = new Set<ModuleClass>();
@@ -200,115 +198,28 @@ export function testHostDefOf(roots: readonly ModuleClass[], env = "default"): M
   };
 }
 
-interface WorkspaceGraph {
+export interface DependencyGraph {
   /** domain (e.g. "library/auth") -> direct dependency domains. */
   deps: Map<string, Set<string>>;
 }
 
-function readWorkspaceGraph(repoRoot: string): WorkspaceGraph {
-  const deps = new Map<string, Set<string>>();
-  const nameToDomain = new Map<string, string>();
-  const manifests: Array<{ domain: string; pkg: Record<string, unknown> }> = [];
-
-  for (const group of ["library", "packages"]) {
-    const groupDir = join(repoRoot, group);
-    if (!existsSync(groupDir)) continue;
-    for (const ent of readdirSync(groupDir, { withFileTypes: true })) {
-      if (!ent.isDirectory()) continue;
-      const pkgPath = join(groupDir, ent.name, "package.json");
-      if (!existsSync(pkgPath)) continue;
-      try {
-        const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as Record<string, unknown>;
-        const domain = `${group}/${ent.name}`;
-        if (typeof pkg.name === "string") nameToDomain.set(pkg.name, domain);
-        manifests.push({ domain, pkg });
-        deps.set(domain, new Set());
-      } catch {
-        // Ignore unreadable manifests.
-      }
-    }
-  }
-
-  for (const { domain, pkg } of manifests) {
-    const target = deps.get(domain)!;
-    const allDeps = {
-      ...(pkg.dependencies as Record<string, string> | undefined),
-      ...(pkg.peerDependencies as Record<string, string> | undefined),
-    };
-    for (const depName of Object.keys(allDeps)) {
-      const depDomain = nameToDomain.get(depName);
-      if (depDomain !== undefined && depDomain !== domain) target.add(depDomain);
-    }
-  }
-
-  // Enrich with ifaces.json module requires -> provides / contributes edges when available.
-  const serverIfacesPath = join(repoRoot, "packages/server/src/ifaces.json");
-  if (existsSync(serverIfacesPath)) {
-    try {
-      const table = JSON.parse(readFileSync(serverIfacesPath, "utf8")) as {
-        modules?: Record<
-          string,
-          {
-            requires?: Record<string, { iface?: string; from?: string }>;
-            provides?: Record<string, string>;
-            contributes?: Record<string, unknown>;
-          }
-        >;
-      };
-      const libModuleOwner = new Map<string, string>();
-      const libDir = join(repoRoot, "library");
-      if (existsSync(libDir)) {
-        for (const ent of readdirSync(libDir, { withFileTypes: true })) {
-          if (!ent.isDirectory()) continue;
-          const ifacesPath = join(libDir, ent.name, "ifaces.json");
-          if (!existsSync(ifacesPath)) continue;
-          const libTable = JSON.parse(readFileSync(ifacesPath, "utf8")) as {
-            modules?: Record<string, unknown>;
-          };
-          for (const modName of Object.keys(libTable.modules ?? {})) {
-            libModuleOwner.set(modName, `library/${ent.name}`);
-          }
-        }
-      }
-      for (const [modName, mod] of Object.entries(table.modules ?? {})) {
-        const owner = libModuleOwner.get(modName);
-        if (owner === undefined) continue;
-        const ownerDeps = deps.get(owner);
-        if (ownerDeps === undefined) continue;
-        for (const req of Object.values(mod.requires ?? {})) {
-          const fromOwner = req.from !== undefined ? libModuleOwner.get(req.from) : undefined;
-          if (fromOwner !== undefined && fromOwner !== owner) ownerDeps.add(fromOwner);
-        }
-        for (const slotKey of Object.keys(mod.contributes ?? {})) {
-          const targetMod = slotKey.split(".")[0];
-          const targetOwner = targetMod !== undefined ? libModuleOwner.get(targetMod) : undefined;
-          if (targetOwner !== undefined && targetOwner !== owner) ownerDeps.add(targetOwner);
-        }
-      }
-    } catch {
-      // Malformed or stale ifaces.json falls back to package.json edges.
-    }
-  }
-
-  return { deps };
-}
-
 /**
  * Compute a deterministic bottom-up topological rank for every domain using Tarjan's SCC
- * algorithm over dependencies, breaking ties lexically (and keeping `packages/*` hosts last).
+ * condensation over declared dependencies, breaking ties lexically and keeping `packages/*`
+ * hosts last.
  */
 export function sortDomainsTopologically(
   domains: readonly string[],
-  graph: WorkspaceGraph,
+  graph: DependencyGraph,
 ): string[] {
   const unique = [...new Set(domains)].sort();
   const domainSet = new Set(unique);
-
-  const adj = new Map<string, string[]>();
-  for (const d of unique) {
-    const raw = [...(graph.deps.get(d) ?? [])].filter((x) => domainSet.has(x) && x !== d).sort();
-    adj.set(d, raw);
-  }
+  const adj = new Map(
+    unique.map((d) => [
+      d,
+      [...(graph.deps.get(d) ?? [])].filter((x) => domainSet.has(x) && x !== d).sort(),
+    ]),
+  );
 
   let nextIdx = 0;
   const indices = new Map<string, number>();
@@ -323,7 +234,6 @@ export function sortDomainsTopologically(
     nextIdx += 1;
     stack.push(v);
     onStack.add(v);
-
     for (const w of adj.get(v) ?? []) {
       if (!indices.has(w)) {
         strongConnect(w);
@@ -332,7 +242,6 @@ export function sortDomainsTopologically(
         lowlink.set(v, Math.min(lowlink.get(v)!, indices.get(w)!));
       }
     }
-
     if (lowlink.get(v) === indices.get(v)) {
       const scc: string[] = [];
       while (true) {
@@ -350,12 +259,8 @@ export function sortDomainsTopologically(
     if (!indices.has(d)) strongConnect(d);
   }
 
-  // Condense into DAG and emit in deterministic Kahn order (libraries before host packages).
   const sccOf = new Map<string, number>();
-  sccs.forEach((scc, i) => {
-    for (const d of scc) sccOf.set(d, i);
-  });
-
+  sccs.forEach((scc, i) => scc.forEach((d) => sccOf.set(d, i)));
   const sccDeps = sccs.map(() => new Set<number>());
   const sccDependents = sccs.map(() => new Set<number>());
   for (const d of unique) {
@@ -372,45 +277,39 @@ export function sortDomainsTopologically(
   const cmpScc = (a: number, b: number): number => {
     const aHost = sccs[a]![0]!.startsWith("packages/") ? 1 : 0;
     const bHost = sccs[b]![0]!.startsWith("packages/") ? 1 : 0;
-    if (aHost !== bHost) return aHost - bHost;
-    return sccs[a]![0]!.localeCompare(sccs[b]![0]!);
+    return aHost !== bHost ? aHost - bHost : sccs[a]![0]!.localeCompare(sccs[b]![0]!);
   };
 
-  const remaining = new Map<number, number>();
-  const ready: number[] = [];
-  for (let i = 0; i < sccs.length; i += 1) {
-    remaining.set(i, sccDeps[i]!.size);
-    if (sccDeps[i]!.size === 0) ready.push(i);
-  }
-  ready.sort(cmpScc);
-
+  const remaining = sccs.map((_s, i) => sccDeps[i]!.size);
+  const ready = sccs
+    .map((_s, i) => i)
+    .filter((i) => remaining[i] === 0)
+    .sort(cmpScc);
   const ordered: string[] = [];
   while (ready.length > 0) {
     const id = ready.shift()!;
     ordered.push(...sccs[id]!);
     for (const next of sccDependents[id]!) {
-      const r = remaining.get(next)! - 1;
-      remaining.set(next, r);
-      if (r === 0) {
+      remaining[next]! -= 1;
+      if (remaining[next] === 0) {
         ready.push(next);
         ready.sort(cmpScc);
       }
     }
   }
-
   return ordered;
 }
 
 /**
  * Layer 1 boot: instantiate `TestHostModule` over `testModules`, collect all `TestEnricher`
- * bindings matching `env`, and return them sorted in deterministic topological order.
+ * bindings matching `env`, and return them sorted in deterministic topological order derived
+ * purely from declared `TestEnricher.deps`.
  */
 export async function composeLiftChain<Opts = Record<string, unknown>>(
   testModules: readonly ModuleClass[],
   env = "default",
-  options: ComposeLiftChainOptions = {},
+  _options: ComposeLiftChainOptions = {},
 ): Promise<LiftChain<Opts>> {
-  const repoRoot = resolve(options.repoRoot ?? process.cwd());
   const rootDef = testHostDefOf(testModules, env);
   const tree = await bootModules(rootDef, {
     ifaces: TEST_HOST_IFACES,
@@ -425,8 +324,7 @@ export async function composeLiftChain<Opts = Record<string, unknown>>(
     .filter((entry) => entry.data.env === env && entry.code !== undefined)
     .map((entry) => entry.code as TestEnricher<Opts>);
 
-  const graph = readWorkspaceGraph(repoRoot);
-  // Fold explicit TestEnricher.deps edges into the graph as well.
+  const deps = new Map<string, Set<string>>();
   const allTestModules = collectTestModuleClasses(testModules, env);
   const moduleDomains = new Map<string, Set<string>>();
   for (const mod of allTestModules) {
@@ -447,20 +345,22 @@ export async function composeLiftChain<Opts = Record<string, unknown>>(
     }
   }
   for (const enricher of matched) {
-    if (!graph.deps.has(enricher.domain)) graph.deps.set(enricher.domain, new Set());
+    let set = deps.get(enricher.domain);
+    if (set === undefined) {
+      set = new Set();
+      deps.set(enricher.domain, set);
+    }
     for (const depCls of enricher.deps ?? []) {
       const depMeta = moduleMetaOf(depCls);
       for (const depDomain of moduleDomains.get(depMeta.name) ?? []) {
-        if (depDomain !== enricher.domain) {
-          graph.deps.get(enricher.domain)!.add(depDomain);
-        }
+        if (depDomain !== enricher.domain) set.add(depDomain);
       }
     }
   }
 
   const order = sortDomainsTopologically(
     matched.map((e) => e.domain),
-    graph,
+    { deps },
   );
   const rank = new Map(order.map((domain, i) => [domain, i]));
   const enrichers = [...matched].sort(
@@ -472,12 +372,7 @@ export async function composeLiftChain<Opts = Record<string, unknown>>(
     for (const cls of enricher.modules ?? []) moduleSet.add(cls);
   }
 
-  return {
-    env,
-    tree,
-    enrichers,
-    modules: [...moduleSet],
-  };
+  return { env, tree, enrichers, modules: [...moduleSet] };
 }
 
 /**

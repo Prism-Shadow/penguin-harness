@@ -676,6 +676,7 @@ let compilerMissingLogged = false;
  * start and reload, and each comparison is a program of its own.
  */
 const fittingInterfaces = new Set<string>();
+const loggedUncompared = new Set<string>();
 async function interfaceMisfits(
   specifier: string,
   own: IfaceTable,
@@ -705,9 +706,13 @@ async function interfaceMisfits(
     fittingInterfaces,
   );
   if (fit.uncompared.length > 0) {
-    console.log(
-      `[plugins] ${specifier}: ${fit.uncompared.length} interface(s) not compared — its table carries no copy of them`,
-    );
+    const logKey = `${specifier}\0${fit.uncompared.length}`;
+    if (!loggedUncompared.has(logKey)) {
+      loggedUncompared.add(logKey);
+      console.log(
+        `[plugins] ${specifier}: ${fit.uncompared.length} interface(s) not compared — its table carries no copy of them`,
+      );
+    }
   }
   return fit.problems;
 }

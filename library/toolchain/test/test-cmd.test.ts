@@ -65,16 +65,18 @@ describe("pek test planner", () => {
     expect(() => planTestRun([], path.join(root, "library/trace"))).toThrow(UsageError);
   });
 
-  it("plans server host run and skips gen:ifaces when --shard is passed and table exists", () => {
+  it("plans server host run directly via node and skips gen:ifaces when --shard is passed and table exists", () => {
     const root = makeFixtureRepo();
     const steps = planTestRun(["--shard=1/3", "--coverage"], path.join(root, "packages/server"));
-    expect(steps).toEqual([
-      {
-        label: "server:vitest",
-        cwd: path.join(root, "packages/server"),
-        command: "pnpm",
-        args: ["exec", "vitest", "run", "--passWithNoTests", "--shard=1/3", "--coverage"],
-      },
+    expect(steps).toHaveLength(1);
+    expect(steps[0]!.label).toBe("server:vitest");
+    expect(steps[0]!.cwd).toBe(path.join(root, "packages/server"));
+    expect(steps[0]!.command).toBe(process.execPath);
+    expect(steps[0]!.args.slice(1)).toEqual([
+      "run",
+      "--passWithNoTests",
+      "--shard=1/3",
+      "--coverage",
     ]);
   });
 
@@ -84,32 +86,26 @@ describe("pek test planner", () => {
     expect(steps.map((s) => s.label)).toEqual(["web:gen:ifaces", "web:vitest"]);
   });
 
-  it("resolves pek test library/trace across library, server-related, and web-related slices", () => {
+  it("resolves pek test library/trace to its Node and Web slices without regex scanning", () => {
     const root = makeFixtureRepo();
     const steps = planTestRun(["library/trace", "--maxWorkers=1"], root);
     expect(steps.map((s) => s.label)).toEqual([
       "library/trace:vitest",
-      "server:gen:ifaces",
-      "server:related",
       "web:gen:ifaces",
-      "web:related",
+      "web:library",
     ]);
-    expect(steps[2]!.args).toContain("test/traces.test.ts");
-    expect(steps[2]!.args).not.toContain("test/unrelated.test.ts");
-    expect(steps[4]!.args).toContain("test/trace-nav.test.ts");
-    expect(steps[4]!.args).toContain("../../library/trace/src/web/test/panel.test.ts");
-    expect(steps[4]!.args).not.toContain("test/other.test.ts");
+    expect(steps[0]!.args).toContain("test/trace.test.ts");
+    expect(steps[2]!.args).toContain("../../library/trace/src/web/test/panel.test.ts");
+    expect(steps[2]!.args).not.toContain("test/trace-nav.test.ts");
   });
 
-  it("resolves bare library/<name> from repo root even inside packages/server and plans all slices", () => {
+  it("resolves bare library/<name> from repo root even inside packages/server and plans both slices", () => {
     const root = makeFixtureRepo();
     const steps = planTestRun(["library/trace"], path.join(root, "packages/server"));
     expect(steps.map((s) => s.label)).toEqual([
       "library/trace:vitest",
-      "server:gen:ifaces",
-      "server:related",
       "web:gen:ifaces",
-      "web:related",
+      "web:library",
     ]);
   });
 

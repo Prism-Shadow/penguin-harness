@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll } from "vitest";
 import { useLibraryHost } from "@prismshadow/penguin-core";
-import { setupLibraryHost } from "@prismshadow/penguin-testing";
+import { setupLibraryHost } from "@prismshadow/penguin-testing/edges";
 
 const host = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-library-test-host-"));
 fs.writeFileSync(

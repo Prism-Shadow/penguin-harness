@@ -5,7 +5,7 @@
  * and scenario suites so both exercise the same seams the app binds in production.
  */
 import { saveProjectConfig } from "@prismshadow/penguin-core";
-import { makeTempRoot as createTempRoot, removeTempRoot } from "@prismshadow/penguin-testing";
+import { makeTempRoot as createTempRoot, removeTempRoot } from "@prismshadow/penguin-testing/edges";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";

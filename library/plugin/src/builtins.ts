@@ -15,6 +15,9 @@ import { entryStamp, resolvePluginPackage, type PluginBase } from "./loader.js";
 import { placePackage } from "./prefix-place.js";
 
 const PACK_MTIME = new Date("1985-10-26T08:15:00.000Z");
+const MAX_BUILTIN_ARCHIVE_CACHE = 64;
+const builtinArchiveCache = new Map<string, Buffer>();
+
 export async function installBuiltinPackage(
   root: string,
   name: string,
@@ -61,17 +64,29 @@ export async function installBuiltinPackage(
       {
         beforeSwap: async (staged) => {
           const archivesDir = path.join(prefix, ARCHIVES_DIR);
+          const archivePath = path.join(archivesDir, archive);
+          const cacheKey = `${sourceDir}\0${archive}`;
           await fs.mkdir(archivesDir, { recursive: true });
+          const cached = builtinArchiveCache.get(cacheKey);
+          if (cached !== undefined) {
+            await fs.writeFile(archivePath, cached);
+            return;
+          }
           await tar.c(
             {
               gzip: { level: 1 },
               cwd: path.dirname(staged),
-              file: path.join(archivesDir, archive),
+              file: archivePath,
               portable: true,
               mtime: PACK_MTIME,
             },
             [path.basename(staged)],
           );
+          if (builtinArchiveCache.size >= MAX_BUILTIN_ARCHIVE_CACHE) {
+            const oldest = builtinArchiveCache.keys().next().value;
+            if (oldest !== undefined) builtinArchiveCache.delete(oldest);
+          }
+          builtinArchiveCache.set(cacheKey, await fs.readFile(archivePath));
         },
       },
     );

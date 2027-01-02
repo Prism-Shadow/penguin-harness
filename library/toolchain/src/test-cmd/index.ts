@@ -4,15 +4,16 @@
  * - Library packages do not define standalone `pek test` hosts; invoking `pek test` with no
  *   targets inside `library/*` fails with usage error (exit code 2).
  * - Invoking `pek test [vitestFlags...]` inside a host package (`packages/server` or
- *   `packages/web`) prepares its interface tables (unless `--no-gen` or `--shard` is passed)
- *   and runs Vitest with all forwarded flags.
- * - Invoking `pek test library/<name> [library/<name>...] [vitestFlags...]` from the repo root
- *   or a host package discovers and runs the library's Node slice, server-side tests importing
- *   that library, and web-side tests (its `src/web/test/**` plus `packages/web/test/**` files
- *   importing that library).
+ *   `packages/web`) prepares its interface tables (unless `--no-gen` or `--shard` is passed
+ *   with generated tables already present) and launches Vitest directly via Node.
+ * - Invoking `pek test library/<name> [library/<name>...] [vitestFlags...]` runs that
+ *   library's own Node test slice (`library/<name>/test/**`) and Web test slice
+ *   (`library/<name>/src/web/test/**` under `packages/web`), with zero regex source scanning
+ *   and zero `pnpm` subprocess indirection.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join, relative, resolve } from "node:path";
 import type { Command } from "commander";
 import { UsageError, type PenguinKitIo } from "../kit-context.js";
@@ -41,6 +42,15 @@ export function findWorkspaceRoot(startDir: string): string {
   }
 }
 
+function resolveVitestEntry(root: string): string {
+  try {
+    const req = createRequire(join(root, "package.json"));
+    return req.resolve("vitest/vitest.mjs");
+  } catch {
+    return join(root, "node_modules", "vitest", "vitest.mjs");
+  }
+}
+
 function walkTestFiles(dir: string, out: string[] = []): string[] {
   if (!existsSync(dir)) return out;
   for (const ent of readdirSync(dir, { withFileTypes: true })) {
@@ -50,12 +60,6 @@ function walkTestFiles(dir: string, out: string[] = []): string[] {
     else if (/\.(test|spec)\.(ts|tsx|mts|cts)$/.test(ent.name)) out.push(full);
   }
   return out.sort();
-}
-
-function filesImportingPackage(testDir: string, pkgName: string): string[] {
-  const escaped = pkgName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const re = new RegExp(`["']${escaped}(?:/[^"']*)?["']`);
-  return walkTestFiles(testDir).filter((file) => re.test(readFileSync(file, "utf8")));
 }
 
 function hasFlag(flags: readonly string[], name: string): boolean {
@@ -90,8 +94,6 @@ export function splitTestArgs(rawArgs: readonly string[]): {
       vitestFlags.push(arg);
       continue;
     }
-    // Positional args that look like library/package paths are targets; test file filters
-    // stay forwarded to Vitest when invoked inside a host package without library paths.
     if (
       /^(?:\.\.?\/)*library\/[^/]+/.test(arg) ||
       /^(?:\.\.?\/)*packages\/(?:server|web)\/?$/.test(arg)
@@ -111,15 +113,36 @@ function resolveLibraryName(absPath: string, root: string): string {
     throw new UsageError(`Unsupported pek test target '${rel}' (expected library/<name>)`);
   }
   const domain = match[1]!;
-  const pkgPath = join(root, "library", domain, "package.json");
-  if (!existsSync(pkgPath)) {
+  if (!existsSync(join(root, "library", domain, "package.json"))) {
     throw new UsageError(`Library target '${rel}' does not exist or has no package.json`);
   }
   return domain;
 }
 
+const SERVER_GEN_IFACES_ARGS = [
+  "../../scripts/gen-ifaces.mjs",
+  "--project",
+  "tsconfig.ifaces.json",
+  "--project",
+  "../../tsconfig.ifaces.json",
+  "--sources",
+  "src",
+  "--sources",
+  "test",
+  "--sources",
+  "../../library",
+  "--exclude",
+  "../../library/*/src/web/**",
+  "--exclude",
+  "../../library/*/src/plugin.ts",
+  "--exclude",
+  "../../plugins/*/src/web/**",
+  "--out",
+  "src/ifaces.json",
+] as const;
+
 /**
- * Pure planner returning the exact ordered command steps for a `pek test` invocation.
+ * Pure planner returning the exact ordered Node command steps for a `pek test` invocation.
  * Throws {@link UsageError} when called bare inside a `library/*` package or given invalid targets.
  */
 export function planTestRun(
@@ -129,19 +152,19 @@ export function planTestRun(
   const cwd = resolve(cwdInput);
   const root = findWorkspaceRoot(cwd);
   const relCwd = relative(root, cwd).replace(/\\/g, "/");
+  const vitestEntry = resolveVitestEntry(root);
   const { targets, vitestFlags, noGen } = splitTestArgs(rawArgs);
   const skipGen = noGen || hasFlag(vitestFlags, "--shard");
   const steps: PlannedTestStep[] = [];
 
   const addServerGen = (): void => {
     const serverDir = join(root, "packages/server");
-    const ifacesPath = join(serverDir, "src/ifaces.json");
-    if (!skipGen || !existsSync(ifacesPath)) {
+    if (!skipGen || !existsSync(join(serverDir, "src/ifaces.json"))) {
       steps.push({
         label: "server:gen:ifaces",
         cwd: serverDir,
-        command: "pnpm",
-        args: ["run", "gen:ifaces"],
+        command: process.execPath,
+        args: [...SERVER_GEN_IFACES_ARGS],
       });
     }
   };
@@ -156,11 +179,22 @@ export function planTestRun(
       steps.push({
         label: "web:gen:ifaces",
         cwd: webDir,
-        command: "node",
+        command: process.execPath,
         args: ["scripts/gen-web-table.mjs", "--tests"],
       });
     }
   };
+
+  const vitestStep = (
+    label: string,
+    stepCwd: string,
+    extraArgs: readonly string[] = [],
+  ): PlannedTestStep => ({
+    label,
+    cwd: stepCwd,
+    command: process.execPath,
+    args: [vitestEntry, "run", "--passWithNoTests", ...vitestFlags, ...extraArgs],
+  });
 
   // Case 1: no library targets -> run host suite for cwd.
   if (targets.length === 0) {
@@ -171,22 +205,12 @@ export function planTestRun(
     }
     if (relCwd === "packages/server") {
       addServerGen();
-      steps.push({
-        label: "server:vitest",
-        cwd,
-        command: "pnpm",
-        args: ["exec", "vitest", "run", "--passWithNoTests", ...vitestFlags],
-      });
+      steps.push(vitestStep("server:vitest", cwd));
       return steps;
     }
     if (relCwd === "packages/web") {
       addWebGen();
-      steps.push({
-        label: "web:vitest",
-        cwd,
-        command: "pnpm",
-        args: ["exec", "vitest", "run", "--passWithNoTests", ...vitestFlags],
-      });
+      steps.push(vitestStep("web:vitest", cwd));
       return steps;
     }
     throw new UsageError(
@@ -194,10 +218,9 @@ export function planTestRun(
     );
   }
 
-  // Case 2: explicit host target (packages/server or packages/web)
+  // Case 2: explicit host targets (packages/server or packages/web)
   const hostTargets = targets.filter((t) => /^(?:\.\.?\/)*packages\/(?:server|web)\/?$/.test(t));
   const libTargets = targets.filter((t) => !hostTargets.includes(t));
-
   const resolveTargetPath = (target: string): string =>
     /^\.\.?\//.test(target) ? resolve(cwd, target) : resolve(root, target);
 
@@ -206,20 +229,10 @@ export function planTestRun(
     const rel = relative(root, abs).replace(/\\/g, "/");
     if (rel === "packages/server") {
       addServerGen();
-      steps.push({
-        label: "server:vitest",
-        cwd: abs,
-        command: "pnpm",
-        args: ["exec", "vitest", "run", "--passWithNoTests", ...vitestFlags],
-      });
+      steps.push(vitestStep("server:vitest", abs));
     } else if (rel === "packages/web") {
       addWebGen();
-      steps.push({
-        label: "web:vitest",
-        cwd: abs,
-        command: "pnpm",
-        args: ["exec", "vitest", "run", "--passWithNoTests", ...vitestFlags],
-      });
+      steps.push(vitestStep("web:vitest", abs));
     }
   }
 
@@ -228,131 +241,45 @@ export function planTestRun(
   const domains = [
     ...new Set(libTargets.map((t) => resolveLibraryName(resolveTargetPath(t), root))),
   ];
-  const runLibSlice = true;
-  const runServerSlice = true;
-  const runWebSlice = true;
-
-  const serverDir = join(root, "packages/server");
   const webDir = join(root, "packages/web");
 
-  if (runLibSlice) {
-    for (const domain of domains) {
-      const libDir = join(root, "library", domain);
-      const nodeFiles = walkTestFiles(join(libDir, "test"));
-      if (nodeFiles.length === 0) continue;
-      steps.push({
-        label: `library/${domain}:vitest`,
-        cwd: libDir,
-        command: "pnpm",
-        args: [
-          "exec",
-          "vitest",
-          "run",
-          "--passWithNoTests",
-          ...vitestFlags,
-          ...nodeFiles.map((f) => relative(libDir, f).replace(/\\/g, "/")),
-        ],
-      });
+  for (const domain of domains) {
+    const libDir = join(root, "library", domain);
+    const nodeFiles = walkTestFiles(join(libDir, "test"));
+    if (nodeFiles.length > 0) {
+      steps.push(
+        vitestStep(
+          `library/${domain}:vitest`,
+          libDir,
+          nodeFiles.map((f) => relative(libDir, f).replace(/\\/g, "/")),
+        ),
+      );
     }
   }
 
-  if (runServerSlice) {
-    const serverFiles = new Set<string>();
-    for (const domain of domains) {
-      const pkg = JSON.parse(
-        readFileSync(join(root, "library", domain, "package.json"), "utf8"),
-      ) as {
-        name: string;
-      };
-      for (const file of filesImportingPackage(join(serverDir, "test"), pkg.name)) {
-        serverFiles.add(relative(serverDir, file).replace(/\\/g, "/"));
-      }
-    }
-    if (serverFiles.size > 0) {
-      addServerGen();
-      steps.push({
-        label: "server:related",
-        cwd: serverDir,
-        command: "pnpm",
-        args: [
-          "exec",
-          "vitest",
-          "run",
-          "--passWithNoTests",
-          ...vitestFlags,
-          ...[...serverFiles].sort(),
-        ],
-      });
+  const webFiles = new Set<string>();
+  for (const domain of domains) {
+    for (const file of walkTestFiles(join(root, "library", domain, "src/web/test"))) {
+      webFiles.add(relative(webDir, file).replace(/\\/g, "/"));
     }
   }
-
-  if (runWebSlice) {
-    const webFiles = new Set<string>();
-    for (const domain of domains) {
-      const libWebTestDir = join(root, "library", domain, "src/web/test");
-      for (const file of walkTestFiles(libWebTestDir)) {
-        webFiles.add(relative(webDir, file).replace(/\\/g, "/"));
-      }
-      const pkg = JSON.parse(
-        readFileSync(join(root, "library", domain, "package.json"), "utf8"),
-      ) as {
-        name: string;
-      };
-      for (const file of filesImportingPackage(join(webDir, "test"), pkg.name)) {
-        webFiles.add(relative(webDir, file).replace(/\\/g, "/"));
-      }
-    }
-    if (webFiles.size > 0) {
-      addWebGen();
-      steps.push({
-        label: "web:related",
-        cwd: webDir,
-        command: "pnpm",
-        args: [
-          "exec",
-          "vitest",
-          "run",
-          "--passWithNoTests",
-          ...vitestFlags,
-          ...[...webFiles].sort(),
-        ],
-      });
-    }
+  if (webFiles.size > 0) {
+    addWebGen();
+    steps.push(vitestStep("web:library", webDir, [...webFiles].sort()));
   }
 
   return steps;
 }
 
 function defaultRunStep(step: PlannedTestStep): number {
-  const spawn = (command: string, args: readonly string[]): number => {
-    const res = spawnSync(command, [...args], {
-      cwd: step.cwd,
-      stdio: "inherit",
-    });
-    if (res.error) {
-      throw new Error(`Failed to run '${command}': ${res.error.message}`);
-    }
-    return res.status ?? 1;
-  };
-  if (step.command !== "pnpm") return spawn(step.command, step.args);
-
-  const npmExec = process.env.npm_execpath;
-  if (npmExec !== undefined && /\.[cm]?js$/i.test(npmExec)) {
-    return spawn(process.execPath, [npmExec, ...step.args]);
+  const res = spawnSync(step.command, [...step.args], {
+    cwd: step.cwd,
+    stdio: "inherit",
+  });
+  if (res.error) {
+    throw new Error(`Failed to run '${step.command}': ${res.error.message}`);
   }
-  if (process.platform === "win32") {
-    const pathDirs = (process.env.PATH ?? "").split(";").filter(Boolean);
-    for (const dir of pathDirs) {
-      const exe = join(dir, "pnpm.exe");
-      if (existsSync(exe)) return spawn(exe, step.args);
-      const cjs = join(dir, "node_modules", "pnpm", "bin", "pnpm.cjs");
-      if (existsSync(cjs)) return spawn(process.execPath, [cjs, ...step.args]);
-    }
-    throw new Error(
-      "Cannot locate pnpm executable or bin/pnpm.cjs without a shell. Invoke 'pek test' via pnpm.",
-    );
-  }
-  return spawn(step.command, step.args);
+  return res.status ?? 1;
 }
 
 /** Register the `test` subcommand on a `penguin-kit` (`pek`) Commander program. */
@@ -365,7 +292,7 @@ export function registerTestCommand(
   program
     .command("test")
     .description(
-      "Run host tests (packages/server, packages/web) or all tests related to library/<name>",
+      "Run host tests (packages/server, packages/web) or library/<name> Node and Web test slices",
     )
     .allowUnknownOption(true)
     .allowExcessArguments(true)
