@@ -2544,7 +2544,7 @@ const extensions: MapNodeInput[] = [
     {
       code: [
         at(
-          "library/workspace/src/byte-range.ts",
+          "library/workspace/src/workspace-files-routes.ts",
           "大文件分段下载",
           "Lets a large download continue in parts",
         ),

@@ -79,10 +79,6 @@
       "types": "./dist/json-answer.d.ts",
       "import": "./dist/json-answer.js"
     },
-    "./json-compression": {
-      "types": "./dist/json-compression.d.ts",
-      "import": "./dist/json-compression.js"
-    },
     "./json-validators": {
       "types": "./dist/json-validators.d.ts",
       "import": "./dist/json-validators.js"
@@ -156,6 +152,10 @@
       "types": "./dist/socket-stream-answer.d.ts",
       "import": "./dist/socket-stream-answer.js"
     },
+    "./static-files": {
+      "types": "./dist/static-files.d.ts",
+      "import": "./dist/static-files.js"
+    },
     "./types": {
       "types": "./dist/types.d.ts",
       "import": "./dist/types.js"
@@ -189,8 +189,11 @@
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-principal": "workspace:*",
     "@prismshadow/penguin-library-sys": "workspace:*",
+    "etag": "^2.0.0",
+    "fflate": "^0.8.3",
     "hono": "4.13.24",
-    "fflate": "^0.8.3"
+    "@remix-run/headers": "^1.1.2",
+    "@remix-run/response": "^1.0.5"
   },
   "devDependencies": {
     "@types/ws": "^8.18.1",

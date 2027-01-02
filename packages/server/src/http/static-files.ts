@@ -6,32 +6,9 @@
  * `@prismshadow/penguin-server/plugin`.
  */
 import fs from "node:fs/promises";
-import path from "node:path";
+import { serveFile } from "@prismshadow/penguin-library-http/static-files";
 import type { Context } from "hono";
 import { isHtmlFile, withPageAudio } from "@prismshadow/penguin-library-http/page-audio";
-
-const CONTENT_TYPES: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
-  ".htm": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".webp": "image/webp",
-  ".ico": "image/x-icon",
-  ".txt": "text/plain; charset=utf-8",
-  ".map": "application/json; charset=utf-8",
-  ".woff": "font/woff",
-  ".woff2": "font/woff2",
-};
-
-// One containment rule for every folder a route serves from (library/http's contained-file.ts):
-// a code plugin's page and a domain library's folder are held to the same check.
 export { containedFile, isSafeRelPath } from "@prismshadow/penguin-library-http/contained-file";
 
 /**
@@ -40,11 +17,8 @@ export { containedFile, isSafeRelPath } from "@prismshadow/penguin-library-http/
  * and mute it (`@prismshadow/penguin-library-http/page-audio`).
  */
 export async function uiFileResponse(c: Context, file: string): Promise<Response> {
-  const body = await fs.readFile(file);
-  const headers = {
-    "content-type": CONTENT_TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream",
-    "cache-control": "no-cache",
-  };
-  if (!isHtmlFile(file)) return c.body(body, 200, headers);
-  return c.body(withPageAudio(body.toString("utf8")), 200, headers);
+  const headers = { "Cache-Control": "no-cache" };
+  if (!isHtmlFile(file)) return serveFile(c, file, { headers });
+  const bytes = Buffer.from(withPageAudio(await fs.readFile(file, "utf8")));
+  return serveFile(c, { bytes, name: file }, { headers });
 }

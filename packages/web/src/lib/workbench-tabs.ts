@@ -47,8 +47,11 @@ export const WORKBENCH_UPDATED_EVENT = "penguin:workbench-updated";
 
 export interface WorkbenchUpdatedDetail {
   machineId?: string | null;
+  /** True on an aggregate machine-stream resync: listeners for remote machines should refresh. */
+  allMachines?: boolean;
   projectId: string;
-  agentId: string;
+  /** Omitted on a project-wide resync (all Agents in `projectId` should refresh). */
+  agentId?: string;
 }
 
 /**

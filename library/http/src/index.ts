@@ -37,7 +37,6 @@ export {
 export type { StringRule, NumberRule } from "./validate.js";
 export { mediaType } from "./media-type.js";
 export { isJsonAnswer, replaceAnswer } from "./json-answer.js";
-export { COMPRESS_MIN_BYTES, pickEncoding, jsonCompression } from "./json-compression.js";
 export { jsonEtag, ifNoneMatchHits, jsonValidators } from "./json-validators.js";
 export { settleWithin } from "./settle.js";
 export { attributedProjectId } from "./attribution.js";
