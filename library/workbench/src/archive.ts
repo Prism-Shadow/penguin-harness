@@ -24,7 +24,7 @@ import {
   assertSafeEntryPath,
   unzipBounded,
 } from "@prismshadow/penguin-library-http/skill-import-limits";
-import { CONTROL_CHARACTER, specialEntries } from "@prismshadow/penguin-library-http/zip-entries";
+import { CONTROL_CHARACTER } from "@prismshadow/penguin-library-http/zip-entries";
 import { HARNESS_DIR } from "./harness-types.js";
 import { removeLeftovers } from "@prismshadow/penguin-library-agent-state";
 import { isGitName } from "@prismshadow/penguin-library-agent-state";
@@ -155,11 +155,16 @@ function assertDistinct(rels: Iterable<string>, prefix: string): void {
  * special entries are refused (fflate would hand a link back as a file holding its target); every
  * file is checked before anything is returned, so a refusal writes nothing.
  */
-export function parseWorkbenchArchive(archive: Buffer): WorkbenchArchive {
+export async function parseWorkbenchArchive(archive: Buffer): Promise<WorkbenchArchive> {
   const zip = new Uint8Array(archive);
   let entries: Record<string, Uint8Array>;
   try {
-    entries = unzipBounded(zip);
+    entries = await unzipBounded(zip, {
+      rejectSpecial: (name) =>
+        badRequest(
+          `A workbench holds regular files only; this entry is a link or a special file: ${name}`,
+        ),
+    });
   } catch (err) {
     if (err instanceof HttpError) throw err;
     throw badRequest("dataBase64 is not a valid zip archive.");
@@ -169,12 +174,6 @@ export function parseWorkbenchArchive(archive: Buffer): WorkbenchArchive {
     if (CONTROL_CHARACTER.test(name)) {
       throw badRequest(`Invalid zip entry path (control character): ${JSON.stringify(name)}`);
     }
-  }
-  const special = specialEntries(zip);
-  if (special.length > 0) {
-    throw badRequest(
-      `A workbench holds regular files only; this entry is a link or a special file: ${special[0]}`,
-    );
   }
   const files = Object.entries(entries).filter(([name]) => !name.endsWith("/"));
   if (files.length === 0) throw badRequest("The zip archive contains no files.");

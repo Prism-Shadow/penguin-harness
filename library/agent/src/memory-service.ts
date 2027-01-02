@@ -587,7 +587,7 @@ export class MemoryService implements Memory {
     const dir = await this.requireScopeDir(projectId, agentId, scopeKey);
     const set: MemoryImportSet =
       request.dataBase64 !== undefined
-        ? parseMemoryArchive(Buffer.from(request.dataBase64, "base64"), {
+        ? await parseMemoryArchive(Buffer.from(request.dataBase64, "base64"), {
             isTopicFileName,
             isPlainName,
           })
