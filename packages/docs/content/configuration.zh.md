@@ -104,7 +104,9 @@ Agent 运行的每条命令，PATH 的第一位都是本安装自带的 `penguin
 
 ### 模型条目
 
-Gemini 4 Argon 在 `google` 和 `penguin-go` 分组使用 `model_id = "gemini-4-argon"`，在 `openrouter` 分组使用 `model_id = "google/gemini-4-argon"`。预置条目分别使用 Google 官方 Interactions 客户端、MMSP HTTP 和 OpenRouter Responses。Gemini 4 Neon 在 `google` 分组使用 `model_id = "gemini-4-neon"`，在 `openrouter` 分组使用 `model_id = "google/gemini-4-neon"`，分别使用 Google 官方 Interactions 客户端和 OpenRouter Responses。已有 Project 可在模型库页面点击**同步新增模型**补齐这些条目。
+Gemini 4 Argon 在 `google` 和 `penguin-go` 分组使用 `model_id = "gemini-4-argon"`，在 `openrouter` 分组使用 `model_id = "google/gemini-4-argon"`。预置条目分别使用 Google 官方 Interactions 客户端、MMSP HTTP 和 OpenRouter Responses。
+
+Gemini Helium 和 Gemini 4 Neon 在 `google` 分组使用 `gemini-helium` 和 `gemini-4-neon`，通过 Google Interactions 调用。在 `openrouter` 分组使用 `google/gemini-helium` 和 `google/gemini-4-neon`，通过 OpenRouter Responses 调用。已有 Project 可在模型库点击**同步新增模型**。
 
 协议与所在分组不同的条目会在自身存储 `client_type`。例如 OpenRouter 的图像预置固定使用 Images 客户端，而分组使用 Responses：
 
@@ -142,6 +144,10 @@ client_type = "openai-image"
 - `api_key`：为空时使用分组密钥，除非条目自己的 `base_url` 与分组的不同 origin（见[分组连接信息](#分组连接信息)）。两者都没有时，只有解析不出 `base_url`、或解析出的是客户端缺省端点时，才使用客户端自己的环境变量（见[供应商凭证变量](#供应商凭证变量)）；其余条目需要自己的或分组的 key。
 
 配置 Hy4 时，TokenDance 使用 `provider = "tokendance"` 和 `model_id = "hy4"`，OpenRouter 使用 `provider = "openrouter"` 和 `model_id = "tencent/hy4"`。这两条预设的协议均为 `openai-responses`。
+
+配置 HY4.1 Flash 时，客户端保持不变，TokenDance 的 `model_id` 为 `hy4.1-flash`，OpenRouter 的为 `tencent/hy4.1-flash`。选择 `none` 可关闭思考，其余档位均按 `high` 处理。
+
+使用 Chat Completions（`client_type = "openai-chat"`）时，HY4.1 Flash 的 ID 随网关而变。Fireworks Serverless 用 `accounts/fireworks/models/hy4p1-flash`，OpenCode Go 用 `hy4-flash`，SiliconFlow 用 `tencent/Hy4.1-flash`。请保留 ID 中的大小写和标点。
 
 ```toml
 default_model = { provider = "deepseek", model_id = "deepseek-flash" }
