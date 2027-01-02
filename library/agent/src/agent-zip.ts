@@ -83,6 +83,17 @@ export async function unpackAgentZip(
   keep: (rel: string) => boolean,
 ): Promise<void> {
   const refuse = (why: string) => badRequest(`Import failed: ${why}`);
+  let special: string[];
+  try {
+    special = specialEntries(bytes, {
+      maxEntries: MAX_ENTRIES,
+      tooLarge: () => refuse(`the package has over ${MAX_ENTRIES} entries.`),
+    });
+  } catch (err) {
+    if (err instanceof HttpError && err.message.startsWith("Import failed:")) throw err;
+    throw refuse("not a zip or a tar.gz snapshot package.");
+  }
+  if (special.length > 0) throw refuse(`the package holds a link or a special file: ${special[0]}`);
   let top: string | undefined;
   let entries = 0;
   let declared = 0;
@@ -120,8 +131,6 @@ export async function unpackAgentZip(
     if (err instanceof HttpError) throw err;
     throw refuse("not a zip or a tar.gz snapshot package.");
   }
-  const special = specialEntries(bytes);
-  if (special.length > 0) throw refuse(`the package holds a link or a special file: ${special[0]}`);
   assertDistinctPaths(names, badRequest);
   for (const [name, data] of Object.entries(files)) {
     const file = path.join(dir, name.slice(top!.length + 1));

@@ -1,22 +1,30 @@
 /**
- * `specialEntries` backed by `adm-zip`: detects Unix symlinks and special files in standard and
- * ZIP64 archives, and fails closed on corrupt or ambiguous central directories.
+ * `specialEntries` and `unzipBounded` backed by `adm-zip`: detects Unix symlinks and special files
+ * in standard and ZIP64 archives, verifies local-header references, central CRC/length, and
+ * backslash path rejections, and fails closed on corrupt or ambiguous central directories.
  */
+import zlib from "node:zlib";
 import AdmZip from "adm-zip";
+import { zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
+import {
+  MAX_FILE_BYTES,
+  unzipBounded,
+} from "@prismshadow/penguin-library-http/skill-import-limits";
 import { specialEntries } from "@prismshadow/penguin-library-http/zip-entries";
 
 /** Builds a minimal valid ZIP64 archive containing a single Unix entry with `unixMode`. */
 function makeZip64Archive(entryName: string, unixMode: number): Uint8Array {
   const nameBuf = Buffer.from(entryName, "utf8");
   const dataBuf = Buffer.from("/etc/passwd", "utf8");
+  const crc = zlib.crc32(dataBuf) >>> 0;
   // Local file header (30 + name + data)
   const lfh = Buffer.alloc(30 + nameBuf.length + dataBuf.length);
   lfh.writeUInt32LE(0x04034b50, 0);
   lfh.writeUInt16LE(45, 4); // version needed 4.5 (ZIP64)
   lfh.writeUInt16LE(0x0800, 6); // UTF-8
   lfh.writeUInt16LE(0, 8); // stored
-  lfh.writeUInt32LE(0x1f763401, 14); // crc32("/etc/passwd")
+  lfh.writeUInt32LE(crc, 14);
   lfh.writeUInt32LE(dataBuf.length, 18);
   lfh.writeUInt32LE(dataBuf.length, 22);
   lfh.writeUInt16LE(nameBuf.length, 26);
@@ -31,7 +39,7 @@ function makeZip64Archive(entryName: string, unixMode: number): Uint8Array {
   cdh.writeUInt16LE(45, 6);
   cdh.writeUInt16LE(0x0800, 8);
   cdh.writeUInt16LE(0, 10);
-  cdh.writeUInt32LE(0x1f763401, 16);
+  cdh.writeUInt32LE(crc, 16);
   cdh.writeUInt32LE(dataBuf.length, 20);
   cdh.writeUInt32LE(dataBuf.length, 24);
   cdh.writeUInt16LE(nameBuf.length, 28);
@@ -85,9 +93,41 @@ describe("specialEntries", () => {
     expect(specialEntries(zip64)).toEqual(["plugin/link.js"]);
   });
 
-  it("fails closed on corrupt archives instead of returning an empty list", () => {
+  it("fails closed on corrupt archives and broken local-header references", () => {
     expect(() => specialEntries(new Uint8Array([0x50, 0x4b, 0x03, 0x04]))).toThrow(
       /invalid or ambiguous central directory/i,
     );
+    const badLocal = makeZip64Archive("ok.txt", 0o100644);
+    badLocal[0] = 0x00; // corrupt local file header signature
+    expect(() => specialEntries(badLocal)).toThrow(/invalid local file header/i);
+  });
+});
+
+describe("unzipBounded integrity guards", () => {
+  it("rejects trailing backslash entry names instead of treating them as directories", () => {
+    const zip = zipSync({ "notes\\": new Uint8Array([120]) });
+    expect(() => unzipBounded(zip)).toThrow(/backslash/i);
+  });
+
+  it("rejects central-directory CRC mismatches", () => {
+    const zip64 = makeZip64Archive("ok.txt", 0o100644);
+    // Flip a bit in the central-directory CRC field (offset = lfh.length + 16).
+    const lfhLen = 30 + Buffer.byteLength("ok.txt") + Buffer.byteLength("/etc/passwd");
+    zip64[lfhLen + 16] = (zip64[lfhLen + 16]! ^ 0xff) & 0xff;
+    expect(() => unzipBounded(zip64)).toThrow(/CRC mismatch/i);
+  });
+
+  it("accepts a 5 MiB DEFLATE file even when compressedSize slightly exceeds 5 MiB", () => {
+    const payload = Buffer.alloc(MAX_FILE_BYTES);
+    // Deterministic high-entropy bytes so DEFLATE adds framing overhead (> MAX_FILE_BYTES).
+    for (let i = 0; i < payload.length; i++) {
+      payload[i] = ((i * 1103515245 + 12345) >>> 16) & 0xff;
+    }
+    const zip = new AdmZip();
+    const entry = zip.addFile("blob.bin", payload);
+    entry.header.method = 8; // DEFLATE
+    const buf = zip.toBuffer();
+    const out = unzipBounded(new Uint8Array(buf));
+    expect(out["blob.bin"]?.byteLength).toBe(MAX_FILE_BYTES);
   });
 });

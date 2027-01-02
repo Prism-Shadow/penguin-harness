@@ -4,7 +4,19 @@
  * directory. Shared by the archive imports that write an upload's entries to disk as files.
  */
 import AdmZip from "adm-zip";
-import { badRequest } from "./errors.js";
+import { HttpError, badRequest } from "./errors.js";
+
+/** Upper bound on central-directory entries scanned before allocating per-entry wrappers. */
+export const MAX_ZIP_METADATA_ENTRIES = 10_000;
+const LOCAL_FILE_HEADER_SIG = 0x04034b50;
+const LOCAL_FILE_HEADER_BYTES = 30;
+
+export interface SpecialEntriesOptions {
+  /** Maximum central-directory entries allowed before enumeration (defaults to MAX_ZIP_METADATA_ENTRIES). */
+  maxEntries?: number;
+  /** Error factory when `maxEntries` is exceeded (defaults to 400 `badRequest`). */
+  tooLarge?: (message: string) => HttpError;
+}
 
 /**
  * A control character, NUL above all: no disk takes NUL in a name, and a name holding any other
@@ -17,17 +29,33 @@ export const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/;
  * link above all. Backed by `adm-zip` (full ZIP64 + central-directory ambiguity and overlap
  * checks): a Unix zipper (host 3) keeps the entry's `st_mode` in the high half of its external
  * attributes. An archive made elsewhere records no Unix type there, and its entries are plain
- * files. Corrupt or ambiguous archives fail closed with a 400 `HttpError`.
+ * files. Corrupt, oversized-directory, or ambiguous archives fail closed with a 400 `HttpError`.
  */
-export function specialEntries(zip: Uint8Array): string[] {
+export function specialEntries(zip: Uint8Array, opts: SpecialEntriesOptions = {}): string[] {
+  const buf = Buffer.from(zip.buffer, zip.byteOffset, zip.byteLength);
+  const maxEntries = opts.maxEntries ?? MAX_ZIP_METADATA_ENTRIES;
+  const tooLarge = opts.tooLarge ?? badRequest;
   let entries: AdmZip.IZipEntry[];
   try {
-    entries = new AdmZip(Buffer.from(zip.buffer, zip.byteOffset, zip.byteLength)).getEntries();
-  } catch {
+    const archive = new AdmZip(buf);
+    if (archive.getEntryCount() > maxEntries) {
+      throw tooLarge(`The zip archive exceeds the ${maxEntries}-entry limit.`);
+    }
+    entries = archive.getEntries();
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
     throw badRequest("The zip archive has an invalid or ambiguous central directory.");
   }
   const found: string[] = [];
   for (const entry of entries) {
+    const offset = entry.header.offset;
+    if (
+      offset < 0 ||
+      offset + LOCAL_FILE_HEADER_BYTES > buf.length ||
+      buf.readUInt32LE(offset) !== LOCAL_FILE_HEADER_SIG
+    ) {
+      throw badRequest("The zip archive contains an invalid local file header reference.");
+    }
     const host = entry.header.made >>> 8;
     const type = (entry.header.attr >>> 16) & 0o170000;
     if (host === 3 && type !== 0 && type !== 0o100000 && type !== 0o040000) {

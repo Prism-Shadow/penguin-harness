@@ -206,18 +206,24 @@ export async function parsePluginArchive(archive: Uint8Array): Promise<PluginArc
 
 /** A zip's files, by their path inside the package (the one top-level directory dropped, if any). */
 function zipPackageFiles(archive: Uint8Array): Map<string, Uint8Array> {
+  let special: string[];
+  try {
+    special = specialEntries(archive, { tooLarge: () => pluginTooLarge() });
+  } catch (err) {
+    if (err instanceof HttpError && err.status === 413) throw err;
+    throw invalid(err instanceof Error ? err.message : "The upload is not a valid zip archive.");
+  }
+  if (special.length > 0) {
+    throw invalid(
+      `The zip archive contains unsupported special files (such as symlinks): ${special.join(", ")}`,
+    );
+  }
   let entries: Record<string, Uint8Array>;
   try {
     entries = unzipBounded(archive);
   } catch (err) {
     if (err instanceof HttpError) throw err;
     throw invalid("The upload is not a valid zip archive.");
-  }
-  const special = specialEntries(archive);
-  if (special.length > 0) {
-    throw invalid(
-      `The zip archive contains unsupported special files (such as symlinks): ${special.join(", ")}`,
-    );
   }
   const files = Object.entries(entries).filter(([name]) => !name.endsWith("/"));
   if (files.length === 0) throw invalid("The zip archive contains no files.");
