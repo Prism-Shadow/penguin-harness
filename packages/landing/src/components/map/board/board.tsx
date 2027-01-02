@@ -4,9 +4,10 @@
  * an entry of a tree lights what belongs to it; a click holds it.
  */
 import { useCallback, useMemo, useState } from "react";
+import type { CSSProperties } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
-import { nodes, trees } from "../../../lib/map/data";
-import { ENGINE, isModule } from "../../../lib/map/layers";
+import { nodes, trees, world } from "../../../lib/map/data";
+import { isModule } from "../../../lib/map/layers";
 import type { Row } from "../../../lib/map/folded";
 import { links } from "../../../lib/map/links";
 import type { Lit } from "../../../lib/map/lit";
@@ -33,7 +34,7 @@ const add = (entries: readonly Row[]): void => {
 };
 for (const { entries } of trees) add(entries);
 
-/** Unfolded from the start: the ways to the engine, to an Agent's own state, and to `chosen`. */
+/** Unfolded from the start: the ways to what the data names, and to `chosen`. */
 function unfolded(chosen: string | null): ReadonlySet<string> {
   const open = new Set<string>();
   const openTo = (id: string) => {
@@ -42,8 +43,7 @@ function unfolded(chosen: string | null): ReadonlySet<string> {
       openTo(holder);
     }
   };
-  const state = [...rows].find(([, { name }]) => name === "agent_state/")?.[0];
-  for (const id of [ENGINE, state, chosen]) if (id) openTo(id);
+  for (const id of [...world.open, chosen]) if (id !== null) openTo(id);
   return open;
 }
 
@@ -101,9 +101,22 @@ export function Board({
       }
       onEscape={chosen === null ? null : () => onChoose(null)}
     >
-      <div className="bd" data-lit={lit ? "" : undefined} style={moduleStyle(active)} key={locale}>
+      <div
+        className="bd"
+        data-lit={lit ? "" : undefined}
+        style={{ ...moduleStyle(active), "--trees": trees.length } as CSSProperties}
+        key={locale}
+      >
         <Diagram lit={lit} chosen={chosen} onPoint={setPointed} onChoose={choose} />
-        <Shipped lit={lit} active={active} chosen={chosen} onPoint={setPointed} onChoose={choose} />
+        {plugins.size > 0 && (
+          <Shipped
+            lit={lit}
+            active={active}
+            chosen={chosen}
+            onPoint={setPointed}
+            onChoose={choose}
+          />
+        )}
         {trees.map((legend) => (
           <Tree
             key={legend.id}

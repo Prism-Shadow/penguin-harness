@@ -17,6 +17,10 @@
  * check or download is manual too, but its outcomes render in the modal that asked, not
  * in dialogs: the native restart prompt follows only a download the native dialog started.
  *
+ * With the automatic check off (update-prefs.ts) the timers still run and do nothing: no
+ * connection opens until the user asks for a check. No request carries an id of this
+ * installation (update-identity.ts).
+ *
  * Release builds use Developer ID signing on macOS and Authenticode signing on Windows;
  * unsigned dry-run artifacts can still find updates, but platform trust and release
  * gates only apply to signed release builds. Linux AppImage continues without
@@ -39,6 +43,8 @@ import {
   selectAutoUpdateFeed,
 } from "./update-source.js";
 import type { FetchFn } from "./update-source.js";
+import { shareInstallId } from "./update-identity.js";
+import { readAutoCheck, writeAutoCheck } from "./update-prefs.js";
 import { initialUpdateStatus, nextUpdateStatus } from "./updater-status.js";
 import type { UpdaterEvent } from "./updater-status.js";
 import { WindowsUpdater, WindowsUpdateVerificationError } from "./windows-updater.js";
@@ -46,7 +52,7 @@ import { WindowsUpdater, WindowsUpdateVerificationError } from "./windows-update
 const autoUpdater =
   process.platform === "win32" ? new WindowsUpdater() : electronUpdater.autoUpdater;
 
-/** First check runs this long after the main window is shown: what the window shows comes first. */
+/** First check, its choice of feed included, runs this long after the main window is shown: what the window shows comes first. */
 const FIRST_CHECK_DELAY_MS = 20_000;
 /** Subsequent automatic checks. */
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -171,8 +177,27 @@ async function refreshUpdateFeedOnce(): Promise<void> {
 }
 
 function scheduleChecks(): void {
-  setTimeout(() => void check(), FIRST_CHECK_DELAY_MS).unref();
-  setInterval(() => void check(), CHECK_INTERVAL_MS).unref();
+  setTimeout(checkOnSchedule, FIRST_CHECK_DELAY_MS).unref();
+  setInterval(checkOnSchedule, CHECK_INTERVAL_MS).unref();
+}
+
+function checkOnSchedule(): void {
+  if (status.autoCheck === "on") void check();
+}
+
+/** The Settings switch. Turning it on looks at once rather than up to one interval later. */
+export function setAutoCheck(enabled: boolean): void {
+  const before = status.autoCheck;
+  // Absent: this install has no updater to switch. `off-by-env`: the switch does not reach it.
+  if (before !== "on" && before !== "off") return;
+  try {
+    writeAutoCheck(app.getPath("userData"), enabled);
+  } catch (err) {
+    log(`the automatic-check switch could not be saved: ${String(err)}`);
+  }
+  status = { ...status, autoCheck: enabled ? "on" : "off" };
+  reannounceStatus();
+  if (before === "off" && enabled) void check();
 }
 
 /**
@@ -217,7 +242,12 @@ const statusListeners = new Set<(status: DesktopUpdateStatus) => void>();
 
 /** Folds one event into the snapshot, stamps the seq and pushes it to every subscriber. */
 function emitStatus(ev: UpdaterEvent): void {
-  status = { ...nextUpdateStatus(status, ev), seq: ++statusSeq };
+  const { autoCheck } = status;
+  status = {
+    ...nextUpdateStatus(status, ev),
+    ...(autoCheck !== undefined ? { autoCheck } : {}),
+    seq: ++statusSeq,
+  };
   for (const listener of statusListeners) listener(status);
 }
 
@@ -362,10 +392,6 @@ export function handleUpdaterCommand(action: DesktopUpdaterCommandMessage["actio
       reannounceStatus();
       return;
     }
-    if (feedState.phase === "pending") {
-      reannounceStatus();
-      return;
-    }
     void check();
     return;
   }
@@ -411,6 +437,10 @@ export function initUpdater(getWindow: () => BrowserWindow | null): void {
     releaseFallback = setTimeout(releaseSchedule, START_WITHOUT_WINDOW_MS);
     releaseFallback.unref();
   }
+
+  shareInstallId(autoUpdater, app.getPath("userData"), log);
+  status = { ...status, autoCheck: readAutoCheck(app.getPath("userData"), process.env) };
+  log(`automatic checks: ${status.autoCheck}`);
 
   // Explicit download, explicit install: the user decides both when to fetch and when to
   // restart. Owning the download call here (rather than autoDownload) is also what lets a
@@ -504,7 +534,7 @@ export function initUpdater(getWindow: () => BrowserWindow | null): void {
 
   if (config.source === "oss") {
     feedRefreshMode = "oss";
-    whenWindowShown(() => void refreshUpdateFeed().finally(scheduleChecks));
+    whenWindowShown(scheduleChecks);
     return;
   }
 
@@ -517,7 +547,7 @@ export function initUpdater(getWindow: () => BrowserWindow | null): void {
   }
 
   feedRefreshMode = "auto-probe";
-  whenWindowShown(() => void refreshUpdateFeed().finally(scheduleChecks));
+  whenWindowShown(scheduleChecks);
 }
 
 async function check(): Promise<void> {
@@ -633,15 +663,6 @@ export async function checkForUpdatesManually(): Promise<void> {
   }
   if (downloadedVersion !== null) {
     await promptRestart(downloadedVersion, null);
-    return;
-  }
-  if (feedState.phase === "pending") {
-    await dialog.showMessageBox({
-      type: "info",
-      message: "Updates are unavailable.",
-      detail: "Update source selection is still in progress; try again in a moment.",
-      buttons: ["OK"],
-    });
     return;
   }
   if (status.state === "downloading") {

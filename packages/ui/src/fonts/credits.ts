@@ -122,8 +122,8 @@ export const FONT_CREDITS: readonly FontCredit[] = [
     licenseText: lxgwWenkaiGbScreen,
   },
   {
-    // Vendored, and named by no theme: the public sites' header sets the product name in it,
-    // cut to the name's letters (`vendored-fonts.json`, `aleo/README.md`).
+    // Vendored, and named by no theme: the logo's product name is set in it, on the public sites
+    // and in the app, cut to the name's letters (`vendored-fonts.json`, `aleo/README.md`).
     id: "aleo",
     family: "Aleo",
     themes: [],

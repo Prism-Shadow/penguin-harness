@@ -7,10 +7,11 @@ import type { ReactNode } from "react";
 import { CheckIcon, useSiteLocale } from "@prismshadow/penguin-ui/site";
 import { walkPrompt } from "../../../../../docs/map/src/walk-prompt";
 import { parts } from "../../../lib/map/parts-data";
-import type { Scenario } from "../../../lib/map/parts-data";
-import { METRICS } from "../../../lib/map/metrics";
-import type { Metric } from "../../../lib/map/metrics";
-import { stepParts } from "../../../lib/map/step-text";
+import { METRICS, numbersOf } from "../../../lib/map/metrics";
+import type { Metric, Numbers } from "../../../lib/map/metrics";
+import type { Scenario } from "../../../lib/map/source";
+import { codeParts, stepParts } from "../../../lib/map/step-text";
+import type { StepPart } from "../../../lib/map/step-text";
 import { S } from "../../../lib/strings";
 import { CopyButton } from "../copy-button";
 import { MetricTile } from "./metric";
@@ -22,12 +23,15 @@ const { scenarios } = parts;
 /** The last part of its id, which is its name in the address. */
 const nameOf = ({ id }: Scenario) => id.slice(id.lastIndexOf("/") + 1);
 
-/** A sentence of a step, the words on a button drawn as one. */
-function Sentence({ children }: { children: string }) {
-  return stepParts(children).map(({ text, is }, at) =>
-    is === "button" ? <kbd key={at}>{text}</kbd> : <span key={at}>{text}</span>,
-  );
-}
+/** The parts of a sentence: a command as code, the words on a button as one. */
+const drawn = (parts: readonly StepPart[]) =>
+  parts.map(({ text, is }, at) => {
+    const Tag = is === "code" ? "code" : is === "button" ? "kbd" : "span";
+    return <Tag key={at}>{text}</Tag>;
+  });
+
+/** What is done in a step. */
+const Sentence = ({ children }: { children: string }) => drawn(stepParts(children));
 
 /** A stop before or after the steps. */
 function Stop({ title, children }: { title: string; children: ReactNode }) {
@@ -44,7 +48,9 @@ function Detail({ scenario }: { scenario: Scenario }) {
   const words = S.map.scenarios;
   const { title, line, walk } = scenario;
   const [shown, setShown] = useState<Metric | null>(null);
-  const { measured } = walk;
+  const numbers = Object.fromEntries(
+    METRICS.map((metric) => [metric, numbersOf(metric, walk, words, locale)]),
+  ) as Record<Metric, Numbers>;
   return (
     <article id="sc-detail" className="sc-detail" aria-label={title[locale]}>
       <header>
@@ -58,13 +64,13 @@ function Detail({ scenario }: { scenario: Scenario }) {
           text={walkPrompt(title, walk, locale)}
         />
       </header>
-      {measured?.length ? (
+      {walk.measured?.length || "metrics" in walk ? (
         <div className="sc-metrics">
           {METRICS.map((metric) => (
             <MetricTile
               key={metric}
               metric={metric}
-              measured={measured}
+              numbers={numbers[metric]}
               onOpen={() => setShown(metric)}
             />
           ))}
@@ -89,19 +95,21 @@ function Detail({ scenario }: { scenario: Scenario }) {
             <p className="sc-see">
               <CheckIcon />
               <span className="sr-only">{words.see}</span>
-              <span>{step.see[locale]}</span>
+              <span>{drawn(codeParts(step.see[locale]))}</span>
             </p>
           </li>
         ))}
-        <Stop title={words.cleanUp}>
-          <Sentence>{walk.cleanUp[locale]}</Sentence>
-        </Stop>
+        {walk.cleanUp && (
+          <Stop title={words.cleanUp}>
+            <Sentence>{walk.cleanUp[locale]}</Sentence>
+          </Stop>
+        )}
       </ol>
-      {shown && measured && (
+      {shown && (
         <Suspense>
           <History
             scenario={scenario}
-            measured={measured}
+            numbers={numbers}
             first={shown}
             onClose={() => setShown(null)}
           />

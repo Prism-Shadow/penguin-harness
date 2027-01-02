@@ -64,6 +64,6 @@ if (fs.existsSync(OUT) && (JSON.parse(fs.readFileSync(OUT, "utf8")) as AtlasFile
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify({ key, atlas, owners } satisfies AtlasFile));
   console.log(
-    `[harness-map] ${atlas.nodes.length} places, ${atlas.edges.length} edges (${Date.now() - started} ms)`,
+    `[harness-map] ${atlas.nodes.length} places, ${atlas.edges.length} edges, ${atlas.dependencies ?? 0} outside dependencies (${Date.now() - started} ms)`,
   );
 }

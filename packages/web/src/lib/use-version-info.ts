@@ -1,22 +1,26 @@
 /**
  * Version identity + update check, shared by every surface that shows either.
  *
- * Both requests fire once per browser session, from the first hook activated with
- * `active` — the app layout, which activates on mount so the update badge can appear on a
- * fresh load without the user opening anything. The results are cached at module level for
+ * Both requests fire once per browser session: the version from the first hook activated with
+ * `active`, the release check from `useReleaseCheck`, which the sidebar badges' owner mounts so
+ * the update badge can appear on a fresh load without the user opening anything. The results are cached at module level for
  * the rest of the session: a locale switch remounts the whole tree, and component state
  * would refetch on every remount. Passive consumers (`active: false`) never fetch and read
  * that cache. Failures resolve to null and clear the shared promise so a later activation
  * retries; nothing is surfaced as an error (the footer simply shows nothing, and "no update
  * known" hides the reminder and every badge). The server caches its own lookup for an hour
  * and shares one in-flight call, so an app load costs no outbound request of its own, and
- * `PENGUIN_UPDATE_CHECK=off` still answers without dialing out at all. forceUpdateCheck is
+ * `PENGUIN_UPDATE_CHECK=off` still answers without dialing out at all. The desktop app's own
+ * window never runs the release check: its releases come from the shell's updater, whose
+ * automatic check has a switch of its own (use-desktop-update.ts). forceUpdateCheck is
  * the user asking directly: it refetches past the server's TTL and broadcasts the result to
  * every mounted hook.
  */
 import { useEffect, useState } from "react";
 import type { UpdateCheckResponse, VersionResponse } from "@prismshadow/penguin-server/api";
 import * as api from "../api/endpoints";
+import { useAuth } from "../state/auth";
+import { isDesktopShellWindow } from "./account-menu";
 import { useLocalShown } from "./local-first";
 
 let versionCache: VersionResponse | null = null;
@@ -29,9 +33,9 @@ let updatePromise: Promise<UpdateCheckResponse> | null = null;
  * consumer at once — the footer, the update dots, the reminder rows, and the draft
  * page's version line all react without a remount. Two paths push: forceUpdateCheck
  * (the sidebar's manual "check for updates" action) and the shared fetch resolving.
- * Active hooks await the shared promise themselves, but passive ones (active=false,
- * e.g. the collapsed rail's avatar dot) only ever read the cache — without this push
- * they would miss a result that lands while they are mounted.
+ * Active hooks await the version themselves, but passive ones (active=false, e.g. the
+ * collapsed rail's avatar dot) only ever read the cache — without this push they would
+ * miss a result that lands while they are mounted.
  */
 const listeners = new Set<() => void>();
 
@@ -112,31 +116,29 @@ export function useVersionInfo(active: boolean): VersionInfo {
     };
   }, [active]);
 
-  // The release check asks the internet (through this server): it waits until this window's own
-  // content is on screen, and never holds any of it.
+  return { version, update };
+}
+
+/**
+ * The release check on load. It asks the internet (through this server), so it waits until this
+ * window's own content is on screen, and never holds any of it.
+ */
+export function useReleaseCheck(): void {
   const shown = useLocalShown();
+  const { user, sessionVia } = useAuth();
+  // Who is asking has to be known first: before that, a desktop window looks like any other.
+  const asksServer = Boolean(user) && !isDesktopShellWindow({ sessionVia });
   useEffect(() => {
-    if (!active || !shown) return;
-    let cancelled = false;
+    if (!shown || !asksServer) return;
     updatePromise ??= api.checkUpdate().then((res) => {
       updateCache = res;
       notifyAll();
       return res;
     });
-    updatePromise
-      .then((res) => {
-        if (!cancelled) setUpdate(res);
-      })
-      .catch(() => {
-        updatePromise = null;
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [active, shown]);
-
-  return { version, update };
+    updatePromise.catch(() => {
+      updatePromise = null;
+    });
+  }, [shown, asksServer]);
 }
 
 /**

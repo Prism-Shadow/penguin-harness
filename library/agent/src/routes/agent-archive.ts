@@ -87,7 +87,8 @@ export function agentArchiveRoutes(deps: AgentArchiveRouteDeps): Hono<AppEnv> {
     deps.access.requireProjectAccess(userId, projectId);
     const bytes = Buffer.from(await c.req.arrayBuffer());
     if (bytes.byteLength === 0) throw badRequest("The import package is empty.");
-    const agentId = c.req.query("agentId") || (isZip(bytes) ? zipTopDirectory(bytes) : undefined);
+    const agentId =
+      c.req.query("agentId") || (isZip(bytes) ? await zipTopDirectory(bytes) : undefined);
     if (agentId === undefined) {
       throw badRequest("agentId is required: the package does not name its Agent.");
     }

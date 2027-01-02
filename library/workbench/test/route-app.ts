@@ -44,7 +44,7 @@ import type {
   WorkbenchProjects,
   WorkbenchTaskRunner,
 } from "../src/ports.js";
-import { EngineChoice, type AgentStateEngines } from "../src/engines.js";
+import type { AgentStateHistory } from "@prismshadow/penguin-library-agent-state";
 
 /** A fresh temp directory root; remove it with {@link removeRoot} when the test is done. */
 async function makeTempRoot(): Promise<string> {
@@ -233,7 +233,7 @@ export async function makeWorkbenchApp(opts: {
   dbPath?: string;
   scopeIds?: ScopeIds;
   serverId?: string;
-  engines?: AgentStateEngines;
+  historyStore?: AgentStateHistory;
 }): Promise<WorkbenchApp> {
   const users = new Map(opts.users.map((u) => [u.userId, u]));
   const projects = new StubProjects();
@@ -325,8 +325,11 @@ export async function makeWorkbenchApp(opts: {
     isQuiescent: () => true,
     startTask: () => Promise.resolve({ sessionId: "", queued: false }),
   };
-  const engines: AgentStateEngines =
-    opts.engines ?? new EngineChoice([], { root, log: () => undefined });
+  const historyStore = opts.historyStore ?? {
+    open() {
+      throw new Error("no Agent State engine is ready");
+    },
+  };
 
   const service = wire(WorkbenchService, {
     platformTable: { table: () => ({ ifaces: {}, types: {} }) },
@@ -343,7 +346,7 @@ export async function makeWorkbenchApp(opts: {
     sessionIndex,
     traces,
     runner,
-    engines,
+    historyStore,
     scopeIds,
   } as never);
 
@@ -360,7 +363,7 @@ export async function makeWorkbenchApp(opts: {
   });
   app.route(
     "/api/projects/:projectId/agents/:agentId/workbenches",
-    workbenchRoutes({ access, workbenches: service, root, agentConfig, engines }),
+    workbenchRoutes({ access, workbenches: service, root, agentConfig, historyStore }),
   );
   app.onError(handleError);
   return {

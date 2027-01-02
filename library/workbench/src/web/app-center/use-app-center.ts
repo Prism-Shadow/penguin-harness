@@ -181,7 +181,11 @@ export function useAppCenter(
     const news = (event: Event) => {
       const detail = (event as CustomEvent<WorkbenchUpdatedDetail>).detail;
       if (detail.projectId !== projectId) return;
-      machines.add(detail.machineId ?? null);
+      if (detail.allMachines) {
+        for (const r of catalogs.current) machines.add(r.machine.machineId);
+      } else {
+        machines.add(detail.machineId ?? null);
+      }
       if (timer !== null) clearTimeout(timer);
       timer = setTimeout(() => {
         timer = null;

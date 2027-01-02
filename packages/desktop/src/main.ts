@@ -187,9 +187,12 @@ import {
   initUpdater,
   noteMainWindowShown,
   onUpdaterStatus,
+  setAutoCheck,
   setInstallGate,
   updatesAvailableInThisForm,
 } from "./updater.js";
+import { parseAutoCheckCommand } from "./update-prefs.js";
+import { setSpellcheckDictionarySource } from "./spellcheck-dictionaries.js";
 import {
   hostCommandsMessage,
   parseHostCommand,
@@ -1046,14 +1049,20 @@ function bringToFront(target: BrowserWindow): void {
 
 /**
  * One frame from the server, relayed from the page: the account-menu row's check/install frames
- * go to the updater, the Appearance switch's to the tray, the built-in browser's commands to its
- * guests and the Workspace picker's folder-access requests to folder-access.ts.
+ * and the automatic-check switch go to the updater, the Appearance switch's to the tray, the
+ * built-in browser's commands to its guests and the Workspace picker's folder-access requests to
+ * folder-access.ts.
  */
 function handleShellFrame(message: unknown): void {
   if (builtinBrowser.handle(message)) return;
   if (handleFolderAccessFrame(message, folderAccess)) return;
   if (parseOpenWindowRequest(message)) {
     newAppWindow();
+    return;
+  }
+  const autoCheck = parseAutoCheckCommand(message);
+  if (autoCheck !== null) {
+    setAutoCheck(autoCheck);
     return;
   }
   const action = parseUpdaterCommand(message);
@@ -1541,6 +1550,8 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
     `[shell] ${app.name} ${app.getVersion()} starting (Electron ${process.versions.electron}, ` +
       `${process.platform} ${process.arch}, ${Math.round(os.totalmem() / 2 ** 30)} GB memory); log ${logFile}`,
   );
+
+  setSpellcheckDictionarySource(app);
 
   app.on("second-instance", () => showMainWindow());
 

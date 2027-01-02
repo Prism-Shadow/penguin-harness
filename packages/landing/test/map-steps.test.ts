@@ -19,6 +19,14 @@ describe("a step", () => {
     ]);
   });
 
+  it("shows a command between backticks as code, whatever stands in it", () => {
+    const step = 'Run `npm test -- --name "a, b"` and press "Stop".';
+    expect(stepParts(step).filter(({ is }) => is)).toEqual([
+      { text: 'npm test -- --name "a, b"', is: "code" },
+      { text: "Stop", is: "button" },
+    ]);
+  });
+
   it("keeps a text to type in its quotation marks, and every other word", () => {
     const step = 'Type "Make an app that keeps my accounts by month" and click "Send".';
     expect(buttons(step)).toEqual(["Send"]);

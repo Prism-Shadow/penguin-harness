@@ -136,6 +136,14 @@ it("updates source and removes retired files while keeping state, history and lo
   await expect(fs.stat(path.join(dir(), "old.js"))).rejects.toMatchObject({ code: "ENOENT" });
   expect((await listInstalledWorkbenches(root, project, agent))[0]?.version).toBe("2026.10.14.2");
 });
+it("refuses to clear drafts left by an older Kit preview on reinstall", async () => {
+  await installPlugin(root, project, agent, plugin());
+  const draft = ".harness/kit/data/draft.txt";
+  await writeFiles(dir(), { [draft]: "saved" });
+  await expect(installPlugin(root, project, agent, plugin())).rejects.toThrow("previous Kit data");
+  expect(await fs.readFile(path.join(dir(), draft), "utf8")).toBe("saved");
+});
+
 it("rewrites only the source files that changed, and nothing on a reinstall of the same version", async () => {
   await installPlugin(root, project, agent, plugin());
   /** A file's identity on disk: an atomic replace swaps in a new file, so it changes. */

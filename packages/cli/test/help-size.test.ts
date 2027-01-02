@@ -3,7 +3,7 @@
  * `packages/docs/map/cli-help.json` and does not start the CLI.
  *
  * - Given the commands this build ships, those a plugin runs on the server included, the file has
- *   the characters each one's help prints in English at the width of a pipe. When a help text
+ *   the tokens each one's help takes in English at the width of a pipe. When a help text
  *   changes this fails; `pnpm --filter @prismshadow/penguin-cli test help-size -u` writes the file.
  */
 import { Command } from "commander";
@@ -18,6 +18,7 @@ import {
 } from "../../../plugins/multimodal-tools/src/cli.js";
 import { OPERATIONS } from "../../../plugins/multimodal-tools/src/operations.js";
 import toolsTable from "../../../plugins/multimodal-tools/ifaces.json" with { type: "json" };
+import { countTokens } from "../../docs/map/src/tokens.js";
 import { cli } from "../src/index.js";
 
 const SNAPSHOT = "../../docs/map/cli-help.json";
@@ -65,16 +66,14 @@ function toolsProgram(): Command {
   return program;
 }
 
-const characters = (text: string) => [...text].length;
-
-/** The help of every command below `node` -> its characters, by the words typed after `penguin`. */
+/** The help of every command below `node` -> its tokens, by the words typed after `penguin`. */
 function* helpSizes(node: Command, above: readonly string[] = []): Generator<[string, number]> {
   for (const command of node.commands) {
     const words = [...above, command.name()];
     let text = "";
     command.configureOutput({ writeOut: (part) => (text += part), getOutHelpWidth: () => 80 });
     command.outputHelp();
-    yield [words.join(" "), characters(text)];
+    yield [words.join(" "), countTokens(text)];
     yield* helpSizes(command, words);
   }
 }
@@ -85,7 +84,7 @@ it("the Harness Map has the size of every command's help", async () => {
     ...helpSizes(await shippedProgram()),
     ...helpSizes(toolsProgram()),
     // It answers `--help` itself, as it does every other argument.
-    ["computer", characters(helpText("en"))] as [string, number],
+    ["computer", countTokens(helpText("en"))] as [string, number],
   ].sort(([a], [b]) => (a < b ? -1 : 1));
   await expect(`${JSON.stringify(Object.fromEntries(sizes), null, 2)}\n`).toMatchFileSnapshot(
     SNAPSHOT,

@@ -915,6 +915,20 @@ penguin exec @penguinharness/sandbox-wsl:sandbox.wsl.restart   # when ids collid
 
 A command a plugin marks `access: "member"` runs for any member of the Project, not only the administrator. A run names its caller's Project and Session: inside an Agent's shell, its `PENGUIN_PROJECT_ID` and `PENGUIN_SESSION_ID`; outside one, `default_project` for such a command. A command can also declare the options that name local files: the CLI reads the file each `read` option names, relative to the current directory, and sends it with the run, and an unreadable file stops the run before anything is sent. The files the command hands back are saved under the directory its `write` option names, or in the current directory, never over an existing file (`name-1.ext` instead), and each saved path is printed on stderr. A command may also run only where the Project has its plugin enabled, and may ask that an agent's call run for the person whose message the agent's Session is working on rather than for the administrator the local API token stands for; such a command refuses a call with the token that names no Session (`session_required`) or whose Session has no run a signed-in person started in progress (`driver_unknown`).
 
+## penguin kit run
+
+```sh
+penguin kit run <directory> [--no-open]
+```
+
+Run `penguin kit run ./workbench` in the parent directory of a trusted Workbench. For an ES module declaring `main: ./dist/index.js`, Kit compiles `index.ts` in its own cache and opens the local UI. Only `pek build` writes the package’s `dist/`. Ctrl+C stops the preview without deleting your drafts.
+
+Kit uses the selected Penguin data root (`PENGUIN_HOME` if set). For example, `penguin kit run ./slides` saves drafts in `app/data/kit/slides-dev/` under that root, separate from the installed app. Directories with the same resolved name share drafts in the same Home. If an earlier preview left `.harness/kit/`, move it outside the Workbench first. To keep its documents, copy the contents of its `data/` into the empty development folder.
+
+Pass the Workbench directory, not the plugin root. Use `--no-open` to print the local URL without opening a browser.
+
+Open only trusted directories. The handler runs with your local user permissions. This command does not start the full Penguin service or provide Agents, Sessions, model access or speech synthesis. See [Workbench plugins](/skills#workbench-plugins).
+
 ## penguin server / penguin web
 
 Two entry points into the same service process. `server` runs it headless. `web` also waits until the service is ready, prints its URL and opens the browser.
