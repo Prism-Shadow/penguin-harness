@@ -842,7 +842,7 @@ async function installPluginFiles(
   plugin: LibraryPlugin,
 ): Promise<void> {
   await installPluginWorkbenches(root, projectId, agentId, plugin);
-  for (const skill of plugin.skills) await installSkill(root, projectId, agentId, skill);
+  await Promise.all(plugin.skills.map((skill) => installSkill(root, projectId, agentId, skill)));
   if (plugin.hooks) {
     await installHook(
       root,

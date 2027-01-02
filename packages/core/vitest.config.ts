@@ -38,6 +38,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
+    isolate: false,
+    restoreMocks: true,
     testTimeout: process.platform === "win32" ? 120_000 : 5_000,
     retry: process.platform === "win32" ? 2 : process.platform === "darwin" ? 1 : 0,
     setupFiles: ["test/setup/library-host.ts"],

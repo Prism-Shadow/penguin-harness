@@ -17,7 +17,7 @@ import { Command, CommanderError } from "commander";
 import { buildInfo } from "@prismshadow/penguin-core";
 import type { CliCommandProgram } from "@prismshadow/penguin-core/cli";
 import { bootBuiltinCommands } from "./cli-commands.js";
-import { withShippedCommands } from "./cli-modules.js";
+import { withShippedCommands, type ShippedCliModule } from "./cli-modules.js";
 import { bootCompanyCommands } from "@prismshadow/penguin-server/cli";
 import { getMessages, resolveLanguage } from "./messages/index.js";
 import { dispatchPluginCommand, serverPluginCommands } from "./plugin-cli-commands.js";
@@ -37,7 +37,10 @@ function commandAt(program: Command, key: string): Command {
  * `exitOverride()` keeps commander from calling process.exit, and process.exitCode is
  * read back then restored, so calling this more than once in a process is safe.
  */
-export async function cli(argv: string[]): Promise<number> {
+export async function cli(
+  argv: string[],
+  options?: { shippedCliModules?: readonly ShippedCliModule[] },
+): Promise<number> {
   const language = resolveLanguage();
   const t = getMessages(language);
   const program = new Command();
@@ -61,7 +64,7 @@ export async function cli(argv: string[]): Promise<number> {
   // when its turn comes, never takes a name or alias already on it, and a failure in one leaves
   // the rest of the CLI running.
   const own = [...(await bootBuiltinCommands()), ...(await bootCompanyCommands())];
-  for await (const command of withShippedCommands(own, program, t)) {
+  for await (const command of withShippedCommands(own, program, t, options?.shippedCliModules)) {
     const node = commandAt(program, command.key).description(command.summary[language]);
     // CliCommandProgram is opaque in the contract; the host knows what it built. The locale
     // is resolved once, here, and every register consumes the bundle — no command resolves

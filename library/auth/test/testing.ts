@@ -6,10 +6,6 @@
  */
 import { Bind, Module } from "@prismshadow/penguin-core/kernel";
 import type { TestEnricher } from "@prismshadow/penguin-testing";
-import { CliTestModule } from "../../cli/test/testing.js";
-import { DbTestModule } from "../../db/test/testing.js";
-import { PrincipalTestModule } from "../../principal/test/testing.js";
-import { SysTestModule } from "../../sys/test/testing.js";
 import { hashPassword, ScryptHasher } from "../src/password.js";
 import { AccountDataModule } from "../src/plugin.js";
 import { AuthSchema } from "../src/schema.js";
@@ -33,7 +29,6 @@ export class AuthTestModule {
   @Bind("default") readonly default: TestEnricher<AuthTestOptions> = {
     domain: "library/auth",
     modules: [AuthSchema, AccountDataModule],
-    deps: [DbTestModule, SysTestModule, CliTestModule, PrincipalTestModule],
     edgeReplacements: (opts) => {
       if (opts.passwordHashCost === undefined || opts.passwordHashCost === false) return [];
       const cost = opts.passwordHashCost === true ? TEST_PASSWORD_HASH_COST : opts.passwordHashCost;

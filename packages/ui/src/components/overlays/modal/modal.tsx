@@ -16,7 +16,7 @@
  * {@link useDialogLayer}, shared with the overlays that own their layout.
  */
 import { useId, useRef } from "react";
-import { createPortal } from "react-dom";
+import { renderPortal } from "../../../primitives/portal";
 import type { ReactNode } from "react";
 import { ICON_GAP } from "../../../icon-scale";
 import { CloseButton } from "../../actions/close-button/close-button";
@@ -73,7 +73,7 @@ export function Modal({
   const { onKeyDown: onPanelKeyDown } = useDialogLayer(open, panelRef, onClose);
 
   if (!open) return null;
-  return createPortal(
+  return renderPortal(
     <div
       // ui-scrim: the dimmed layer between the page and the dialog; a theme may blur the page
       // through it. The overlay is the scrim itself, with the dialog inside it.

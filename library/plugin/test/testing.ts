@@ -7,16 +7,6 @@
  */
 import { Bind, Module } from "@prismshadow/penguin-core/kernel";
 import type { TestEnricher } from "@prismshadow/penguin-testing";
-import { AuthTestModule } from "../../auth/test/testing.js";
-import { HttpTestModule } from "../../http/test/testing.js";
-import { LogTestModule } from "../../log/test/testing.js";
-import { MessagingTestModule } from "../../messaging/test/testing.js";
-import { PrincipalTestModule } from "../../principal/test/testing.js";
-import { ProjectTestModule } from "../../project/test/testing.js";
-import { SessionTestModule } from "../../session/test/testing.js";
-import { SettingTestModule } from "../../setting/test/testing.js";
-import { SysTestModule } from "../../sys/test/testing.js";
-import { WorkbenchTestModule } from "../../workbench/test/testing.js";
 import { PluginConfigPage } from "../src/config-page.js";
 import { PluginConfigProvider } from "../src/config.js";
 import { PluginLibraryModule } from "../src/library-module.js";
@@ -35,18 +25,6 @@ export interface PluginTestOptions {
 export class PluginTestModule {
   @Bind("default") readonly default: TestEnricher<PluginTestOptions> = {
     domain: "library/plugin",
-    deps: [
-      SysTestModule,
-      LogTestModule,
-      PrincipalTestModule,
-      HttpTestModule,
-      AuthTestModule,
-      SessionTestModule,
-      SettingTestModule,
-      WorkbenchTestModule,
-      ProjectTestModule,
-      MessagingTestModule,
-    ],
     modules: [
       PluginLibraryModule,
       SystemAppModule,

@@ -63,6 +63,8 @@ import {
 import { metaMaxTokens } from "../src/agent.js";
 import { findLatestTraceFile, readTrace } from "../src/trace/index.js";
 import { mapThinkingLevel } from "../src/llm/index.js";
+import { setEnvironmentObserver } from "../src/environment/environment.js";
+import { setGenerativeModelObserver } from "../src/llm/generative-model.js";
 import { stubProviderKeys } from "./provider-keys.js";
 import { seedProject } from "./seeded-project.js";
 import type {
@@ -76,26 +78,15 @@ import type {
 // and pulling a single message from handle.run yields the child session_meta before any LLM
 // request is issued — no network is ever touched. The wrapper is otherwise transparent, so
 // every other test in this file behaves as with the real class.
-const capturedEnvServices = vi.hoisted(() => ({
+const capturedEnvServices = {
   list: [] as unknown[],
   instances: [] as { listTools: () => Promise<unknown> }[],
-}));
-vi.mock("../src/environment/index.js", async (importOriginal) => {
-  const mod = await importOriginal<typeof import("../src/environment/index.js")>();
-  class CapturingEnvironment extends mod.Environment {
-    constructor(config: EnvironmentConfig) {
-      super(config);
-      capturedEnvServices.list.push(config.services);
-      capturedEnvServices.instances.push(this);
-    }
-  }
-  return { ...mod, Environment: CapturingEnvironment };
-});
+};
 
 // Captures every GenerativeModelConfig buildRuntime constructs: the effective thinking level
 // is no longer observable through session_meta (it holds invariants only) — assertions read
 // the construction default from the captured config instead.
-const capturedLLMConfigs = vi.hoisted(() => ({ list: [] as { thinkingLevel?: string }[] }));
+const capturedLLMConfigs = { list: [] as { thinkingLevel?: string }[] };
 
 /**
  * The provider stream, scripted for the few tests that run a Session for real: while `replies`
@@ -104,7 +95,7 @@ const capturedLLMConfigs = vi.hoisted(() => ({ list: [] as { thinkingLevel?: str
  * messages it was sent. Everything above the provider client runs for real. A request past the
  * script is answered with a text that says so, which the test's assertions then name.
  */
-const scriptedProvider = vi.hoisted(() => {
+const scriptedProvider = (() => {
   const state = { replies: null as string[] | null, requests: [] as unknown[] };
   const install = (model: unknown): void => {
     const client = (model as { client: { _client: { _streamingResponseInternal: unknown } } })
@@ -144,25 +135,21 @@ const scriptedProvider = vi.hoisted(() => {
     };
   };
   return { state, install };
-});
-
-vi.mock("../src/llm/index.js", async (importOriginal) => {
-  const mod = await importOriginal<typeof import("../src/llm/index.js")>();
-  class CapturingGenerativeModel extends mod.GenerativeModel {
-    constructor(config: ConstructorParameters<typeof mod.GenerativeModel>[0]) {
-      super(config);
-      capturedLLMConfigs.list.push(config as { thinkingLevel?: string });
-      if (scriptedProvider.state.replies !== null) scriptedProvider.install(this);
-    }
-  }
-  return { ...mod, GenerativeModel: CapturingGenerativeModel };
-});
+})();
 
 let tmpRoot: string;
 let prevHome: string | undefined;
 let restoreKeys: () => void;
 
 beforeEach(async () => {
+  setEnvironmentObserver((instance, config) => {
+    capturedEnvServices.list.push(config.services);
+    capturedEnvServices.instances.push(instance);
+  });
+  setGenerativeModelObserver((instance, config) => {
+    capturedLLMConfigs.list.push(config as { thinkingLevel?: string });
+    if (scriptedProvider.state.replies !== null) scriptedProvider.install(instance);
+  });
   prevHome = process.env.PENGUIN_HOME;
   tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-harness-"));
   process.env.PENGUIN_HOME = tmpRoot;
@@ -172,6 +159,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  setEnvironmentObserver(undefined);
+  setGenerativeModelObserver(undefined);
   if (prevHome === undefined) delete process.env.PENGUIN_HOME;
   else process.env.PENGUIN_HOME = prevHome;
   restoreKeys();

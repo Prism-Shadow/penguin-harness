@@ -39,11 +39,10 @@ import { getMessages } from "@prismshadow/penguin-server/cli";
 import { renderCliModules, shippedCliPackages } from "../../../scripts/gen-cli-modules.mjs";
 import { cli } from "../src/index.js";
 
-/** What the build would have generated: filled per test with the fixture modules. */
-const shipped = vi.hoisted(() => ({
-  list: [] as { package: string; load: () => Promise<CliModule> }[],
-}));
-vi.mock("../src/cli-modules.gen.js", () => ({ shippedCliModules: shipped.list }));
+/** What the build would have generated: passed to `cli(argv, { shippedCliModules })`. */
+const shipped: { list: { package: string; load: () => Promise<CliModule> }[] } = {
+  list: [],
+};
 
 /** The SDK's decorators as a plugin's bundle carries them, by file URL from this checkout's build. */
 const decorators = new URL("../../core/dist/kernel/index.js", import.meta.url).href;
@@ -197,7 +196,7 @@ const ship = (...names: string[]): void => {
 async function run(argv: string[]): Promise<{ code: number; out: string; warnings: string[] }> {
   stdout.length = 0;
   stderr.length = 0;
-  const code = await cli(argv);
+  const code = await cli(argv, { shippedCliModules: shipped.list });
   const warnings = stderr.filter((line) => line.includes("@penguinharness/"));
   return { code, out: stdout.join(""), warnings };
 }

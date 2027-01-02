@@ -6,14 +6,6 @@
  */
 import { Bind, Module } from "@prismshadow/penguin-core/kernel";
 import type { NodeReplacement, TestEnricher } from "@prismshadow/penguin-testing";
-import { DbTestModule } from "../../db/test/testing.js";
-import { HttpTestModule } from "../../http/test/testing.js";
-import { ObservabilityTestModule } from "../../observability/test/testing.js";
-import { ProjectTestModule } from "../../project/test/testing.js";
-import { SessionTestModule } from "../../session/test/testing.js";
-import { SettingTestModule } from "../../setting/test/testing.js";
-import { SysTestModule } from "../../sys/test/testing.js";
-import { WorkspaceTestModule } from "../../workspace/test/testing.js";
 import { FeishuSdkProvider } from "../src/feishu-connector.js";
 import type { FeishuSdk } from "../src/feishu-sdk.js";
 import { MessagingStoreModule } from "../src/plugin.js";
@@ -49,16 +41,6 @@ export class MessagingTestModule {
   @Bind("default") readonly default: TestEnricher<MessagingTestOptions> = {
     domain: "library/messaging",
     modules: [MessagingSchema, MessagingStoreModule],
-    deps: [
-      DbTestModule,
-      HttpTestModule,
-      ObservabilityTestModule,
-      ProjectTestModule,
-      SessionTestModule,
-      SettingTestModule,
-      SysTestModule,
-      WorkspaceTestModule,
-    ],
     edgeReplacements: (opts) => {
       const out: NodeReplacement[] = [];
       if (opts.feishuSdk) out.push([FeishuSdkProvider, { feishuSdk: { sdk: opts.feishuSdk } }]);

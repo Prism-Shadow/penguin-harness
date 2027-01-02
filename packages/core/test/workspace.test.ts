@@ -7,6 +7,7 @@
  *   directory (EEXIST), it regenerates rather than reusing the existing directory; once
  *   retries are exhausted, it throws instead of silently falling back to an old temporary workspace.
  */
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -14,23 +15,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTempWorkspace } from "../src/internal/session-support.js";
 import { workspacesDir } from "../src/state/paths.js";
 
-const mocked = vi.hoisted(() => ({ uuids: [] as string[] }));
-
-vi.mock("node:crypto", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:crypto")>();
-  return {
-    ...actual,
-    // When the queue has values, dequeue from it (tests inject fixed ids), otherwise fall back
-    // to the real implementation.
-    randomUUID: () => mocked.uuids.shift() ?? actual.randomUUID(),
-  };
-});
+const mocked = { uuids: [] as string[] };
+const realRandomUUID = crypto.randomUUID.bind(crypto);
 
 let tmpRoot: string;
 
 beforeEach(async () => {
   tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-workspace-"));
   mocked.uuids.length = 0;
+  vi.spyOn(crypto, "randomUUID").mockImplementation(
+    () =>
+      (mocked.uuids.shift() ??
+        realRandomUUID()) as `${string}-${string}-${string}-${string}-${string}`,
+  );
 });
 
 afterEach(async () => {

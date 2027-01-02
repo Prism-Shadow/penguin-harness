@@ -177,6 +177,15 @@ function boundVisible(
   };
 }
 
+let environmentObserver: ((instance: Environment, config: EnvironmentConfig) => void) | undefined;
+
+/** Internal test seam: observe every `Environment` constructed with its config. */
+export function setEnvironmentObserver(
+  observer: ((instance: Environment, config: EnvironmentConfig) => void) | undefined,
+): void {
+  environmentObserver = observer;
+}
+
 export class Environment implements EnvironmentInterface {
   private readonly workspaceDir: string;
   /** The running model context's tool configuration; replaced as a whole by `reconfigure`. */
@@ -206,6 +215,7 @@ export class Environment implements EnvironmentInterface {
   private readonly fsHost = new SandboxedFsHost();
 
   constructor(config: EnvironmentConfig) {
+    environmentObserver?.(this, config);
     this.workspaceDir = config.workspaceDir;
     this.truncatedToolOutputArchive = config.sessionScratchpadDir
       ? new TruncatedToolOutputArchive({

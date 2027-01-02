@@ -5,8 +5,7 @@
  * filter is pure and called directly; the portal renders in place.
  */
 import { createElement } from "react";
-import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   CommandPalette,
   filterPaletteActions,
@@ -15,10 +14,6 @@ import type { CommandPaletteProps } from "../src/components/overlays/command-pal
 import { classTokens, renderStatic } from "../src/testing";
 import { stubDialogGlobals } from "./helpers/dialog-env";
 
-vi.mock("react-dom", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("react-dom")>()),
-  createPortal: (node: ReactNode) => node,
-}));
 stubDialogGlobals();
 
 const noop = () => {};

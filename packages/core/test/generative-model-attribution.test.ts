@@ -10,25 +10,25 @@
  * - Given an endpoint that reads no attribution header, or no base URL, only the User-Agent.
  * - Given a rotated credential, which rebuilds the client, the instance's id is kept.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { AutoLLMClient } from "@prismshadow/mmsp";
 import { VERSION } from "../src/index.js";
+import { GenerativeModel } from "../src/llm/generative-model.js";
+import { setAutoLLMClientFactory } from "../src/llm/model-client.js";
 
-const captured = vi.hoisted(() => ({ options: [] as Record<string, unknown>[] }));
+const captured = { options: [] as Record<string, unknown>[] };
 
-vi.mock("@prismshadow/mmsp", async (importOriginal) => {
-  const mod = await importOriginal<typeof import("@prismshadow/mmsp")>();
-  class FakeAutoLLMClient {
-    constructor(options: Record<string, unknown>) {
-      captured.options.push(options);
-    }
-    getHistory(): unknown[] {
-      return [];
-    }
-  }
-  return { ...mod, AutoLLMClient: FakeAutoLLMClient };
+beforeEach(() => {
+  captured.options.length = 0;
+  setAutoLLMClientFactory((options) => {
+    captured.options.push(options as Record<string, unknown>);
+    return { getHistory: () => [] } as unknown as AutoLLMClient;
+  });
 });
 
-const { GenerativeModel } = await import("../src/llm/generative-model.js");
+afterEach(() => {
+  setAutoLLMClientFactory(undefined);
+});
 
 const OPENCODE_GO = "https://opencode.ai/inference/go/openai/v1";
 

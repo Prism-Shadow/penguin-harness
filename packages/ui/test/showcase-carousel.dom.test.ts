@@ -12,22 +12,30 @@
  * - Next moves to the next slide and leaves it turning.
  */
 import { act, createElement } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ShowcaseCarousel } from "../src/components/showcase/showcase-carousel";
 import type { ShowcaseSlide } from "../src/components/showcase/showcase-carousel";
 import { fire, mount, unmountAll } from "./helpers/dom";
 
-// The reduced-motion preference is read through one media query, opened when its module loads,
-// so the stand-in is in place before any import runs.
-const motion = vi.hoisted(() => {
-  const query = {
-    matches: false,
-    media: "(prefers-reduced-motion: reduce)",
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  };
-  Object.defineProperty(window, "matchMedia", { configurable: true, value: () => query });
-  return query;
+const motion = {
+  matches: false,
+  media: "(prefers-reduced-motion: reduce)",
+  addEventListener: () => {},
+  removeEventListener: () => {},
+};
+let originalMatchMedia: PropertyDescriptor | undefined;
+
+beforeAll(() => {
+  originalMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
+  Object.defineProperty(window, "matchMedia", { configurable: true, value: () => motion });
+});
+
+afterAll(() => {
+  if (originalMatchMedia !== undefined) {
+    Object.defineProperty(window, "matchMedia", originalMatchMedia);
+  } else {
+    delete (window as { matchMedia?: unknown }).matchMedia;
+  }
 });
 
 const STAY = 7000;

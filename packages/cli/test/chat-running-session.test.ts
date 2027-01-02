@@ -56,14 +56,18 @@ const SESSION_ID = "session-2026-11-06-13-09-04-cec67b17";
 
 let server: FakeServer;
 let uninstall: () => void;
+const openChats: Array<{ close(): Promise<void> }> = [];
 
 beforeEach(() => {
+  vi.stubEnv("TERM", "xterm-256color");
   server = new FakeServer();
   uninstall = server.install();
 });
-afterEach(() => {
+afterEach(async () => {
+  while (openChats.length > 0) await openChats.pop()!.close();
   uninstall();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 interface Chat {
@@ -100,7 +104,9 @@ function startChat(argv: string[], tty = false, language: "en" | "zh" = "en"): C
   const program = new Command();
   program.exitOverride();
   registerChatCommand(program.command("chat"), getMessages(language));
+  let settled = false;
   const done = program.parseAsync(["node", "penguin", "chat", ...argv]).finally(() => {
+    settled = true;
     Object.defineProperty(process, "stdin", { value: realStdin, configurable: true });
     if (tty) {
       for (const key of ["columns", "isTTY"] as const) {
@@ -108,6 +114,15 @@ function startChat(argv: string[], tty = false, language: "en" | "zh" = "en"): C
         else Reflect.deleteProperty(process.stdout, key);
       }
     }
+  });
+  openChats.push({
+    close: () => {
+      if (!settled) stdin.end();
+      return done.then(
+        () => undefined,
+        () => undefined,
+      );
+    },
   });
   return {
     type: (text) => stdin.write(text),

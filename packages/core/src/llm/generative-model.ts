@@ -761,6 +761,16 @@ export function isFatalProviderRejection(error: unknown): boolean {
  * and token accounting. **It never retries internally** — retries are handled by
  * `context_engine`.
  */
+let generativeModelObserver:
+  ((instance: GenerativeModel, config: GenerativeModelConfig) => void) | undefined;
+
+/** Internal test seam: observe every `GenerativeModel` constructed with its config. */
+export function setGenerativeModelObserver(
+  observer: ((instance: GenerativeModel, config: GenerativeModelConfig) => void) | undefined,
+): void {
+  generativeModelObserver = observer;
+}
+
 export class GenerativeModel implements LLMInterface {
   private client: AutoLLMClient;
   private readonly clientOptions: Omit<AutoLLMClientOptions, "apiKey">;
@@ -867,6 +877,7 @@ export class GenerativeModel implements LLMInterface {
       approximateTokens(config.systemPrompt ?? "") +
       approximateTokens(JSON.stringify(this.uniConfig.tools ?? []));
     this.lastRequestTotal = this.baseInputTokens;
+    generativeModelObserver?.(this, config);
   }
 
   /** Swap a rotated credential into MMSP without losing its stateful conversation. */
