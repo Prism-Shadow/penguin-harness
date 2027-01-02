@@ -27,7 +27,7 @@ import { Hono, type Context } from "hono";
 import { THINKING_LEVEL_NAMES } from "@prismshadow/penguin-core";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core";
 import { providerInfo } from "./model-catalog/catalog.js";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import {
   badRequest,
   pathParam,

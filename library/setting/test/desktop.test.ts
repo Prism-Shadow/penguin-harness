@@ -22,7 +22,7 @@
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { DesktopService } from "../src/desktop-service.js";
 import { desktopRoutes, desktopWindowRoutes } from "../src/desktop-routes.js";
 import { FakePort } from "./helpers/fake-shell-port.js";

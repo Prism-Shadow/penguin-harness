@@ -33,7 +33,7 @@ import type { HarnessHistory, VersionReport } from "@prismshadow/penguin-core";
 import { diffIfaces } from "@prismshadow/penguin-hmr";
 import type { IfacesDiff } from "@prismshadow/penguin-hmr";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
 import type { HarnessHistoryIface } from "@prismshadow/penguin-library-trace/harness-history";
 import type {

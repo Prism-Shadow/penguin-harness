@@ -112,7 +112,8 @@ export function useSkillRows({
 
   const row = (skill: SkillMetadataItem) => {
     const source = sourceOf(skill.name);
-    const open = () => onOpenFiles({ kind: "skill", name: skill.name, title: skill.name });
+    const open = () =>
+      onOpenFiles({ folder: "skills", lead: ["SKILL.md"], name: skill.name, title: skill.name });
     return (
       <ListRow
         key={`skill:${skill.name}`}

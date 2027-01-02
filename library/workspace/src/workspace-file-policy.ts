@@ -9,6 +9,8 @@ import path from "node:path";
 export const MAX_UPLOAD_BYTES = 14 * 1024 * 1024;
 
 const CONTENT_TYPES: Record<string, string> = {
+  ".xhtml": "text/plain; charset=utf-8",
+  ".xml": "text/plain; charset=utf-8",
   ".html": "text/html; charset=utf-8",
   ".htm": "text/html; charset=utf-8",
   ".txt": "text/plain; charset=utf-8",

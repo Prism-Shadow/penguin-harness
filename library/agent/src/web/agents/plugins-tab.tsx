@@ -1,47 +1,12 @@
-/**
- * Agent settings page "Plugins" tab: what the Agent carries, in four sub-pages switched under the
- * tab strip by one segmented control, each named in the address (`?tab=plugins|skills|hooks|
- * workbenches`, plugins-subpages.ts):
- *
- * - **Plugins** (agent-plugins-page.tsx): the Agent's plugins and the ones the library could still
- *   give it, one compact row each as on the Hooks sub-page — install and update for any member,
- *   uninstall for the Project owner — with a search box and "Open the Plugins page", which opens
- *   that page with this Agent as the current one. A plugin's detail is addressable
- *   (`&plugin=<name>`).
- * - **Skills**: "Enable skills", the alert under it, every Skill on the Agent, then the skills
- *   prompt it governs.
- * - **Hooks**: "Enable hooks", and every hook package.
- * - **Workbenches**: "Enable workbenches", the Agent-wide switch over every workbench's own, and
- *   every workbench.
- *
- * The three kind sub-pages are flat lists: a plugin's parts and the user's own side by side, each
- * part a plugin installed marked after its name with the puzzle that names the plugin and points
- * at it — the Plugins sub-page opens with the plugin's row marked, and no detail opens
- * (agent-skills.tsx, agent-hooks.tsx, agent-workbenches.tsx). A row itself opens the part's own
- * files read-only, from its directory in the Agent State (part-files-dialog.tsx). Each has its
- * own Import at the bar's end. The switches are written at once and are the Project owner's
- * alone (a member sees their state). MCP servers have no sub-page: a plugin's are listed in its
- * detail, and they are edited on the Tools tab.
- *
- * The bar and the fold under it are drawn in every state of the page, so nothing in them moves
- * when an answer lands. One read serves all four sub-pages: the Agent's plugin lists, its
- * workbenches, its config (for the switches) and the library of the server it lives on. Switching
- * sub-page reads nothing again; every change reads them again rather than patching them, and the
- * lists on screen stay until the new ones land. News of a change made elsewhere is coalesced: one
- * read in flight, at most one more after it, however many items of news arrive meanwhile. The
- * answers are handed to the Plugins page's stores too (agent-installs.ts, plugin-reads.ts), so
- * that page shows the same thing next.
- */
-import { SystemAgentApps } from "./system-agent-settings";
+/** Agent settings owns the standard plugin lists. Additional parts supply their page and
+ * inventory together so the catalog, counts and actions reflect the same read. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import type {
   AgentPluginsInstallResponse,
   PluginGroupItem,
-  WorkbenchesResponse,
-} from "@prismshadow/penguin-server/api";
-import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
+} from "@prismshadow/penguin-library-plugin/types";
 import {
   Button,
   HelpFold,
@@ -49,29 +14,24 @@ import {
   SearchInput,
   SettingsList,
   SubPageBar,
-  ToggleRow,
   toastSuccess,
   useMarkedRow,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   useAgentLocation,
-  useInstantSetting,
   onPluginsChanged,
   useOnPluginModulesChanged,
   publishMachineAgentsChanged,
   readMachineAgents,
   useAgentsOn,
   S,
-  WORKBENCH_UPDATED_EVENT,
   useAuth,
   useLocale,
   useMachines,
   agentDisplayName,
   useProject,
   failureNode,
-  toldFailure,
-  toastFailure,
 } from "@prismshadow/penguin-web/internal";
 import {
   LIBRARY_KEY,
@@ -80,16 +40,16 @@ import {
   installsKey,
   pluginLibrary,
   AgentPluginGroups,
-  workbenchLoadFailure,
 } from "@prismshadow/penguin-web/internal-hub";
 import { agentPluginTitle } from "./agent-plugin-actions";
 import { AgentPluginsPage } from "./agent-plugins-page";
 import { HookImportDialog, useHookRows } from "./agent-hooks";
 import { SkillImportDialog, useSkillRows } from "./agent-skills";
-import { WorkbenchImportDialog, useWorkbenchRows } from "./agent-workbenches";
 import { PartFilesDialog } from "./part-files-dialog";
 import {
   PLUGINS_SUBPAGES,
+  usePluginSection,
+  type SectionData,
   PLUGIN_PARAM,
   type PartRef,
   type PartSource,
@@ -100,7 +60,7 @@ import { usePromptInjection } from "./prompt-injection-controls";
 /** Everything the sub-pages list, as the Agent's server last answered. */
 interface Lists {
   installed: AgentPluginsInstallResponse;
-  workbenches: WorkbenchesResponse;
+  extra: SectionData | undefined;
   /** The library by category: the Plugins sub-page's tags name them. */
   library: PluginGroupItem[];
   /** The Agent State's absolute path on that server: where a part's files are. */
@@ -108,16 +68,16 @@ interface Lists {
 }
 
 /** Which import dialog is open. */
-type ImportKind = "skill" | "hook" | "workbench";
+type ImportKind = "skill" | "hook" | "extra";
 
 /** The plugin each part came from, by kind, keyed as the rows look them up. */
 interface Sources {
   skills: ReadonlyMap<string, PartSource>;
   hooks: ReadonlyMap<string, PartSource>;
-  workbenches: ReadonlyMap<string, PartSource>;
+  extra: ReadonlyMap<string, PartSource>;
 }
 
-const NO_SOURCES: Sources = { skills: new Map(), hooks: new Map(), workbenches: new Map() };
+const NO_SOURCES: Sources = { skills: new Map(), hooks: new Map(), extra: new Map() };
 
 export function PluginsTab({
   system = false,
@@ -135,6 +95,7 @@ export function PluginsTab({
   /** The switches and the prompt write the Agent config directly, so the settings page must refetch its own copy — otherwise a later Prompt-tab save from stale data would silently revert them. */
   onConfigChanged?: () => void;
 }) {
+  const section = usePluginSection();
   const { locale } = useLocale();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -188,9 +149,9 @@ export function PluginsTab({
     if (!projectId) return;
     const mine = ++asked.current;
     try {
-      const [installed, workbenches, config, library] = await Promise.all([
+      const [installed, extra, config, library] = await Promise.all([
         api.getAgentPlugins(projectId, agentId, machineId),
-        api.getWorkbenches(projectId, agentId, machineId),
+        section?.load(projectId, agentId, machineId),
         api.getAgentConfig(projectId, agentId, machineId),
         api.getPluginLibrary(machineId),
       ]);
@@ -200,14 +161,14 @@ export function PluginsTab({
       agentInstalls.accept(installsKey(projectId, machineId, agentId), installed);
       // The Plugins page reads this server's library alone.
       if (machineId === null) pluginLibrary.accept(LIBRARY_KEY, library);
-      setLists({ installed, workbenches, library: library.groups, stateDir: config.stateDir });
+      setLists({ installed, extra, library: library.groups, stateDir: config.stateDir });
       setError(null);
     } catch (e) {
       if (asked.current === mine) {
         setError(failureNode(e, { what: "an Agent's plugins could not be loaded" }));
       }
     }
-  }, [projectId, agentId, machineId, applySkills, applyHooks]);
+  }, [projectId, agentId, machineId, applySkills, applyHooks, section]);
 
   /**
    * The read the page's news asks for: one in flight and at most one more after it, for the
@@ -241,17 +202,14 @@ export function PluginsTab({
 
   useEffect(() => {
     void reread();
-    // A workbench reloaded or removed elsewhere (the Agent editing its own, a tab beside a chat).
-    const onUpdated = (event: Event) => {
-      const detail = (event as CustomEvent<{ projectId: string; agentId: string }>).detail;
-      if (detail.projectId === projectId && detail.agentId === agentId) void reread();
-    };
-    window.addEventListener(WORKBENCH_UPDATED_EVENT, onUpdated);
+    const off = section?.subscribe((project, agent) => {
+      if (project === projectId && (!agent || agent === agentId)) void reread();
+    });
     return () => {
       asked.current++;
-      window.removeEventListener(WORKBENCH_UPDATED_EVENT, onUpdated);
+      off?.();
     };
-  }, [reread, projectId, agentId]);
+  }, [reread, projectId, agentId, section]);
 
   // A server module changed on the Agent's server (an install elsewhere, the administrator's
   // decision): the lists, which say how each module stands there, are read again.
@@ -288,7 +246,7 @@ export function PluginsTab({
       : agentPluginGroups(
           lists.library,
           lists.installed,
-          lists.workbenches.workbenches,
+          lists.extra?.items,
           agent?.pluginUpdates ?? [],
           agent?.pluginsAhead ?? [],
         );
@@ -298,7 +256,7 @@ export function PluginsTab({
     if (catalog === null) return NO_SOURCES;
     const skills = new Map<string, PartSource>();
     const hooks = new Map<string, PartSource>();
-    const workbenches = new Map<string, PartSource>();
+    const extra = new Map<string, PartSource>();
     for (const group of catalog.groups) {
       const source: PartSource = {
         name: group.name,
@@ -308,9 +266,9 @@ export function PluginsTab({
       };
       for (const skill of group.parts.skills) skills.set(skill.name, source);
       for (const hook of group.parts.hooks) hooks.set(hook.name, source);
-      for (const workbench of group.parts.workbenches) workbenches.set(workbench.id, source);
+      if (section) for (const item of group.parts[section.key]) extra.set(item.name, source);
     }
-    return { skills, hooks, workbenches };
+    return { skills, hooks, extra };
   })();
 
   /** The plugin whose detail the address names on the Plugins sub-page. */
@@ -376,37 +334,6 @@ export function PluginsTab({
     onOpenFiles: setOpenPart,
     onShowPlugin: showPlugin,
   });
-  const allEnabled = lists?.workbenches.enabled;
-  const workbenchRows = useWorkbenchRows({
-    agentId,
-    onChanged: changed,
-    onSwitched: (workbench: WorkbenchInfo) =>
-      setLists((prev) =>
-        prev === null
-          ? prev
-          : {
-              ...prev,
-              workbenches: {
-                ...prev.workbenches,
-                workbenches: prev.workbenches.workbenches.map((w) =>
-                  w.id === workbench.id ? workbench : w,
-                ),
-              },
-            },
-      ),
-    allEnabled,
-    canSwitch: isOwner,
-    sourceOf: (id) => sources.workbenches.get(id),
-    onOpenFiles: setOpenPart,
-    onShowPlugin: showPlugin,
-  });
-
-  /** The Agent-wide workbench switch: written alone, its answer the whole list. */
-  const workbenchesSwitch = useInstantSetting(allEnabled ?? true, async (enabled: boolean) => {
-    if (!projectId) return;
-    const res = await api.setWorkbenchesEnabled(projectId, agentId, enabled, machineId);
-    setLists((prev) => (prev === null ? prev : { ...prev, workbenches: res }));
-  });
 
   if (!projectId) return null;
 
@@ -422,7 +349,7 @@ export function PluginsTab({
       {label}
     </Button>
   );
-  const barActions: Record<PluginsSubPage, ReactNode> = {
+  const barActions: Partial<Record<PluginsSubPage, ReactNode>> = {
     plugins: (
       <>
         <div className="w-full sm:w-48">
@@ -448,11 +375,10 @@ export function PluginsTab({
     ),
     skills: importButton("skill", S.skills.importSkill),
     hooks: importButton("hook", S.hooks.importHook),
-    workbenches: importButton("workbench", S.workbenches.importTitle),
   };
 
   /** Each kind sub-page: its switch in a card of its own, then its rows, every one of them. */
-  const body: Record<PluginsSubPage, () => ReactNode> = {
+  const body: Partial<Record<PluginsSubPage, () => ReactNode>> = {
     plugins: () => (
       <AgentPluginsPage
         key={JSON.stringify([projectId, machineId, agentId])}
@@ -466,6 +392,7 @@ export function PluginsTab({
         library={lists?.library ?? null}
         installed={lists?.installed ?? null}
         catalog={catalog}
+        extra={lists?.extra}
         query={query}
         openName={openName}
         marked={markedPlugin}
@@ -502,56 +429,35 @@ export function PluginsTab({
         </SettingsList>
       </>
     ),
-    workbenches: () =>
-      system ? (
-        <SystemAgentApps />
-      ) : (
-        <>
-          {/* A server older than the switches says nothing about them, and gets none. */}
-          {allEnabled !== undefined && (
-            <ToggleRow
-              variant="card"
-              label={S.workbenches.enableAll}
-              info={S.workbenches.enableAllHint}
-              checked={workbenchesSwitch.value}
-              disabled={workbenchesSwitch.busy || !isOwner}
-              onChange={(next) => void workbenchesSwitch.set(next)}
-            />
-          )}
-          <SettingsList
-            label={S.agentPlugins.subPages.workbenches}
-            loading={loading}
-            empty={S.agentPlugins.workbenchesEmpty}
-          >
-            {lists?.workbenches.workbenches.map(workbenchRows.row)}
-          </SettingsList>
-        </>
-      ),
   };
 
-  const openWorkbench =
-    openPart?.kind === "workbench"
-      ? lists?.workbenches.workbenches.find((workbench) => workbench.id === openPart.name)
-      : undefined;
   return (
     <div className="space-y-4">
       <SubPageBar
         label={S.agentPlugins.subNav}
-        items={PLUGINS_SUBPAGES.filter((key) => !system || key !== "hooks").map((key) => ({
-          key,
-          label: S.agentPlugins.subPages[key],
-        }))}
+        items={(section ? [...PLUGINS_SUBPAGES, section.key] : PLUGINS_SUBPAGES)
+          .filter((key) => !system || key !== "hooks")
+          .map((key) => ({
+            key,
+            label: S.agentPlugins.subPages[key],
+          }))}
         active={subPage}
         onChange={(next) => {
           if (next !== subPage) onSubPage(next);
         }}
-        actions={!system || subPage === "plugins" ? barActions[subPage] : undefined}
+        actions={
+          !system || subPage === "plugins"
+            ? section && subPage === section.key
+              ? importButton("extra", section.importTitle)
+              : barActions[subPage]
+            : undefined
+        }
       />
       {/* The sub-page's description: no title in the panel to anchor a "?" to (see help-fold.tsx). */}
       <HelpFold label={S.agentPlugins.subPages[subPage]}>
         {system
-          ? subPage === "workbenches"
-            ? S.agent.systemAppsDesc
+          ? subPage === section?.key
+            ? section.systemDescription
             : S.agent.systemInventoryHint
           : S.agentPlugins.desc[subPage]}
         {!isOwner && !system && (
@@ -568,25 +474,45 @@ export function PluginsTab({
         </NoticeStrip>
       )}
 
-      {!(lists === null && error !== null) && body[subPage]()}
+      {(lists !== null || error === null) && body[subPage]?.()}
+      {section && lists?.extra && (
+        <section.Page
+          active={subPage === section.key}
+          agentId={agentId}
+          projectId={projectId}
+          machineId={machineId}
+          system={system}
+          isOwner={isOwner}
+          stateDir={lists.stateDir}
+          importing={importing === "extra"}
+          closeImport={() => setImporting(null)}
+          changed={changed}
+          showPlugin={showPlugin}
+          sources={sources.extra}
+          data={lists.extra}
+          update={(change) =>
+            setLists((prev) => (prev?.extra ? { ...prev, extra: change(prev.extra) } : prev))
+          }
+        />
+      )}
+      {section && subPage === section.key && loading && (
+        <SettingsList label={S.agentPlugins.subPages[subPage]} loading>
+          {null}
+        </SettingsList>
+      )}
 
       {skillRows.modals}
       {hookRows.modals}
 
-      {openPart !== null && lists !== null && (openPart.kind !== "workbench" || openWorkbench) && (
+      {openPart !== null && lists !== null && (
         <PartFilesDialog
           projectId={projectId}
           machineId={machineId}
           stateDir={lists.stateDir}
           part={openPart}
-          actions={
-            openWorkbench ? workbenchRows.detailActions(openWorkbench, openPart.title) : undefined
-          }
           onClose={() => setOpenPart(null)}
         />
       )}
-
-      {workbenchRows.modals}
 
       {importing === "skill" && (
         <SkillImportDialog
@@ -608,32 +534,6 @@ export function PluginsTab({
           onImported={() => {
             setImporting(null);
             toastSuccess(S.hooks.importDoneToast);
-            void changed();
-          }}
-        />
-      )}
-      {importing === "workbench" && (
-        <WorkbenchImportDialog
-          projectId={projectId}
-          agentId={agentId}
-          machineId={machineId}
-          onClose={() => setImporting(null)}
-          onImported={(workbench) => {
-            setImporting(null);
-            // Its files are written either way; a load that failed says so instead of a success,
-            // and offers its report.
-            if (workbench.error === null) toastSuccess(S.workbenches.importDoneToast);
-            else
-              toastFailure(
-                toldFailure(
-                  S.workbenches.importLoadFailedToast(workbench.error),
-                  workbenchLoadFailure({
-                    workbenchId: workbench.id,
-                    machineId,
-                    error: workbench.error,
-                  }),
-                ),
-              );
             void changed();
           }}
         />

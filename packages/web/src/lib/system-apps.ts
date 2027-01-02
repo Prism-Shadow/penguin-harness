@@ -25,7 +25,7 @@ import {
   hasAppCenterDirectory,
   sessionWorkbenchAppKey,
   sessionWorkbenchPath,
-} from "./session-workbenches";
+} from "@prismshadow/penguin-library-session/web/dock/session-workbenches";
 import { useWebAppPages } from "./web-app-pages";
 
 /** A system app as its readers draw it. */

@@ -24,7 +24,7 @@ import type {
   ProjectLifecycle,
   Projects,
 } from "@prismshadow/penguin-library-project";
-import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
+import type { UserDraftsStore } from "@prismshadow/penguin-library-workspace";
 import type { Users } from "@prismshadow/penguin-library-principal";
 import type { SessionIndex, Schedules } from "@prismshadow/penguin-library-session";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";

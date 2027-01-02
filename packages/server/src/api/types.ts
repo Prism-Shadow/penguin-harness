@@ -5,7 +5,6 @@
  *
  * Docs: packages/docs/content/server-api.{zh,en}.md (site path /docs/server-api).
  */
-import type { BackgroundSettingsDto, PinnedBalance } from "@prismshadow/penguin-library-auth/types";
 import type { StreamControlEvent } from "@prismshadow/penguin-library-http/types";
 import type { UserInfo } from "@prismshadow/penguin-library-principal/types";
 import type {
@@ -25,7 +24,11 @@ import type {
   ScheduleNotification,
   SessionServerEvent,
 } from "@prismshadow/penguin-library-session/contract";
-import type { StoredKeybindings } from "@prismshadow/penguin-library-setting/types";
+import type {
+  BackgroundSettingsDto,
+  PinnedBalance,
+  StoredKeybindings,
+} from "@prismshadow/penguin-library-setting/types";
 import type {
   AppCenterLayout,
   WorkbenchServerEvent,
@@ -238,7 +241,6 @@ export { AVATAR_MAX_CHARS } from "@prismshadow/penguin-library-agent/types";
 export type * from "@prismshadow/penguin-library-agent-api/types";
 
 export type * from "@prismshadow/penguin-library-auth/types";
-export { BACKGROUND_IMAGE_MAX_CHARS } from "@prismshadow/penguin-library-auth/types";
 
 export type * from "@prismshadow/penguin-library-http/types";
 export { sessionKindPath } from "@prismshadow/penguin-library-http/types";
@@ -278,6 +280,7 @@ export type * from "@prismshadow/penguin-library-session/contract";
 export type * from "@prismshadow/penguin-library-setting/types";
 export type { ServerSettingsResponse } from "@prismshadow/penguin-library-setting/types";
 export {
+  BACKGROUND_IMAGE_MAX_CHARS,
   DESKTOP_LINK_PATH,
   DESKTOP_LINK_REPLACED,
   HOST_COMMANDS,

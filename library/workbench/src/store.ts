@@ -4,7 +4,7 @@
  *   <agentStateDir>/workbenches/<id>/package.json   `penguin.modules` manifests (a plugin package)
  *   <agentStateDir>/workbenches/<id>/index.ts       default export `{ modules: { <Name>: { create } } }`
  *   <agentStateDir>/workbenches/<id>/ui/            the pages its contributed tabs name
- *   <agentStateDir>/workbenches/<id>/state.json     the workbench's own document (WorkbenchHost.getState)
+ *   <dataDir>/state.json                            the workbench's own document (WorkbenchHost.getState)
  *   <agentStateDir>/workbenches/<id>/.harness/      the types it was written against (harness-types.ts)
  *   <agentStateDir>/workbenches/<id>/.build/        its emitted code, per revision (compile.ts)
  *   <agentStateDir>/workbenches/<id>/.disabled      present: this workbench is switched off
@@ -20,16 +20,24 @@
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { isSafeRelPath } from "@prismshadow/penguin-library-http/contained-file";
 import { HttpError } from "@prismshadow/penguin-library-http";
-import { blobOid, isGitName, treeId, type SourceFile } from "./repo.js";
-import { readPluginIcon } from "@prismshadow/penguin-core";
+import {
+  blobOid,
+  isGitName,
+  treeId,
+  type SourceFile,
+} from "@prismshadow/penguin-library-agent-state";
+import { readPluginIcon, workbenchesDir } from "@prismshadow/penguin-core/plugin";
+
+export { isSafeRelPath, workbenchesDir };
 
 export const STATE_FILE = "state.json";
 export const UI_DIR = "ui";
 /**
  * An empty file that switches workbenches off: in a workbench's folder, that one; beside the
  * folders, all of the Agent's. A dot entry, so it is no part of the source, a version or an
- * export, the watcher does not react to it, and a plugin update or an archive import (which
+ * export, and a plugin update or an archive import (which
  * replace source only) leaves it where it is.
  */
 export const DISABLED_MARKER = ".disabled";
@@ -95,12 +103,7 @@ export interface WorkbenchFolder {
   iconSvg: { kind: "svg" | "png"; data: string } | null;
 }
 
-export { workbenchesDir } from "@prismshadow/penguin-core";
-
-export function isSafeRelPath(rel: string): boolean {
-  if (rel === "" || rel.startsWith("/") || rel.includes("\\")) return false;
-  return rel.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
-}
+// `isSafeRelPath` and `workbenchesDir` are re-exported at the top of this file.
 
 /** A name the folder's source can hold: not the server's (dot entries, staged writes), not installed packages. */
 function isSourceName(name: string): boolean {
@@ -147,7 +150,7 @@ async function readFiles(dir: string, files: string[]): Promise<SourceFile[]> {
   for (const rel of files) {
     // A file listed a moment ago can be gone by now — an editor's own scratch file, the
     // Agent deleting one mid-write. That is a folder that has changed, not a broken read:
-    // what is still there is read, and the watcher brings the next one round.
+    // what is still there is read.
     try {
       out.push({ rel, body: await fs.readFile(path.join(dir, rel)) });
     } catch {
@@ -234,16 +237,44 @@ export async function listFolders(base: string): Promise<WorkbenchFolder[]> {
   return out;
 }
 
-export async function readState(dir: string): Promise<unknown> {
+/** Only the installed Host and Kit know a trusted legacy location. */
+export async function moveLegacyState(dir: string, legacyDir: string): Promise<void> {
+  const old = path.join(legacyDir, STATE_FILE);
+  const file = path.join(dir, STATE_FILE);
+  if (old === file) return;
+  const stat = await fs.lstat(old).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (!stat?.isFile()) return;
+  // Kit's runtime and data directories can be on different volumes.
+  const staged = tempPath(file);
   try {
-    return JSON.parse(await fs.readFile(path.join(dir, STATE_FILE), "utf8")) as unknown;
-  } catch {
-    return null;
+    await fs.copyFile(old, staged, fs.constants.COPYFILE_EXCL);
+    await fs.link(staged, file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    // A restored source tree can carry an older document. The data directory wins.
+    return;
+  } finally {
+    await fs.rm(staged, { force: true });
+  }
+  await fs.unlink(old);
+}
+
+export async function readState(dir: string): Promise<unknown> {
+  const file = path.join(dir, STATE_FILE);
+  try {
+    const stat = await fs.lstat(file);
+    if (!stat.isFile()) throw new Error("Expected a regular Workbench state file");
+    return JSON.parse(await fs.readFile(file, "utf8")) as unknown;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
   }
 }
 
 /**
- * The suffix every staged write of ours carries. It is what tells the watcher and the
+ * The suffix every staged write of ours carries. It is what tells the
  * revision hash that a file is the server's own scratch and not an edit: a fixed
  * `state.json.tmp` was neither — it reloaded the workbench on every `setState`, and entered
  * the hash it was supposed to be outside of. The random middle keeps two concurrent writes

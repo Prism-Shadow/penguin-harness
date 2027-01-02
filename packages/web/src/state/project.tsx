@@ -25,7 +25,6 @@ import { isCurrentProject, scoped, scopedValue, type Scoped } from "../lib/proje
 import { isConversationAgent, isSystemAgent } from "../lib/builtin-agents";
 import { rereadWhileEmpty } from "../lib/empty-project-reread";
 import { S } from "../lib/strings";
-import { WORKBENCH_UPDATED_EVENT, type WorkbenchUpdatedDetail } from "../lib/workbench-tabs";
 
 const PROJECT_KEY = "penguin.lastProjectId";
 const agentKey = (projectId: string) => `penguin.lastAgentId.${projectId}`;
@@ -343,38 +342,6 @@ export function ProjectProvider({
       () => store.getState().agentsLoading,
     );
   }, [store, currentProjectId]);
-
-  useEffect(() => {
-    // One read in flight and at most one more after it: right after a start, listing an Agent's
-    // workbenches loads every one of them and each load says so, which is one burst of news, not
-    // one Agent list per workbench.
-    let reading = false;
-    let owed = false;
-    const reread = async () => {
-      if (reading) {
-        owed = true;
-        return;
-      }
-      reading = true;
-      try {
-        do {
-          owed = false;
-          await store
-            .getState()
-            .reloadAgents()
-            .catch(() => undefined);
-        } while (owed);
-      } finally {
-        reading = false;
-      }
-    };
-    const changed = (event: Event) => {
-      const detail = (event as CustomEvent<WorkbenchUpdatedDetail>).detail;
-      if (detail.projectId === store.getState().currentProjectId) void reread();
-    };
-    window.addEventListener(WORKBENCH_UPDATED_EVENT, changed);
-    return () => window.removeEventListener(WORKBENCH_UPDATED_EVENT, changed);
-  }, [store]);
 
   const value = useMemo<ProjectContextValue>(() => {
     const { currentProject, agents, currentAgent } = projectView(state);

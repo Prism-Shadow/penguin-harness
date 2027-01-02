@@ -20,7 +20,7 @@
  * load instead of a remembered one, so the browser sweeps without waiting for a restart.
  */
 import { Hono } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
 import { ensureInstallId } from "./install-id.js";
 import type { InstallResponse } from "./types.js";

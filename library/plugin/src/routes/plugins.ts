@@ -83,7 +83,7 @@ import type {
   PluginReadmeResponse,
 } from "../types.js";
 import type { Clock } from "@prismshadow/penguin-library-sys";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { ModuleActor, PluginModules } from "../mechanisms.js";
 import type { Access } from "@prismshadow/penguin-library-project";
 import { filterMarketEntries } from "../feature-resolve.js";
@@ -140,6 +140,7 @@ export interface PluginsRouteDeps {
     serialize<T>(agentDir: string, fn: () => Promise<T>): Promise<T>;
     migrate(agentDir: string): Promise<readonly string[]>;
   };
+  reloadIfLive(projectId: string, agentId: string, id: string): Promise<void>;
   /** A plugin's server modules, brought along by an install (PRFC-0031); absent in tests that build these routes alone. */
   modules?: PluginModules;
   /** Refuses an install on the system Agent (409 `system_agent_closed`); the server binds it over its own AgentConfig. */
@@ -339,6 +340,11 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
         for (const plugin of plugins) await installPlugin(root, projectId, agentId, plugin);
       });
     });
+    for (const plugin of plugins) {
+      for (const item of plugin.workbenches ?? []) {
+        await deps.reloadIfLive(projectId, agentId, item.name);
+      }
+    }
     // Core reads hook packages when a model context opens: a conversation that is running
     // would keep the old set — or none — until its next compaction. Rebuilding the runtime
     // re-reads them on its next idle access, so the plugin works from the next Task. MCP

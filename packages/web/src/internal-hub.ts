@@ -100,4 +100,3 @@ export type { TerminalInfo } from "@prismshadow/penguin-library-terminal/web";
 export * from "@prismshadow/penguin-library-plugin/web";
 export { MessagingBindingModal } from "@prismshadow/penguin-library-messaging/web";
 export { SettingsDialog } from "@prismshadow/penguin-library-setting/web";
-export * from "@prismshadow/penguin-library-workbench/web";
