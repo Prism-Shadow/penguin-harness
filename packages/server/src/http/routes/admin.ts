@@ -12,7 +12,7 @@ import { adminSettingsRoutes } from "@prismshadow/penguin-library-setting/admin-
 import { adminPluginConfigRoutes } from "@prismshadow/penguin-library-plugin/routes/admin-plugin-config";
 import type { PluginConfigAdmin } from "@prismshadow/penguin-library-plugin/config-page";
 import { pluginHostFrom, pluginPackageDisplayOf } from "@prismshadow/penguin-library-plugin/host";
-import { normalizeProxyUrl } from "../../net/proxy.js";
+import { normalizeProxyUrl } from "../../net/proxy-lazy.js";
 import {
   PROXY_PROBE_TARGETS,
   probeProxyReachabilityOf,

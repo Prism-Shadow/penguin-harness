@@ -32,7 +32,6 @@
  * that is a budget — see qq-connector.ts, which owns the accounting.
  */
 import { userAgent } from "@prismshadow/penguin-core";
-import { WebSocket } from "undici";
 import {
   MessagingChannelError,
   MessagingConnectionClosedError,
@@ -646,15 +645,23 @@ async function fetchAttachmentBytes(url: string, maxBytes: number, what: string)
   return collectUnderCap(res.body as unknown as AsyncIterable<Uint8Array>, maxBytes, what);
 }
 
+const WS_READY_STATE_OPEN = 1;
+
 /** The production factory: plain HTTPS for the OpenAPI, undici's WebSocket for the gateway. */
 export function createQQTransport(opts: QQTransportOpts = {}): QQTransport {
   const retryMs = opts.gatewayRetryMs ?? defaultGatewayRetryMs;
-  const createSocket = opts.createSocket ?? ((url: string): QQSocket => new WebSocket(url));
   const handshakeMs = opts.handshakeTimeoutMs ?? QQ_HANDSHAKE_TIMEOUT_MS;
   return {
     createClient: (creds) => createProductionClient(creds, opts.upload),
     fetchAttachment: fetchAttachmentBytes,
     async openGateway(creds, handlers): Promise<QQGatewayConnection> {
+      const createSocket: (url: string) => QQSocket =
+        opts.createSocket ??
+        (await import("undici").then(
+          ({ WebSocket: UndiciWebSocket }) =>
+            (url: string): QQSocket =>
+              new UndiciWebSocket(url),
+        ));
       const session = new GatewaySession(createProductionClient(creds), handlers, {
         retryMs,
         createSocket,
@@ -984,7 +991,7 @@ class GatewaySession {
 
   private send(frame: QQGatewayFrame): void {
     try {
-      if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(frame));
+      if (this.ws?.readyState === WS_READY_STATE_OPEN) this.ws.send(JSON.stringify(frame));
     } catch {
       // A send into a socket that died between the check and the write is the same outage
       // the `close` handler is about to report; there is nothing extra to say here.

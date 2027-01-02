@@ -60,10 +60,19 @@ const upgradedSockets = new WeakMap<HttpServer, Set<Duplex>>();
 function listenOnAddress(
   address: ListenAddress,
   current: () => PlatformFetchTarget | undefined,
+  fastUi?: (request: Request) => Promise<Response | null>,
 ): HttpServer {
   const server = serveHttp({
     // `env` carries the Node request: app.ts sets an event stream's idle timeout on its socket.
-    fetch: (request, env) => current()?.fetch(request, env as HttpBindings) ?? startingResponse(),
+    fetch: async (request, env) => {
+      const live = current();
+      if (live !== undefined) return live.fetch(request, env as HttpBindings);
+      if (fastUi !== undefined) {
+        const early = await fastUi(request);
+        if (early !== null) return early;
+      }
+      return startingResponse();
+    },
     hostname: address.host,
     port: address.port,
     serverOptions: { requestTimeout: REQUEST_TIMEOUT_MS },
@@ -94,8 +103,9 @@ async function closeListener(server: HttpServer): Promise<void> {
 async function bindIpv6Companion(
   port: number,
   current: () => PlatformFetchTarget | undefined,
+  fastUi?: (request: Request) => Promise<Response | null>,
 ): Promise<HttpServer | null> {
-  const companion = listenOnAddress({ host: "::1", port }, current);
+  const companion = listenOnAddress({ host: "::1", port }, current, fastUi);
   const bound = await new Promise<boolean>((resolve) => {
     const onError = (err: NodeJS.ErrnoException) => {
       companion.off("listening", onListening);
@@ -117,7 +127,12 @@ async function bindIpv6Companion(
   return bound ? companion : null;
 }
 
-export async function bindServer(options: ListenAddress & { root: string }): Promise<BoundServer> {
+export async function bindServer(
+  options: ListenAddress & {
+    root: string;
+    fastUi?: (request: Request) => Promise<Response | null>;
+  },
+): Promise<BoundServer> {
   const claim = await acquireRootOwner(options.root);
   if (!claim.ok) throw new RootInUse(claim.existing);
   const { owner } = claim;
@@ -127,13 +142,13 @@ export async function bindServer(options: ListenAddress & { root: string }): Pro
   const listeners: HttpServer[] = [];
   let port: number;
   try {
-    const primary = listenOnAddress(options, current);
+    const primary = listenOnAddress(options, current, options.fastUi);
     await once(primary, "listening");
     listeners.push(primary);
     port = (primary.address() as AddressInfo).port;
     owner.publish({ pid: process.pid, port, startedAt: new Date().toISOString() });
     if (options.host === "127.0.0.1" || options.host === "localhost") {
-      const companion = await bindIpv6Companion(port, current);
+      const companion = await bindIpv6Companion(port, current, options.fastUi);
       if (companion !== null) listeners.push(companion);
     }
   } catch (error) {

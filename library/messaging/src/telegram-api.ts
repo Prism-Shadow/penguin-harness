@@ -11,9 +11,14 @@
  * reshape payloads, so a test fake constructs exactly what the real API returns.
  */
 import { userAgent } from "@prismshadow/penguin-core";
-import { FormData, fetch as undiciFetch } from "undici";
+import type { FormData as UndiciFormData, fetch as undiciFetch } from "undici";
 import { MessagingChannelError, httpStatusRecovers } from "./connector.js";
 import { MessagingMediaTooLargeError, collectUnderCap } from "./media.js";
+
+let undiciPromise: Promise<typeof import("undici")> | null = null;
+function loadUndici(): Promise<typeof import("undici")> {
+  return (undiciPromise ??= import("undici"));
+}
 
 /** Telegram Bot API host. Deliberately not configurable: bindings carry only the token. */
 export const TELEGRAM_API_BASE = "https://api.telegram.org";
@@ -386,14 +391,16 @@ async function* bodyChunks(body: ReadableStream<Uint8Array>): AsyncGenerator<Uin
 
 /** The production factory: plain HTTPS against the Bot API. */
 export function createTelegramTransport(opts: TelegramTransportOpts = {}): TelegramTransport {
-  const doFetch = opts.fetch ?? undiciFetch;
+  const customFetch = opts.fetch;
+  const doFetch: TelegramFetch = async (...args) =>
+    (customFetch ?? (await loadUndici()).fetch)(...args);
   return {
     createClient(creds: TelegramCredentials): TelegramBotClient {
       /** One Bot API method call: POST the body, then unwrap the `{ok, result}` envelope. */
       const send = async <T>(
         method: string,
         // The two body shapes this transport posts: a JSON string, or a multipart upload.
-        body: string | FormData,
+        body: string | UndiciFormData,
         headers: Record<string, string>,
         opts?: { signal?: AbortSignal; timeoutMs?: number },
       ): Promise<T> => {
@@ -439,7 +446,7 @@ export function createTelegramTransport(opts: TelegramTransportOpts = {}): Teleg
        * multipart one from the FormData, boundary included, and a hand-written header
        * would name a boundary the body does not use.
        */
-      const callForm = (method: string, form: FormData): Promise<unknown> =>
+      const callForm = (method: string, form: UndiciFormData): Promise<unknown> =>
         send<unknown>(method, form, {}, { timeoutMs: TRANSFER_TIMEOUT_MS });
 
       // Chat ids are stored as text; the API wants the numeric form back (a string works
@@ -516,13 +523,15 @@ export function createTelegramTransport(opts: TelegramTransportOpts = {}): Teleg
           return { data, filePath: file.file_path };
         },
         async sendPhoto({ chatId, fileName, data }): Promise<void> {
-          const form = new FormData();
+          const { FormData: FormDataCtor } = await loadUndici();
+          const form = new FormDataCtor();
           form.append("chat_id", String(wireChatId(chatId)));
           form.append("photo", new Blob([data]), fileName);
           await callForm("sendPhoto", form);
         },
         async sendDocument({ chatId, fileName, data }): Promise<void> {
-          const form = new FormData();
+          const { FormData: FormDataCtor } = await loadUndici();
+          const form = new FormDataCtor();
           form.append("chat_id", String(wireChatId(chatId)));
           form.append("document", new Blob([data]), fileName);
           await callForm("sendDocument", form);

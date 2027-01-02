@@ -15,6 +15,7 @@ try {
   enableCompileCache();
 } catch {}
 import { nodeFloorRefusal } from "@prismshadow/penguin-core/runtime-env";
+import { createFastUiResponder } from "./hmr/fast-ui.js";
 import { resolveListenOptions } from "./hmr/listen-options.js";
 import { bindServer, RootInUse, type BoundServer } from "./hmr/listener.js";
 import { startProgress, type StartProgress } from "./start-progress.js";
@@ -44,7 +45,7 @@ async function bindOrExit(
 ): Promise<BoundServer> {
   try {
     progress.step("check-lock");
-    return await bindServer(listen);
+    return await bindServer({ ...listen, fastUi: createFastUiResponder(listen.root) });
   } catch (error) {
     progress.done();
     if (!(error instanceof RootInUse)) throw error;

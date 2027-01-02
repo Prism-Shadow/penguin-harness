@@ -29,6 +29,7 @@ import type {
   Impl,
   Json,
   Park,
+  Schema,
   IfaceTable,
   Instance,
   ManifestTable,
@@ -38,8 +39,6 @@ import type {
 import {
   closedShape,
   defineIface,
-  schema,
-  type,
   boot,
   bootModules,
   initialDoc,
@@ -154,6 +153,15 @@ export interface AppPluginsRoot {
 /** Resource holding the host installation's `app-plugins/` directory and expected names, pinned by `app.ts`. */
 export const APP_PLUGINS_DIR_RESOURCE_ID = "platform.appPluginsDir";
 
+/** Resource registered by `boot.ts` after `migrateDataRoot` already succeeded for this data root. */
+export const ROOT_LAYOUT_MIGRATED_RESOURCE_ID = "runtime.rootLayoutMigrated";
+
+/** Mutable gate registered by `boot.ts` to defer initial `docsSync.sync()` until after `announce()`. */
+export const DEFER_DOCS_SYNC_RESOURCE_ID = "runtime.deferDocsSync";
+export interface DeferDocsSyncGate {
+  deferred: boolean;
+}
+
 declare const __PENGUIN_REQUIRED_APP_PLUGINS__: readonly string[] | undefined;
 
 /** Reads required app plugin names from a build-staged `app-plugins/package.json`, failing closed if empty/invalid. */
@@ -250,20 +258,49 @@ export type PlatformCtx = {
   modules?: Record<string, Json>;
 };
 
+const PLATFORM_CTX_KEYS = new Set(["motd", "terminals", "sandbox", "modules"]);
+
+const platformCtxSchema: Schema<PlatformCtx> = {
+  strictParse(doc, path = "$") {
+    if (doc === undefined) return { ok: false, dropped: [], missing: [path], invalid: [] };
+    if (doc === null || typeof doc !== "object" || Array.isArray(doc)) {
+      return { ok: false, dropped: [], missing: [], invalid: [`${path}: expected an object`] };
+    }
+    const obj = doc as Record<string, Json>;
+    const dropped: string[] = [];
+    const missing: string[] = [];
+    const invalid: string[] = [];
+    for (const k of Object.keys(obj)) {
+      if (!PLATFORM_CTX_KEYS.has(k)) dropped.push(`${path}.${k}`);
+    }
+    if (!("motd" in obj) || obj.motd === undefined) {
+      missing.push(`${path}.motd`);
+    } else if (typeof obj.motd !== "string") {
+      invalid.push(`${path}.motd: expected a string`);
+    }
+    if ("terminals" in obj && obj.terminals !== undefined) {
+      if (!Array.isArray(obj.terminals) || !obj.terminals.every((t) => typeof t === "string")) {
+        invalid.push(`${path}.terminals: expected string[]`);
+      }
+    }
+    if ("modules" in obj && obj.modules !== undefined) {
+      if (obj.modules === null || typeof obj.modules !== "object" || Array.isArray(obj.modules)) {
+        invalid.push(`${path}.modules: expected an object`);
+      }
+    }
+    if (dropped.length > 0 || missing.length > 0 || invalid.length > 0) {
+      return { ok: false, dropped, missing, invalid };
+    }
+    return { ok: true, value: obj as PlatformCtx };
+  },
+  describe: () =>
+    "{ motd: string, modules?: { [string]: unknown }, sandbox?: unknown, terminals?: string[] }",
+};
+
 export const PlatformIface = defineIface<PlatformApi, PlatformCtx>({
   name: "platform",
   version: 1,
-  context: schema<PlatformCtx>(
-    // arktype infers `unknown` for the index signature where the context says Json; the
-    // runtime shape is the same, so the one cast lives here. Undeclared keys pass, so a
-    // reader that predates a field is not stopped by it.
-    type({
-      motd: "string",
-      "terminals?": "string[]",
-      "sandbox?": "unknown",
-      "modules?": { "[string]": "unknown" },
-    }) as never,
-  ),
+  context: platformCtxSchema,
   methods: ["park", "info", "http", "terminals", "attachStream", "log"],
 });
 
@@ -519,20 +556,25 @@ async function createInner(
   // ran it at start) costs one listing. A migration that stops fails this boot: a push is then
   // refused with its sentence and the previous platform keeps serving.
   if (caps !== null) {
-    try {
-      await migrateDataRoot(caps.config.root, caps.db, (line) => console.log(line));
-    } catch (err) {
-      // Here the folder Windows would not move is most often held by what a hot update keeps
-      // running — the terminals and the commands agents started, working inside a Workspace —
-      // and the person reading this needs to hear that a restart ends them.
-      if (err instanceof LayoutMigrationError && err.code === "folder_in_use") {
-        throw new LayoutMigrationError(
-          err.code,
-          `${err.message} The server keeps its current version; restarting it ends its ` +
-            `terminals and commands.`,
-        );
+    const alreadyMigrated =
+      push === null &&
+      ctx.resources.claim<string>(ROOT_LAYOUT_MIGRATED_RESOURCE_ID) === caps.config.root;
+    if (!alreadyMigrated) {
+      try {
+        await migrateDataRoot(caps.config.root, caps.db, (line) => console.log(line));
+      } catch (err) {
+        // Here the folder Windows would not move is most often held by what a hot update keeps
+        // running — the terminals and the commands agents started, working inside a Workspace —
+        // and the person reading this needs to hear that a restart ends them.
+        if (err instanceof LayoutMigrationError && err.code === "folder_in_use") {
+          throw new LayoutMigrationError(
+            err.code,
+            `${err.message} The server keeps its current version; restarting it ends its ` +
+              `terminals and commands.`,
+          );
+        }
+        throw err;
       }
-      throw err;
     }
   }
   // Resource-interface reconciliation, BEFORE anything is adopted: integrate the groups
@@ -885,16 +927,16 @@ async function createInner(
   ctx.resources.register(PLUGINS_RESOURCE_ID, plugins);
   if (push !== null) push.unsatisfied = [...unsatisfied];
   // Hot-update $PENGUIN_HOME/docs for the active plugin set of this generation (non-blocking).
-  // Deferred to a macrotask so `server.serve(app)` answers requests before plugin docs scanning runs.
+  // During initial server boot, `boot.ts` sets `DEFER_DOCS_SYNC_RESOURCE_ID` and triggers this
+  // strictly after `server.serve(app)` + `announce()` so it never competes with first-ready latency.
   const docsSync = business?.api<DocsSync>("DocsModule", "docsSync") ?? null;
-  if (docsSync !== null) {
-    const docsTimer = setTimeout(() => {
-      void docsSync.sync().catch((err) => {
-        console.warn(`[docs] sync failed: ${err instanceof Error ? err.message : String(err)}`);
-      });
-    }, 0);
-    docsTimer.unref();
-    ctx.effect(() => clearTimeout(docsTimer));
+  const deferDocsSync =
+    push === null &&
+    ctx.resources.claim<DeferDocsSyncGate>(DEFER_DOCS_SYNC_RESOURCE_ID)?.deferred === true;
+  if (docsSync !== null && !deferDocsSync) {
+    void docsSync.sync().catch((err) => {
+      console.warn(`[docs] sync failed: ${err instanceof Error ? err.message : String(err)}`);
+    });
   }
 
   const httpApi = business?.api<{

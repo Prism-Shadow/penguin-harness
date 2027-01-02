@@ -34,15 +34,18 @@ import { unified } from "unified";
 import type { Nodes, Root, RootContent } from "mdast";
 
 /**
- * The one processor, built once: `unified` compiles the extension lists on first use, and
- * a fresh processor per relayed message would redo that for every reply. Parsing is
- * stateless, so one instance serves every binding.
+ * The one processor, built once on first parse: `unified` compiles the extension lists on first
+ * use, so building it lazily avoids paying markdown parser setup cost on servers with no active
+ * messaging replies while keeping parsing stateless and fast once used.
  */
-const processor = unified().use(remarkParse).use(remarkChatMarkdown);
+let cachedProcessor: ReturnType<typeof createProcessor> | null = null;
+function createProcessor() {
+  return unified().use(remarkParse).use(remarkChatMarkdown);
+}
 
 /** Reads a reply as Markdown. Never throws: any text at all is a valid document. */
 export function parseMarkdown(text: string): Root {
-  const root = processor.parse(text);
+  const root = (cachedProcessor ??= createProcessor()).parse(text);
   literalStrikethrough(root, text);
   return root;
 }

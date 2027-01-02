@@ -16,8 +16,9 @@
  * takes that map back and hands each module its own document after running the
  * module's migrations. This is the platform node's `modules` field.
  */
-import { type } from "arktype";
+import { loadArktype } from "./arktype-lazy.js";
 import type { Json, JsonObject } from "./json.js";
+import { canFastValidate, validateDataDef } from "./validate-data.js";
 import { isJsonObject } from "./json.js";
 import type { Resources } from "./boot.js";
 import type { IfaceDecl, IfaceTable, TableLike } from "./sig.js";
@@ -451,11 +452,19 @@ function migrateContext(def: ModuleDef, doc: Json | undefined): Json {
     version += 1;
   }
   if (decl.schema !== undefined && self !== null) {
-    const out = type.raw(decl.schema).onUndeclaredKey("reject")(self);
-    if (out instanceof type.errors) {
-      throw new ModuleBootError(
-        `${def.manifest.name}: parked context does not fit: ${out.summary}`,
-      );
+    if (canFastValidate(decl.schema)) {
+      const why = validateDataDef(decl.schema, self);
+      if (why !== null) {
+        throw new ModuleBootError(`${def.manifest.name}: parked context does not fit: ${why}`);
+      }
+    } else {
+      const { type } = loadArktype();
+      const out = type.raw(decl.schema).onUndeclaredKey("reject")(self);
+      if (out instanceof type.errors) {
+        throw new ModuleBootError(
+          `${def.manifest.name}: parked context does not fit: ${out.summary}`,
+        );
+      }
     }
   }
   return self;

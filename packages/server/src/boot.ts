@@ -25,12 +25,19 @@ import { carriedBody, syncCarriedImage } from "./carried-image.js";
 import { resolveServerConfig, type ServerConfig } from "./config.js";
 import type { BoundServer } from "./hmr/listener.js";
 import { liveNode } from "./hmr/live-node.js";
-import { packagedPlatform, type PlatformApi, type ServerHmrHost } from "./hmr/platform.js";
+import {
+  DEFER_DOCS_SYNC_RESOURCE_ID,
+  packagedPlatform,
+  ROOT_LAYOUT_MIGRATED_RESOURCE_ID,
+  type DeferDocsSyncGate,
+  type PlatformApi,
+  type ServerHmrHost,
+} from "./hmr/platform.js";
 import { attachUpgradeSeam, platformUpgradeDeps } from "./hmr/upgrade-seam.js";
 import { clearInitialAdminPassword, renderFirstLoginNotice } from "./initial-password.js";
 import { migrateDataRoot as migrateRootLayout } from "./layout/migrate-data-root.js";
-import { applyProxySettings, installGlobalProxyDispatcher } from "./net/proxy.js";
-import { docsSyncSettled } from "./services/docs-sync.js";
+import { applyProxySettingsAsync, installGlobalProxyDispatcherLazy } from "./net/proxy-lazy.js";
+import { docsSyncSettled, type DocsSync } from "./services/docs-sync.js";
 import type { StartProgress } from "./start-progress.js";
 
 /** Exit code for a data root whose layout migration stopped (layout/migrate-data-root.ts). */
@@ -74,6 +81,7 @@ class PenguinProduct {
   private deps: ServerBoot | undefined;
   private auth: (() => Auth) | undefined;
   private activeStartup: Promise<void> | undefined;
+  private readonly docsSyncGate: DeferDocsSyncGate = { deferred: true };
 
   constructor(
     private readonly server: BoundServer,
@@ -84,7 +92,7 @@ class PenguinProduct {
   async start(): Promise<void> {
     if (this.signals.isShuttingDown()) return;
     this.signals.setShutdown((signal, exitCode) => this.shutdown(signal, exitCode));
-    installGlobalProxyDispatcher();
+    await installGlobalProxyDispatcherLazy();
     this.config = resolveServerConfig();
     this.config.port = this.server.port;
     this.reportListening();
@@ -101,6 +109,8 @@ class PenguinProduct {
       await this.printFirstLoginNotice();
       if (this.signals.isShuttingDown()) return;
       this.announce();
+      this.docsSyncGate.deferred = false;
+      void this.syncDocs();
       void this.loadDefaultModelClient();
     } catch (err) {
       if (!this.signals.isShuttingDown()) {
@@ -129,6 +139,8 @@ class PenguinProduct {
   private async startPlatform(): Promise<void> {
     const host = new HmrHost<PlatformApi>(this.config.root, packagedPlatform);
     this.host = host;
+    host.resources.register(ROOT_LAYOUT_MIGRATED_RESOURCE_ID, this.config.root);
+    host.resources.register(DEFER_DOCS_SYNC_RESOURCE_ID, this.docsSyncGate);
     try {
       await this.runTracked(async () => {
         await hmrMain(
@@ -138,7 +150,7 @@ class PenguinProduct {
             this.checkOpen();
             await this.buildDeps(hmr);
             this.checkOpen();
-            this.applyPersistedProxy();
+            await this.applyPersistedProxy();
             await this.seedAdmin();
             this.checkOpen();
           },
@@ -227,9 +239,9 @@ class PenguinProduct {
     if (this.deps !== undefined) this.deps.instance = instance;
   }
 
-  private applyPersistedProxy(): void {
+  private async applyPersistedProxy(): Promise<void> {
     const settings = this.deps!.tree.api<Settings>("SettingsModule", "Settings");
-    applyProxySettings({
+    await applyProxySettingsAsync({
       proxyForApp: settings.getProxyForApp(),
       proxyUrl: settings.getProxyUrl(),
     });
@@ -273,6 +285,14 @@ class PenguinProduct {
     if (this.config.portFile === null) return;
     writePortFile(this.config.portFile, this.server.port);
     this.announcedPortFile = true;
+  }
+
+  private async syncDocs(): Promise<void> {
+    try {
+      await this.deps!.tree.api<DocsSync>("DocsModule", "docsSync").sync();
+    } catch (err) {
+      console.warn(`[docs] sync failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   /**

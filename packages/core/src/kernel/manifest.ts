@@ -22,8 +22,8 @@
  * - `context`: the parked state's version and schema; migrations are code and live on
  *   the module implementation.
  */
-import { type } from "arktype";
 import type { Json, JsonObject } from "./json.js";
+import { isJsonObject } from "./json.js";
 
 /** One dependency entry in a {@link Manifest}'s `requires` map, naming the required interface and optional provider module. */
 export interface Requirement {
@@ -62,35 +62,100 @@ export interface Manifest {
   readonly kind?: "module" | "component";
 }
 
-let cachedManifestType: ReturnType<typeof buildManifestType> | null = null;
-function buildManifestType() {
-  return type({
-    name: "string > 0",
-    "requires?": { "[string]": { iface: "string > 0", "from?": "string > 0" } },
-    "provides?": { "[string]": "string > 0" },
-    "contributes?": { "[string]": type({ id: "string > 0", "[string]": "unknown" }).array() },
-    "context?": { version: "number.integer >= 1", "schema?": "unknown" },
-    "children?": type("string").or({ keyed: "string" }).array(),
-    "exports?": "string[]",
-    "kind?": "'module' | 'component'",
-  });
+function fail(where: string, detail: string): never {
+  throw new Error(`${where}: ${detail}`);
+}
+
+function isNonEmptyString(v: unknown): v is string {
+  return typeof v === "string" && v.length > 0;
 }
 
 /**
- * Strict parse of a manifest document; throws with the arktype summary on failure. An empty
+ * Strict parse of a manifest document; throws on failure. An empty
  * `requires`, `provides`, `contributes` or `children` may be left out of the document — a
  * plugin that only contributes writes its name and its contributions — and reads as empty.
  */
 export function parseManifest(doc: unknown, where = "manifest"): Manifest {
-  const ManifestType = (cachedManifestType ??= buildManifestType());
-  const out = ManifestType(doc);
-  if (out instanceof type.errors) throw new Error(`${where}: ${out.summary}`);
+  if (!isJsonObject(doc as Json)) fail(where, "must be an object");
+  const obj = doc as Record<string, unknown>;
+  if (!isNonEmptyString(obj.name)) fail(where, "name must be a non-empty string");
+
+  if (obj.requires !== undefined) {
+    if (!isJsonObject(obj.requires as Json)) fail(where, "requires must be an object");
+    for (const [alias, req] of Object.entries(obj.requires as Record<string, unknown>)) {
+      if (!isJsonObject(req as Json)) fail(where, `requires.${alias} must be an object`);
+      const r = req as Record<string, unknown>;
+      if (!isNonEmptyString(r.iface)) {
+        fail(where, `requires.${alias}.iface must be a non-empty string`);
+      }
+      if (r.from !== undefined && !isNonEmptyString(r.from)) {
+        fail(where, `requires.${alias}.from must be a non-empty string`);
+      }
+    }
+  }
+
+  if (obj.provides !== undefined) {
+    if (!isJsonObject(obj.provides as Json)) fail(where, "provides must be an object");
+    for (const [alias, ref] of Object.entries(obj.provides as Record<string, unknown>)) {
+      if (!isNonEmptyString(ref)) fail(where, `provides.${alias} must be a non-empty string`);
+    }
+  }
+
+  if (obj.contributes !== undefined) {
+    if (!isJsonObject(obj.contributes as Json)) fail(where, "contributes must be an object");
+    for (const [slot, entries] of Object.entries(obj.contributes as Record<string, unknown>)) {
+      if (!Array.isArray(entries)) fail(where, `contributes.${slot} must be an array`);
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i];
+        if (
+          !isJsonObject(entry as Json) ||
+          !isNonEmptyString((entry as Record<string, unknown>).id)
+        ) {
+          fail(where, `contributes.${slot}[${i}].id must be a non-empty string`);
+        }
+      }
+    }
+  }
+
+  if (obj.context !== undefined) {
+    if (!isJsonObject(obj.context as Json)) fail(where, "context must be an object");
+    const ctx = obj.context as Record<string, unknown>;
+    if (typeof ctx.version !== "number" || !Number.isInteger(ctx.version) || ctx.version < 1) {
+      fail(where, "context.version must be an integer >= 1");
+    }
+  }
+
+  if (obj.children !== undefined) {
+    if (!Array.isArray(obj.children)) fail(where, "children must be an array");
+    for (let i = 0; i < obj.children.length; i++) {
+      const child = obj.children[i];
+      if (typeof child === "string") continue;
+      if (
+        isJsonObject(child as Json) &&
+        typeof (child as Record<string, unknown>).keyed === "string"
+      ) {
+        continue;
+      }
+      fail(where, `children[${i}] must be a string or { keyed: string }`);
+    }
+  }
+
+  if (obj.exports !== undefined) {
+    if (!Array.isArray(obj.exports) || !obj.exports.every((e) => typeof e === "string")) {
+      fail(where, "exports must be an array of strings");
+    }
+  }
+
+  if (obj.kind !== undefined && obj.kind !== "module" && obj.kind !== "component") {
+    fail(where, "kind must be 'module' or 'component'");
+  }
+
   return {
-    ...out,
-    requires: out.requires ?? {},
-    provides: out.provides ?? {},
-    contributes: out.contributes ?? {},
-    children: out.children ?? [],
+    ...obj,
+    requires: (obj.requires as Manifest["requires"]) ?? {},
+    provides: (obj.provides as Manifest["provides"]) ?? {},
+    contributes: (obj.contributes as Manifest["contributes"]) ?? {},
+    children: (obj.children as Manifest["children"]) ?? [],
   } as unknown as Manifest;
 }
 

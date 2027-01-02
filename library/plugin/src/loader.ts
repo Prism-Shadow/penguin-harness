@@ -1014,13 +1014,26 @@ export async function loadRootPluginHost(
   const required = options.required ?? [];
   const requiredSet = new Set(required);
   const host = new PluginHost(requiredSet);
+  const optionalSpecifiers = specifiers.filter((s) => !requiredSet.has(s));
+  const emptyResult = (): PluginLoadResult => ({ loaded: [], failed: new Map() });
+  const [requiredResult, optionalResult] = await Promise.all([
+    required.length > 0
+      ? loadPluginSpecifiers(required, [rootBase], {
+          dependencies: options.dependencies,
+          assetsDir: pushedAssets,
+          reuse,
+          strict: true,
+        })
+      : Promise.resolve(emptyResult()),
+    optionalSpecifiers.length > 0
+      ? loadPluginSpecifiers(optionalSpecifiers, [rootBase], {
+          assetsDir: pushedAssets,
+          reuse,
+          strict: true,
+        })
+      : Promise.resolve(emptyResult()),
+  ]);
   if (required.length > 0) {
-    const requiredResult = await loadPluginSpecifiers(required, [rootBase], {
-      dependencies: options.dependencies,
-      assetsDir: pushedAssets,
-      reuse,
-      strict: true,
-    });
     if (requiredResult.failed.size > 0) {
       const details = [...requiredResult.failed.entries()]
         .map(([s, r]) => `'${s}': ${r}`)
@@ -1036,12 +1049,6 @@ export async function loadRootPluginHost(
       host.use(entry);
     }
   }
-  const optionalSpecifiers = specifiers.filter((s) => !requiredSet.has(s));
-  const optionalResult = await loadPluginSpecifiers(optionalSpecifiers, [rootBase], {
-    assetsDir: pushedAssets,
-    reuse,
-    strict: true,
-  });
   return populatePluginHost(host, optionalResult);
 }
 

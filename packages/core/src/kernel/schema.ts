@@ -11,8 +11,8 @@
  * fields as `missing`, type mismatches as `invalid`. Any non-empty list
  * blocks a silent upgrade and enters the upgrade ladder.
  */
-import { type } from "arktype";
-import type { Type } from "arktype";
+import type { Type, type as ArkType } from "arktype";
+import { loadArktype } from "./arktype-lazy.js";
 import type { Json } from "./json.js";
 
 /** Strict parse failure classifying unknown, missing, and invalid document paths. */
@@ -37,7 +37,32 @@ export interface Schema<C extends Json = Json> {
 }
 
 // One import site for context definitions: `import { schema, type } from ".../kernel"`.
-export { type } from "arktype";
+// Proxied lazily so importing `@prismshadow/penguin-core/kernel` does not pay `arktype` startup
+// cost when only module decorators, `bootModules()`, or structural `Schema` objects are used.
+export const type: typeof ArkType = new Proxy(
+  function arktypeLazyProxy() {} as unknown as typeof ArkType,
+  {
+    apply(_target, thisArg, argArray) {
+      return Reflect.apply(
+        loadArktype().type as unknown as (...args: unknown[]) => unknown,
+        thisArg,
+        argArray,
+      );
+    },
+    get(_target, prop, receiver) {
+      return Reflect.get(loadArktype().type, prop, receiver);
+    },
+    has(_target, prop) {
+      return Reflect.has(loadArktype().type, prop);
+    },
+    ownKeys() {
+      return Reflect.ownKeys(loadArktype().type);
+    },
+    getOwnPropertyDescriptor(_target, prop) {
+      return Reflect.getOwnPropertyDescriptor(loadArktype().type, prop);
+    },
+  },
+);
 
 /** Wraps an arktype type as a kernel Schema (undeclared object keys rejected). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -56,7 +81,8 @@ export function schema<C extends Json>(t: Type<C, any>): Schema<C> {
     strictParse(doc, path = "$") {
       if (doc === undefined) return { ok: false, dropped: [], missing: [path], invalid: [] };
       const out = strict(doc);
-      if (!(out instanceof type.errors)) return { ok: true, value: out as C };
+      const arkErrors = loadArktype().type.errors;
+      if (!(out instanceof arkErrors)) return { ok: true, value: out as C };
       const fail: ParseFail = { ok: false, dropped: [], missing: [], invalid: [] };
       for (const e of out) {
         const p = e.path.length > 0 ? `${path}.${e.path.join(".")}` : path;
