@@ -112,8 +112,11 @@ export function createExecCommandTool(
 
       let session;
       try {
+        await manager.usableCwd(workdir);
+        signal?.throwIfAborted();
         session = manager.spawn({ cmd, cwd: workdir });
       } catch (err) {
+        if (signal?.aborted) return { status: "aborted" };
         const message = err instanceof Error ? err.message : String(err);
         yield delta(`[spawn error: ${message}]`);
         return { status: "fatal" };

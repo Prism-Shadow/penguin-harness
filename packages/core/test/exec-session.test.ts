@@ -906,6 +906,12 @@ describe("exec_command — a working directory that is not there", () => {
     expect(res.output).not.toContain("spawn bash");
   });
 
+  it("does not keep the commands after it from running", async () => {
+    await runTool(env, "exec_command", { cmd: "echo test", workdir: "no/such/subdir" });
+    const res = await runTool(env, "exec_command", { cmd: "echo test" });
+    expect(res).toMatchObject({ status: "completed", output: "test\n" });
+  });
+
   it("names a workdir that is a file, not a directory", async () => {
     const file = path.join(tmp, "notadir.txt");
     await writeFile(file, "x");
