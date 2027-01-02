@@ -74,7 +74,7 @@ describe("skills api", () => {
     names.flatMap((name) => libraryPlugin(name)!.skills.map((s) => s.name)).sort();
 
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({ preinstallBuiltinPlugins: true });
     const a = await provisionUser(t.app, "owner_s");
     const b = await provisionUser(t.app, "member_s");
     const c = await provisionUser(t.app, "outsider_s");

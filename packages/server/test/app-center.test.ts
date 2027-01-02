@@ -407,7 +407,10 @@ describe("the App Center", { timeout: 30_000 }, () => {
   let preinstalled: Set<string>;
 
   beforeAll(async () => {
-    t = await createTestApp({ plugins: await testGitEnginePlugins() });
+    t = await createTestApp({
+      preinstallBuiltinPlugins: true,
+      plugins: await testGitEnginePlugins(),
+    });
     owner = apiClient(t.app, (await provisionUser(t.app, "owner")).cookie);
     member = apiClient(t.app, (await provisionUser(t.app, "member")).cookie);
     stranger = apiClient(t.app, (await provisionUser(t.app, "stranger")).cookie);

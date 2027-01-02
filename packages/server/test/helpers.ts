@@ -13,7 +13,12 @@ import {
   waitFor,
 } from "@prismshadow/penguin-testing/edges";
 import type { Hono } from "hono";
-import { usePreinstallExclusions } from "@prismshadow/penguin-core";
+import {
+  loadLibraryPlugins,
+  useLibraryHost,
+  usePreinstallExclusions,
+} from "@prismshadow/penguin-core";
+import { serverPackageDir } from "../src/plugin/library-host.js";
 import { bootAppDeps, createApp } from "../src/app.js";
 import type { ServerBoot } from "../src/app.js";
 import type { ModuleTree, ModuleClass, ModuleCtx } from "@prismshadow/penguin-core/kernel";
@@ -384,6 +389,13 @@ export interface TestAppOptions {
   /** Override the trusted `app-plugins/` directory (isolated, no ambient checkout fallback). */
   appPluginsDir?: string;
   /**
+   * Preinstall the built-in library plugins' skills and hooks on each new Project's
+   * `default_agent`, as production does. Off by default in tests to avoid writing 117
+   * static skill files on every `createTestApp()`; suites asserting preinstalled
+   * `default_agent` skills/hooks opt in explicitly (same pattern as `preinstallRsiWorkbench`).
+   */
+  preinstallBuiltinPlugins?: boolean;
+  /**
    * Preinstall `rsi-workbench` on each new Project's default_agent, as production does. Off by
    * default: the host type-checks its workbench per Project (~1.1 s, ~415 MB RSS). TODO: a
    * server-side compile cache keyed by workbench revision (needs design) would make this free.
@@ -522,6 +534,18 @@ export async function restartTestApp(
   return bootTestApp(t.boot.config, t.root, options);
 }
 
+let cachedPreinstalledNames: string[] | undefined;
+function allPreinstalledPluginNames(): string[] {
+  if (cachedPreinstalledNames === undefined) {
+    useLibraryHost(serverPackageDir());
+    usePreinstallExclusions([]);
+    cachedPreinstalledNames = loadLibraryPlugins()
+      .filter((plugin) => plugin.preinstall)
+      .map((plugin) => plugin.name);
+  }
+  return cachedPreinstalledNames;
+}
+
 /**
  * Boots an App on `config` and seeds its admin. `root` is the temp root the App owns — what its
  * `cleanup` removes — which a scenario sharing a root of its own across apps (`config.root`)
@@ -532,9 +556,22 @@ async function bootTestApp(
   root: string,
   options: Omit<TestAppOptions, "beforeSeed" | "config" | "durableDatabase">,
 ): Promise<TestApp> {
-  const { plugins, appPluginsDir, assetsDir, preinstallRsiWorkbench, ...overrides } = options;
+  const {
+    plugins,
+    appPluginsDir,
+    assetsDir,
+    preinstallBuiltinPlugins,
+    preinstallRsiWorkbench,
+    ...overrides
+  } = options;
   // Library-wide, so it also covers the Projects this app creates later.
-  usePreinstallExclusions(preinstallRsiWorkbench === true ? [] : ["rsi-workbench"]);
+  usePreinstallExclusions(
+    preinstallRsiWorkbench === true
+      ? []
+      : preinstallBuiltinPlugins === true
+        ? ["rsi-workbench"]
+        : allPreinstalledPluginNames(),
+  );
   let reload!: TestApp["reload"];
   const impl: typeof platformImpl = {
     create: (ctx, context, children) =>
