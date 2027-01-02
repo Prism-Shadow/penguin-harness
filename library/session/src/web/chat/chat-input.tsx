@@ -58,9 +58,10 @@
  * an empty composer shows Stop (abort), and typing turns that same button into Send, which
  * follows the remembered mid-run send mode — steer (delivered between turns as a
  * [user_steering] user message) or queue-as-follow-up — chosen from the "+" menu's settings
- * rows (available in draft state too, a preference of the account); sending is disabled with a
- * reason shown while compacting. The same rows hold "Upload original images", which decides how
- * the images picked next are sent (upload-original.ts).
+ * rows (available in draft state too, a preference of the account). While the context is being
+ * compacted the button works the same way, except that Send always queues (composer-send.ts). The
+ * same rows hold "Upload original images", which decides how the images picked next are sent
+ * (upload-original.ts).
  * The toolbar is a single left/right row: settings controls left (scrolling horizontally when
  * the card is too narrow), status + model + the action button right (never shrinking), so a
  * phone viewport never pushes the action button off-screen.
@@ -212,7 +213,7 @@ import {
   type HistoryStep,
 } from "./input-history";
 
-import { isStopAction, midRunAction } from "./composer-send";
+import { isStopAction, midRunAction, textAfterSend } from "./composer-send";
 import { composerNotice } from "./composer-notice";
 import { useComposerAutoFocus } from "./composer-autofocus";
 import { RefusedHandoffNotice } from "./refused-handoff-notice";
@@ -1109,6 +1110,8 @@ export function ChatInput({
 
   const running = status === "running";
   const compacting = status === "compacting";
+  /** A Task runs or the context is being compacted: the draft goes through a mid-run channel. */
+  const sessionBusy = running || compacting;
   // The draft's "anything sendable at all" rule, shared by canSend / canFollowUp / the
   // steer-mode queue fallback and (negated) by the Stop face of the action button.
   const draftHasContent =
@@ -1169,7 +1172,7 @@ export function ChatInput({
     handoffTarget: target !== null,
     pendingModel: pendingModel !== null,
     canSwitchModel: onSwitchModel !== undefined,
-    sessionBusy: running || compacting,
+    sessionBusy,
   });
   // Sending is also allowed with no text at all: attachments (images or files), a staged switch
   // chip (/agent or /model) and selected skills each carry a message on their own — a handoff's
@@ -1183,8 +1186,7 @@ export function ChatInput({
   // substitute for the text; file attachments cannot — the server refuses them on a goal. Nor
   // does a goal go out while its Agent lacks the goal plugin (the notice above says so).
   const canSend =
-    !running &&
-    !compacting &&
+    !sessionBusy &&
     !busy &&
     (!onChangeModel || models?.some((m) => sameModelRef(m, modelRef))) &&
     (goalOn
@@ -1290,9 +1292,9 @@ export function ChatInput({
   // Which of the two channels this draft can use, or Stop when neither will take it — the whole
   // decision lives in midRunAction so it can be reasoned about and tested on its own, and so
   // that Stop stays the fallthrough rather than a case somebody has to remember to widen. Only
-  // meaningful while running: an idle Session is always Send (gated by canSend above) and a
-  // compacting one is always Stop (see isStopAction).
+  // meaningful while the Session is busy: an idle one is always Send (gated by canSend above).
   const midRun = midRunAction({
+    compacting,
     sending: busy,
     goalOn,
     canSteerChannel: onSteer !== undefined,
@@ -1308,9 +1310,9 @@ export function ChatInput({
     hasFiles: attachments.length > 0 || audioClips.length > 0,
     hasContent: draftHasContent,
   });
-  const steerAction = running && midRun === "steer";
-  const queueAction = running && midRun === "queue";
-  const interruptAction = running && midRun === "interrupt";
+  const steerAction = sessionBusy && midRun === "steer";
+  const queueAction = sessionBusy && midRun === "queue";
+  const interruptAction = sessionBusy && midRun === "interrupt";
   const canMidRunSend = steerAction || queueAction || interruptAction;
   const midRunSendLabel =
     midRun === "queue"
@@ -1465,12 +1467,12 @@ export function ChatInput({
       const next = toggleSkillName(selectedSkills, name);
       setSelectedSkills(next);
       const steering = next.filter(
-        (skill) => steeringSkills.includes(skill) || (running && skill === name),
+        (skill) => steeringSkills.includes(skill) || (sessionBusy && skill === name),
       );
       setSteeringSkills(steering);
       onSkillsChange?.(next, steering);
     },
-    [selectedSkills, steeringSkills, running, onSkillsChange],
+    [selectedSkills, steeringSkills, sessionBusy, onSkillsChange],
   );
 
   /** The text the last fill put in the box, so a fill over it untouched does not ask (fillPrompt). */
@@ -1567,7 +1569,7 @@ export function ChatInput({
       onTextChange?.(next);
     };
     const items: SlashCommand[] = [
-      ...(!running && onCompact
+      ...(!sessionBusy && onCompact
         ? [
             {
               cmd: "/compact",
@@ -1581,7 +1583,7 @@ export function ChatInput({
         : []),
       // Goal mode is offered wherever a main conversation is composed, the draft included (its
       // first send starts the goal): only the subagent variant offers no way in.
-      ...(!running && variant !== "subagent"
+      ...(!sessionBusy && variant !== "subagent"
         ? [
             {
               cmd: "/goal",
@@ -1597,7 +1599,7 @@ export function ChatInput({
       // draft state has its own model picker). Gated on the model list being loaded: without
       // it the picker would open empty. Running the command consumes the /model token (like
       // /compact) and opens the picker; the rest of the draft stays.
-      ...(!running && onSwitchModel && models && models.length > 0
+      ...(!sessionBusy && onSwitchModel && models && models.length > 0
         ? [
             {
               cmd: "/model",
@@ -1614,7 +1616,7 @@ export function ChatInput({
       // same way too: the parent passes onHandoff for an active Session only, because a draft
       // has nothing to hand over (and already picks its Agent in the draft page's own
       // selector). Candidates must exist, or the picker would open empty.
-      ...(!running && onHandoff && agents.length > 0
+      ...(!sessionBusy && onHandoff && agents.length > 0
         ? [
             {
               cmd: "/agent",
@@ -1636,7 +1638,7 @@ export function ChatInput({
         },
       })),
     ];
-    if (!running && !goalOn && switches && variant !== "subagent") {
+    if (!sessionBusy && !goalOn && switches && variant !== "subagent") {
       // An installed mode cannot take over a built-in command or an Agent's skill.
       const taken = new Set([
         "/compact",
@@ -1663,7 +1665,7 @@ export function ChatInput({
     }
     return items;
   }, [
-    running,
+    sessionBusy,
     switches,
     variant,
     onCompact,
@@ -1683,11 +1685,7 @@ export function ChatInput({
   // until the caret sits on a different token; suppressed while a switch picker is open (the
   // picker took over the interaction, and its own search box owns the keyboard).
   const slashTok =
-    (!running || onSteer !== undefined) &&
-    !busy &&
-    !compacting &&
-    !modelSwitchOpen &&
-    !agentSwitchOpen
+    (!sessionBusy || onSteer !== undefined) && !busy && !modelSwitchOpen && !agentSwitchOpen
       ? matchSlash(text, caret)
       : null;
   slashMatchRef.current = slashTok;
@@ -1864,11 +1862,22 @@ export function ChatInput({
   }, [models, initialPendingModelRef, modelRef, onSwitchModel, staged]);
 
   /**
+   * Empties the box after a send the server took. The box stays open for typing while the request
+   * is on its way, so what was typed since stays; the send dropped the cached draft with the
+   * message, so the rest is cached again.
+   */
+  const clearSentText = () => {
+    const rest = textAfterSend(text, textRef.current);
+    setText(rest);
+    if (rest !== "") onTextChange?.(rest);
+  };
+
+  /**
    * The full normal send path (task / handoff / model switch), also the follow-up queue path
    * and the fallback target when a steer hits the completion race: assembles the [use_skills]
    * block, the attachments (images and files) and the staged switch from the whole draft; `post`
    * decides where a message that switches nothing goes (default: onSend; follow-up mode:
-   * onQueueFollowUp). Deliberately not gated on `running` — the caller decides (send() gates the
+   * onQueueFollowUp). Deliberately not gated on the run state — the caller decides (send() gates the
    * normal path; the steering fallback calls this directly after the server said 409
    * not_running, when the local `status` may still lag behind).
    */
@@ -1894,7 +1903,7 @@ export function ChatInput({
         await appendAttachmentParts(goalInput, tray, machineId);
         const ok = await onSend(goalInput, { budget: goalBudget! });
         if (ok) {
-          setText("");
+          clearSentText();
           tray.clear({ consumedOn: machineId });
           setSelectedSkills([]);
           setSteeringSkills([]);
@@ -1951,7 +1960,7 @@ export function ChatInput({
           : await post(input, null);
       // Only clear the draft after a successful send: on failure (network / conflict / server error) keep the user's input and attachments.
       if (ok) {
-        setText("");
+        clearSentText();
         tray.clear({ consumedOn: destination });
         setReferences([]);
         setTarget(null);
@@ -1976,7 +1985,7 @@ export function ChatInput({
       toastError(S.chat.attachmentsFailed);
       return;
     }
-    if (running) {
+    if (sessionBusy) {
       // Interrupt branch: the whole draft goes out through the normal composition path, posted
       // with `interrupt` — the server stops this run and sends it right after the turn it cut.
       if (interruptAction) {
@@ -1984,11 +1993,11 @@ export function ChatInput({
         return;
       }
       // Queue branch: the whole draft goes out through the normal composition path, posted
-      // with queueIfBusy — the server holds it and auto-sends once this run finishes (a staged
-      // switch still opens its new chat directly: neither the handoff target nor the model fork
-      // is the session that is running). One branch for both ways of getting here — follow-up
-      // mode, and steer mode meeting a draft steering cannot carry — since the message sent is
-      // the same either way.
+      // with queueIfBusy — the server holds it and auto-sends once this run or compaction
+      // finishes (a staged switch still opens its new chat directly: neither the handoff target
+      // nor the model fork is the session that is busy). One branch for every way of getting
+      // here — follow-up mode, steer mode meeting a draft steering cannot carry, and a
+      // compaction — since the message sent is the same each way.
       if (queueAction) {
         await sendNormal(onQueueFollowUp!);
         return;
@@ -2022,7 +2031,7 @@ export function ChatInput({
           setSelectedSkills(remaining);
           setSteeringSkills([]);
           if (selectedSkills.length > 0) onSkillsChange?.(remaining, []);
-          setText("");
+          clearSentText();
           tray.clear({ consumedOn: machineId });
           setReferences([]);
         }
@@ -2587,7 +2596,7 @@ export function ChatInput({
         </p>
       )}
 
-      {/* Queued follow-ups (server-side, auto-sent once this run finishes): one line per
+      {/* Queued follow-ups (server-side, auto-sent once this run or compaction finishes): one line per
           queued message with its content, an Interrupt link and a recall button (#287) —
           task_state-fed, so it survives reloads; the bare count stays as the fallback for a
           server that predates the per-entry list. An interrupt waiting for the run it stopped
@@ -2600,7 +2609,9 @@ export function ChatInput({
               label={
                 p.interrupt
                   ? S.chat.interruptQueuedItem(queuedSummary(p))
-                  : S.chat.followUpQueuedItem(queuedSummary(p))
+                  : compacting
+                    ? S.chat.compactingQueuedItem(queuedSummary(p))
+                    : S.chat.followUpQueuedItem(queuedSummary(p))
               }
               disabled={recallingId !== null || busy}
               {...(onRecallFollowUp
@@ -2835,24 +2846,28 @@ export function ChatInput({
           onKeyDown,
           onPaste,
           placeholder:
-            running && interruptMode
+            compacting && onQueueFollowUp
               ? narrow
-                ? S.chat.interruptPlaceholderShort
-                : S.chat.interruptPlaceholder
-              : running && followUpMode
+                ? S.chat.followUpPlaceholderShort
+                : S.chat.compactingPlaceholder
+              : running && interruptMode
                 ? narrow
-                  ? S.chat.followUpPlaceholderShort
-                  : S.chat.followUpPlaceholder
-                : running && onSteer
+                  ? S.chat.interruptPlaceholderShort
+                  : S.chat.interruptPlaceholder
+                : running && followUpMode
                   ? narrow
-                    ? S.chat.steerPlaceholderShort
-                    : S.chat.steerPlaceholder
-                  : narrow
-                    ? S.chat.inputPlaceholderShort
-                    : S.chat.inputPlaceholder(
-                        sendShortcutLabel(sendShortcut),
-                        newlineShortcutLabel(sendShortcut),
-                      ),
+                    ? S.chat.followUpPlaceholderShort
+                    : S.chat.followUpPlaceholder
+                  : running && onSteer
+                    ? narrow
+                      ? S.chat.steerPlaceholderShort
+                      : S.chat.steerPlaceholder
+                    : narrow
+                      ? S.chat.inputPlaceholderShort
+                      : S.chat.inputPlaceholder(
+                          sendShortcutLabel(sendShortcut),
+                          newlineShortcutLabel(sendShortcut),
+                        ),
         }}
         tools={
           // The three icon buttons — +, permission, skills — sit as one tight cluster: the row's
@@ -2907,7 +2922,7 @@ export function ChatInput({
                     label: S.chat.goalMode,
                     desc: S.chat.goalModeDesc,
                     active: goalOn,
-                    disabled: running || compacting || busy,
+                    disabled: sessionBusy || busy,
                     onSelect: () => toggleGoal(!goalOn),
                   },
                   // A switch holds for the messages that follow, so it stays reachable mid-run.
@@ -2978,7 +2993,7 @@ export function ChatInput({
               skills={skills}
               selected={selectedSkills}
               onToggle={toggleSkill}
-              disabled={running || compacting || busy}
+              disabled={sessionBusy || busy}
               direction={models && onChangeModel ? "down" : "up"}
             />
           </>
@@ -3069,9 +3084,8 @@ export function ChatInput({
             {/* One action button, never two: while running an empty composer means "Stop"
               (abort), and typing turns the very same button into "Send" — which, mid-run,
               steers or queues per the remembered send mode (the "+" menu's settings row).
-              While COMPACTING it is always Stop: a compaction is abortable, and neither send
-              channel is open then, so the alternative was a permanently disabled Send sitting
-              where the only available action belonged. Idle keeps the ordinary send button.
+              While COMPACTING it does the same, and a message always queues. Idle keeps the
+              ordinary send button.
               Merging the pair keeps the running-state row within a 320px viewport. */}
             {/* The record button keeps this slot for the whole dictation, and Send holds still
                   beside it, disabled until the text is in the draft. */}
@@ -3079,10 +3093,10 @@ export function ChatInput({
             {clipRecording.trigger ?? dictation.trigger}
             <SendButton
               action={stopAction ? "stop" : "send"}
-              label={stopAction ? S.chat.stop : running ? midRunSendLabel : S.chat.send}
+              label={stopAction ? S.chat.stop : sessionBusy ? midRunSendLabel : S.chat.send}
               disabled={
                 (!stopAction && (dictation.active || clipRecording.active)) ||
-                (running ? !canMidRunSend : !canSend)
+                (sessionBusy ? !canMidRunSend : !canSend)
               }
               onClick={() => (stopAction ? void onStop() : void send())}
             />

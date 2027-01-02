@@ -1,5 +1,6 @@
 /**
- * What the composer's single action button does while a Task is running.
+ * What the composer's single action button does while a Task is running or the context is being
+ * compacted.
  *
  * Pulled out of ChatInput for the same reason as `stagedSendRoute`: the decision has more
  * inputs than it looks (two send channels, a mode toggle, a staged switch, a dead model key,
@@ -26,6 +27,8 @@ export type MidRunAction =
   | "disabled";
 
 export interface MidRunComposerState {
+  /** The context is being compacted: there is no Task under way that a message could reach. */
+  compacting: boolean;
   /** A send started from this composer is in flight (ChatInput's `busy`). */
   sending: boolean;
   /** The goal chip is engaged: the body is an objective, which no mid-run channel carries. */
@@ -60,23 +63,28 @@ export interface MidRunComposerState {
 }
 
 /**
- * The button's mode while a Task runs. Idle and compacting are not this function's business:
- * a compacting Session takes its face from `isStopAction` below, and an idle one is always
- * Send, gated by the ordinary `canSend`.
+ * The button's mode while the Session is busy. An idle Session is not this function's business:
+ * its button is always Send, gated by the ordinary `canSend`.
  *
- * Steering is preferred over the queue when both could carry the draft, since it reaches the
- * turn already under way; the queue picks up what steering cannot — a skills-only draft, a
- * staged chip — so that "unsendable here" never costs the user Stop.
+ * While a Task runs, steering is preferred over the queue when both could carry the draft, since
+ * it reaches the turn already under way; the queue picks up what steering cannot — a skills-only
+ * draft, a staged chip — so that "unsendable here" never costs the user Stop.
  *
  * Interrupt mode takes a whole message, like the queue, but only one meant for this Session: a
  * staged `/agent` or `/model` chip opens a conversation of its own, which has no business
  * stopping this run, so such a draft goes the queue's way (which sends the switch directly).
+ *
+ * While the context is being compacted there is only the queue, whatever the remembered mode:
+ * steering has no Task to go to, and an interrupt would throw the compaction away and send the
+ * message into the full context.
  */
 export function midRunAction(s: MidRunComposerState): MidRunAction {
   if (s.sending) return "disabled";
   // A goal draft closes both channels; a blocked `/model` fork closes the queue
   // (see stagedSendRoute) and cannot reach steering anyway, since a staged chip rules it out.
   const open = !s.goalOn;
+  const canQueue = open && s.canQueueChannel && s.stagedRoute !== "blocked" && s.hasContent;
+  if (s.compacting) return canQueue ? "queue" : "stop";
   const canSteer =
     open &&
     s.canSteerChannel &&
@@ -93,7 +101,6 @@ export function midRunAction(s: MidRunComposerState): MidRunAction {
     return "interrupt";
   }
   if (canSteer && !s.followUpMode && !s.interruptMode) return "steer";
-  const canQueue = open && s.canQueueChannel && s.stagedRoute !== "blocked" && s.hasContent;
   if (canQueue) return "queue";
   // Follow-up mode with a draft the queue refuses: steering is not a silent substitute for it,
   // because the two put the message in different places. Stop, as with anything unsendable.
@@ -101,24 +108,22 @@ export function midRunAction(s: MidRunComposerState): MidRunAction {
 }
 
 /**
- * Whether the single action button wears its Stop face, for **every** session state.
- *
- * Compaction is abortable — the server takes an abort while a compaction is in flight and
- * core stops the compaction request on the signal — but the button used to ask only
- * `running && midRunAction(...) === "stop"`, and a compacting Session is not `running`. It
- * therefore fell through to the Send branch, which `canSend` disables while compacting: a
- * dead button exactly where Stop belonged, and no way to interrupt a compaction from the
- * composer at all.
- *
- * That is the same mistake this module was extracted to stop repeating (see the header): a
- * state where nothing can be sent must leave Stop, never a disabled Send. Compacting is
- * unconditionally that state — neither send channel is offered while a compaction runs, so
- * there is no draft the button could carry instead, whatever the composer holds.
+ * Whether the single action button wears its Stop face, for **every** session state: while the
+ * Session is busy — a Task runs or the context is being compacted, both of which the server
+ * aborts on request — and this draft has nowhere to go. A busy Session never shows a disabled
+ * Send in the place of Stop, and an idle one has nothing to stop.
  */
 export function isStopAction(
   status: "idle" | "running" | "compacting",
   midRun: MidRunAction,
 ): boolean {
-  if (status === "compacting") return true;
-  return status === "running" && midRun === "stop";
+  return status !== "idle" && midRun === "stop";
+}
+
+/**
+ * What the box holds once the server took the message `sent`, when it held `now` by then: nothing
+ * of the message, and all that was typed while the request was on its way.
+ */
+export function textAfterSend(sent: string, now: string): string {
+  return now.startsWith(sent) ? now.slice(sent.length).trimStart() : now;
 }
