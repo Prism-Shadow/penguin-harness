@@ -193,11 +193,11 @@ export interface AppCenterShortcut {
   tab?: string;
   /**
    * Where its build stands on this server: "building" while a load of its files is under way or
-   * queued, "failed" when the last load recorded in `.build/status.json` failed, else "ready"
+   * queued, "failed" when the last load in this process failed, else "ready"
    * (a workbench this process has not loaded yet is ready: opening it loads it).
    */
   build: "ready" | "building" | "failed";
-  /** With build "failed": the load error `.build/status.json` records. */
+  /** With build "failed": the last load error. */
   error?: string;
   /**
    * Server-allocated ID of this workbench's live Page (`WorkbenchInfo.pageId`), when one is

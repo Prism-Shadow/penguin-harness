@@ -3,6 +3,7 @@
 - **Date:** 2026-12-31
 - **Type:** refactor
 - **Scope:** `library/workbench`, `library/workspace`, `library/session`, `packages/web`
+- **PR:** [#2627](https://github.com/Prism-Shadow/penguin-harness/pull/2627)
 
 [中文版](2026-12-31-workbench-web-ownership.zh.md)
 

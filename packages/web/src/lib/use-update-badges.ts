@@ -85,8 +85,8 @@ export function useUpdateBadges(eager = false, admin = false): UpdateBadges {
   const projectId = currentProject?.projectId ?? null;
   // Syncing presets is owner-only, so that trail has no control at its end for a member.
   const ownsProject = currentProject?.role === "owner";
-  // The eager instance is what fetches the version and the release check on load at all; the
-  // flow below reads the same cache. The shell's snapshot is refreshed once on load by the
+  // The eager instance is what fetches the version on load at all, as the release check beside it
+  // (useReleaseCheck) fetches the newest; the flow below reads the same cache. The shell's snapshot is refreshed once on load by the
   // flow's owner (the App info dialog), so a release offered or downloaded before this load
   // shows up without the user opening anything.
   useVersionInfo(eager);

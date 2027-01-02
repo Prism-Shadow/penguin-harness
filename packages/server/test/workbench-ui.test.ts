@@ -13,7 +13,6 @@
  *   by name.
  * - Without a runtime, a TSX workbench fails saying where it looked, and a plain one loads.
  *
- * Loads go through `reload` rather than the listing, so no folder watcher reloads beside them.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -214,10 +213,6 @@ describe("TSX pages", { timeout: 30_000 }, () => {
       const failed = await reload(owner, "board");
       expect(failed.revision).toBe(loaded.revision);
       expect(failed.error).toMatch(/^ui\/app\.tsx:7:18 TS2322 /);
-      const status = JSON.parse(
-        await fs.readFile(path.join(dir, ".build", "status.json"), "utf8"),
-      ) as { ok: boolean; error: string };
-      expect(status).toMatchObject({ ok: false, error: failed.error });
       const app = await owner.get(`${BASE}/board/ui/app.js`);
       expect(app.status).toBe(200);
       expect(await app.text()).toBe(before);

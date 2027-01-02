@@ -7,6 +7,7 @@ import path from "node:path";
 import { parseFrontmatter, slugifyHeading } from "@prismshadow/penguin-ui/site-text";
 import { parseFrontmatter as parseSkill } from "../../../skills/src/vendor/vercel-skills/frontmatter";
 import type { Workspace } from "./extract/workspaces";
+import { countTokens } from "./tokens";
 import type {
   Atlas,
   Footprint,
@@ -96,12 +97,12 @@ function measureSkill(repo: string, node: MapNode, errors: string[]): SkillSize 
   return {
     id: node.id,
     name,
-    always: characters(`- \`${name}\` — ${data.description}\n`),
-    used: characters(content),
+    always: countTokens(`- \`${name}\` — ${data.description}\n`),
+    used: countTokens(content),
     further: fs
       .globSync("**/*.md", { cwd: dir })
       .filter((file) => file !== "SKILL.md")
-      .reduce((all, file) => all + characters(read(path.join(dir, file))), 0),
+      .reduce((all, file) => all + countTokens(read(path.join(dir, file))), 0),
   };
 }
 

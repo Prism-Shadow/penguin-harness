@@ -119,34 +119,36 @@ export function Checklist() {
           </tbody>
         ))}
       </Check>
-      <Check
-        title={words.downloads}
-        subject={words.download}
-        of={downloads.length}
-        columns={[
-          { title: words.mirror, done: downloads.filter(({ mirror }) => mirror).length },
-          { title: words.fallback, done: downloads.filter(({ fallback }) => fallback).length },
-        ]}
-      >
-        <tbody>
-          {downloads.map(({ id, title, origin, mirror, fallback }) => (
-            <tr key={id}>
-              <th scope="row">
-                <span>
-                  {title[locale]}
-                  <small>{origin[locale]}</small>
-                </span>
-              </th>
-              <td>
-                <Tick href={mirror} name={words.proof(title[locale], words.mirror)} />
-              </td>
-              <td>
-                <Tick href={fallback} name={words.proof(title[locale], words.fallback)} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </Check>
+      {downloads.length > 0 && (
+        <Check
+          title={words.downloads}
+          subject={words.download}
+          of={downloads.length}
+          columns={[
+            { title: words.mirror, done: downloads.filter(({ mirror }) => mirror).length },
+            { title: words.fallback, done: downloads.filter(({ fallback }) => fallback).length },
+          ]}
+        >
+          <tbody>
+            {downloads.map(({ id, title, origin, mirror, fallback }) => (
+              <tr key={id}>
+                <th scope="row">
+                  <span>
+                    {title[locale]}
+                    <small>{origin[locale]}</small>
+                  </span>
+                </th>
+                <td>
+                  <Tick href={mirror} name={words.proof(title[locale], words.mirror)} />
+                </td>
+                <td>
+                  <Tick href={fallback} name={words.proof(title[locale], words.fallback)} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </Check>
+      )}
     </div>
   );
 }

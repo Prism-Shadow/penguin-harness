@@ -7,10 +7,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import type { ImportSourceKind } from "@prismshadow/penguin-library-agent/web/agents/skill-import-source";
-import {
-  buildWorkbenchImportPrompt,
-  workbenchImportLead,
-} from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-import";
+import { buildWorkbenchImportPrompt, workbenchImportLead } from "../workbenches/workbench-import";
 import { en, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
 
 describe("workbenchImportLead", () => {

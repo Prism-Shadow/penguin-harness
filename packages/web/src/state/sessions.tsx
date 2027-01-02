@@ -1655,6 +1655,8 @@ export function applyUserEvent(
   onWebUpdated: () => void,
   /** The machine the event came from; null for this server. */
   source: string | null = null,
+  /** True when `resync_required` came from the aggregate remote-machine event stream. */
+  allMachines = false,
 ): void {
   // The machines list changed — a job moved, a connection came or went: every surface reading
   // the machines reads them again (state/machines.tsx).
@@ -1763,9 +1765,10 @@ export function applyUserEvent(
     // A `machines_changed` may be among the events lost: the machines are read again too, or a
     // machine's retry row keeps counting down to an attempt that ran long ago.
     if (source === null) publishMachinesChanged();
+    const projectId = store.getState().projectId;
     store.setState({ liveStatuses: new Map() });
     void store.getState().reload();
-    for (const handler of handlers) handler.resync?.(source);
+    for (const handler of handlers) handler.resync?.(source, projectId, allMachines);
     return;
   }
   // Every event past here goes to the features' handlers first — the built-in browser's tabs
@@ -2043,7 +2046,7 @@ export function SessionsProvider({
         publishUserEvent({ type: "machine_event", machineId, event });
       },
       onHubEvent: (ev) => {
-        applyUserEvent(store, userEvents, ev, () => window.location.reload());
+        applyUserEvent(store, userEvents, ev, () => window.location.reload(), null, true);
       },
     });
     return () => conn.close();

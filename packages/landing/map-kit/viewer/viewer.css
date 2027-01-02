@@ -1,0 +1,96 @@
+/* The styles of the map alone: what the site's own entry (src/styles.css) has for its other pages
+   stays out. */
+@import "tailwindcss" source(none);
+@import "@prismshadow/penguin-ui/site-page.css";
+@import "@prismshadow/penguin-ui/site.css";
+
+@source "../../src/components/map";
+@source ".";
+@source "../../../ui/src/components/site/site-controls.tsx";
+@source "../../../ui/src/components/site/site-segmented.tsx";
+@source "../../../ui/src/components/overlays/modal";
+@source "../../../ui/src/components/actions/close-button";
+@source "../../../ui/src/components/charts/cartesian";
+@source "../../../ui/src/components/charts/chart-frame";
+@source "../../../ui/src/components/charts/legend";
+@source "../../../ui/src/components/charts/marks";
+@source "../../../ui/src/components/charts/sparkline";
+@source "../../../ui/src/components/icons/marks";
+
+.mk-foot {
+  margin-top: 4rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--map-line);
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+.mk-foot a {
+  color: var(--map-lit-ink);
+  white-space: nowrap;
+}
+.mk-foot a:hover {
+  text-decoration: underline;
+}
+
+/* A project has less to show than PenguinHarness: no part keeps room for more. */
+.map .sc {
+  min-height: 30rem;
+}
+.ck:only-child {
+  grid-column: 1 / -1;
+}
+/* Beside the core there is room for a word such as "Configuration", and a longer name breaks. */
+.map .bd {
+  --wing: 196px;
+}
+.bd > :is([data-layer="talk"], [data-layer="tools"]) .bd-cards {
+  grid-auto-columns: minmax(0, 1fr);
+}
+/* What a step should show, whether or not somebody has seen it: no tick. */
+.sc-see svg {
+  display: none;
+}
+.sc-see::before {
+  color: var(--map-muted);
+  content: "\2192" / "";
+}
+.bd-core > .cv-group {
+  display: grid;
+  flex: 1;
+  align-content: center;
+}
+/* Two cards to a row on a phone, for names that nobody here has chosen. */
+@container (max-width: 599px) {
+  .bd .bd-loop {
+    max-width: 100%;
+    font-size: 0.75rem;
+    line-height: 1rem;
+
+    span {
+      min-width: 0;
+      padding-inline: 9px;
+      border-radius: 13px;
+      text-align: center;
+      text-wrap: balance;
+      white-space: normal;
+    }
+    span + span {
+      margin-left: 14px;
+    }
+    span + span::before {
+      width: 14px;
+    }
+  }
+  .bd .bd-cards .cv-name {
+    gap: 6px;
+
+    strong {
+      font-size: 0.875rem;
+    }
+    .cv-tile {
+      width: 20px;
+      height: 20px;
+    }
+  }
+}

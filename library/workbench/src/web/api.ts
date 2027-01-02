@@ -14,7 +14,7 @@ import type {
   WorkbenchSidebarResponse,
   WorkbenchSidebarSetResponse,
   WorkbenchVersion,
-} from "@prismshadow/penguin-server/api";
+} from "../api-types";
 import { apiUrl, apiFetch, iconsOn } from "@prismshadow/penguin-web/internal";
 
 // ---- Workbenches (an Agent's own extension packages, opened as its apps) ----

@@ -391,6 +391,7 @@ export function buildAtlas(
         measurement: { model: content.results.model },
       }),
       lines,
+      dependencies: counts.dependencies,
       ...(content.repositories && { repositories: content.repositories }),
     },
     errors,

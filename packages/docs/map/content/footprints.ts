@@ -795,7 +795,6 @@ export const footprints: Record<string, Footprint> = {
     owns: [
       ...under(
         WORKSPACE,
-        "byte-range.ts",
         "contract.ts",
         "types.ts",
         "web/dir-browser.tsx",

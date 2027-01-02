@@ -9,7 +9,8 @@
  * hangs off this switch rather than off a page load), so it settles on whatever that
  * request answered rather than on what was clicked. The permission belongs to this browser
  * alone, so the switch shows what THIS browser will do: on only where the account wants
- * notifications and the platform granted them here.
+ * notifications and the platform granted them here. The automatic update check (UpdateCheckRow)
+ * is the desktop app's, shown in its own window only.
  */
 import { useState, useSyncExternalStore } from "react";
 import {
@@ -44,6 +45,7 @@ import {
 
 import { AgentStateEngineRow } from "./agent-state-engine-row";
 import { TraceImportRow } from "./trace-import-row";
+import { UpdateCheckRow } from "./update-check-row";
 
 export function GeneralSection() {
   const { lang, locale, setLang } = useLocale();
@@ -144,6 +146,7 @@ export function GeneralSection() {
           onChange={setPersonalEnabled}
         />
       )}
+      <UpdateCheckRow />
       <TraceImportRow />
       <AgentStateEngineRow />
     </SettingsGroup>

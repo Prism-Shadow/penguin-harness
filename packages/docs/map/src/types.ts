@@ -298,7 +298,10 @@ export interface Footprint {
   documents: Record<Reader, MapDocument[]>;
 }
 
-/** In characters, as they go into the model's context; without the line numbers of `read_file`. */
+/**
+ * In tokens (`tokens.ts`), as they go into the model's context; without the line numbers of
+ * `read_file`.
+ */
 export interface SkillSize {
   /** Its place on the map. */
   id: string;
@@ -449,8 +452,8 @@ export interface LegendEntry {
 
 /**
  * A tree below the diagram. It shows one number and nothing else: lines of code of a folder, bytes a
- * new installation takes in its data folder after one conversation, characters a command's `--help`
- * prints, characters of a `SKILL.md` without its head and of the default system prompt. An entry of size 0
+ * new installation takes in its data folder after one conversation, tokens a command's `--help`
+ * prints, tokens of a `SKILL.md` without its head and of the default system prompt. An entry of size 0
  * is left out, except from the data folder, where it is a folder that fills with use.
  */
 export interface Legend {
@@ -460,6 +463,8 @@ export interface Legend {
   entries: LegendEntry[];
   /** `data` only: the day it was measured, `YYYY-MM-DD`. */
   measured?: string;
+  /** `cli` and `skills` only: what counted the tokens, for each model has a tokenizer of its own. */
+  encoding?: string;
 }
 
 /**
@@ -484,7 +489,7 @@ export interface Repositories {
   setupPrompt: Text;
 }
 
-export type BudgetKey = "libraries" | "packages" | "commands" | "dependencies" | "skills";
+export type BudgetKey = "libraries" | "packages" | "commands" | "skills";
 
 export interface Budget {
   key: BudgetKey;
@@ -522,6 +527,8 @@ export interface Atlas {
   measurement?: Pick<ScenarioResults, "model">;
   /** Lines of source no capability owns, and all lines: the footprints and `shared` add up to it. */
   lines: { shared: number; all: number };
+  /** Distinct external npm packages used across workspaces (tracked and reported, not gated). */
+  dependencies?: number;
   /** Missing until the content has it. */
   repositories?: Repositories;
 }

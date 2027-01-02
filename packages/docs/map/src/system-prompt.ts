@@ -9,11 +9,13 @@ import {
   MEMORY_INDEX_EMPTY_NOTE,
   SCHEDULE_LIST_EMPTY_NOTE,
 } from "../../../core/src/state/default-config";
+import { countTokens } from "./tokens";
 import type { SkillSize, Text } from "./types";
 
 export interface PromptPart {
   id: string;
   title: Text;
+  /** Tokens, as `SkillSize` counts them. */
   size: number;
   /** What it lists, each with its own size, which is part of `size`. */
   children?: { id: string; name: string; size: number }[];
@@ -28,7 +30,7 @@ const EMPTY: Record<string, string> = {
 };
 
 const sizeOf = (text = "") =>
-  [...text.replace(/\{\{(\w+)\}\}/g, (_, name: string) => EMPTY[name] ?? "").trim()].length;
+  countTokens(text.replace(/\{\{(\w+)\}\}/g, (_, name: string) => EMPTY[name] ?? "").trim());
 
 /** `skills` are those the default Agent has. */
 export function measureSystemPrompt(
