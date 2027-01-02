@@ -6,6 +6,7 @@ import { access, chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Environment, ManagedSession } from "../src/environment/index.js";
+import { prepareCommandSpawn } from "../src/environment/tools/command/session.js";
 import { toolCall } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import type {
@@ -918,5 +919,45 @@ describe("exec_command — a working directory that is not there", () => {
     const res = await runTool(env, "exec_command", { cmd: "echo test" });
     expect(res.output).toContain("test");
     expect(res.status).toBe("completed");
+  });
+});
+
+describe("prepareCommandSpawn — Windows cmd.exe verbatim arguments", () => {
+  it("wraps direct Windows cmd.exe /d /s /c commands in outer quotes with verbatim args", () => {
+    const cmd = 'echo "hello world" && "C:\\Program Files\\nodejs\\node.exe" -v';
+    expect(
+      prepareCommandSpawn("cmd", "cmd.exe", ["cmd.exe", "/d", "/s", "/c", cmd], "win32"),
+    ).toEqual({
+      program: "cmd.exe",
+      args: ["/d", "/s", "/c", `"${cmd}"`],
+      windowsVerbatimArguments: true,
+    });
+  });
+
+  it("leaves non-cmd shells, POSIX, and confined invocations untouched", () => {
+    const cmd = 'echo "hello world"';
+    expect(
+      prepareCommandSpawn("cmd", "cmd.exe", ["wsl.exe", "--", "sh", "-c", cmd], "win32"),
+    ).toEqual({
+      program: "wsl.exe",
+      args: ["--", "sh", "-c", cmd],
+      windowsVerbatimArguments: false,
+    });
+    expect(prepareCommandSpawn("bash", "bash", ["bash", "-lc", cmd], "win32")).toEqual({
+      program: "bash",
+      args: ["-lc", cmd],
+      windowsVerbatimArguments: false,
+    });
+    expect(
+      prepareCommandSpawn("cmd", "cmd.exe", ["cmd.exe", "/d", "/s", "/c", cmd], "linux"),
+    ).toEqual({
+      program: "cmd.exe",
+      args: ["/d", "/s", "/c", cmd],
+      windowsVerbatimArguments: false,
+    });
+  });
+
+  it("throws when a confiner returns an empty argv", () => {
+    expect(() => prepareCommandSpawn("bash", "bash", [], "win32")).toThrow(/empty argv/);
   });
 });

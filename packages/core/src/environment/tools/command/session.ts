@@ -33,6 +33,7 @@ import { CappedTextBuffer, WakeSignal } from "../background/index.js";
 import { sessionShell } from "./shell.js";
 import {
   appendPathEnv,
+  mergeEnvLayers,
   pathAppendPrefix,
   pathPrependPrefix,
   pathShellPrefix,
@@ -162,16 +163,14 @@ export class ManagedSession {
     // for the entries the runner itself asked for, which go on top.
     const argv = [shell.command, ...shell.args, prefix + opts.cmd];
     const confined = opts.confine ? opts.confine(argv, { cwd: opts.cwd }) : { argv };
-    const program = confined.argv[0];
-    if (program === undefined) {
-      throw new Error("spawn confiner returned an empty argv");
-    }
-    this.child = spawn(program, confined.argv.slice(1), {
+    const spawnSpec = prepareCommandSpawn(shell.name, shell.command, confined.argv);
+    this.child = spawn(spawnSpec.program, spawnSpec.args, {
       cwd: opts.cwd,
-      env: confined.env === undefined ? baseEnv : { ...baseEnv, ...confined.env },
+      env: confined.env === undefined ? baseEnv : mergeEnvLayers([baseEnv, confined.env]),
       detached: SUPPORTS_PROCESS_GROUP, // Become the process-group leader, so the whole group can be signaled
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true, // No flashing console window on Windows (ignored elsewhere)
+      ...(spawnSpec.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
     });
     this.child.stdout?.setEncoding("utf8");
     this.child.stderr?.setEncoding("utf8");
@@ -217,11 +216,12 @@ export class ManagedSession {
         process.kill(-this.child.pid, sig); // Negative pid = the whole process group
       } else if (
         process.platform === "win32" &&
+        !this.exited &&
         typeof this.child.pid === "number" &&
         this.child.pid > 0
       ) {
         this.killTreeWindows(this.child.pid, sync);
-      } else {
+      } else if (!this.exited) {
         this.child.kill(sig);
       }
     } catch {
@@ -234,18 +234,27 @@ export class ManagedSession {
     const args = ["/pid", String(pid), "/t", "/f"];
     if (sync) {
       const res = spawnSync("taskkill", args, { stdio: "ignore", windowsHide: true });
-      if (res.error || res.status !== 0) this.child.kill();
+      if ((res.error || res.status !== 0) && !this.exited) this.child.kill();
       return;
     }
     try {
       const killer = spawn("taskkill", args, { stdio: "ignore", windowsHide: true });
       // taskkill missing or failing (e.g. restricted environment): still terminate the direct child.
-      killer.on("error", () => this.child.kill());
+      killer.on("error", () => {
+        if (!this.exited) this.child.kill();
+      });
       killer.on("exit", (code) => {
         if (code !== 0 && !this.exited) this.child.kill();
       });
     } catch {
-      this.child.kill();
+      if (!this.exited) this.child.kill();
+    }
+  }
+
+  private clearKillTimer(): void {
+    if (this.killTimer !== null) {
+      clearTimeout(this.killTimer);
+      this.killTimer = null;
     }
   }
 
@@ -258,6 +267,7 @@ export class ManagedSession {
     if (this.exited) return;
     this.exited = true;
     this.exitInfo = exit;
+    if (!SUPPORTS_PROCESS_GROUP) this.clearKillTimer();
     this.wakeSignal.notify();
     this.fireExitWatchers();
   }
@@ -265,6 +275,7 @@ export class ManagedSession {
     if (this.exited) return;
     this.spawnError = err;
     this.exited = true; // A spawn failure is also treated as a terminal state
+    this.clearKillTimer();
     this.wakeSignal.notify();
     this.fireExitWatchers();
   }
@@ -451,21 +462,57 @@ export class ManagedSession {
     if (this.killed) return;
     this.killed = true;
     this.signalGroup("SIGTERM");
-    // Unconditionally escalates to SIGKILL: the foreground has exited but background child
-    // processes may still be around; killpg on an already-vanished group is ESRCH (harmless).
-    this.killTimer = setTimeout(() => this.signalGroup("SIGKILL"), SIGKILL_GRACE_MS);
-    this.killTimer.unref?.();
+    // On POSIX, unconditionally escalate to SIGKILL: the foreground may have exited while
+    // background children stay alive in the process group. On Windows, `taskkill /t /f` already
+    // force-kills the tree, and a delayed kill risks hitting a recycled PID.
+    if (SUPPORTS_PROCESS_GROUP) {
+      this.killTimer = setTimeout(() => this.signalGroup("SIGKILL"), SIGKILL_GRACE_MS);
+      this.killTimer.unref?.();
+    }
   }
 
   /** Synchronous hard kill (process 'exit' fallback: the event loop has already stopped at this point, so timers aren't available). */
   killHard(): void {
     this.killed = true;
-    if (this.killTimer) {
-      clearTimeout(this.killTimer);
-      this.killTimer = null;
-    }
+    this.clearKillTimer();
     this.signalGroup("SIGKILL", true);
   }
+}
+
+/**
+ * Prepares the final `spawn()` invocation. On Windows, `cmd.exe /d /s /c` requires
+ * `windowsVerbatimArguments: true` with outer quotes around the command string so Node's
+ * libuv does not escape inner `"` as `\"` (which `cmd.exe` does not unescape).
+ */
+export function prepareCommandSpawn(
+  shellName: string,
+  shellCommand: string,
+  argv: readonly string[],
+  platform: NodeJS.Platform = process.platform,
+): { program: string; args: string[]; windowsVerbatimArguments: boolean } {
+  const program = argv[0];
+  if (program === undefined) {
+    throw new Error("spawn confiner returned an empty argv");
+  }
+  const args = argv.slice(1);
+  const cmdArg = args[3];
+  if (
+    platform === "win32" &&
+    shellName === "cmd" &&
+    program === shellCommand &&
+    args.length === 4 &&
+    args[0] === "/d" &&
+    args[1] === "/s" &&
+    args[2] === "/c" &&
+    cmdArg !== undefined
+  ) {
+    return {
+      program,
+      args: ["/d", "/s", "/c", `"${cmdArg}"`],
+      windowsVerbatimArguments: true,
+    };
+  }
+  return { program, args, windowsVerbatimArguments: false };
 }
 
 /**
