@@ -108,4 +108,19 @@ describe("installing a downloaded update", () => {
     await settle();
     expect(edge.order).toEqual(["restore"]);
   });
+
+  it("brings the app back when an async updater error fires after the gate passed", async () => {
+    const api = await downloaded();
+    api.setInstallGate({ prepare: async () => true, restore: () => edge.order.push("restore") });
+    const seqs: (number | undefined)[] = [];
+    api.onUpdaterStatus((status) => seqs.push(status.seq));
+    api.handleUpdaterCommand("install");
+    await settle();
+    expect(edge.order).toEqual(["quitAndInstall"]);
+    // Simulate an async launch error (such as UAC decline or antivirus lock on Windows).
+    edge.handlers.get("error")?.(new Error("spawn EACCES"));
+    expect(edge.order).toEqual(["quitAndInstall", "restore"]);
+    expect(seqs.length).toBeGreaterThan(0);
+    expect(api.getUpdaterStatus().state).toBe("downloaded");
+  });
 });
