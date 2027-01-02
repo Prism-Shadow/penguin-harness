@@ -191,16 +191,14 @@
     "@prismshadow/penguin-library-sys": "workspace:*",
     "hono": "4.13.24",
     "fflate": "^0.8.3",
-    "@hono/node-server": "^2.1.11",
-    "mime-types": "^2.1.35"
+    "@hono/node-server": "^2.1.11"
   },
   "devDependencies": {
     "@types/ws": "^8.18.1",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12",
-    "ws": "^8.23.1",
-    "@types/mime-types": "^2.1.4"
+    "ws": "^8.23.1"
   },
   "engines": {
     "node": ">=24"

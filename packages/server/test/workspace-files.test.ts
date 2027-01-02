@@ -554,13 +554,16 @@ describe("files/stat route (batch existence check)", () => {
     expect(download.headers.get("content-disposition")).toContain("attachment");
     expect(download.headers.get("content-security-policy")).toBeNull();
 
-    // Non-scriptable files are unaffected by preview; Range streams 206.
+    // Non-scriptable files are unaffected by preview; download Range streams 206.
     const txt = await owner.get(`/api/sessions/${sessionId}/files/content?path=a.txt&preview=1`);
     expect(txt.headers.get("content-type")).toContain("text/plain");
     expect(txt.headers.get("content-security-policy")).toBeNull();
-    const ranged = await t.app.request(`/api/sessions/${sessionId}/files/content?path=page.html`, {
-      headers: { cookie: ownerCookie, Range: "bytes=0-8" },
-    });
+    const ranged = await t.app.request(
+      `/api/sessions/${sessionId}/files/content?path=page.html&download=1`,
+      {
+        headers: { cookie: ownerCookie, Range: "bytes=0-8" },
+      },
+    );
     expect(ranged.status).toBe(206);
     expect(await ranged.text()).toBe("<!doctype");
 

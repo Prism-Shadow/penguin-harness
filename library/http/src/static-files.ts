@@ -1,7 +1,7 @@
 /**
  * Orthogonal L1a HTTP file-response primitives (`library/http`):
  *
- * - `mimeTypeFor`: IANA MIME lookup (`mime-types`);
+ * - `mimeTypeFor`: IANA MIME lookup (`hono/utils/mime` + source/text overrides);
  * - `diskFileEtag` / `bufferEtag`: HTTP ETag validators;
  * - `serveFile`: thin HTTP file responder over `@hono/node-server/serve-static` (disk) and
  *   in-memory `Buffer`s, with optional `ETag`/`304` revalidation.
@@ -9,24 +9,28 @@
 import { createHash } from "node:crypto";
 import fsp from "node:fs/promises";
 import path from "node:path";
-import mime from "mime-types";
 import type { Context } from "hono";
+import { getMimeType } from "hono/utils/mime";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { ifNoneMatchHits } from "./json-validators.js";
 
 const MIME_OVERRIDES: Readonly<Record<string, string>> = {
-  ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".webmanifest": "application/manifest+json",
+  ".svg": "image/svg+xml",
   ".ts": "text/plain; charset=utf-8",
   ".tsx": "text/plain; charset=utf-8",
   ".py": "text/plain; charset=utf-8",
+  ".sh": "text/plain; charset=utf-8",
+  ".yaml": "text/plain; charset=utf-8",
+  ".yml": "text/plain; charset=utf-8",
+  ".toml": "text/plain; charset=utf-8",
+  ".log": "text/plain; charset=utf-8",
+  ".md": "text/markdown; charset=utf-8",
   ".wav": "audio/wav",
 };
 
 export function mimeTypeFor(filePath: string): string {
   const ext = path.extname(filePath).toLowerCase();
-  return MIME_OVERRIDES[ext] ?? (mime.contentType(ext) || "application/octet-stream");
+  return MIME_OVERRIDES[ext] ?? getMimeType(filePath) ?? "application/octet-stream";
 }
 
 /** Weak size+mtime validator shared by disk static hosting and workspace write preconditions. */
@@ -79,19 +83,19 @@ export async function serveFile(
 
   if (typeof target !== "string") {
     const etag = opts.etag ?? bufferEtag(target.bytes);
-    const headers: Record<string, string> = { ETag: etag, ...extra };
+    const out = new Headers({
+      "Content-Type": mimeTypeFor(target.name),
+      "Content-Length": String(target.bytes.byteLength),
+      ETag: etag,
+    });
+    for (const [k, v] of Object.entries(extra)) out.set(k, v);
     if (opts.revalidate && ifNoneMatchHits(c.req.header("if-none-match"), etag)) {
-      return new Response(null, { status: 304, headers });
+      out.delete("Content-Type");
+      out.delete("Content-Length");
+      return new Response(null, { status: 304, headers: out });
     }
     const body = c.req.method === "HEAD" ? null : new Uint8Array(target.bytes);
-    return new Response(body, {
-      status: 200,
-      headers: {
-        "Content-Type": mimeTypeFor(target.name),
-        "Content-Length": String(target.bytes.byteLength),
-        ...headers,
-      },
-    });
+    return new Response(body, { status: 200, headers: out });
   }
 
   let etag = opts.etag;
