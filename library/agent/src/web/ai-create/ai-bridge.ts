@@ -33,6 +33,8 @@ export interface AiChatRequest {
   workspace?: string;
   /** Skills to preselect in the composer; absent or empty clears a stale selection. */
   skills?: string[];
+  /** Turns exactly these plugins' composer modes on; absent, the draft keeps its cached ones. */
+  composerModes?: string[];
   /** Pins the new conversation's model (a paired reference); absent, the draft keeps its cached carry-over. */
   modelRef?: ModelRefDto;
   /**
@@ -66,6 +68,12 @@ export function buildAiDraft(existing: DraftCache, req: AiChatRequest): DraftCac
     skills: req.skills ?? [],
     aiPrefill: true,
   };
+  if (req.composerModes !== undefined) {
+    delete draft.promptHooks;
+    // Goal mode excludes every other one, so a leftover would swallow the mode asked for.
+    delete draft.goal;
+    if (req.composerModes.length > 0) draft.promptHooks = req.composerModes;
+  }
   if (req.machineId !== undefined && req.machineId !== null) {
     // A machine's agent runs there: the Workspace is one on that machine, recorded with it.
     draft.workspace = req.workspace ?? "";

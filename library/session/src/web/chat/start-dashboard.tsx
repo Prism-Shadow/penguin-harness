@@ -60,7 +60,11 @@ export function StartDashboard({
   return (
     <div className="ui-start anim-fade flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3 md:px-4">
       <div className="mx-auto my-auto w-full min-w-0 max-w-3xl shrink-0 py-4">
-        <div data-slot="brand" className="mb-5 flex flex-col items-center gap-1 text-center">
+        <div
+          data-slot="brand"
+          data-corner-keep="content"
+          className="mb-5 flex flex-col items-center gap-1 text-center"
+        >
           {/* The name is the logo's, not the theme's display title: one face, size and ink in every
               theme. Where the two do not fit on one line, the name moves under the mark. */}
           <div className="flex max-w-full flex-wrap items-center justify-center gap-3">

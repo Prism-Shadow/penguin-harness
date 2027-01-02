@@ -8,6 +8,8 @@
  * - a failure's words are the plugin's own error text for its code (its string tables'
  *   `apiErrors`), else the server's message; toasts, Settings requests and dock openings are
  *   recorded rather than shown;
+ * - a chat, a navigation and the model setup are recorded; the Project is `default_project`, the
+ *   viewer its owner, and a panel always fits the page's corner;
  * - the dock has no tab on screen and the conversation scope is the placeholder `~none`; a tone
  *   map names the tone (`tone-danger`), which is enough to tell tones apart;
  * - a date prints as the ISO text it was handed, a byte count as its number of bytes, and a cost
@@ -22,6 +24,7 @@ import {
   provideWebHost,
   type ApiErrorShape,
   type ApiFetchOptions,
+  type ChatDraftRequest,
   type DownloadRequest,
   type Tone,
   type WebHost,
@@ -38,6 +41,12 @@ export interface TestHostRecord {
   panels: string[];
   /** Each download asked for, in order. */
   downloads: DownloadRequest[];
+  /** Each conversation opened with a message written, in order. */
+  chats: ChatDraftRequest[];
+  /** Each address navigated to, in order. */
+  addresses: string[];
+  /** How often the model setup was opened. */
+  modelSetups: number;
 }
 
 class TestApiError extends Error implements ApiErrorShape {
@@ -92,7 +101,15 @@ async function fetchJson<T>(path: string, options: ApiFetchOptions = {}): Promis
 
 /** Hands the face a stand-in host; answers what it records. */
 export function provideTestHost(overrides: Partial<WebHost> = {}): TestHostRecord {
-  const record: TestHostRecord = { toasts: [], settings: [], panels: [], downloads: [] };
+  const record: TestHostRecord = {
+    toasts: [],
+    settings: [],
+    panels: [],
+    downloads: [],
+    chats: [],
+    addresses: [],
+    modelSetups: 0,
+  };
   const apiErrorText = (err: unknown): string =>
     err instanceof TestApiError
       ? (contributedErrorText(err.code) ?? err.message)
@@ -111,7 +128,13 @@ export function provideTestHost(overrides: Partial<WebHost> = {}): TestHostRecor
     failureNode: (err, ctx) => failureOf(err, ctx).text,
     toastApiError: (err, ctx) => record.toasts.push(failureOf(err, ctx).text),
     requestSettings: (request) => record.settings.push(request?.section),
-    navigate: () => undefined,
+    navigate: (to) => record.addresses.push(to),
+    openChat: (request) => record.chats.push(request),
+    openModelSetup: () => {
+      record.modelSetups += 1;
+    },
+    useCurrentProject: () => ({ projectId: "default_project", role: "owner" }),
+    usePageCorner: () => ({ right: 16, bottom: 16, maxWidth: 1000, maxHeight: 800, fits: true }),
     openPanel: (kind) => record.panels.push(kind),
     isTabShown: () => false,
     currentDockScope: () => "~none",

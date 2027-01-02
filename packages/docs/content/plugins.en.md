@@ -102,7 +102,7 @@ The plugins in this table come with PenguinHarness. They are already on your com
 - `default_agent` gets its plugins once, when it is created; updating PenguinHarness later adds or removes none. Multimodal tools arrived in 0.2.19, so a `default_agent` created before that does not have it: install it from the **Plugins** page. A plugin that is no longer preinstalled, such as Firecrawl Search, stays on an older `default_agent` until you uninstall it.
 - An agent you create starts with no plugins. Pick the ones it needs in the **Plugins** field of the **Create agent** dialog, or install them later.
 - In the default Project, the support agent PenguinHarness Support comes with PenguinHarness Q&A Assistant.
-- Server plugins, such as the Agent Sandbox backends, run on the server rather than on an agent and are not listed here. See [Server plugins](/skills#server-plugins).
+- Server plugins, such as the Agent Sandbox backends and the new-user guide (`@penguinharness/getting-started`), run on the server rather than on an agent and are not listed here. See [Server plugins](/skills#server-plugins).
 
 ## Sharing a plugin
 

@@ -1,0 +1,63 @@
+{
+  "name": "@penguinharness/getting-started",
+  "version": "0.2.23",
+  "type": "module",
+  "description": "A small guide in the page's corner that takes a new account through its first six steps, from setting up a model to connecting a messaging app. A step is ticked only when the server can see it was done.",
+  "keywords": [
+    "penguin-plugin",
+    "penguinharness",
+    "onboarding",
+    "getting-started"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "plugins/getting-started"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "main": "./dist/index.js",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js"
+    },
+    "./types": "./src/types.ts",
+    "./web": "./src/web/index.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/index.js",
+    "icon.svg",
+    "ifaces.json",
+    "LICENSE",
+    "docs"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.server.json --project ../../tsconfig.ifaces.json --root-modules --sources src --out ifaces.json && tsup && node ../../scripts/penguin-kit.mjs docs --project tsconfig.server.json --project tsconfig.web.json --sources src --out docs"
+  },
+  "devDependencies": {
+    "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-ui": "workspace:*",
+    "@prismshadow/penguin-web-plugin": "workspace:*",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "hono": "4.13.24",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "tsup": "^8.3.0",
+    "typescript": "^5.6.0",
+    "vitest": "^4.1.12"
+  }
+}

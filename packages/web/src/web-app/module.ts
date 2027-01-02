@@ -17,7 +17,7 @@
  * the same split as the server's `HttpModule.routes` and `HttpSlots`.
  */
 import type { ComponentType, ReactNode } from "react";
-import type { ServerModuleData } from "@prismshadow/penguin-web-plugin";
+import type { FirstRunGuide, ServerModuleData } from "@prismshadow/penguin-web-plugin";
 import {
   Interface,
   Module,
@@ -29,6 +29,7 @@ import {
 } from "@prismshadow/penguin-core/kernel";
 
 import type { UserEventHandlers } from "../state/user-events";
+import { setFirstRunGuides } from "../lib/first-run-guide";
 import { setServerModuleGates } from "../lib/module-gate";
 import { gatedPagesOf, gatesOf, layersOf, sessionProvidersOf } from "./gated-slots";
 import type { ChatDrafts } from "@prismshadow/penguin-library-session/web";
@@ -71,6 +72,8 @@ export interface WebAppSlots {
   layers: Slot<LayerData, ComponentType>;
   /** A server module the contributing web module needs: its contributions are drawn while it runs. */
   serverModules: ServerModuleData;
+  /** A guide through a new account's first run, which the app's own first-run prompt makes way for. */
+  firstRunGuides: Slot<Ordered, FirstRunGuide>;
 }
 
 /** A slot's contributions by `order`, each with the component its module bound and its data. */
@@ -96,6 +99,12 @@ export class WebAppModule {
   setup({ contributions }: ClassCtx) {
     const gates = gatesOf(contributions.serverModules ?? []);
     setServerModuleGates(gates);
+    setFirstRunGuides(
+      (contributions.firstRunGuides ?? []).map((c) => ({
+        from: c.from,
+        guide: c.code as FirstRunGuide,
+      })),
+    );
     const pages = gatedPagesOf(
       pageTableOf(contributions.pages ?? []),
       contributions.pages ?? [],

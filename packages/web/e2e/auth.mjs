@@ -33,8 +33,14 @@ export async function provisionUser(userId, password) {
   await adminCtx.dispose();
 }
 
-/** Provision the user and log ctx in as them; returns user. */
+/**
+ * Provision the user and log ctx in as them; returns user. The new-user guide is put away for them:
+ * its panel in the page's corner is no part of what the specs look at.
+ */
 export async function provisionAndLogin(ctx, userId, password) {
   await provisionUser(userId, password);
-  return login(ctx, userId, password);
+  const user = await login(ctx, userId, password);
+  const closed = await ctx.patch(`${BASE}/api/getting-started`, { data: { view: "closed" } });
+  if (!closed.ok()) throw new Error(`closing the new-user guide failed: ${closed.status()}`);
+  return user;
 }

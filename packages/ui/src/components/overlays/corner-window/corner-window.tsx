@@ -11,6 +11,8 @@
  *   rows, 14rem), and never more than the room its column leaves it (a column capped in height,
  *   `ProgressToasts`' `place`, shrinks this window first); past that the body scrolls inside
  *   while the header stays.
+ *   With `fill` its caller caps it instead: as wide as the box it stands in, as tall as its
+ *   content up to that box, and its header drawn low, so that the content gets the room.
  * - The header is one line: the title, then a muted note (a count) cut off rather than wrapped,
  *   then the caller's flat icon buttons, named by their tooltips, and the close cross, which
  *   needs no hint beside the window it closes.
@@ -43,8 +45,15 @@ export interface CornerWindowProps {
   actions?: readonly CornerWindowAction[];
   onClose: () => void;
   closeLabel: string;
+  /** As tall as the content, up to the caller's own box, rather than up to 40% of the window. */
+  fill?: boolean;
   /** The body's scroller, for a caller that scrolls something into view inside it. */
   bodyRef?: Ref<HTMLDivElement>;
+  /** The body's height, px, for a caller that cuts it at a row; else its content's. */
+  bodyHeight?: number;
+  onBodyScroll?: () => void;
+  /** Under the body, outside its scroller. */
+  footer?: ReactNode;
   children: ReactNode;
   /** Extra attributes for the window's root, for a caller's own hooks (`data-download-panel`). */
   rootProps?: Readonly<Record<`data-${string}`, string>>;
@@ -56,7 +65,11 @@ export function CornerWindow({
   actions = [],
   onClose,
   closeLabel,
+  fill = false,
   bodyRef,
+  bodyHeight,
+  onBodyScroll,
+  footer,
   children,
   rootProps,
 }: CornerWindowProps) {
@@ -68,9 +81,11 @@ export function CornerWindow({
       data-presence="enter"
       data-side="bottom"
       {...rootProps}
-      className="pointer-events-auto flex max-h-[min(40dvh,14rem)] min-h-0 w-full flex-col rounded-lg border border-line bg-overlay shadow-lg sm:max-h-[40dvh] sm:w-[20rem]"
+      className={`pointer-events-auto flex min-h-0 w-full flex-col rounded-lg border border-line bg-overlay shadow-lg ${fill ? "" : "max-h-[min(40dvh,14rem)] sm:max-h-[40dvh] sm:w-[20rem]"}`}
     >
-      <header className="flex min-h-10 shrink-0 items-center gap-1 py-1.5 pl-3 pr-1.5">
+      <header
+        className={`flex shrink-0 items-center gap-1 pl-3 pr-1.5 ${fill ? "py-0.5" : "min-h-10 py-1.5"}`}
+      >
         <h2
           id={headingId}
           className="flex min-w-0 flex-1 items-baseline gap-1.5 whitespace-nowrap text-sm"
@@ -97,9 +112,16 @@ export function CornerWindow({
         ))}
         <CloseButton onClose={onClose} label={closeLabel} className="shrink-0" />
       </header>
-      <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto border-t border-line-muted">
+      <div
+        ref={bodyRef}
+        data-corner-scroll=""
+        onScroll={onBodyScroll}
+        className={`min-h-0 overflow-y-auto border-t border-line-muted ${bodyHeight === undefined ? "flex-1" : "box-content shrink-0"}`}
+        style={bodyHeight === undefined ? undefined : { height: bodyHeight }}
+      >
         {children}
       </div>
+      {footer}
     </section>
   );
 }

@@ -24,6 +24,7 @@ import { DialogsBoard } from "./boards/dialogs";
 import { DrivingBoard } from "./boards/driving";
 import { EmptyBoard } from "./boards/empty";
 import { FilesBoard } from "./boards/files";
+import { GuideBoard } from "./boards/guide";
 import { InputsBoard } from "./boards/inputs";
 import { LayoutBoard } from "./boards/layout";
 import { LoadingBoard } from "./boards/loading";
@@ -72,6 +73,7 @@ export const BOARDS: Readonly<Record<TopicId, ComponentType<BoardProps>>> = {
   models: ModelsBoard,
   status: StatusBoard,
   driving: DrivingBoard,
+  guide: GuideBoard,
   retry: RetryBoard,
   report: ReportBoard,
   attachments: AttachmentsBoard,

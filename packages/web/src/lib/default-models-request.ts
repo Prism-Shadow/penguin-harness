@@ -6,23 +6,39 @@
  * A request made before the layer has mounted is kept and delivered the moment it subscribes, as
  * a Settings request is (settings-request.ts).
  */
-type Listener = () => void;
+/** What is asked for: the dialog itself, or whichever step the Project's model setup is at. */
+export type DefaultModelsRequest = "dialog" | "setup";
+
+type Listener = (request: DefaultModelsRequest) => void;
 
 let listener: Listener | null = null;
-let pending = false;
+let pending: DefaultModelsRequest | null = null;
 
 /** Asks the mounted layer to open the dialog on the current Project. */
 export function requestDefaultModels(): void {
-  if (listener) listener();
-  else pending = true;
+  request("dialog");
+}
+
+/**
+ * Asks it to take the reader through setting a model up: connecting a provider or adding a key
+ * while no chat model has one, else choosing the defaults.
+ */
+export function requestModelSetup(): void {
+  request("setup");
+}
+
+function request(what: DefaultModelsRequest): void {
+  if (listener) listener(what);
+  else pending = what;
 }
 
 /** The layer's side: one listener at a time, taking a request made before it mounted at once. */
 export function onDefaultModelsRequest(next: Listener): () => void {
   listener = next;
-  if (pending) {
-    pending = false;
-    next();
+  if (pending !== null) {
+    const asked = pending;
+    pending = null;
+    next(asked);
   }
   return () => {
     if (listener === next) listener = null;

@@ -97,6 +97,7 @@ export function ApprovalBlock({
     <div
       data-wallpaper-surface="tone"
       data-tone="warning"
+      data-corner-keep="always"
       className="border-t border-line-muted bg-tone-attention-bg px-3 py-2"
     >
       <div className="mb-2 flex items-start gap-2 sm:items-center">
