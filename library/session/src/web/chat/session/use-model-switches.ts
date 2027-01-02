@@ -78,7 +78,7 @@ export function useModelSwitches({
       await syncHealedSessionId(selected.sessionId, res.sessionId);
       return true;
     } catch (e) {
-      toastApiError(e, { modelId: selected.modelId });
+      toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
       return false;
     }
   }, [selected, syncHealedSessionId]);
@@ -231,7 +231,7 @@ export function useModelSwitches({
     } catch (e) {
       // The codes that take a model name are about the model the Session is on (its loader's
       // missing credential); a refusal of the target names it in its own message.
-      toastApiError(e, { modelId: selected.modelId });
+      toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
     } finally {
       setModelSwitchPosting(false);
       setModelSwitchAsk(null);

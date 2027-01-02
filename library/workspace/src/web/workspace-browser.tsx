@@ -120,6 +120,7 @@ import type { Components } from "react-markdown";
 import type { WorkspaceSearchHit } from "@prismshadow/penguin-library-workspace/types";
 import {
   ApiError,
+  apiErrorText,
   filesApi,
   filesScopeKey,
   useAuth,
@@ -734,7 +735,7 @@ export function WorkspaceBrowser({
         // it is back.
         if (reachRef.current.caught(err)) return false;
         reachRef.current.answered();
-        const text = err instanceof ApiError ? err.message : S.files.loadFailed;
+        const text = err instanceof ApiError ? apiErrorText(err) : S.files.loadFailed;
         if (dir === "") {
           setRootError(failureNode(err, { text, ...privacyRef.current }));
         } else {

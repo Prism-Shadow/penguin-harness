@@ -22,6 +22,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CompactionMode } from "@prismshadow/amsp";
 import { CompactionBanner } from "@prismshadow/penguin-library-session/web/chat/compaction-banner";
+import { failureWhat } from "@prismshadow/penguin-library-session/web/chat/failure-help";
 import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import {
   setActiveStrings,
@@ -223,14 +224,11 @@ describe.each([
       // Then what was done, the same whatever the cause.
       expect(lines[name][1]).toBe(lines.unusable[1]);
     }
-    // The cause in words comes before them, with the HTTP status their words name.
-    expect(lines.refused[0]!.length).toBeGreaterThan(refusal.length);
-    expect(lines.refused[0]).toContain("HTTP 400");
-    expect(lines.keyRefused[0]).toContain("HTTP 401");
-    expect(lines.truncated[0]!.length).toBeGreaterThan(truncated.length);
-    expect(lines.unusable[0]!.length).toBeGreaterThan(unusable.length);
-    // A code with no words for it shows the error's words alone.
-    expect(lines.odd[0]).toBe(odd);
+    // The cause comes before them, in the words of the notice (failure-help.ts).
+    expect(lines.refused[0]).toContain(failureWhat({ errorCode: "rejected", message: refusal }));
+    expect(lines.keyRefused[0]).toContain(failureWhat({ errorCode: "auth" }));
+    expect(lines.truncated[0]).toContain(failureWhat({ errorCode: "output_truncated" }));
+    expect(lines.unusable[0]).toContain(failureWhat({ errorCode: "malformed" }));
     // Short of room — a refusal, or a summary cut off at the output limit — a third line says
     // what to correct; no other cause has one.
     expect(lines.refused).toHaveLength(3);

@@ -199,8 +199,7 @@ const covered = () => document.querySelector('[data-slot="covered-pane"][data-co
 const cover = () =>
   document.querySelector('[data-slot="covered-pane"] > [data-slot="cover"]')?.textContent ?? "";
 /** Anything that says the read failed, in the panel or as a toast. */
-const failureSaid = () =>
-  /not_connected|isn't connected right now/.test(document.body.textContent ?? "");
+const failureSaid = () => (document.body.textContent ?? "").includes(S.errors.byCode.not_connected);
 const toasts = () => toastStore.getState().items;
 const editor = () => document.querySelector<HTMLTextAreaElement>("textarea[aria-label]");
 

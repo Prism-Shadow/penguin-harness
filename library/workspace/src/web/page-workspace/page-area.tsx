@@ -2,12 +2,14 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Outlet, useLocation, type Location } from "react-router";
 import {
   ErrorBoundary,
+  ListFailedState,
   RescuePanel,
   S,
   PageSlot,
   useRunningAppRecords,
   usePageReloads,
   usePageWorkspace,
+  useProjectIfAny,
 } from "@prismshadow/penguin-web/internal";
 import { WorkbenchExitBall } from "@prismshadow/penguin-library-workbench/web";
 import { ScopedChat } from "./scoped-chat";
@@ -43,6 +45,9 @@ function PageRoute({
   return renderRoute(entry.current ?? path);
 }
 
+/** The pages that work without a Project. */
+const OUTSIDE_PROJECTS = /^\/tasks(\/|$)/;
+
 export function PageArea({
   renderRoute,
   layers,
@@ -72,6 +77,11 @@ export function PageArea({
     window.addEventListener("blur", onBlur);
     return () => window.removeEventListener("blur", onBlur);
   }, [workspace, layout]);
+  // The list of Projects could not be read: no page that works inside one can stand, so this is said
+  // in their place. The address stays, and with the list the page opens as if it had been there at
+  // once.
+  const lists = useProjectIfAny();
+  const unread = OUTSIDE_PROJECTS.test(location.pathname) ? null : (lists?.projectsFailure ?? null);
   const here = location.pathname + location.search + location.hash;
   const pages = layout.pages.filter(
     (page) =>
@@ -84,12 +94,21 @@ export function PageArea({
       {...appDrop.events}
       className={`relative min-h-0 min-w-0 flex-1 overflow-hidden ${appDrop.draggingId ? "[&_iframe]:pointer-events-none" : ""}`}
     >
-      {!current && (
+      {unread !== null && (
+        <ListFailedState
+          failure={{
+            of: "projects",
+            cause: unread.cause,
+            retry: async () => lists?.reloadProjects().catch(() => undefined),
+          }}
+        />
+      )}
+      {unread === null && !current && (
         <ErrorBoundary key={location.pathname} fallback={(error) => <RescuePanel error={error} />}>
           <Outlet />
         </ErrorBoundary>
       )}
-      {pages.map((page) => (
+      {(unread === null ? pages : []).map((page) => (
         <PageSlot
           key={JSON.stringify([
             page.kind === "system" ? workspace.accountScope : workspace.scope,

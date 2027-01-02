@@ -20,6 +20,13 @@ import type { AgentAuthor, SemanticIdSuggestReason } from "@prismshadow/penguin-
 import { setWebLocale } from "@prismshadow/penguin-web-plugin/host";
 import { cjk } from "./zh-spacing";
 
+/**
+ * A wait as its sentence says it: seconds up to two minutes, then minutes, then hours. What isn't a
+ * number reads as seconds: a countdown asks with `NaN` for the place of its seconds.
+ */
+const waitOf = (s: number): string =>
+  s >= 7200 ? `${Math.ceil(s / 3600)} 小时` : s >= 120 ? `${Math.ceil(s / 60)} 分钟` : `${s} 秒`;
+
 export const zh = {
   appName: "PenguinHarness",
 
@@ -1839,6 +1846,12 @@ export const zh = {
     done: "完成",
   },
 
+  /** A list the page cannot do without could not be read: said in its place, with Retry. */
+  listFailed: {
+    projects: "无法加载 Project 列表",
+    agents: "无法加载 Agent 列表",
+    chats: "无法加载对话列表",
+  },
   common: {
     save: "保存",
     cancel: "取消",
@@ -5060,7 +5073,7 @@ export const zh = {
         item?.errorCode === "user_abort"
           ? "用户中断"
           : item?.errorCode === "backoff_interrupted"
-            ? "重试等待中被中断"
+            ? "在等待重试时停止"
             : item?.errorCode === "compaction_interrupted"
               ? "压缩过程中被中断"
               : item?.errorCode === "server_shutdown"
@@ -5077,73 +5090,104 @@ export const zh = {
     /**
      * A model request's retry ladder, one line per ladder, in the shape of the stop marker
      * 「[已中断]：…」: a bracketed label, where it stands, and why in parentheses. `n` is the attempt
-     * the line is about — the next one while it waits, the one sent after — of the turn's `m` at
-     * most (the engine counts the first request as attempt 1).
+     * the line is about: the next one while it waits, the one sent after (the engine counts the
+     * first request as attempt 1). How many it makes at most is not said: the ladder ends earlier
+     * than the turn's ceiling when nothing is received at all.
      */
     requestRetry: {
-      waiting: (seconds: number, n: number, m: number) => `${seconds} 秒后发起第 ${n}/${m} 次请求`,
-      /** The wait is over (or there was none) and the request is going out. */
-      sending: (n: number, m: number) => `正在发起第 ${n}/${m} 次请求`,
-      /** The request went out; the line now only records it. */
-      sent: (n: number, m: number) => `已发起第 ${n}/${m} 次请求`,
-      /** The line while it waits, or while the attempt goes out. */
-      retrying: (sentence: string, why: string) => `[重试中]：${sentence}（${why}）`,
-      /** The line once the attempt went out: it stays as the record of a ladder that recovered. */
-      retried: (sentence: string, why: string) => `[已重试]：${sentence}（${why}）`,
       /**
-       * The ladder ended the run — it gave up, or a stop came during a wait — said as the line a
-       * run ended on is, beside 「[已中断]」 and 「[错误]」: how many attempts failed, and why.
+       * The line while the ladder goes on: `what` happened (failure-help.ts) and the attempt it is
+       * at. The two differ only at their end, so nothing before it moves between them. `asks`:
+       * the wait the provider asks for (`failure.asksToWait`), or nothing.
        */
-      failed: (attempts: number, why: string) =>
-        attempts > 1 ? `[请求失败]：${attempts} 次请求均失败（${why}）` : `[请求失败]：${why}`,
-      /**
-       * Why, in short: the cause in words, and the HTTP status when the provider's message names
-       * one. The provider's own words are the failure details' (「[详情]」), never the line's.
-       */
-      why: (cause: string, status: number | null) =>
-        status === null ? cause : `${cause}，HTTP ${status}`,
-      /**
-       * The cause in words, from `error_code` (the legacy status spellings failed/timeout/malformed
-       * say the same thing for pre-convergence Traces); null for a code it has no words for.
-       */
-      cause: (kind: string | undefined): string | null =>
-        kind === "timeout"
-          ? "连接超时或网络中断"
-          : kind === "malformed"
-            ? "响应不完整或无法解析"
-            : kind === "network"
-              ? "网络或服务暂时不可用"
-              : kind === "rate_limited"
-                ? "触发限流或额度已用尽"
-                : kind === "auth"
-                  ? "凭据被拒绝"
-                  : kind === "rejected"
-                    ? "模型服务拒绝了请求"
-                    : kind === "image_rejected"
-                      ? "模型服务拒绝了本轮输入中的图片，已换成文字说明"
-                      : kind === "output_truncated"
-                        ? "模型输出达到输出上限，被截断"
-                        : kind === "unsupported"
-                          ? "当前模型不支持该请求"
-                          : kind === "invalid_input"
-                            ? "输入无法组成请求"
-                            : kind === "failed"
-                              ? "模型服务返回错误"
-                              : kind === "denied"
-                                ? "服务商不为该账号或模型提供服务（余额、权限或模型不存在）"
-                                : null,
-      /** A retry whose cause has no words (an unknown code). */
-      unknownCause: "原因未知",
+      waiting: (what: string, seconds: number, n: number, asks: string) =>
+        `[重试中]：${what}。${asks}第 ${n} 次尝试将在 ${waitOf(seconds)}后开始。`,
+      trying: (what: string, n: number) => `[重试中]：${what}。第 ${n} 次尝试正在进行。`,
+      /** The line once something has followed it: the record of a ladder that recovered. */
+      retried: (what: string, n: number) => `[已重试]：${what}。已重新发送，这是第 ${n} 次尝试。`,
       /** Skips the remaining backoff wait. */
       retryNow: "立即重试",
       /** The ordinary session abort. */
       stop: "放弃重试",
     },
     /**
-     * Run-ending LLM failure line (request_end status fatal): why in short when it is known; the
-     * provider's own words are in the failure details.
+     * What a failed model request means to the person, by the kinds of failure-help.ts: what
+     * happened (one sentence without its stop; `p` is the provider, `m` the model) and what to do.
      */
-    llmError: (why: string | null) => `[错误]：模型请求错误${why === null ? "" : `（${why}）`}`,
+    failure: {
+      /** The line the run ended on: what happened, and what to do. */
+      line: (what: string, todo: string) => `[请求失败]：${what}。${todo}`,
+      /** The provider and the model where the records name neither. */
+      provider: "模型服务",
+      model: "这个模型",
+      kinds: {
+        key: { what: (p: string) => `${p} 不接受这个 API key`, todo: "换一个可用的 key，再重试。" },
+        credit: {
+          what: (p: string) => `${p} 的账户余额不足`,
+          todo: "请为账户充值，或换一个模型。",
+        },
+        quota: {
+          what: (p: string) => `${p} 的账户额度已用完`,
+          todo: "请查看账户的套餐和付款，或换一个模型。",
+        },
+        model: { what: (p: string, m: string) => `${p} 没有 ${m}`, todo: "换一个模型就能继续。" },
+        busy: { what: (p: string) => `发给 ${p} 的请求太多了`, todo: "稍等片刻再重试。" },
+        slow: { what: (p: string) => `${p} 迟迟没有回应`, todo: "重试一次，还不行就换一个模型。" },
+        down: {
+          what: (p: string) => `${p} 暂时出了问题`,
+          todo: "通常很快会恢复。过几分钟再重试，或换一个模型。",
+        },
+        offline: { what: (p: string) => `连不上 ${p}`, todo: "请检查网络连接，再重试。" },
+        tooLong: {
+          what: (_p: string, m: string) => `内容太长，${m} 一次读不完`,
+          todo: "换一个能读更长内容的模型，或新开对话并把消息改短。",
+        },
+        fastMode: {
+          what: (_p: string, m: string) => `${m} 不支持快速模式`,
+          todo: "在模型设置里关闭快速模式，再重试。",
+        },
+        image: {
+          what: (_p: string, m: string) => `${m} 读不了你发的图片`,
+          todo: "换一个能读图片的模型。",
+        },
+        cutOff: { what: () => "回答太长，被截断了", todo: "可以重试，或让它回答得短一些。" },
+        refused: { what: (p: string) => `${p} 拒绝了这次请求`, todo: "换一个模型也许可以。" },
+        ours: {
+          what: () => "PenguinHarness 没能发出这次请求",
+          todo: "这是 PenguinHarness 的问题，请报告给我们。",
+        },
+        unknown: { what: () => "这次请求失败了", todo: "重试一次，还不行就换一个模型。" },
+      },
+      /** What happened, with the code the request was refused with. */
+      withStatus: (what: string, status: number) => `${what}（HTTP ${status}）`,
+      /** Instead of `todo`: the address is one that a person typed; the settings are somebody else's. */
+      checkAddress: "请检查模型设置里的地址，再重试。",
+      askOwner: "只有 Project 所有者能处理。换一个模型就能继续。",
+      /** Instead of `todo` where nobody can say for certain what happened: the provider's sentence. */
+      itSays: (words: string) => `对方的原话：“${words}”`,
+      /** Instead of `todo`, once another model has been chosen. */
+      switched: (m: string) => `已换成 ${m}，重试就能继续。`,
+      fix: {
+        key: "更换 key",
+        model: "换个模型",
+        settings: "模型设置",
+        again: "重试",
+        report: "报告问题",
+      },
+      fixAccount: (p: string) => `打开 ${p}`,
+      /** Both sentences on one line, in the failure's details. */
+      said: (what: string, todo: string) => `${what}。${todo}`,
+      /**
+       * A provider that says when to come back: during the wait, and with `thenRetry` in place of
+       * `todo` once nothing waits for it any more.
+       */
+      asksToWait: (s: number) => `它要求等 ${waitOf(s)}。`,
+      thenRetry: "到时再重试。",
+      /** Before `todo`, once a ladder of retries gave up. */
+      tried: (n: number) => (n > 1 ? `已尝试 ${n} 次。` : ""),
+      /** Instead of `todo`, once a Retry has sent the request again. */
+      sentAgain: "已重新发送。",
+    },
     /**
      * The details of a failed or retrying model request: 「[详情]」 on its line opens a dialog
      * with a report to copy or to file as a GitHub issue.
@@ -5151,8 +5195,7 @@ export const zh = {
     failureReport: {
       open: "详情",
       title: "请求失败详情",
-      lead: "这类失败多数来自模型服务或网络。如果问题出在 PenguinHarness，请到 GitHub 提交 issue。",
-      check: "报告已去掉密钥一类的内容，发送前仍请检查有没有不想公开的信息。",
+      check: "下面是完整记录。密钥一类的内容已去掉，转给别人之前仍请检查有没有不想公开的信息。",
     },
     /** "Retry" on the line a run ended on (the error banner, a reconnect line that gave up, or the stop marker): sends the unfinished turn's input again, with no new message. */
     retryRun: "重试",
@@ -5501,6 +5544,23 @@ export const zh = {
     modelSwitchTargetTitle: (model: string) =>
       `发送后用 ${model} 新开一个会话延续本对话，本会话保持不变`,
     modelSwitchRemove: "移除换模型目标",
+    /**
+     * The line over the message box while the conversation's folder can't be used, around the
+     * folder's name. A conversation keeps its folder for good, so the way on is a new one elsewhere.
+     */
+    folderGone: {
+      before: {
+        missing: "这个对话所在的文件夹“",
+        locked: "没有权限读取这个对话所在的文件夹“",
+        unplugged: "这个对话所在的文件夹“",
+      },
+      after: {
+        missing: "”已不存在。",
+        locked: "”。",
+        unplugged: "”在一个没有连接的磁盘上。",
+      },
+      move: "在其他文件夹新建对话",
+    },
     /** Why Send is disabled with a model switch staged: the fork branches off a Trace this Session is still writing. */
     modelSwitchBusyHint: "本轮结束后才能换模型开新会话：新会话要从当前会话的记录接续",
     modelSwitchFrom: (prevModel?: string) =>
@@ -5619,12 +5679,16 @@ export const zh = {
       input_subagent: "交流",
     } as Record<string, string>,
     workRunning: "运行中",
+    /** The row under a message the model has not answered yet; its time follows after a few seconds. */
+    awaitingAnswer: "等待回答",
     workDone: "运行完毕",
     workFailed: "运行失败",
     workStopped: "已停止",
     workRetryStep: (n: number) => `第 ${n} 次重试`,
     workElapsed: "活动用时",
-    workGroupSteps: (n: number) => `${n} 步`,
+    /** `denied`: how many of the steps were refused. */
+    workGroupSteps: (n: number, denied = 0) =>
+      `${n} 步${denied > 0 ? `，其中 ${denied} 步被拒绝` : ""}`,
     approvalWaiting: "待审批",
     copyCode: "复制代码",
     copyReply: "复制回复",
@@ -7365,6 +7429,14 @@ export const zh = {
     invalidAgentConfig: (agentId: string) =>
       `Agent ${agentId} 的配置（agent_state/system_config.yaml）无效或已损坏，请修复该文件后重试。`,
     noDefaultModel: "该 Project 还没有默认模型，请先在模型库的「默认模型设置」中设置",
+    /** The same two on a toast, which brings the press that sets it (toast-api-error.ts). */
+    enterModelKey: {
+      text: (modelId: string) => `模型 ${modelId} 还没有 API key`,
+      label: "填写 key",
+    },
+    /** To a member who asks for either: who can change it, and what is left to do. */
+    modelsOwnerOnly: "只有 Project 所有者可以更换 key 或修改模型设置。换一个模型就能继续。",
+    chooseDefaultModel: { text: "这个 Project 还没有默认模型", label: "选择模型" },
     /** Localized text for the common server error codes (server error messages are English-only); looked up by ApiError.code in apiErrorText, falling back to the raw message for unmapped codes. */
     byCode: {
       invalid_credentials: "用户名或密码错误。",
@@ -7446,7 +7518,9 @@ export const zh = {
       not_a_dir: "该路径不是目录。",
       path_not_found: "该路径不存在。",
       reveal_failed: "无法打开文件夹。",
-      workspace_missing: "该 Session 的 Workspace 已不存在。",
+      workspace_missing: "这个对话所在的文件夹已不存在。",
+      workspace_locked: "没有权限读取这个对话所在的文件夹。",
+      workspace_unplugged: "这个对话所在的文件夹在一个没有连接的磁盘上。",
       workspace_not_found: "该 Workspace 不存在或不是目录。",
       session_not_found: "该 Session 已不存在，或你没有访问权限。",
       session_forbidden: "你没有访问该 Session 的权限。",

@@ -967,8 +967,9 @@ describe("isFatalProviderRejection (the fatal allowlist; everything it misses st
     expect(isFatalProviderRejection({ status: 401 })).toBe(true);
   });
 
-  it("leaves the transient statuses out: 408, 429 and 5xx keep their retries", () => {
+  it("leaves the transient statuses out: 408, 409, 429 and 5xx keep their retries", () => {
     expect(isFatalProviderRejection({ status: 408 })).toBe(false);
+    expect(isFatalProviderRejection({ status: 409 })).toBe(false);
     expect(isFatalProviderRejection({ status: 429 })).toBe(false);
     expect(isFatalProviderRejection({ status: 500 })).toBe(false);
     expect(isFatalProviderRejection({ statusCode: 503 })).toBe(false);

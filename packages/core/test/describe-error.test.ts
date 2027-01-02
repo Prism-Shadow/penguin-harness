@@ -35,6 +35,11 @@ describe("describeError", () => {
     expect(describeError(a)).toBe("same");
   });
 
+  it("says a sentence once that an SDK repeats after the HTTP status", () => {
+    const said = "The caller does not have permission";
+    expect(describeError(new Error(`403 ${said}`, { cause: new Error(said) }))).toBe(`403 ${said}`);
+  });
+
   it("guards against a cyclic cause chain", () => {
     const a = new Error("a");
     const b = new Error("b");

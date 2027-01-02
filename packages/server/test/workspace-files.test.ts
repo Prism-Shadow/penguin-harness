@@ -21,7 +21,8 @@
  *   preview and with its real type for a download; SVG inline under a sandbox CSP; never cached;
  *   the read's version is demanded back, so a save over an Agent's rewrite is a 409.
  * - files/stat answers existing paths in order, deduplicated, counting missing, directory and
- *   out-of-bounds paths as absent, always 200; malformed bodies are 400.
+ *   out-of-bounds paths as absent, always 200, and says what is wrong with the Workspace itself;
+ *   malformed bodies are 400.
  * - files/move, files/search and the files/content delete behave as the service does (409
  *   target_exists, 409 file_changed); outsiders get 404 everywhere, with no Workspace touched.
  * - Deleting an Agent removes its directory and list entry; default_agent is a 409; outsiders
@@ -644,6 +645,16 @@ describe("files/stat route (batch existence check)", () => {
     const empty = await owner.post(`/api/sessions/${sessionId}/files/stat`, { paths: [] });
     expect(empty.status).toBe(200);
     expect(await empty.json()).toEqual({ existing: [] });
+  });
+
+  it("says what is wrong with the Workspace itself, for as long as it is", async () => {
+    const url = `/api/sessions/${sessionId}/files/stat`;
+    await fs.rename(workspace, `${workspace}-away`);
+    const gone = await owner.post(url, { paths: ["a.txt"] });
+    expect(gone.status).toBe(200);
+    expect(await gone.json()).toEqual({ existing: [], workspaceTrouble: "missing" });
+    await fs.rename(`${workspace}-away`, workspace);
+    expect(await (await owner.post(url, { paths: [] })).json()).toEqual({ existing: [] });
   });
 
   it("invalid body → 400: non-array / non-string entries / too many / too long", async () => {

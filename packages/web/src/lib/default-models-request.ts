@@ -2,32 +2,16 @@
  * Opening the Project's Default model settings dialog: the Models page's header, the composer's
  * reminder, a connect flow that leaves a Project with keys but no default — anything outside the layer that
  * owns the dialog (the models feature's default-models-layer.tsx, mounted once beside every page).
- *
- * A request made before the layer has mounted is kept and delivered the moment it subscribes, as
- * a Settings request is (settings-request.ts).
  */
-type Listener = () => void;
+import { layerRequest } from "./layer-request";
 
-let listener: Listener | null = null;
-let pending = false;
+const { ask, onAsk } = layerRequest<void>();
 
 /** Asks the mounted layer to open the dialog on the current Project. */
-export function requestDefaultModels(): void {
-  if (listener) listener();
-  else pending = true;
-}
+export const requestDefaultModels = (): void => ask();
 
-/** The layer's side: one listener at a time, taking a request made before it mounted at once. */
-export function onDefaultModelsRequest(next: Listener): () => void {
-  listener = next;
-  if (pending) {
-    pending = false;
-    next();
-  }
-  return () => {
-    if (listener === next) listener = null;
-  };
-}
+/** The layer's side. */
+export const onDefaultModelsRequest = onAsk;
 
 const MODELS_CHANGED = "penguin-project-models-changed";
 
