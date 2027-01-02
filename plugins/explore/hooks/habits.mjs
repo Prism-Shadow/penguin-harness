@@ -28,6 +28,10 @@ export const memoryOff = (agentState) =>
     readText(path.join(agentState, "system_config.yaml")) ?? "",
   );
 
+const CHINESE = /^(?=.*\p{Script=Han})(?!.*[\p{Script=Hiragana}\p{Script=Katakana}])/u;
+/** A habit in one line: for which requests, and what to do. */
+const inOneLine = (where, what) => `${where}${CHINESE.test(where) ? "：" : ": "}${what}`;
+
 /** The habits kept, `{ n, text }`, by number. */
 export function habitsOf(agentState) {
   const dir = memoryDir(agentState);
@@ -36,7 +40,8 @@ export function habitsOf(agentState) {
     .flatMap((name) => /^habit-(\d+)\.md$/.exec(name)?.[1] ?? [])
     .map((n) => {
       const text = readText(path.join(dir, fileOf(n))) ?? "";
-      return { n: Number(n), text: /^description:[ \t]*(.*)$/m.exec(text)?.[1].trim() ?? "" };
+      const field = (name) => new RegExp(`^${name}:[ \\t]*(.*)$`, "m").exec(text)?.[1].trim() ?? "";
+      return { n: Number(n), text: inOneLine(field("name"), field("description")) };
     })
     .sort((a, b) => a.n - b.n);
 }
@@ -49,14 +54,18 @@ const oneLine = (text) => text.replace(/\s+/g, " ").trim();
  * them, or one that says it as a rule. Answers its text, or null when one more sign is needed.
  */
 export function keepHabit({ agentState, rule, when, not, from, session, today }) {
-  const where = oneLine(when).replace(/[:：,，.。]$/, "");
+  const where = oneLine(when)
+    .replace(/[:：,，.。]$/, "")
+    .replace(/^./u, (letter) => letter.toUpperCase());
   // The word "not" is put in below: left to the agent it was missing at times, and the line then
   // asked for the opposite.
   const except = oneLine(not)
     .replace(/[.。]$/, "")
     .replace(/^(?:not )?for:? |^不用于[:：]?|时?(?:都)?不要(?:这样)?(?:做)?$/gi, "");
   const all = oneLine(rule).replace(/[.。]$/, "");
-  const what = all.startsWith(where) ? all.slice(where.length).replace(/^[\s:：,，]+/, "") : all;
+  const what = all.toLowerCase().startsWith(where.toLowerCase())
+    ? all.slice(where.length).replace(/^[\s:：,，]+/, "")
+    : all;
   if (!what || what.length > RULE_CHARS)
     throw new Error(`say what to do in one sentence of up to ${RULE_CHARS} characters`);
   if (!where || where.length > WHEN_CHARS)
@@ -76,10 +85,8 @@ export function keepHabit({ agentState, rule, when, not, from, session, today })
   if (from.length < 2 && !STANDING.test(from[0].text)) return null;
 
   const kept = habitsOf(agentState);
-  const chinese =
-    /\p{Script=Han}/u.test(where) && !/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(what);
-  const [colon, then] = chinese ? ["：", "；不用于："] : [": ", "; not for: "];
-  const text = `${where}${colon}${what}`;
+  const text = inOneLine(where, what);
+  const then = CHINESE.test(where) ? "；不用于：" : "; not for: ";
   if (kept.some((habit) => habit.text === text)) throw new Error("it is kept already");
   if (kept.length >= MAX_HABITS)
     throw new Error("there are enough: drop one that matters less first");
@@ -90,7 +97,7 @@ export function keepHabit({ agentState, rule, when, not, from, session, today })
   // The agent may keep two at once, so a number is taken by making its file.
   for (let n = (kept.at(-1)?.n ?? 0) + 1; ; n += 1) {
     try {
-      const head = `---\nname: habit-${n}\ndescription: ${text}\nupdated_at: ${today}\n---\n`;
+      const head = `---\nname: ${where}\ndescription: ${what}\nupdated_at: ${today}\n---\n`;
       fs.writeFileSync(
         path.join(dir, fileOf(n)),
         `${head}\n${text}${then}${except}\n\n- ${session}: ${seen}\n`,

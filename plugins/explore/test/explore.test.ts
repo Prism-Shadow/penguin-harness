@@ -391,7 +391,7 @@ describe("habits", () => {
       "",
     ]);
     expect(text("habit-1.md")).toContain(
-      "description: When answering a question: Keep it to a few sentences\n",
+      "name: When answering a question\ndescription: Keep it to a few sentences\n",
     );
     expect(text("habit-1.md")).toMatch(/m3 .*m5 /);
 
