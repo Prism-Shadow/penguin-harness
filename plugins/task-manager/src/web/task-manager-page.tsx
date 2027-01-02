@@ -56,6 +56,7 @@ import {
   Spinner,
   StatusIcon,
   toastSuccess,
+  useClipboardWriter,
 } from "@prismshadow/penguin-ui";
 import {
   apiErrorText,
@@ -207,6 +208,14 @@ function StatusText({
       {text}
     </span>
   );
+}
+
+/** Copies `text` through the app's clipboard writer; `copied` is said only once it got there. */
+function useCopy(): (text: string, copied: string) => void {
+  const write = useClipboardWriter();
+  return (text, copied) => {
+    void write(text).then((ok) => ok && toastSuccess(copied));
+  };
 }
 
 /**
@@ -1066,6 +1075,7 @@ function SessionRow({
 }) {
   const [open, setOpen] = useState(false);
   const words = S.tasks;
+  const copy = useCopy();
   const { selected, select } = useContext(Selection);
   const rowKey = `session:${session.sessionId}`;
   const isSelected = selected === rowKey;
@@ -1089,12 +1099,7 @@ function SessionRow({
     navigate(sessionPath);
   };
 
-  const copyId = () => {
-    if (typeof navigator !== "undefined" && navigator.clipboard !== undefined) {
-      void navigator.clipboard.writeText(session.sessionId);
-    }
-    toastSuccess(words.copiedSessionId);
-  };
+  const copyId = () => copy(session.sessionId, words.copiedSessionId);
 
   const handleKillSession = () => {
     killTaskSession(session.sessionId)
@@ -1302,6 +1307,7 @@ function ProcessRow({
   onRefresh: () => void;
 }) {
   const words = S.tasks;
+  const copy = useCopy();
   const { selected, select } = useContext(Selection);
   const rowKey = `process:${sessionId}/${process.id}`;
   const isSelected = selected === rowKey;
@@ -1340,22 +1346,10 @@ function ProcessRow({
       });
   };
 
-  const copyCommand = () => {
-    if (typeof navigator !== "undefined" && navigator.clipboard !== undefined) {
-      void navigator.clipboard.writeText(display.code);
-    }
-    toastSuccess(words.copiedProcessCommand);
-  };
+  const copyCommand = () => copy(display.code, words.copiedProcessCommand);
 
   const copyPid = () => {
-    if (
-      process.pid !== null &&
-      typeof navigator !== "undefined" &&
-      navigator.clipboard !== undefined
-    ) {
-      void navigator.clipboard.writeText(String(process.pid));
-    }
-    toastSuccess(words.copiedProcessPid);
+    if (process.pid !== null) copy(String(process.pid), words.copiedProcessPid);
   };
 
   return (

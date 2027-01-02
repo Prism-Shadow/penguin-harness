@@ -10,6 +10,8 @@
  * - A subagent's process row follows the same rule for the subagent's conversation.
  * - The header's refresh reads the tree again at once, shows that it is busy while the read runs,
  *   and keeps the selected row and the open process list.
+ * - Copy session ID, Copy command and Copy PID hand the text to the app's clipboard writer and say
+ *   "copied" once it got there. When the browser refuses the write, nothing says it was copied.
  */
 // The face's host first: the page reads the tree through the app's `apiFetch`.
 import "../src/web-app/plugin-host";
@@ -20,7 +22,9 @@ import type {
   TaskSessionInfo,
   TaskTreeResponse,
 } from "../../../plugins/task-manager/src/types";
+import { S } from "../../../plugins/task-manager/src/web/strings";
 import { TaskManagerPage } from "../../../plugins/task-manager/src/web/task-manager-page";
+import { ClipboardWriterProvider, toastStore } from "@prismshadow/penguin-ui";
 import { LocaleProvider } from "../src/state/locale";
 import { ThemeProvider } from "../src/state/theme";
 import { click, mount, run, unmountAll, waitFor } from "./helpers/dom";
@@ -58,6 +62,16 @@ const subagentCall: TaskProcessInfo = {
   subagentSessionId: "session-child",
 };
 
+const devServer: TaskProcessInfo = {
+  ...subagentCall,
+  kind: "background",
+  id: "proc-1",
+  name: "pnpm dev",
+  description: undefined,
+  pid: 4242,
+  subagentSessionId: null,
+};
+
 const tree: TaskTreeResponse = {
   at: "2026-12-11T08:00:00.000Z",
   machine: "box",
@@ -66,7 +80,7 @@ const tree: TaskTreeResponse = {
       userId: "owner",
       tokens: NO_TOKENS,
       apps: [],
-      sessions: [session("session-a", [subagentCall]), session("session-b")],
+      sessions: [session("session-a", [subagentCall]), session("session-b", [devServer])],
     },
   ],
   tokens: NO_TOKENS,
@@ -89,6 +103,14 @@ const unmatchedQuery = (media: string) => ({
 let holdNext = false;
 let release: () => void = () => undefined;
 
+/** What the app's clipboard writer was handed, and whether the browser lets it through. */
+let copied: string[] = [];
+let clipboardAllowed = true;
+const writeClipboard = async (text: string) => {
+  copied.push(text);
+  return clipboardAllowed;
+};
+
 async function open(): Promise<{ page: HTMLElement; fetch: FakeFetch }> {
   vi.stubGlobal("matchMedia", unmatchedQuery);
   const fetch = stubFetch(async (request) => {
@@ -100,7 +122,11 @@ async function open(): Promise<{ page: HTMLElement; fetch: FakeFetch }> {
     return json(tree);
   });
   const { container } = await mount(
-    h(LocaleProvider, null, h(ThemeProvider, null, h(TaskManagerPage))),
+    h(
+      ClipboardWriterProvider,
+      { write: writeClipboard },
+      h(LocaleProvider, null, h(ThemeProvider, null, h(TaskManagerPage))),
+    ),
   );
   await waitFor(() => container.querySelector('[data-testid="task-session-row"]') !== null);
   return { page: container, fetch };
@@ -126,12 +152,29 @@ async function press(element: Element, key: string): Promise<void> {
   });
 }
 
+/** Opens the row's menu with a right click and picks the item named `label`. */
+async function pick(row: Element, label: string): Promise<void> {
+  await act(async () => {
+    row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  });
+  const item = [...document.querySelectorAll('[role="menuitem"]')].find(
+    (candidate) => candidate.textContent?.trim() === label,
+  );
+  if (item === undefined) throw new Error(`no menu item named ${label}`);
+  await click(item);
+}
+
+const toasts = () => toastStore.getState().items.map((t) => t.text);
+
 const treeReads = (fetch: FakeFetch) =>
   fetch.requests.filter((r) => r.path === "/api/me/tasks").length;
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/tasks");
   holdNext = false;
+  copied = [];
+  clipboardAllowed = true;
+  toastStore.setState({ items: [] });
 });
 
 afterEach(async () => {
@@ -183,6 +226,27 @@ describe("the Task Manager's rows", () => {
 
     await click(openButton(processRow));
     expect(window.location.pathname).toBe("/chat/session-child");
+  });
+
+  it.each([
+    { allowed: true, name: "says a copy landed once it reached the clipboard" },
+    { allowed: false, name: "does not say a copy landed when the browser refused it" },
+  ])("$name", async ({ allowed }) => {
+    clipboardAllowed = allowed;
+    const { page } = await open();
+    const row = sessionRow(page, "session-b");
+    const toggles = page.querySelectorAll('[data-testid="toggle-session-processes"]');
+    await click(toggles[toggles.length - 1]!);
+    await waitFor(() => page.querySelector('[data-process-id="proc-1"]') !== null);
+    const processRow = page.querySelector('[data-process-id="proc-1"]')!;
+
+    await pick(row, S.tasks.copySessionId);
+    await pick(processRow, S.tasks.copyProcessCommand);
+    await pick(processRow, S.tasks.copyProcessPid);
+
+    expect(copied).toEqual(["session-b", "pnpm dev", "4242"]);
+    const said = [S.tasks.copiedSessionId, S.tasks.copiedProcessCommand, S.tasks.copiedProcessPid];
+    expect(toasts()).toEqual(allowed ? said : []);
   });
 
   it("refreshes at once and keeps the selection and the open process list", async () => {
