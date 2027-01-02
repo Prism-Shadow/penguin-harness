@@ -620,99 +620,179 @@ export async function bootModules(root: ModuleDef, opts: BootModulesOptions): Pr
     if (failures.length > 1)
       throw new AggregateError(failures, `${failures.length} disposers failed`);
   };
-  try {
-    for (const n of order) {
-      const mf = n.def.manifest;
-      const consumer: UseConsumer = {
-        name: mf.name,
-        ...(n.plugin !== undefined ? { plugin: n.plugin } : {}),
-        path: [...n.ancestors, mf.name],
-      };
-      const use: Record<string, unknown> = {};
-      for (const [alias, w] of Object.entries(wires.get(mf.name)!)) {
-        const t = exportTarget(w.from, w.alias);
-        const tailored = instances.get(t.module)?.inst.resolveFor?.(t.alias, consumer);
-        use[alias] = tailored !== undefined ? tailored : apiOf(t.module, t.alias);
+  // Pre-index contributions by target module name so each node reads O(its own contributions)
+  // rather than scanning all N modules per node (O(N^2)).
+  const contribsByTarget = new Map<
+    string,
+    Array<{
+      contributorName: string;
+      slot: string;
+      slotKey: string;
+      entries: ReadonlyArray<{ readonly id: string } & JsonObject>;
+    }>
+  >();
+  for (const other of order) {
+    for (const [slotKey, entries] of Object.entries(other.def.manifest.contributes)) {
+      const split = splitSlotKey(slotKey)!;
+      let list = contribsByTarget.get(split.module);
+      if (list === undefined) {
+        list = [];
+        contribsByTarget.set(split.module, list);
       }
-      const contributions: Record<string, Contributed[]> = {};
-      for (const other of order) {
-        for (const [slotKey, entries] of Object.entries(other.def.manifest.contributes)) {
-          const split = splitSlotKey(slotKey)!;
-          if (split.module !== mf.name) continue;
-          const slotDecl = Object.values(provides[mf.name] ?? {})
-            .map((d) => d.slots[split.slot])
-            .find((s) => s !== undefined);
-          const list = (contributions[split.slot] ??= []);
-          const contributor = instances.get(other.def.manifest.name);
-          for (const entry of entries) {
-            const { id, ...data } = entry;
-            const item: Contributed = { id, from: other.def.manifest.name, data };
-            if (slotDecl?.code !== undefined) {
-              const code = contributor?.inst.bind?.[id];
-              if (code === undefined) {
-                throw new ModuleBootError(
-                  `${other.def.manifest.name}: contribution '${id}' to '${slotKey}' declared but not bound`,
-                );
-              }
-              item.code = code;
-            }
-            list.push(item);
-          }
-        }
-      }
-      const disposers: Array<() => void> = [];
-      const ctx: ModuleCtx = {
-        use,
-        contributions,
-        resources: opts.resources,
-        effect: (dispose) => disposers.push(dispose),
-      };
-      const context = migrateContext(n.def, opts.parked?.[mf.name]);
-      // Effects registered while this module is being created are its own to release when
-      // it fails — the outer cleanup only knows the modules that made it into `instances`.
-      let inst: ModuleInstance;
-      try {
-        inst = await n.def.create(ctx, context);
-      } catch (err) {
-        drain(disposers);
-        throw err;
-      }
-      // Exports: the alias is forwarded from the child that declares the interface — else
-      // from the one child whose provision satisfies it — so the subtree offers it as one.
-      for (const alias of mf.exports ?? []) {
-        const t = exportTarget(mf.name, alias);
-        inst.api[alias] = apiOf(t.module, t.alias);
-      }
-      const validate = () => {
-        for (const alias of Object.keys(mf.provides)) {
-          const value = inst.api[alias];
-          if (value === null || (typeof value !== "object" && typeof value !== "function")) {
-            throw new ModuleBootError(`${mf.name}: create() returned no api for provides.${alias}`);
-          }
-          const decl = provides[mf.name]![alias]!;
-          const missing = Object.keys(decl.methods).filter(
-            (m) => typeof (value as Record<string, unknown>)[m] !== "function",
-          );
-          const absent = Object.entries(decl.fields ?? {})
-            .filter(([, expr]) => !("maybe" in expr))
-            .filter(([f]) => (value as Record<string, unknown>)[f] === undefined)
-            .map(([f]) => f);
-          if (missing.length > 0 || absent.length > 0) {
+      list.push({
+        contributorName: other.def.manifest.name,
+        slot: split.slot,
+        slotKey,
+        entries,
+      });
+    }
+  }
+
+  const createNode = async (n: Flat): Promise<void> => {
+    const mf = n.def.manifest;
+    const consumer: UseConsumer = {
+      name: mf.name,
+      ...(n.plugin !== undefined ? { plugin: n.plugin } : {}),
+      path: [...n.ancestors, mf.name],
+    };
+    const use: Record<string, unknown> = {};
+    for (const [alias, w] of Object.entries(wires.get(mf.name)!)) {
+      const t = exportTarget(w.from, w.alias);
+      const tailored = instances.get(t.module)?.inst.resolveFor?.(t.alias, consumer);
+      use[alias] = tailored !== undefined ? tailored : apiOf(t.module, t.alias);
+    }
+    const contributions: Record<string, Contributed[]> = {};
+    for (const { contributorName, slot, slotKey, entries } of contribsByTarget.get(mf.name) ?? []) {
+      const slotDecl = Object.values(provides[mf.name] ?? {})
+        .map((d) => d.slots[slot])
+        .find((s) => s !== undefined);
+      const list = (contributions[slot] ??= []);
+      const contributor = instances.get(contributorName);
+      for (const entry of entries) {
+        const { id, ...data } = entry;
+        const item: Contributed = { id, from: contributorName, data };
+        if (slotDecl?.code !== undefined) {
+          const code = contributor?.inst.bind?.[id];
+          if (code === undefined) {
             throw new ModuleBootError(
-              `${mf.name}: api '${alias}' does not satisfy '${decl.name}': missing [${[...missing, ...absent].join(", ")}]`,
+              `${contributorName}: contribution '${id}' to '${slotKey}' declared but not bound`,
             );
           }
+          item.code = code;
+        }
+        list.push(item);
+      }
+    }
+    const disposers: Array<() => void> = [];
+    const ctx: ModuleCtx = {
+      use,
+      contributions,
+      resources: opts.resources,
+      effect: (dispose) => disposers.push(dispose),
+    };
+    const context = migrateContext(n.def, opts.parked?.[mf.name]);
+    // Effects registered while this module is being created are its own to release when
+    // it fails — the outer cleanup only knows the modules that made it into `instances`.
+    let inst: ModuleInstance;
+    try {
+      inst = await n.def.create(ctx, context);
+    } catch (err) {
+      drain(disposers);
+      throw err;
+    }
+    // Exports: the alias is forwarded from the child that declares the interface — else
+    // from the one child whose provision satisfies it — so the subtree offers it as one.
+    for (const alias of mf.exports ?? []) {
+      const t = exportTarget(mf.name, alias);
+      inst.api[alias] = apiOf(t.module, t.alias);
+    }
+    const validate = () => {
+      for (const alias of Object.keys(mf.provides)) {
+        const value = inst.api[alias];
+        if (value === null || (typeof value !== "object" && typeof value !== "function")) {
+          throw new ModuleBootError(`${mf.name}: create() returned no api for provides.${alias}`);
+        }
+        const decl = provides[mf.name]![alias]!;
+        const missing = Object.keys(decl.methods).filter(
+          (m) => typeof (value as Record<string, unknown>)[m] !== "function",
+        );
+        const absent = Object.entries(decl.fields ?? {})
+          .filter(([, expr]) => !("maybe" in expr))
+          .filter(([f]) => (value as Record<string, unknown>)[f] === undefined)
+          .map(([f]) => f);
+        if (missing.length > 0 || absent.length > 0) {
+          throw new ModuleBootError(
+            `${mf.name}: api '${alias}' does not satisfy '${decl.name}': missing [${[...missing, ...absent].join(", ")}]`,
+          );
+        }
+      }
+    };
+    try {
+      validate();
+    } catch (err) {
+      drain(disposers);
+      throw err;
+    }
+    instances.set(mf.name, { inst, disposers });
+    created.push(mf.name);
+  };
+
+  // DAG-concurrent topological execution: modules whose dependencies are all created run
+  // concurrently, while preserving `order` launch order and stopping new launches on failure.
+  const dependents = new Map<string, string[]>();
+  const remainingDeps = new Map<string, number>();
+  for (const n of order) dependents.set(n.def.manifest.name, []);
+  for (const n of order) {
+    const name = n.def.manifest.name;
+    const deps = after.get(name)!;
+    remainingDeps.set(name, deps.size);
+    for (const dep of deps) {
+      dependents.get(dep)!.push(name);
+    }
+  }
+
+  try {
+    let firstError: unknown = null;
+    let hasError = false;
+    let inFlight = 0;
+    const ready: Flat[] = order.filter((n) => remainingDeps.get(n.def.manifest.name) === 0);
+
+    await new Promise<void>((resolve, reject) => {
+      const pump = () => {
+        while (!hasError && ready.length > 0) {
+          const next = ready.shift()!;
+          inFlight += 1;
+          void createNode(next).then(
+            () => {
+              inFlight -= 1;
+              for (const depName of dependents.get(next.def.manifest.name)!) {
+                const rem = remainingDeps.get(depName)! - 1;
+                remainingDeps.set(depName, rem);
+                if (rem === 0) ready.push(byName.get(depName)!);
+              }
+              pump();
+              if (inFlight === 0 && (hasError || ready.length === 0)) {
+                if (hasError) reject(firstError);
+                else resolve();
+              }
+            },
+            (err) => {
+              inFlight -= 1;
+              if (!hasError) {
+                hasError = true;
+                firstError = err;
+              }
+              if (inFlight === 0) reject(firstError);
+            },
+          );
+        }
+        if (inFlight === 0 && ready.length === 0) {
+          if (hasError) reject(firstError);
+          else resolve();
         }
       };
-      try {
-        validate();
-      } catch (err) {
-        drain(disposers);
-        throw err;
-      }
-      instances.set(mf.name, { inst, disposers });
-      created.push(mf.name);
-    }
+      pump();
+    });
   } catch (err) {
     try {
       disposeAll();

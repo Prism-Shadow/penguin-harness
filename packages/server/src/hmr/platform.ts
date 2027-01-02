@@ -102,7 +102,7 @@ import {
 } from "@prismshadow/penguin-library-plugin/loader";
 import {
   installActiveBuiltins,
-  installBuiltinPackage,
+  installBuiltinPackages,
 } from "@prismshadow/penguin-library-plugin/builtins";
 import {
   UnsatisfiedPluginsError,
@@ -745,15 +745,10 @@ async function createInner(
       }
       return { name, dir: found.dir };
     });
-    const installResults = await Promise.allSettled(
-      resolvedAppSources.map(({ name, dir }) =>
-        installBuiltinPackage(caps.config.root, name, dir, {
-          required: true,
-        }),
-      ),
+    await installBuiltinPackages(
+      caps.config.root,
+      resolvedAppSources.map(({ name, dir }) => ({ name, sourceDir: dir, required: true })),
     );
-    const failedInstall = installResults.find((r) => r.status === "rejected");
-    if (failedInstall !== undefined) throw failedInstall.reason;
     if (!coreOnly) pendingAdmin = pendingInitialProjectOwner(caps.db);
     // Preload before provisioning so preinstall never re-enters this upgrade.
     let initialPreinstalls: string[] = [];

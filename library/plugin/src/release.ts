@@ -4,7 +4,6 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { atomicWriteFile } from "@prismshadow/penguin-core/atomic-write";
-import { type } from "@prismshadow/penguin-core/kernel";
 import { AddressError, fetchableAddress } from "./registry-fetch.js";
 import { PACKAGE_NAME } from "./loader.js";
 import { digestOf, prefixDependencies, readPackageIdentity } from "./install.js";
@@ -15,21 +14,78 @@ import { beginPrefixTransaction, recoverPrefixTransactions } from "./install-tra
 import { withInstallSignal } from "./install-cancel.js";
 import { takeSnapshot, topPackages } from "./prefix-snapshot.js";
 
-const pin = type({
-  role: "'runtime' | 'host' | 'library' | 'plugin' | 'web' | 'asset'",
-  name: "string",
-  version: "string",
-  integrity: "string",
-});
-const release = type({
-  schemaVersion: "1",
-  target: "string",
-  main: "string",
-  version: "string",
-  packages: pin.array(),
-});
-type ReleasePackage = typeof pin.infer;
-type ReleaseManifest = typeof release.infer;
+type ReleaseRole = "runtime" | "host" | "library" | "plugin" | "web" | "asset";
+
+const RELEASE_ROLES: ReadonlySet<string> = new Set([
+  "runtime",
+  "host",
+  "library",
+  "plugin",
+  "web",
+  "asset",
+]);
+
+interface ReleasePackage {
+  role: ReleaseRole;
+  name: string;
+  version: string;
+  integrity: string;
+}
+
+interface ReleaseManifest {
+  schemaVersion: 1;
+  target: string;
+  main: string;
+  version: string;
+  packages: ReleasePackage[];
+}
+
+function parseReleaseManifest(raw: unknown): ReleaseManifest {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("Invalid release manifest: must be an object");
+  }
+  const obj = raw as Record<string, unknown>;
+  if (obj.schemaVersion !== 1) {
+    throw new Error("Invalid release manifest: schemaVersion must be 1");
+  }
+  if (
+    typeof obj.target !== "string" ||
+    typeof obj.main !== "string" ||
+    typeof obj.version !== "string" ||
+    !Array.isArray(obj.packages)
+  ) {
+    throw new Error("Invalid release manifest: missing required fields");
+  }
+  const packages: ReleasePackage[] = [];
+  for (const item of obj.packages) {
+    if (item === null || typeof item !== "object" || Array.isArray(item)) {
+      throw new Error("Invalid release manifest: package entry must be an object");
+    }
+    const p = item as Record<string, unknown>;
+    if (
+      typeof p.role !== "string" ||
+      !RELEASE_ROLES.has(p.role) ||
+      typeof p.name !== "string" ||
+      typeof p.version !== "string" ||
+      typeof p.integrity !== "string"
+    ) {
+      throw new Error("Invalid release manifest: malformed package pin");
+    }
+    packages.push({
+      role: p.role as ReleaseRole,
+      name: p.name,
+      version: p.version,
+      integrity: p.integrity,
+    });
+  }
+  return {
+    schemaVersion: 1,
+    target: obj.target,
+    main: obj.main,
+    version: obj.version,
+    packages,
+  };
+}
 
 const RETRY_DELAYS_MS = [250, 750] as const;
 const TRANSIENT_HTTP_STATUSES = new Set([429, 502, 503, 504]);
@@ -103,7 +159,7 @@ async function openApplication(
   const entry = createRequire(path.join(root, "package.json")).resolve(name + "/runtime");
   if (!entry.startsWith(root + path.sep)) throw new Error("Application entry outside package");
   const app = await import(pathToFileURL(entry).href);
-  return { ...await app.createApplication({ homePath, registry, total }), specifier: name };
+  return { ...(await app.createApplication({ homePath, registry, total })), specifier: name };
 }
 
 async function fetchBootstrapPackage(
@@ -165,7 +221,7 @@ export async function openRelease(
     );
     return current;
   }
-  const manifest = release.assert(JSON.parse(await fsp.readFile(file, "utf8")));
+  const manifest = parseReleaseManifest(JSON.parse(await fsp.readFile(file, "utf8")));
   const main = application(manifest);
   const libraries = manifest.packages.filter((p) => p.role === "library");
   const core = libraries.find((p) => p.name === prerequisite);
