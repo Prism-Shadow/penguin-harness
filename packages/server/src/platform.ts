@@ -193,11 +193,17 @@ import {
   SessionIndex,
   SessionOrigins,
 } from "@prismshadow/penguin-library-session/session";
-import { WorkbenchesModule } from "@prismshadow/penguin-library-workbench/full";
+import {
+  WorkbenchFrameOrigin,
+  WorkbenchesModule,
+} from "@prismshadow/penguin-library-workbench/full";
 import { WorkbenchModule } from "@prismshadow/penguin-library-workbench/page";
 import { WorkbenchPlatformTable } from "@prismshadow/penguin-library-workbench/ports";
 import { AgentStateHistorySettingsModule } from "@prismshadow/penguin-library-agent-state/settings";
-import { WorkbenchPlatformTableProvider } from "./plugin/platform-ports.js";
+import {
+  WorkbenchFrameOriginProvider,
+  WorkbenchPlatformTableProvider,
+} from "./plugin/platform-ports.js";
 import { ThemeRoutes } from "./http/routes/themes.js";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import { TraceIndex, Traces } from "@prismshadow/penguin-library-trace/trace";
@@ -287,6 +293,7 @@ export class RuntimeDocsBundleLocator implements DocsBundleLocator {
     ConfigPaths,
     RootDataLayout,
     WorkbenchPlatformTableProvider,
+    WorkbenchFrameOriginProvider,
   ],
   exports: [
     Config,
@@ -305,6 +312,7 @@ export class RuntimeDocsBundleLocator implements DocsBundleLocator {
     Paths,
     DataLayout,
     WorkbenchPlatformTable,
+    WorkbenchFrameOrigin,
   ],
 })
 export class RuntimeModule {}

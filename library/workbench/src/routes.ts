@@ -95,6 +95,7 @@ import {
 } from "./archive.js";
 import { migrateWorkbenches, serializeAgentWorkbenches } from "./migrate.js";
 import type { AgentStateHistory } from "@prismshadow/penguin-library-agent-state";
+import { isolatedPages } from "./isolated-pages.js";
 import { withUiRuntime } from "./page-html.js";
 import { serveFile } from "@prismshadow/penguin-library-http/static-files";
 import { isPageSdkName, pageSdkFile } from "./page-sdk.js";
@@ -272,6 +273,13 @@ function streamOf(chunks: AsyncIterable<Uint8Array | string>): ReadableStream<Ui
   });
 }
 
+export function workbenchFrames(
+  workbenches: Workbenches,
+  site: Parameters<typeof isolatedPages>[1],
+) {
+  return isolatedPages(workbenches, site);
+}
+
 async function readWorkbenchRequest(c: Context, subPath: string): Promise<WorkbenchRequest> {
   const request: WorkbenchRequest = {
     method: c.req.method,
@@ -293,6 +301,7 @@ async function readWorkbenchRequest(c: Context, subPath: string): Promise<Workbe
 }
 
 export interface WorkbenchRouteDeps {
+  openFrame?: ReturnType<typeof isolatedPages>["open"];
   access: WorkbenchAccess;
   workbenches: Workbenches;
   /** The archive routes write and read the folders themselves, under this data root. */
@@ -679,6 +688,11 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
       return null;
     }
   };
+
+  app.get("/:id/frame/:key", (c) => {
+    const { projectId, agentId } = scope(c);
+    return deps.openFrame ? deps.openFrame(c, projectId, agentId) : c.notFound();
+  });
 
   app.get("/:id/ui/*", async (c) => {
     const { projectId, agentId } = scope(c);

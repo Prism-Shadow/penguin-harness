@@ -11,10 +11,13 @@ import {
 import { unpackedAssetsDir } from "../hmr/asset-archives.js";
 import { profileFromEnv } from "@prismshadow/penguin-library-machine/profile";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
+import type { WorkbenchFrameOrigin } from "@prismshadow/penguin-library-workbench/full";
 import { WorkbenchNotFound } from "@prismshadow/penguin-library-workbench/errors";
 import platformTable from "../ifaces.json" with { type: "json" };
-import { Component, type IfaceTable } from "@prismshadow/penguin-core/kernel";
+import { Component, Use, type IfaceTable } from "@prismshadow/penguin-core/kernel";
 import type { WorkbenchPlatformTable } from "@prismshadow/penguin-library-workbench/ports";
+import { Config } from "../hmr/capabilities.js";
+import { frameOrigin } from "../workbenches/frame-origin.js";
 
 const ifaces = platformTable as unknown as IfaceTable;
 
@@ -22,6 +25,14 @@ const ifaces = platformTable as unknown as IfaceTable;
 export class WorkbenchPlatformTableProvider implements WorkbenchPlatformTable {
   table(): IfaceTable {
     return ifaces;
+  }
+}
+
+@Component()
+export class WorkbenchFrameOriginProvider implements WorkbenchFrameOrigin {
+  @Use() private readonly config!: Config;
+  resolve(parentOrigin: string, partition: string): string | null {
+    return frameOrigin(new URL(parentOrigin), partition, this.config);
   }
 }
 

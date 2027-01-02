@@ -25,6 +25,7 @@ export type WorkbenchTab = {
   title: string;
   titleZh?: string;
   pointerLock?: true;
+  isolated?: true;
   /** The machine whose server holds the workbench (the Agent's Session runs there); null = this server. */
   machineId: string | null;
   /** The workbench's package name, for the frame's bar. */
@@ -100,6 +101,7 @@ export function workbenchTabsOf(
     w.tabs.flatMap((tab): WorkbenchTab[] => {
       const shared = {
         tabId: w.id + "/" + tab.key,
+        isolated: tab.isolated,
         workbenchId: w.id,
         key: tab.key,
         title: tab.title,

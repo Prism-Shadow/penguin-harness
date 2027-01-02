@@ -1,5 +1,6 @@
 export const workbenchStrings = {
   workbenches: {
+    frameUnavailable: "The isolated page could not open or stopped responding.",
     configureOnMachine: "Configure models on the machine running this workbench.",
     openBeforeConfiguring: "Open the workbench before configuring models.",
     title: "Workbenches",

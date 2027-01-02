@@ -260,12 +260,8 @@ export function loadHints(
   ];
 }
 
-/**
- * The tabs the manifests contribute to `WebModule.sessionTabs`, with each page's path (in
- * the folder, under `ui/`) turned into the URL it is served from. The slot's shape was
- * checked with the tree; where a page may live is this host's rule.
- */
-function contributedTabs(manifests: readonly Manifest[], uiBase: string): WorkbenchTab[] {
+/** Keep the validated package resource until a particular site serves it. */
+function contributedTabs(manifests: readonly Manifest[]): WorkbenchTab[] {
   const tabs: WorkbenchTab[] = [];
   const keys = new Set<string>();
   for (const m of manifests) {
@@ -296,20 +292,7 @@ function contributedTabs(manifests: readonly Manifest[], uiBase: string): Workbe
           `contribution '${tab.id}': renderer.iframe.src must be a file under ${UI_DIR}/ (got '${src}')`,
         );
       }
-      const rest = src
-        .slice(UI_DIR.length + 1)
-        .split("/")
-        .map(encodeURIComponent)
-        .join("/");
-      tabs.push({
-        ...tab,
-        renderer: {
-          iframe: {
-            src: `${uiBase}/${rest}`,
-            ...(tab.renderer.iframe.pointerLock === true ? { pointerLock: true } : {}),
-          },
-        },
-      });
+      tabs.push(tab);
     }
   }
   return tabs;
@@ -491,7 +474,12 @@ export class WorkbenchService implements Workbenches {
     if (folder === null) throw new WorkbenchNotFound("no such workbench");
     let tabs: WorkbenchTab[];
     try {
-      tabs = contributedTabs(await readManifests(folder), uiBase(projectId, agentId, folder.id));
+      tabs = servedTabs(
+        contributedTabs(await readManifests(folder)),
+        projectId,
+        agentId,
+        folder.id,
+      );
     } catch {
       // A folder that declares nothing loadable is not a workbench the manifest can name:
       // the same 404 the session-gated routes answer for an unknown id.
@@ -622,11 +610,23 @@ export class WorkbenchService implements Workbenches {
     return loaded.main.handle(request);
   }
 
+  async frameEntry(project: string, agent: string, id: string, key: string) {
+    const loaded = await this.current(project, agent, id).catch((err) => {
+      if (err instanceof WorkbenchNotFound || err instanceof WorkbenchDisabled) return null;
+      throw err;
+    });
+    if (!loaded || loaded.error) return null;
+    const page = loaded.tabs.find((t) => t.key === key);
+    if (!page?.isolated) return null;
+    return { id: loaded.folder.id, path: pagePath(page) };
+  }
+
   async uiFile(
     projectId: string,
     agentId: string,
     workbenchId: string,
     rel: string,
+    isolatedSite = false,
   ): Promise<WorkbenchUiFile | null> {
     if (!isWorkbenchId(workbenchId)) return null;
     agentId = await this.canonicalAgentId(projectId, agentId);
@@ -643,15 +643,25 @@ export class WorkbenchService implements Workbenches {
     // made a link) would otherwise serve whatever it points at.
     const onDisk = await containedFile(dir, `${UI_DIR}/${rel}`);
     if (onDisk !== null) {
-      // Only a page needs to know whether it is compiled; every other file is served as it is.
-      if (!/\.html?$/i.test(rel)) return { path: onDisk, compiled: null };
-      const build = await this.uiBuild(projectId, agentId, id);
-      return { path: onDisk, compiled: build === null ? null : this.runtimeLinks() };
+      if (!/\.(?:html?|svg)$/i.test(rel)) return { path: onDisk, compiled: null };
+      const instance = await this.uiInstance(projectId, agentId, id);
+      if (!instance) return null;
+      if (!isolatedSite && instance.tabs.some((t) => t.isolated)) {
+        // Do not give an isolated page a second, signed-in entry point. A mixed
+        // workbench can still open its explicitly trusted pages on the app site.
+        if (!instance.tabs.some((t) => !t.isolated && t.renderer.iframe.src === `${UI_DIR}/${rel}`))
+          return null;
+      }
+      return {
+        path: onDisk,
+        compiled:
+          !isolatedSite && instance.uiBuild && /\.html?$/i.test(rel) ? this.runtimeLinks() : null,
+      };
     }
     // What a TSX page compiled to, from the instance that is serving.
-    if (!rel.endsWith(".js")) return null;
-    const build = await this.uiBuild(projectId, agentId, id);
-    if (build === null) return null;
+    if (isolatedSite || !rel.endsWith(".js")) return null;
+    const build = (await this.uiInstance(projectId, agentId, id))?.uiBuild;
+    if (!build) return null;
     const emitted = await containedFile(dir, `${BUILD_DIR}/${build}/${UI_DIR}/${rel}`);
     return emitted === null ? null : { path: emitted, compiled: null };
   }
@@ -1140,22 +1150,22 @@ export class WorkbenchService implements Workbenches {
   }
 
   /**
-   * The serving instance's compiled-pages revision. A page can be asked for before anything
+   * The serving instance owns both the page policy and the build. A page can be asked for before anything
    * in this process listed its workbench (a frame reloading after a restart), so an instance
    * not yet loaded is loaded first.
    */
-  private async uiBuild(
+  private async uiInstance(
     projectId: string,
     agentId: string,
     workbenchId: string,
-  ): Promise<string | null> {
+  ): Promise<Loaded | null> {
     agentId = await this.canonicalAgentId(projectId, agentId);
     const base = workbenchesDir(this.paths.root, projectId, agentId);
     const id = (await this.canonicalId(base, workbenchId)) ?? workbenchId;
     const loaded = this.live(key(projectId, agentId, id));
-    if (loaded) return loaded.uiBuild;
+    if (loaded) return loaded;
     try {
-      return (await this.current(projectId, agentId, id)).uiBuild;
+      return await this.current(projectId, agentId, id);
     } catch (err) {
       if (err instanceof WorkbenchNotFound) return null;
       throw err;
@@ -1196,7 +1206,7 @@ export class WorkbenchService implements Workbenches {
       ...(pageId !== undefined ? { pageId } : {}),
       revision: l.folder.revision,
       uiRev: l.folder.uiRev,
-      tabs: l.tabs,
+      tabs: servedTabs(l.tabs, projectId, agentId, id),
       loadedAt: l.loadedAt,
       error: l.error,
       hints: hintsOf(l),
@@ -1455,7 +1465,7 @@ export class WorkbenchService implements Workbenches {
     const appCenter = await readAppCenterManifest(folder.dir, folder.id);
     try {
       const manifests = await readManifests(folder);
-      const tabs = contributedTabs(manifests, uiBase(projectId, agentId, folder.id));
+      const tabs = contributedTabs(manifests);
       const ts = await loadTypeScript(this.hmr.assetsDir());
       this.assertCurrent(k, token);
       const basePlatform = this.platformTable.table();
@@ -1923,10 +1933,22 @@ export class WorkbenchDisabled extends HttpError {
   }
 }
 
-/** Where a workbench's `ui/` is served from (./routes.ts). */
-function uiBase(projectId: string, agentId: string, workbenchId: string): string {
-  const [p, a, w] = [projectId, agentId, workbenchId].map(encodeURIComponent);
-  return `/api/projects/${p}/agents/${a}/workbenches/${w}/${UI_DIR}`;
+function pagePath(tab: WorkbenchTab): string {
+  return tab.renderer.iframe.src.split("/").map(encodeURIComponent).join("/");
+}
+
+function servedTabs(
+  tabs: WorkbenchTab[],
+  project: string,
+  agent: string,
+  id: string,
+): WorkbenchTab[] {
+  const [p, a, w] = [project, agent, id].map(encodeURIComponent);
+  return tabs.map((tab) => {
+    const { pointerLock } = tab.renderer.iframe;
+    const url = `/api/projects/${p}/agents/${a}/workbenches/${w}/${pagePath(tab)}`;
+    return { ...tab, renderer: { iframe: { src: url, ...(pointerLock ? { pointerLock } : {}) } } };
+  });
 }
 
 function extraManifestIfaceKeys(manifests: readonly Manifest[]): string[] {
