@@ -8,7 +8,7 @@ The Files panel and the file API behind it: list, read, write, move, delete and 
 | --- | --- |
 | `library/workspace/src/workspace-files-service.ts` | Every operation, and the confinement to the Workspace |
 | `library/workspace/src/workspace-files-routes.ts` | The handlers, registered for both ways to name a Workspace |
-| `library/workspace/src/workspace-file-policy.ts`, `byte-range.ts` | Media types, the upload cap, ranges |
+| `library/workspace/src/workspace-file-policy.ts` | Media types and the upload cap |
 | `library/workspace/src/dirs-routes.ts`, `dir-places.ts`, `workspace-guard.ts` | The folder picker: browsing, drives and standard folders, validation |
 | `packages/server/src/services/reveal-path.ts` | Shows a file in the system's file manager |
 | `library/workspace/src/web/` | The panel's container (`workspace-browser.tsx`) and the picker |

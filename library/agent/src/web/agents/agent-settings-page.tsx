@@ -6,7 +6,7 @@
  * actions), System Prompt (AGENTS.md and system_prompt editors + placeholder
  * reference), Runtime (max_turns, model.*, compaction.*), Tools (editable built-in
  * tools table + the MCP Server form, mcp-servers-section.tsx), Plugins (plugins-tab.tsx: four
- * sub-pages — the Agent's plugins, its Skills, its hook packages and its workbenches),
+ * sub-pages — the Agent's plugins, its Skills, its hook packages and contributed parts),
  * Memory (memory-tab.tsx), Vault (vault-tab.tsx), Schedule (schedules-tab.tsx), API (api-tab.tsx:
  * the Agent's public API, kept by this server). The system Agent's page has only a read-only
  * Overview and the Plugins tab's system apps (system-agent-settings.tsx).
@@ -115,6 +115,7 @@ import { SystemAgentOverview } from "./system-agent-settings";
 import {
   PLUGIN_PARAM,
   SUBPAGE_TABS,
+  usePluginSection,
   resolvePluginsSubPage,
   type PluginsSubPage,
 } from "./plugins-subpages";
@@ -179,12 +180,13 @@ export function AgentSettingsPage() {
 
   // The open tab is the `?tab=` value alone (the Agents page's stat icons deep-link with it;
   // missing or unknown values fall back to "overview"). The Plugins tab's sub-pages are values
-  // of the same key: `skills`, `hooks` and `workbenches` select the Plugins tab on their own
+  // of the same key: `skills`, `hooks` and contributed parts select the Plugins tab on their own
   // sub-page. A switch of either only writes the address, so it is a navigation: while the open
   // tab holds unsaved edits the app's leave guard asks before it happens, and the tab on screen
   // never runs ahead of the address it would leave.
   const [searchParams, setSearchParams] = useSearchParams();
-  const subPage = resolvePluginsSubPage(searchParams.get("tab"));
+  const section = usePluginSection();
+  const subPage = resolvePluginsSubPage(searchParams.get("tab"), section?.key);
   /** The machine the Agent lives on (`?machine=`); null for this server. */
   const machineId = machineInSearch(searchParams);
   /**
@@ -197,7 +199,12 @@ export function AgentSettingsPage() {
   /** The system Agent has only its read-only overview and its system apps (system-agent-settings.tsx). */
   const system = data?.config.system === true;
   const tabs = system ? TABS.filter((t) => t.key === "overview" || t.key === "plugins") : TABS;
-  const tab: TabKey = resolveTabKey(searchParams.get("tab"), tabs, "overview", SUBPAGE_TABS);
+  const tab: TabKey = resolveTabKey(
+    searchParams.get("tab"),
+    tabs,
+    "overview",
+    section ? { ...SUBPAGE_TABS, [section.key]: "plugins" as const } : SUBPAGE_TABS,
+  );
   const machines = useMachines();
   /** Whether that machine can be asked right now; null for this server, which always can. */
   const link = machineId === null ? null : machineLink(machines.state, machines.settled, machineId);

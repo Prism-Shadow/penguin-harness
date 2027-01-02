@@ -19,7 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import git from "isomorphic-git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isGitName } from "@prismshadow/penguin-library-workbench/repo";
+import { isGitName } from "@prismshadow/penguin-library-agent-state";
 import {
   readFolder,
   readLoadedSource,

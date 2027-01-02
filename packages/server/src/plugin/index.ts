@@ -68,7 +68,7 @@ export type { Sandbox, SandboxSlots } from "@prismshadow/penguin-library-sandbox
 export type {
   AgentStateEngines,
   AgentStateEnginesSlots,
-} from "@prismshadow/penguin-library-workbench/engines";
+} from "@prismshadow/penguin-library-agent-state";
 export type { Terminals } from "../terminal/manager.js";
 export type {
   Sessions,

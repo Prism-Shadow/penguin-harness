@@ -35,7 +35,6 @@ export {
 export type { StringRule, NumberRule } from "./validate.js";
 export { mediaType } from "./media-type.js";
 export { isJsonAnswer, replaceAnswer } from "./json-answer.js";
-export { COMPRESS_MIN_BYTES, pickEncoding, jsonCompression } from "./json-compression.js";
 export { jsonEtag, ifNoneMatchHits, jsonValidators } from "./json-validators.js";
 export { settleWithin } from "./settle.js";
 export { attributedProjectId } from "./attribution.js";
@@ -61,7 +60,15 @@ export {
   skillTooLarge,
 } from "./skill-import-limits.js";
 export type { UnzipLimits } from "./skill-import-limits.js";
-export { CONTROL_CHARACTER, specialEntries, assertDistinctPaths } from "./zip-entries.js";
+export {
+  CONTROL_CHARACTER,
+  MAX_ZIP_METADATA_ENTRIES,
+  readZipEntries,
+  specialEntries,
+  zipFirstTopDirectory,
+  assertDistinctPaths,
+} from "./zip-entries.js";
+export type { ReadZipOptions, SpecialEntriesOptions, ZipEntryMeta } from "./zip-entries.js";
 
 export * from "./socket-frames.js";
 export * from "./socket-credit-window.js";

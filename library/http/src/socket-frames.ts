@@ -53,6 +53,23 @@ export interface ResponseFrame {
   body: unknown;
 }
 
+/**
+ * Server -> client: one non-resumable transport chunk of a large one-shot HTTP response
+ * riding the API WebSocket (opted in via `x-chunk: 1`). Single-Layer Chunking: chunked ONLY
+ * here at the WebSocket transport boundary so large JSON/text responses yield between chunks
+ * and never Head-of-Line block heartbeats, cancels, or small RPCs; HTTP routes stay unaware.
+ */
+export interface ResponseChunkFrame {
+  id: number;
+  /** Carried on the first chunk. */
+  status?: number;
+  /** Carried on the first chunk. */
+  headers?: Record<string, string>;
+  chunk: string;
+  /** True on the final chunk; the client reassembles and resolves the call. */
+  done?: true;
+}
+
 /** Server -> client: a streaming response has begun; events follow until `end`. */
 export interface StreamStartFrame {
   id: number;
@@ -86,7 +103,8 @@ export interface HeartbeatFrame {
   heartbeat: true;
 }
 
-export type ServerFrame = ResponseFrame | StreamStartFrame | EventFrame | EndFrame | HeartbeatFrame;
+export type ServerFrame =
+  ResponseFrame | ResponseChunkFrame | StreamStartFrame | EventFrame | EndFrame | HeartbeatFrame;
 
 /** Request headers a call may set; everything else in `headers` is dropped. */
 export const CALL_HEADERS: ReadonlySet<string> = new Set([
@@ -95,10 +113,16 @@ export const CALL_HEADERS: ReadonlySet<string> = new Set([
   "content-type",
   // `credit`: a stream call opts into acknowledged flow (AckFrame).
   "x-flow",
+  // `1`: a call opts into non-resumable transport chunking (ResponseChunkFrame) for large bodies.
+  "x-chunk",
 ]);
 
 /** The `x-flow` value that opts a stream call into acknowledged flow. */
 export const CREDIT_FLOW = "credit";
+/** The `x-chunk` value that opts a one-shot call into transport-level response chunking. */
+export const CHUNK_FLOW = "1";
+/** Threshold and slice size (16 KiB UTF-16 chars, <= ~48 KiB UTF-8 before JSON framing) for WS chunking. */
+export const RESPONSE_CHUNK_CHARS = 16 * 1024;
 
 const METHODS: ReadonlySet<string> = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 

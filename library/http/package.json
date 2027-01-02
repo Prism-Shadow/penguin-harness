@@ -39,10 +39,6 @@
       "types": "./dist/data-dirs.d.ts",
       "import": "./dist/data-dirs.js"
     },
-    "./declaration-files": {
-      "types": "./dist/declaration-files.d.ts",
-      "import": "./dist/declaration-files.js"
-    },
     "./errors": {
       "types": "./dist/errors.d.ts",
       "import": "./dist/errors.js"
@@ -74,10 +70,6 @@
     "./json-answer": {
       "types": "./dist/json-answer.d.ts",
       "import": "./dist/json-answer.js"
-    },
-    "./json-compression": {
-      "types": "./dist/json-compression.d.ts",
-      "import": "./dist/json-compression.js"
     },
     "./json-validators": {
       "types": "./dist/json-validators.d.ts",
@@ -152,6 +144,10 @@
       "types": "./dist/socket-stream-answer.d.ts",
       "import": "./dist/socket-stream-answer.js"
     },
+    "./static-files": {
+      "types": "./dist/static-files.d.ts",
+      "import": "./dist/static-files.js"
+    },
     "./types": {
       "types": "./dist/types.d.ts",
       "import": "./dist/types.js"
@@ -183,11 +179,17 @@
     "@prismshadow/penguin-hmr": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-sys": "workspace:*",
+    "@remix-run/headers": "^1.1.2",
+    "@remix-run/response": "^1.0.5",
+    "etag": "^2.0.0",
     "hono": "4.13.24",
-    "fflate": "^0.8.3"
+    "yauzl": "^3.4.0"
   },
   "devDependencies": {
+    "@prismshadow/penguin-library-toolchain": "workspace:*",
     "@types/ws": "^8.18.1",
+    "@types/yauzl": "^3.4.0",
+    "fflate": "^0.8.3",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12",
