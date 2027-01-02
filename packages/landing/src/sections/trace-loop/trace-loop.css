@@ -10,6 +10,12 @@
 .dark .tl {
   --tl-accent: #6ea8ff;
 }
+/* On a narrower window the width decides how large the lying loop is: no empty space round it. */
+@media (min-width: 768px) {
+  .tl {
+    min-height: min(100svh - 57px, 62vw + 6rem);
+  }
+}
 /* The field lies far behind the figure. */
 .tl::before {
   position: absolute;
