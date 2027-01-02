@@ -13,9 +13,10 @@
  * - file tools (read_file / edit_file / write_file): `{name} {shortened path}` — the path is
  *   shortened to at most one parent directory (`…/parent/file.ts`); the full path stays in
  *   the arguments.
- * The payload (chars / prompt) is critical for approval and later audit (writing to stdin
- * is equivalent to running a command), so the session id alone is never enough; other tools
- * fall back to `name(args-prefix)`.
+ * The payload (chars / prompt) says what the call is about (writing to stdin is equivalent to
+ * running a command), so the session id alone is never enough; other tools fall back to
+ * `name(args-prefix)`. What a person approves is printed whole before the question
+ * (approval-request.ts); this line is a label.
  *
  * The render layer streams by appending to the preview (see render.ts), so the preview must
  * stay append-only — a preview that is not an extension of the previous one costs a fresh
@@ -37,16 +38,11 @@
  * File-tool paths render only once complete — shortening a still-growing path would rewrite
  * the line.
  */
+import { parseToolArguments } from "@prismshadow/penguin-core";
 import { cutText } from "@prismshadow/penguin-server/cli";
 
 /** Max length of the single-line preview for a payload (chars / prompt / description); truncated with an ellipsis beyond this, after which the preview stops growing. */
 const MAX_PAYLOAD_PREVIEW = 120;
-
-/** Max lines of a file-tool payload printed before the approval prompt; the rest is elided with a count. */
-const MAX_APPROVAL_PAYLOAD_LINES = 24;
-
-/** Max characters per printed approval-payload line (the full text stays in the trace). */
-const MAX_APPROVAL_PAYLOAD_LINE = 200;
 
 /** Collapse to a single line: newlines/runs of whitespace become a single space, and leading/trailing whitespace is trimmed. */
 function toSingleLine(text: string): string {
@@ -83,6 +79,10 @@ interface PartialField {
 
 /** Extract a string field from a possibly-incomplete JSON object string, reporting completeness. */
 function extractField(argsJson: string, field: string): PartialField | null {
+  // Of a name sent twice the tool gets the last value, and the first must not stand for it.
+  const whole = parseToolArguments(argsJson);
+  const value = whole?.[field];
+  if (whole !== null) return typeof value === "string" ? { value, complete: true } : null;
   const key = `"${field}"`;
   const keyIndex = argsJson.indexOf(key);
   if (keyIndex === -1) return null;
@@ -313,57 +313,4 @@ export function renderPartialToolCall(
     return null;
   }
   return `${name || "tool_call"}(${toSingleLine(argsJson)}`;
-}
-
-/**
- * File-tool payload for the interactive approval prompt: the full decoded arguments
- * (old_string / new_string / content …), bounded to MAX_APPROVAL_PAYLOAD_LINES lines with
- * an explicit elision note — under always-ask/read-only approval the user must see what
- * they are approving, not just the file path. Returns null for other tools or unparseable
- * arguments (arguments are complete by approval time).
- */
-export function renderFileToolApprovalPayload(name: string, argsJson: string): string | null {
-  if (!FILE_TOOL_NAMES.has(name)) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(argsJson);
-  } catch {
-    return null;
-  }
-  if (parsed === null || typeof parsed !== "object") return null;
-  const args = parsed as Record<string, unknown>;
-  const lines: string[] = [];
-  const pushField = (label: string, value: unknown): void => {
-    if (value === undefined) return;
-    if (typeof value === "string" && value.includes("\n")) {
-      lines.push(`${label}:`);
-      for (const line of value.split("\n")) lines.push(`  | ${line}`);
-    } else {
-      lines.push(`${label}: ${typeof value === "string" ? value : JSON.stringify(value)}`);
-    }
-  };
-  pushField("file_path", args["file_path"]);
-  if (name === "read_file") {
-    pushField("offset", args["offset"]);
-    pushField("limit", args["limit"]);
-    // The image branch's question is sent to the vision model, so it is part of what is approved.
-    pushField("prompt", args["prompt"]);
-  } else if (name === "edit_file") {
-    pushField("old_string", args["old_string"]);
-    pushField("new_string", args["new_string"]);
-    if (args["replace_all"] === true) pushField("replace_all", true);
-  } else if (name === "write_file") {
-    pushField("content", args["content"]);
-  }
-  let shown = lines;
-  let elided = 0;
-  if (shown.length > MAX_APPROVAL_PAYLOAD_LINES) {
-    elided = shown.length - MAX_APPROVAL_PAYLOAD_LINES;
-    shown = shown.slice(0, MAX_APPROVAL_PAYLOAD_LINES);
-  }
-  const capped = shown.map((l) =>
-    l.length > MAX_APPROVAL_PAYLOAD_LINE ? `${cutText(l, MAX_APPROVAL_PAYLOAD_LINE)}…` : l,
-  );
-  if (elided > 0) capped.push(`[… ${elided} more line${elided === 1 ? "" : "s"} not shown]`);
-  return capped.join("\n");
 }

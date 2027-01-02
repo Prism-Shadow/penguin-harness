@@ -35,11 +35,11 @@ import type { Command } from "commander";
 import { isEventMessage, isModelMessage, type AmspRecord } from "@prismshadow/penguin-core";
 import type { TaskCreateResponse } from "@prismshadow/penguin-server/api";
 import { toFallbackMarkdown } from "@prismshadow/a2ui";
+import { askAtTerminal } from "../approval-request.js";
 import { StreamRenderer, dim } from "../render.js";
 import { parseDurationMs } from "../duration.js";
 import type { Messages } from "@prismshadow/penguin-server/cli";
 import {
-  promptApproval,
   resolveAgentId,
   resolveConnection,
   resolveProjectId,
@@ -211,7 +211,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
           sessionId,
           t,
           ...(renderer ? { renderer } : {}),
-          approvalPrompt: () => promptApproval({ t, output: json ? process.stderr : out }),
+          approvalPrompt: askAtTerminal(json ? process.stderr : out, t),
           onAssistantText: (chunk) => {
             texts.push(chunk);
           },

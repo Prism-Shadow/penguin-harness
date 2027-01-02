@@ -1966,6 +1966,8 @@ export function ChatInput({
   };
 
   const send = async () => {
+    // A permission picked a moment ago is still being saved: the message waits for it.
+    if (modeSaving) return;
     // A message names its attachments once they are uploaded: one still on its way, or one that
     // failed, is said out loud rather than sent without.
     if (tray.busy > 0) {
@@ -3081,7 +3083,7 @@ export function ChatInput({
               action={stopAction ? "stop" : "send"}
               label={stopAction ? S.chat.stop : running ? midRunSendLabel : S.chat.send}
               disabled={
-                (!stopAction && (dictation.active || clipRecording.active)) ||
+                (!stopAction && (modeSaving || dictation.active || clipRecording.active)) ||
                 (running ? !canMidRunSend : !canSend)
               }
               onClick={() => (stopAction ? void onStop() : void send())}

@@ -71,7 +71,7 @@ function approvalFakeSession(sessionId: string): RuntimeSession {
     async *run(_input: AmspRecord[], opts: { approve: ApproveFn; signal: AbortSignal }) {
       const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-sse" });
       yield tc;
-      yield approvalDecision(await opts.approve(tc), "tc-sse");
+      yield approvalDecision(await opts.approve(tc, undefined, opts.signal), "tc-sse");
       yield assistantText("done");
     },
   });
@@ -148,7 +148,7 @@ describe("sse-stream", () => {
           const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-ask" });
           yield tc;
           const reason = { kind: "policy", rule: "package-publish" } as const;
-          yield approvalDecision(await opts.approve(tc, { reason }), "tc-ask");
+          yield approvalDecision(await opts.approve(tc, { reason }, opts.signal), "tc-ask");
         },
       }),
     );

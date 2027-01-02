@@ -805,6 +805,8 @@ penguin backup restore <part>|all <file> [--replace] [--yes]                    
 | `read-only` | Approves read-only tools automatically and asks about the rest |
 | `always-ask` | Asks about every tool call |
 
+Before an approval prompt, the terminal prints the whole call: every argument under its name, a text of several lines with line numbers, and a mark such as `<ESC>` or `<U+202E>` for each character you would not see. When the call is longer than the window, the last line before the prompt says how many lines it has.
+
 At an approval prompt, `n` or `no` denies the call. `y`, `yes` or any other answer, including a bare Enter, approves it.
 
 ## penguin config

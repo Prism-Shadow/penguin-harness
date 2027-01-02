@@ -372,7 +372,7 @@ type ApproveFn = (
 
 因此，命中策略绝不会在文案上显得像人工取消。参见 [ApproveFn](/interfaces#approvefn)。每次决策都会以 `approval_decision` 事件写入 Trace，策略否决记录为 `forbidden`，因此 Trace 就是一份完整的审计记录。审批发生在 [Agent 运行循环](/agent-loop)的工具执行阶段。
 
-**子 Agent 审批。** 父任务结束时，绝不会自动拒绝子 Agent 的审批。服务器会为它运行的每个 Session（包括 CLI 驱动的 Session）挂上一个与 Session 同生命周期的兜底审批出口。子 Agent 的审批请求只要既没有活跃的轮询窗口，也没有让它留在后台运行的那次调用挂上的出口，就会直接上报给用户，父 Session 空闲时也一样。父任务结束或停止时，只处理**主** Session 的待审批请求；带 `origin` 标记的子 Agent 审批会一直待定，卡片也一直留在屏幕上，直到用户作出决定。从不调用 `Session.setSubagentApprovalFallback` 的 SDK 嵌入方仍然只在轮询窗口内审批：子 Agent 的请求会一直等到 `run_subagent` 或 `input_subagent` 调用处于活跃状态。Session 会用自己的命令策略包住兜底出口，所以落到这里的子 Agent `ask` 命中会带着原因到达宿主的回调，仍然交给人决定。
+**子 Agent 审批。** 父任务结束时，绝不会自动拒绝子 Agent 的审批。服务器会为它运行的每个 Session（包括 CLI 驱动的 Session）挂上一个与 Session 同生命周期的兜底审批出口。子 Agent 的审批请求只要既没有活跃的轮询窗口，也没有让它留在后台运行的那次调用挂上的出口，就会直接上报给用户，父 Session 空闲时也一样。已经向用户提出的问题不会再提一次：父 Agent 的调用不再等待子 Agent 时（被转入后台，或前台窗口到时），问题原样保持打开。父任务结束或停止时，**主** Session 的待审批请求随之结束。后台的子 Agent 继续运行，它带 `origin` 标记的问题保持待定，卡片留在屏幕上，直到用户作出决定。子 Agent 被停止时（父任务正等待它时被停止，或单独停止它），它的问题会在各处撤回，记录显示为中断，而不是拒绝。从不调用 `Session.setSubagentApprovalFallback` 的 SDK 嵌入方仍然只在轮询窗口内审批：子 Agent 的请求会一直等到 `run_subagent` 或 `input_subagent` 调用处于活跃状态。Session 会用自己的命令策略包住兜底出口，所以落到这里的子 Agent `ask` 命中会带着原因到达宿主的回调，仍然交给人决定。
 
 ## 自定义工具集
 

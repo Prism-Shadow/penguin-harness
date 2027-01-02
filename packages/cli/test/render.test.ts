@@ -982,24 +982,13 @@ describe("StreamRenderer", () => {
     expect(stripAnsi(text())).toBe("[tool-p8] exec_command <- $ pwd\n✓ [approved]\n");
   });
 
-  it("prints the decoded file-tool payload before the approval prompt, without duplicating the call line", () => {
+  it("keeps what a model or a tool writes from acting on the terminal", () => {
     const { stream, text } = collector();
     const r = new StreamRenderer(stream, t);
-    const tc = toolCall({
-      name: "edit_file",
-      arguments: JSON.stringify({ file_path: "src/x.ts", old_string: "a", new_string: "b" }),
-      toolCallId: "fp1",
-    });
-    r.beginUserPrompt(tc);
-    r.noteApprovalDecision(tc, "allow");
-    r.endUserPrompt();
-    // Call line, payload lines (what the user is approving), then the result — with no
-    // duplicated call line after the payload.
-    expect(stripAnsi(text())).toBe(
-      "[tool-fp1] edit_file src/x.ts\n" +
-        "file_path: src/x.ts\nold_string: a\nnew_string: b\n" +
-        "✓ [approved]\n",
-    );
+    r.handle(partialText("delta", "safe\x1b[2A\x1b[2K\x1b]0;title\x07 \u202eyrt\r\x9b1mend"));
+    renderHistory([assistantText("\x1b[1;1Hold")], stream, t);
+    expect(stripAnsi(text())).not.toMatch(/\x1b|\x07|\x9b|\u202e|title/);
+    expect(stripAnsi(text())).toMatch(/safe yrt\r1mend/);
   });
 
   it("re-renders a half-streamed call line at approval and suppresses its late tail deltas", () => {

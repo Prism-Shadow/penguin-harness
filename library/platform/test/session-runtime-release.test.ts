@@ -2,18 +2,22 @@
  * A runtime the active table lets go of without a deletion still owns an environment: MCP
  * server processes, the sandbox helper. Whatever path drops it — idle eviction, a reload that
  * replaces it, a switch that did not move it, a load a deletion overtook — disposes it, and a
- * deletion that begins while that disposal runs waits for it.
+ * deletion that begins while that disposal runs waits for it. One that a reload replaced while
+ * background work of its own still ran stays until what that work reports has been handed over,
+ * and is the Session's own again when it was replaced for a model switch that is then refused.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { userText, type AmspRecord } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
+import { SessionsRepo, type SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { SessionManager, type SessionLoader } from "../src/session-manager.js";
 import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import { waitFor } from "./helpers.js";
 
 const gate = () => {
   let resolve!: () => void;
@@ -119,6 +123,101 @@ describe("a runtime dropped from the active table", () => {
     expect(disposed).toEqual([]);
   });
 
+  const REPORT = userText("[background_task_done] the build is through", "harness");
+  /** Adopts a runtime with background work, which reports when `end` is called. */
+  const workingRuntime = (row: SessionRow, heard: AmspRecord[][] = []) => {
+    let running = true;
+    let queue: AmspRecord[] = [];
+    let tell = (): void => {};
+    manager.adopt(
+      row,
+      fakeSession(row.sessionId, {
+        hasRunningBackgroundSubagents: () => running,
+        hasOutstandingBackgroundWork: () => running,
+        onBackgroundNotice: (listener) => (tell = listener),
+        hasPendingBackgroundNotices: () => queue.length > 0,
+        takeBackgroundNotices: () => queue.splice(0),
+        async *run(input) {
+          heard.push(input);
+        },
+        dispose: () => {
+          disposed.push("working");
+        },
+      }),
+    );
+    return {
+      end: () => {
+        queue = [REPORT];
+        running = false;
+        tell();
+      },
+    };
+  };
+
+  it("still hands over what its background work reports after a reload replaced it", async () => {
+    const row = sessionRow(uniqueSessionId());
+    sessions.insert(row);
+    const work = workingRuntime(row);
+    const heard: AmspRecord[][] = [];
+    const busy = gate();
+    loader = {
+      load: async (loaded) =>
+        fakeSession(loaded.sessionId, {
+          async *run(input) {
+            heard.push(input);
+            await busy.promise;
+          },
+        }),
+    };
+    manager.invalidateProjectRuntimes(row.projectId);
+    await manager.startTask(row.sessionId, [userText("go on")]);
+
+    // It ends while the Session is at work, and nobody looks at the old runtime's queue then.
+    work.end();
+    manager.sweepIdle();
+    await settle();
+    expect(disposed).toEqual([]);
+    expect(manager.isQuiescent(row.sessionId)).toBe(false);
+    busy.resolve();
+    await waitFor(() => heard.length === 2);
+
+    expect(heard[1]).toEqual([REPORT]);
+    await waitFor(() => manager.statusOf(row.sessionId) === "idle");
+    manager.sweepIdle();
+    await settle();
+    expect(disposed).toEqual(["working"]);
+  });
+
+  it("hands over a report that comes while the runtime replacing it is loading", async () => {
+    const row = sessionRow(uniqueSessionId());
+    sessions.insert(row);
+    const work = workingRuntime(row);
+    const heard: AmspRecord[][] = [];
+    const loading = gate();
+    const proceed = gate();
+    loader = {
+      load: async (loaded) => {
+        loading.resolve();
+        await proceed.promise;
+        return fakeSession(loaded.sessionId, {
+          async *run(input) {
+            heard.push(input);
+          },
+        });
+      },
+    };
+    manager.invalidateProjectRuntimes(row.projectId);
+    const go = userText("go on");
+    const started = manager.startTask(row.sessionId, [go]);
+    await loading.promise;
+    work.end();
+    proceed.resolve();
+    await started;
+    await waitFor(() => heard.length === 2);
+
+    expect(heard).toEqual([[go], [REPORT]]);
+  });
+
   it("is disposed when a deletion overtakes the load that produced it", async () => {
     const row = sessionRow(uniqueSessionId());
     sessions.insert(row);
@@ -170,6 +269,64 @@ describe("a runtime dropped from the active table", () => {
 
     expect(disposed).toEqual(["stranded"]);
   });
+
+  it.each([
+    ["at once", "afterwards"],
+    ["later", "afterwards"],
+    ["later", "meanwhile"],
+  ])(
+    "is the Session's own again when a switch off a deleted model is refused %s and its work ends %s",
+    async (refused, ends) => {
+      const row = sessionRow(uniqueSessionId());
+      sessions.insert(row);
+      const heard: AmspRecord[][] = [];
+      const work = workingRuntime(row, heard);
+      const switching = gate();
+      loader = {
+        load: async (loaded, opts) => {
+          if (!opts?.switchTo) {
+            throw new HttpError(409, "session_unrecoverable", "The Session's model is gone.");
+          }
+          return fakeSession(loaded.sessionId, {
+            async *switchModel() {
+              if (refused === "later") {
+                yield userText("Summarize.", "harness");
+                await switching.promise;
+              }
+              throw new Error("the target refused");
+            },
+            dispose: () => {
+              disposed.push("stranded");
+            },
+          });
+        },
+      };
+      const end = async () => {
+        work.end();
+        await settle();
+      };
+      manager.invalidateProjectRuntimes(row.projectId);
+      const target = { provider: "custom", modelId: "m2" };
+      const started = manager.startSwitch(row.sessionId, target);
+      if (refused === "later") await started;
+      else await expect(started).rejects.toThrow("the target refused");
+      if (ends === "meanwhile") await end();
+      expect(heard).toEqual([]);
+      switching.resolve();
+      await waitFor(() => disposed.length > 0);
+      if (ends === "afterwards") {
+        const next = manager.startTask(row.sessionId, [userText("go on")]);
+        await expect(next).rejects.toThrow("The Session's model is gone.");
+        await end();
+      }
+
+      await waitFor(() => heard.length > 0);
+      expect(heard).toEqual([[REPORT]]);
+      expect(disposed).toEqual(["stranded"]);
+      await manager.shutdown();
+      expect(disposed).toEqual(["stranded", "working"]);
+    },
+  );
 
   it("holds back a deletion that begins while its disposal still runs", async () => {
     const row = sessionRow(uniqueSessionId());

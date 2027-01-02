@@ -336,14 +336,15 @@ describe("chat --resume on a Session that is still running", () => {
       toolCallId: "c1",
     });
     const session = runningSession([call]);
-    server.pendingApprovals = [{ type: "approval_request", toolCall: call }];
+    server.pendingApprovals = [{ type: "approval_request", id: "q1", toolCall: call }];
     const chat = startChat(["--resume", "cec67b17"]);
     await vi.waitFor(() => expect(chat.printed()).toContain(t.approvePrompt()));
+    expect(chat.printed()).toContain("cmd: rm -rf dist\n");
     chat.type("n\n");
     await vi.waitFor(() =>
       expect(
         server.requests.find((r) => r.method === "POST" && r.path.endsWith("/approvals/c1"))?.body,
-      ).toEqual({ decision: "deny" }),
+      ).toEqual({ decision: "deny", id: "q1" }),
     );
     await endAndExit(chat, session);
   });

@@ -141,7 +141,14 @@ Before the Recall button sits an **Interrupt** text link. It works like sending 
 
 ### Approve tool calls
 
-When a tool call needs your approval, it shows allow and deny buttons in the conversation, and its step group opens. A subagent's pending approval shows as an amber dot on its row. You can change the approval mode during a Session. See [Tools and Approvals](/tools).
+When a tool call needs your approval, it shows allow and deny buttons in the conversation, and its step group opens. Above the buttons stands the call itself, with every argument whole:
+
+- Commands and texts keep their lines and blanks. A long call scrolls inside its box, which says how many more lines there are, and **Show all** opens it to its full length.
+- Characters you would not see, or that change the reading direction, appear as marks such as `U+202E`, and the card says how many there are.
+- The agent's own description of the call stands under it, marked as the agent's.
+- A press on a button counts once the question has stood for 0.7 seconds, so a second press never answers the question that follows. One that comes too early rings the buttons and decides nothing.
+
+A subagent's pending approval shows as an amber dot on its row. You can change the approval mode during a Session. See [Tools and Approvals](/tools).
 
 ### Send a tool call to the background
 
@@ -284,7 +291,7 @@ To make a dock as large as it goes, select **Full screen** in its header, or dra
 
 ### Open panels with the shortcuts launcher
 
-When the right sidebar is closed on a desktop-width window, or no panel is open on a narrow one, a round **Shortcuts** button floats 32px inside the right edge of the conversation. It is not shown on the draft page or while the conversation's history is loading or failed to load.
+When the right sidebar is closed on a desktop-width window, or no panel is open on a narrow one, a round **Shortcuts** button floats 32px inside the right edge of the conversation. It is not shown on the draft page or while the conversation's history is loading or failed to load. On a narrow window it also makes way while a tool call in the conversation waits for your approval.
 
 1. Select the button, or focus it and press Enter or Space. A fan of round entries opens to its left: **Agents panel**, **Terminal**, **Files**, **Memory**, **Trajectories**, **Remote control** and **Scheduled tasks**, then **Hide launcher**.
 2. Point at an entry, or focus it, to see its name under the button.

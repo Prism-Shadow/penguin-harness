@@ -320,9 +320,10 @@ export class FakeServer {
   reportsOwedByTask = 0;
   /** False answers as a server from before the `quiescent` marker: no idle `task_state` carries it. */
   quiescenceMarker = true;
-  /** Runs when an approval decision is POSTed, after it is recorded: a test ends a hung turn here. */
+  /** Runs when an approval decision is POSTed: a test ends a hung turn here. False refuses it as answered already. */
   onApproval:
-    ((session: FakeSessionState, toolCallId: string, body: Json | undefined) => void) | null = null;
+    | ((session: FakeSessionState, toolCallId: string, body: Json | undefined) => boolean | void)
+    | null = null;
   /** The password `POST /api/auth/login` accepts for any account; a sign-in mints a token into `logins`. */
   password = "fake-password";
   usage: Json = {
@@ -2569,7 +2570,10 @@ export class FakeServer {
         return new Response(null, { status: 202 });
       }
       if (/^\/approvals\//.test(rest) && method === "POST") {
-        this.onApproval?.(session, decodeURIComponent(rest.slice("/approvals/".length)), body);
+        const callId = decodeURIComponent(rest.slice("/approvals/".length));
+        if (this.onApproval?.(session, callId, body) === false) {
+          return this.error(404, "approval_not_found", "Already answered.");
+        }
         return new Response(null, { status: 204 });
       }
     }

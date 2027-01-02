@@ -1253,6 +1253,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     const rt = this.buildRuntime(spec, context, {
       validateClient: unreachable === undefined,
       projectConfig,
+      usedToolCallIds: resumed.toolCallIds,
     });
 
     // History is injected once into the freshly built context object as part of the lazy
@@ -1449,7 +1450,11 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
   private buildRuntime(
     spec: SessionSpec,
     initial: AssembledContext,
-    opts: { validateClient?: boolean; projectConfig: ProjectConfig },
+    opts: {
+      validateClient?: boolean;
+      projectConfig: ProjectConfig;
+      usedToolCallIds?: readonly string[];
+    },
   ): SessionRuntime {
     const { sessionId, workspaceDir, subagentDepth } = spec;
     // The context the Session is running: the initial one, then whatever `openNextContext` last
@@ -1654,10 +1659,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
           // origin, so the approval UI can identify which tool a subagent is calling, and
           // the child's policy reason rides along untouched.
           const childApprove: ApproveFn | undefined = approve
-            ? (tc, context) =>
-                context === undefined
-                  ? approve(withOrigin(tc, hop))
-                  : approve(withOrigin(tc, hop), context)
+            ? (tc, ...rest) => approve(withOrigin(tc, hop), ...rest)
             : undefined;
           // The engine writes a run's input to the CHILD's own Trace but never replays
           // it to its consumer (a session's normal caller typed that input itself) —
@@ -1836,6 +1838,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     // uniqueness scope is the Session's whole render span, so same-named tool calls after
     // compaction don't collide with earlier cards' ids.
     const toolCallIds = new ToolCallIdAllocator();
+    for (const id of opts.usedToolCallIds ?? []) toolCallIds.markUsed(id);
     // The LLM object of one context: the context's model entry and its credentials, plus the
     // context's prompt, toolset and model defaults. The model id sent to MMSP is always
     // the entry's upstream `model_id` (routed by the effective client type — the row's, else

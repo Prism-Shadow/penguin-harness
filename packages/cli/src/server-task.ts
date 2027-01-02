@@ -14,7 +14,7 @@
  * with it on a dropped connection; `resync_required` (buffer evicted) prints a dim
  * notice — the messages endpoint still holds the full history for `penguin session log`.
  */
-import type { ApprovalDecision, AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
+import type { AmspRecord, ApprovalDecision, ToolCallPayload } from "@prismshadow/penguin-core";
 import { isHookContinue, isHookInput, isModelMessage } from "@prismshadow/penguin-core";
 
 import type { GoalServerEvent, SseFrame, Messages } from "@prismshadow/penguin-server/cli";
@@ -29,6 +29,8 @@ interface ServerEventFrame {
   type: string;
   state?: "idle" | "running" | "compacting";
   contextWindow?: number | string;
+  /** On an `approval_request`: the question, which its answer names. */
+  id?: string;
   toolCall?: AmspRecord<ToolCallPayload>;
   origin?: string[];
   /** The follow-ups queued behind the run, oldest first (`task_state`). */
@@ -169,6 +171,9 @@ export class SessionStream {
   }
 }
 
+/** Shows one tool call and asks about it. */
+export type ApprovalPrompt = (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision>;
+
 export interface WatchTaskOptions {
   client: ServerClient;
   sessionId: string;
@@ -180,7 +185,7 @@ export interface WatchTaskOptions {
    * Absent = the request is left pending untouched — a passive watcher (the poll form,
    * `--json` collectors) must never decide another surface's approvals.
    */
-  approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision>;
+  approvalPrompt?: ApprovalPrompt;
   /** Goal mode: receives the dim round/summary lines (same rhythm as the core-direct loop had); a minimal sink so --json can swallow them. */
   goal?: { out: { write(text: string): unknown } };
   /** Collects main-session assistant text (complete messages) for `--json` output. */
@@ -296,24 +301,22 @@ export async function watchTask(
     if (tc === undefined || opts.approvalPrompt === undefined) return;
     const prompt = opts.approvalPrompt;
     const run = async (): Promise<void> => {
-      let decision: ApprovalDecision = "deny";
       renderer?.beginUserPrompt(tc);
       try {
-        decision = await prompt(tc);
-      } finally {
-        // The decision line renders before the screen unlocks, keeping
-        // call → prompt → result adjacent (same contract as the core-direct loop).
-        renderer?.noteApprovalDecision(tc, decision);
-        renderer?.endUserPrompt();
-      }
-      try {
+        const decision = await prompt(tc);
         await opts.client.request(
           "POST",
           `/api/sessions/${opts.sessionId}/approvals/${encodeURIComponent(tc.payload.tool_call_id)}`,
-          { decision },
+          { decision, ...(ev.id !== undefined ? { id: ev.id } : {}) },
         );
-      } catch {
-        // Already decided (abort converged it) or the run ended: nothing to do.
+        // Once it is one, and before the screen unlocks: call → prompt → result stay adjacent.
+        renderer?.noteApprovalDecision(tc, decision);
+      } catch (err) {
+        // The question was closed or answered elsewhere, or the server did not hear.
+        const reason = err instanceof Error ? err.message : String(err);
+        process.stderr.write(`${dim(t.approveNotTaken(reason))}\n`);
+      } finally {
+        renderer?.endUserPrompt();
       }
     };
     promptChain = promptChain.then(run, run);

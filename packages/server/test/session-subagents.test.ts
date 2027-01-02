@@ -32,7 +32,7 @@ import { ApprovalRegistry } from "@prismshadow/penguin-library-session/runtime/a
 import type { ServerEvent, SubagentMessageResponse } from "../src/api/types.js";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import { adoptSession, fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
-import { apiClient, createTestApp, provisionUser, writeTraceFile } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, waitFor, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const PROJECT = "subuser-default_project";
@@ -303,24 +303,17 @@ describe("session subagent routes and liveness", () => {
     expect(frame).toContain(`"subagents":[{"sessionId":"${CHILD_RUNNING}"`);
   });
 
-  it("denyMain resolves only origin-less approvals; a child's stays pending for the user", async () => {
+  it("the end of a run closes its own question; a child's stays open for the user", async () => {
     const registry = new ApprovalRegistry();
-    const main = registry.wait(
-      toolCall({ name: "exec_command", arguments: "{}", toolCallId: "m1" }),
-    );
-    const child = registry.wait(
-      withOrigin(
-        toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
-        "session-child",
-      ),
-    );
-    // The task-boundary convergence (run end / user stop): the main approval dies with its
-    // run, the subagent child's question survives — its session is still blocked on it.
-    registry.denyMain();
-    expect(await main).toBe("deny");
+    const run = new AbortController();
+    const call = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" });
+    const main = registry.ask(call, {}, run.signal);
+    const child = registry.ask(withOrigin(call, "session-child"));
+    run.abort();
+    expect(await main.answer).toBe("deny");
     expect(registry.size).toBe(1);
-    expect(registry.decide("c1", "allow")).toBe(true);
-    expect(await child).toBe("allow");
+    expect(registry.decide(child.question.id, "allow")).toBe(true);
+    expect(await child.answer).toBe("allow");
   });
 
   it("foreign and unknown sessions → 404 (same auth semantics as the other session routes)", async () => {
@@ -404,7 +397,7 @@ describe("session subagent routes and liveness", () => {
         childId,
       ),
     );
-    expect(t.deps.manager.pendingApprovalCount(childId)).toBe(1);
+    await waitFor(() => t.deps.manager.pendingApprovalCount(childId) === 1);
     expect(t.deps.manager.pendingApprovals(childId)[0]?.origin).toBeUndefined();
     const approvalEvt = childServerEvents.find((e) => e.type === "approval_request");
     expect(approvalEvt).toBeDefined();

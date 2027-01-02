@@ -41,6 +41,7 @@ export * from "./lib/agent-employment";
 export * from "./lib/agent-location";
 export * from "./lib/agent-plugin-install";
 export * from "./lib/api-error";
+export * from "./lib/approval-request";
 export * from "./lib/app-center-path";
 export * from "./lib/archive-download";
 export { downloadsStore, startDownload } from "./lib/downloads";

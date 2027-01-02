@@ -68,3 +68,22 @@ export function terminalInput(): TerminalInput {
     return asGiven;
   }
 }
+
+/**
+ * Where a person at the terminal sees a question meant for `wanted`: there, if it is a terminal, or
+ * on the other one of stdout and stderr, or on the terminal itself, opened by name (`2>&1 | tee log`
+ * leaves neither). Null when there is none.
+ */
+export function terminalOutput(
+  wanted: NodeJS.WriteStream,
+): { stream: NodeJS.WriteStream; release(): void } | null {
+  const shown = [wanted, process.stderr, process.stdout].find((stream) => stream.isTTY);
+  if (shown !== undefined) return { stream: shown, release: () => {} };
+  try {
+    const name = process.platform === "win32" ? "\\\\.\\CONOUT$" : "/dev/tty";
+    const stream = new tty.WriteStream(fs.openSync(name, "r+"));
+    return { stream, release: () => stream.destroy() };
+  } catch {
+    return null;
+  }
+}

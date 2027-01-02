@@ -35,6 +35,7 @@ import type { Command } from "commander";
 import { Option } from "commander";
 
 import { buildInfo } from "@prismshadow/penguin-core";
+import { askAtTerminal } from "../approval-request.js";
 import { StreamRenderer, dim } from "../render.js";
 import { parseDurationMs } from "../duration.js";
 import { parseTokenBudget, UNLIMITED_BUDGET } from "../goal-command.js";
@@ -42,7 +43,6 @@ import { resolveThinkingLevel } from "../thinking-command.js";
 import type { Messages } from "@prismshadow/penguin-server/cli";
 import {
   denyActivePrompt,
-  promptApproval,
   resolveApprovalMode,
   connectionLabel,
   resolveAgentId,
@@ -292,7 +292,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
           sessionId: session.sessionId,
           t,
           ...(renderer ? { renderer } : {}),
-          approvalPrompt: () => promptApproval({ t, output: json ? process.stderr : out }),
+          approvalPrompt: askAtTerminal(json ? process.stderr : out, t),
           ...(goalBudget !== null && !json ? { goal: { out } } : {}),
           ...(goalBudget !== null && json ? { goal: { out: new NullSink() } } : {}),
           onAssistantText: (text) => {

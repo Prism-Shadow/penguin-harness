@@ -507,7 +507,9 @@ function FloatingLauncher({
       data-fan={fan?.phase ?? "closed"}
       onKeyDown={onRootKeyDown}
       onBlur={onRootBlur}
-      className="absolute top-0 z-window-overlay"
+      // Below the breakpoint the transcript keeps no gutter for the ball: it makes way for a card
+      // that waits for an answer.
+      className={`absolute top-0 z-window-overlay ${narrow ? "[body:has([data-approval])_&]:hidden" : ""}`}
       style={{ right: LAUNCHER_EDGE_INSET, width: LAUNCHER_SIZE, height: LAUNCHER_SIZE }}
     >
       {fan !== null && (

@@ -7,8 +7,8 @@
  *   (permission==="r") and routes the rest to manual approval; always-ask routes
  *   everything to manual approval. Routing to manual approval registers a pending entry
  *   and pushes an `approval_request` via SSE, suspending until the frontend decides via
- *   `POST /approvals/:toolCallId`; no timeout — pending approvals are resolved to deny
- *   when the Task is interrupted (then proceeds through the abort flow).
+ *   `POST /approvals/:toolCallId`; no timeout — a question waits for its person, whatever
+ *   the mode becomes meanwhile, and is closed when the run that asked is stopped.
  *
  * An unattended Session takes that one route differently: there is no frontend to ask, so
  * the call is denied on the spot instead of suspending forever (see `unattended` below).
@@ -18,12 +18,14 @@
  * route under every mode but deny-all (still a denial) — with the reason on the pending
  * entry, so the card can say why it asks.
  *
- * Every approval decision re-reads the current approval_mode (`getMode` reads the DB),
- * so mode changes take effect immediately.
+ * Every new call re-reads the current approval_mode (`getMode` reads the DB), so mode changes
+ * take effect with the next one.
  * Docs: /docs/tools § "Approval".
  */
-import type { ApprovalMode, ApprovalReason, Approvals, PendingApproval } from "../session.js";
+import { randomUUID } from "node:crypto";
+import type { ApprovalMode, Approvals, PendingApproval } from "../session.js";
 import type {
+  ApprovalContext,
   ApprovalDecision,
   ApproveFn,
   AmspRecord,
@@ -34,109 +36,108 @@ import type {
 // (the AgentState closed shape reaches them); re-exported here for the existing import paths.
 export type { Approvals, PendingApproval };
 
-interface PendingEntry extends PendingApproval {
-  resolve: (decision: ApprovalDecision) => void;
+/** An open question and its one answer, whoever waits for it. */
+interface OpenQuestion {
+  question: PendingApproval;
+  answer: Promise<ApprovalDecision>;
+  settle: (decision: ApprovalDecision) => void;
+  /** Ends it without a person's answer: whoever waits gets `deny`. */
+  close: () => void;
 }
 
-/** Pending approval registry (key = tool_call_id), one per Session runtime. */
-export class ApprovalRegistry implements Approvals {
-  private readonly pending = new Map<string, PendingEntry>();
-  /** Inside a multi-entry change (`wait` replacing an entry, `denyAll`, `denyMain`): reported once, at its end. */
-  private batching = false;
+/** What a question asks, whole: the same call put again is the same question. */
+const callOf = ({ origin = [], payload }: AmspRecord<ToolCallPayload>): string =>
+  JSON.stringify([origin, payload]);
 
-  /**
-   * `onChange` hears every change of `size`, once per call that made it (a `denyAll` over
-   * three entries is one change) and never for a call that left the count where it was.
-   */
-  constructor(private readonly onChange?: () => void) {}
+/** The open questions of one loaded Session, its subagents' among them. */
+export class ApprovalRegistry implements Approvals {
+  private readonly open = new Map<string, OpenQuestion>();
+  /** How many questions there were under each `tool_call_id`. */
+  private readonly asked = new Map<string, number>();
+
+  constructor(
+    private readonly publish?: (
+      type: "approval_request" | "approval_closed",
+      question: PendingApproval,
+    ) => void,
+    /** Hears every change of `size`. */
+    private readonly onChange?: () => void,
+  ) {}
 
   get size(): number {
-    return this.pending.size;
+    return this.open.size;
   }
 
-  /** All currently pending approvals (for subscription replay). */
+  /** All open questions (for subscription replay). */
   list(): PendingApproval[] {
-    return [...this.pending.values()].map(({ toolCall, origin, reason }) => ({
-      toolCall,
-      ...(origin !== undefined ? { origin } : {}),
-      ...(reason !== undefined ? { reason } : {}),
-    }));
+    return [...this.open.values()].map(({ question }) => question);
   }
 
-  /** Register and wait for a decision. Re-registering the same id (defensive) resolves the old entry as deny. */
-  wait(toolCall: AmspRecord<ToolCallPayload>, reason?: ApprovalReason): Promise<ApprovalDecision> {
-    const id = toolCall.payload.tool_call_id;
-    return this.batch(
-      () =>
-        new Promise<ApprovalDecision>((resolve) => {
-          this.pending.get(id)?.resolve("deny");
-          const entry: PendingEntry = {
-            toolCall,
-            ...(toolCall.origin !== undefined ? { origin: toolCall.origin } : {}),
-            ...(reason !== undefined ? { reason } : {}),
-            resolve: (decision) => {
-              if (this.pending.get(id) !== entry) return;
-              this.pending.delete(id);
-              this.changed();
-              resolve(decision);
-            },
-          };
-          this.pending.set(id, entry);
-        }),
-    );
+  timesAsked(toolCallId: string): number {
+    return this.asked.get(toolCallId) ?? 0;
   }
 
-  /** Submit a decision; returns false if not found (already decided/unknown). */
-  decide(toolCallId: string, decision: ApprovalDecision): boolean {
-    const entry = this.pending.get(toolCallId);
-    if (!entry) return false;
-    entry.resolve(decision);
-    return true;
-  }
-
-  /** Interruption convergence: resolve all pending approvals as deny. */
-  denyAll(): void {
-    this.batch(() => {
-      for (const entry of [...this.pending.values()]) entry.resolve("deny");
-    });
+  /** The open question about this very call, if somebody has asked it already. */
+  find(toolCall: AmspRecord<ToolCallPayload>): PendingApproval | undefined {
+    return this.open.get(callOf(toolCall))?.question;
   }
 
   /**
-   * Task-boundary convergence: deny only the MAIN session's pending approvals (no origin).
-   * An origin-tagged approval belongs to a subagent child that outlives the parent's task —
-   * the child is still blocked on the question, so it stays pending for the user; it is
-   * denied only with the child itself (kill/dispose paths use denyAll).
+   * Asks a person, or waits with whoever asked about this call already: a subagent's question is
+   * put again when the parent's call that held it returns. When `signal` aborts, nobody needs the
+   * answer any more and the question is closed.
    */
-  denyMain(): void {
-    this.batch(() => {
-      for (const entry of [...this.pending.values()]) {
-        if (entry.origin === undefined || entry.origin.length === 0) entry.resolve("deny");
-      }
-    });
+  ask(
+    toolCall: AmspRecord<ToolCallPayload>,
+    why: Pick<PendingApproval, "reason"> = {},
+    signal?: AbortSignal,
+  ): Pick<OpenQuestion, "question" | "answer"> {
+    const call = callOf(toolCall);
+    const before = this.open.get(call);
+    if (before !== undefined) return before;
+    const { origin, payload } = toolCall;
+    const question: PendingApproval = {
+      id: randomUUID(),
+      toolCall,
+      ...(origin !== undefined ? { origin } : {}),
+      ...(why.reason !== undefined ? { reason: why.reason } : {}),
+    };
+    let resolve!: (decision: ApprovalDecision) => void;
+    const answer = new Promise<ApprovalDecision>((settled) => (resolve = settled));
+    const settle = (decision: ApprovalDecision): void => {
+      this.open.delete(call);
+      signal?.removeEventListener("abort", close);
+      this.onChange?.();
+      resolve(decision);
+    };
+    const close = (): void => {
+      settle("deny");
+      this.publish?.("approval_closed", question);
+    };
+    signal?.addEventListener("abort", close);
+    this.asked.set(payload.tool_call_id, this.timesAsked(payload.tool_call_id) + 1);
+    this.open.set(call, { question, answer, settle, close });
+    this.onChange?.();
+    this.publish?.("approval_request", question);
+    return { question, answer };
   }
 
-  private changed(): void {
-    if (!this.batching) this.onChange?.();
+  /** Submits the answer to the question `id`; false when it is not open (any more). */
+  decide(id: string, decision: ApprovalDecision): boolean {
+    const asked = [...this.open.values()].find(({ question }) => question.id === id);
+    asked?.settle(decision);
+    return asked !== undefined;
   }
 
-  /** Runs `fn` as one change: `onChange` hears it once, and only when the count moved. */
-  private batch<T>(fn: () => T): T {
-    if (this.batching) return fn();
-    const before = this.pending.size;
-    this.batching = true;
-    try {
-      return fn();
-    } finally {
-      this.batching = false;
-      if (this.pending.size !== before) this.onChange?.();
-    }
+  /** The Session goes: every question ends without an answer. */
+  closeAll(): void {
+    for (const { close } of [...this.open.values()]) close();
   }
 }
 
 /**
  * Build the approve callback: re-reads the approval mode on every call; when routed to
- * manual approval, registers a pending entry and suspends after pushing an
- * `approval_request` server event via `publishRequest` — unless the Session is unattended,
+ * manual approval, asks a person through the registry — unless the Session is unattended,
  * in which case that one route answers deny immediately. A call core hands over with a
  * policy reason (a command-policy `ask` rule matched it) takes the manual route under every
  * mode — allow-all and read-only included — except deny-all, which still denies; the reason
@@ -147,7 +148,6 @@ export function makeApprove(args: {
   /** A tool's permission level, from the running context's toolset (core Session.toolPermission): strict-tier — a permission edit applies when the next context opens. */
   toolPermission: (name: string) => "r" | "rw" | undefined;
   registry: Approvals;
-  publishRequest: (pending: PendingApproval) => void;
   /**
    * Whether nobody is watching this Session — an organization's desk, ticket and spawned
    * sessions, the only unattended ones the server drives. Re-read per decision like the
@@ -161,25 +161,22 @@ export function makeApprove(args: {
    */
   unattended?: () => boolean;
 }): ApproveFn {
-  const { getMode, toolPermission, registry, publishRequest, unattended } = args;
-  const manual = (
+  const { getMode, toolPermission, registry, unattended } = args;
+  const manual = async (
     toolCall: AmspRecord<ToolCallPayload>,
-    reason?: ApprovalReason,
+    context?: ApprovalContext,
+    signal?: AbortSignal,
   ): Promise<ApprovalDecision> => {
-    if (unattended?.() === true) return Promise.resolve<ApprovalDecision>("deny");
-    const promise = registry.wait(toolCall, reason);
-    publishRequest({
-      toolCall,
-      ...(toolCall.origin !== undefined ? { origin: toolCall.origin } : {}),
-      ...(reason !== undefined ? { reason } : {}),
-    });
-    return promise;
+    if (unattended?.() === true || signal?.aborted) return "deny";
+    return registry.ask(toolCall, context, signal).answer;
   };
-  return async (toolCall, context) => {
+  return async (toolCall, context, signal) => {
+    // Asked already and still open: the answer is the person's, whatever the mode is by now.
+    if (registry.find(toolCall) !== undefined) return manual(toolCall, context, signal);
     const mode = getMode();
     // The Project's security policy wants a person: the mode's automatic yes does not apply.
     if (context?.reason !== undefined) {
-      return mode === "deny-all" ? "deny" : manual(toolCall, context.reason);
+      return mode === "deny-all" ? "deny" : manual(toolCall, context, signal);
     }
     switch (mode) {
       case "allow-all":
@@ -189,10 +186,10 @@ export function makeApprove(args: {
       case "read-only":
         // Auto-approve read-only tools; route read-write/unknown tools to manual approval (matches CLI semantics).
         if (toolPermission(toolCall.payload.name) === "r") return "allow";
-        return manual(toolCall);
+        return manual(toolCall, context, signal);
       case "always-ask":
       default:
-        return manual(toolCall);
+        return manual(toolCall, context, signal);
     }
   };
 }

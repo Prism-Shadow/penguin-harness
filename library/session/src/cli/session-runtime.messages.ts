@@ -96,6 +96,17 @@ export interface SessionRuntimeText {
 
   /** Approval prompt text (the tool call is already streamed above and directly precedes this prompt, so no index and no re-rendering). */
   approvePrompt(): string;
+  /** The answer did not reach the open question, with what the server said. */
+  approveNotTaken(reason: string): string;
+  /** Before the model's own description of the call: its word, not what runs. */
+  approveSaid(): string;
+  /** How many of the call's characters are printed as marks because nobody would see them. */
+  approveHidden(count: number): string;
+  approveNoArguments(): string;
+  /** The name of arguments that are no JSON object and print as they were sent. */
+  approveRaw(): string;
+  /** Before the question, when the call is longer than the window. */
+  approveLong(rows: number): string;
 
   /** Prompt for an invalid --approve mode. */
   approveModeInvalid(value: string): string;
@@ -145,6 +156,16 @@ export const sessionruntimeEn: SessionRuntimeText = {
   },
 
   approvePrompt: () => "? Approve this tool call? [Y/n] ",
+  approveNotTaken: (reason) => `This answer may not have counted: ${reason}`,
+  approveSaid: () => "The agent says: ",
+  approveHidden: (count) =>
+    count === 1
+      ? "1 character here would not be seen. It is shown as a mark."
+      : `${count} characters here would not be seen. They are shown as marks.`,
+  approveNoArguments: () => "Called without arguments",
+  approveRaw: () => "arguments, as sent",
+  approveLong: (rows) =>
+    `This call takes ${rows} lines, more than the window shows. Scroll up to its first line before you answer.`,
 
   approveModeInvalid: (value) =>
     `Invalid approval mode "${value}". Use allow-all, deny-all, read-only, or always-ask.`,
@@ -192,6 +213,12 @@ export const sessionruntimeZh: SessionRuntimeText = {
   },
 
   approvePrompt: () => "? 批准此工具调用？[Y/n] ",
+  approveNotTaken: (reason) => `这个回答可能没有生效：${reason}`,
+  approveSaid: () => "Agent 的说明：",
+  approveHidden: (count) => `这里有 ${count} 个看不见的字符，已用标记显示。`,
+  approveNoArguments: () => "调用时没有参数",
+  approveRaw: () => "参数原文",
+  approveLong: (rows) => `这次调用共 ${rows} 行，超出窗口。请先向上滚动到第一行再回答。`,
 
   approveModeInvalid: (value) =>
     `无效的审批模式 "${value}"。请使用 allow-all、deny-all、read-only 或 always-ask。`,

@@ -79,7 +79,8 @@ import {
 
 import { toFallbackMarkdown } from "@prismshadow/a2ui";
 import { A2uiStreamFilter } from "./a2ui-stream.js";
-import { renderFileToolApprovalPayload, renderPartialToolCall } from "./tool-render.js";
+import { inertOutput } from "./terminal-text.js";
+import { renderPartialToolCall } from "./tool-render.js";
 import { ToolOutputCollapser, collapseLines } from "./output-collapse.js";
 import { ImagePlaceholders } from "./image-placeholders.js";
 import type { Messages } from "@prismshadow/penguin-server/cli";
@@ -125,7 +126,7 @@ export function supportsColor(
 }
 
 /** The palette for one output stream, decided once per renderer rather than per write. */
-function paletteFor(stream: NodeJS.WritableStream): Palette {
+export function paletteFor(stream: NodeJS.WritableStream): Palette {
   return supportsColor(stream as { isTTY?: boolean }) ? ANSI_PALETTE : PLAIN_PALETTE;
 }
 
@@ -228,11 +229,12 @@ export interface RenderOptions {
  */
 export function renderHistory(
   messages: AmspRecord[],
-  out: NodeJS.WritableStream,
+  screen: NodeJS.WritableStream,
   t: Messages = defaultMessages(),
   opts: RenderOptions & { tail?: number; sessionId?: string } = {},
 ): void {
-  const c = paletteFor(out);
+  const c = paletteFor(screen);
+  const out = inertOutput(screen);
   const first = opts.tail === undefined ? 0 : Math.max(0, messages.length - opts.tail);
   let sessionId = opts.sessionId;
   // tool_call_id -> tool name (keyed with the origin chain: parent/child ids may collide),
@@ -379,7 +381,7 @@ export function renderHistory(
 
 /** Writes a steering message's lines with the colored user prefix (shared by history rendering and the streaming renderer). */
 function writeSteeringLines(
-  out: NodeJS.WritableStream,
+  out: ReturnType<typeof inertOutput>,
   text: string,
   t: Messages,
   c: Palette,
@@ -395,7 +397,7 @@ function writeSteeringLines(
  * tool-render callback from core (rendering has moved down into the CLI).
  */
 export class StreamRenderer {
-  private readonly out: NodeJS.WritableStream;
+  private readonly out: ReturnType<typeof inertOutput>;
   private readonly t: Messages;
   /** This renderer's palette, decided once at construction from the output stream and NO_COLOR/FORCE_COLOR/TERM (see supportsColor). */
   private readonly c: Palette;
@@ -551,7 +553,7 @@ export class StreamRenderer {
     t: Messages = defaultMessages(),
     opts: RenderOptions = {},
   ) {
-    this.out = out;
+    this.out = inertOutput(out);
     this.t = t;
     this.c = paletteFor(out);
     this.collapseToolOutput = opts.collapseToolOutput === true;
@@ -609,21 +611,6 @@ export class StreamRenderer {
     this.hideInput?.();
     if (toolCall) this.ensureAdjacentCallLine(toolCall);
     this.finishLine();
-    // File-tool approvals: the one-line preview shows only the (shortened) path, but the
-    // user is approving a concrete rewrite — print the decoded payload
-    // (old_string/new_string/content), bounded with an explicit elision note, right before
-    // the prompt.
-    if (toolCall) {
-      const payload = renderFileToolApprovalPayload(
-        toolCall.payload.name,
-        toolCall.payload.arguments,
-      );
-      if (payload !== null) {
-        for (const line of payload.split("\n")) this.out.write(`${dim(line, this.c)}\n`);
-        // lastLineKey stays on the call's key: the payload lines belong to this call, so
-        // the later noteApprovalDecision must not re-render the call line as "not adjacent".
-      }
-    }
     this.promptActive = true;
     this.promptKey = toolCall
       ? this.callLineKey(toolCall.payload.tool_call_id, toolCall.origin)

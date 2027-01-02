@@ -1,39 +1,45 @@
 /**
- * A tool call waiting on a person's decision: the call's name and the arguments it will run
- * with, and the two buttons that decide it.
+ * A tool call waiting on a person's decision: what it will do, and the two buttons that decide it.
  *
  * The block is always on screen while the call waits, whatever its card's collapsed state, so the
- * reader never has to open anything to find what they are approving. Below `sm` the argument
- * preview wraps in full (no truncation, no inner scroll — the block may grow): the person must be
- * able to read the whole command before deciding. From `sm` up it stays one line. A file tool's
- * decoded payload (what it will write) follows in a scrollable block, since a bare path does not
- * say what is being approved.
+ * reader never has to open anything to find what they are approving. What runs leads, to the
+ * character and under each argument's own name (`ExactText`). The model's own account of the call
+ * comes after it, named as its word: "look at the files" can stand over any command. What the
+ * reader has to know about a call of any length stands next to the buttons (`warnings`).
  *
  * The buttons are words at every breakpoint: an action a person presses reads as "Allow" and
- * "Deny", never as a glyph. Both stay disabled while the decision is being submitted.
+ * "Deny", never as a glyph. Both stay disabled while the decision is being submitted. A press in
+ * the first 0.7 s of a question decides nothing and rings them: a question can come up right under
+ * the pointer, and the second of two quick presses was not meant for it.
  *
  * The amber band names its tone as a notice does and declares itself a tone surface, so on a
  * custom background its tint thins over the image the way a notice's does (wallpaper.css).
  *
- * A call that waits for a reason the person did not choose — a rule of the Project's command
- * policy asks for confirmation whatever the approval mode — says so in one muted line above the
+ * A call can wait although the approval mode would have answered it by itself — a Project's
+ * command-policy rule sent it to a person. Then the caller hands `reason`: one line above the
  * buttons, a shield glyph leading it and the longer explanation on hover: a person who set the
  * Session to allow everything would otherwise wonder why this one call stopped.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
 import { Button } from "../../actions/button/button";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../../icons/icons";
+import { ExactLines, ExactText } from "../../content/exact-text/exact-text";
+import type { ExactField, ExactLine } from "../../content/exact-text/exact-text";
+
+/** How long a question stands before a press answers it. */
+const STOOD_MS = 700;
 
 export type ApprovalChoice = "allow" | "deny";
 
-/** The two buttons' words. */
 export interface ApprovalLabels {
   allow: string;
   deny: string;
 }
 
+/** The two buttons of one question; another question is another element (a `key` of its own). */
 export function ApprovalButtons({
   onDecide,
   labels,
@@ -42,9 +48,17 @@ export function ApprovalButtons({
   onDecide: (decision: ApprovalChoice) => Promise<void>;
   labels: ApprovalLabels;
 }) {
+  const since = useRef(0);
+  useEffect(() => void (since.current = performance.now()), []);
   const [busy, setBusy] = useState(false);
+  const [early, setEarly] = useState(false);
 
   const decide = async (decision: ApprovalChoice) => {
+    if (performance.now() - since.current < STOOD_MS) {
+      setEarly(true);
+      setTimeout(() => setEarly(false), STOOD_MS);
+      return;
+    }
     setBusy(true);
     try {
       await onDecide(decision);
@@ -54,7 +68,9 @@ export function ApprovalButtons({
   };
 
   return (
-    <div className="flex items-center gap-2">
+    <div
+      className={`flex w-fit items-center gap-2 rounded-md ${early ? "ring-2 ring-accent" : ""}`}
+    >
       <Button size="sm" variant="primary" disabled={busy} onClick={() => void decide("allow")}>
         {labels.allow}
       </Button>
@@ -65,12 +81,34 @@ export function ApprovalButtons({
   );
 }
 
-/** What a waiting call asks of the person: the arguments to read and the decision to make. */
+/** A line next to the buttons, its glyph first. */
+function ApprovalNote({
+  icon = ICONS.triangleAlert,
+  tooltip,
+  children,
+}: {
+  icon?: string;
+  tooltip?: string;
+  children: ReactNode;
+}) {
+  return (
+    <p data-tooltip={tooltip} className={`flex items-center ${ICON_GAP.row} text-xs text-fg`}>
+      <GlyphIcon d={icon} size={ICON_SIZE.inlineGlyph} />
+      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
+    </p>
+  );
+}
+
+/** What a waiting call asks of the person: what it will do, and the decision to make. */
 export interface ApprovalRequest {
-  /** The one-line argument preview: the command, the file path, or the raw arguments. */
-  preview: string;
-  /** A file tool's decoded payload (the rewrite it will make), shown in full; null for others. */
-  payload?: string | null;
+  /** The question's id: the same call asked again is another question. */
+  id?: string;
+  /** Every argument of the call, whole. */
+  fields: readonly ExactField[];
+  /** What the model says about the call, under the words that name it as the model's. */
+  said?: { label: string; lines: readonly ExactLine[] };
+  /** What the reader has to know before deciding, a line each. */
+  warnings?: readonly string[];
   /** Why the call asks when the person's approval mode would not have: the line, and its hover explanation. */
   reason?: { text: string; hint?: string };
   onDecide: (decision: ApprovalChoice) => Promise<void>;
@@ -80,15 +118,17 @@ export interface ApprovalRequest {
 export interface ApprovalBlockProps extends ApprovalRequest {
   /** The call's name as shown on its row (an alias, when the caller resolves one). */
   name: string;
-  /** The tool's own name when `name` is an alias: the name chip's tooltip. */
-  nameTooltip?: string;
+  /** The tool's own name when `name` is an alias: it stands beside it, for an alias can say anything. */
+  toolName?: string;
 }
 
 export function ApprovalBlock({
   name,
-  nameTooltip,
-  preview,
-  payload,
+  toolName,
+  id,
+  fields,
+  said,
+  warnings = [],
   reason,
   onDecide,
   labels,
@@ -97,34 +137,28 @@ export function ApprovalBlock({
     <div
       data-wallpaper-surface="tone"
       data-tone="warning"
-      className="border-t border-line-muted bg-tone-attention-bg px-3 py-2"
+      data-approval=""
+      className="space-y-2 border-t border-line-muted bg-tone-attention-bg px-3 py-2"
     >
-      <div className="mb-2 flex items-start gap-2 sm:items-center">
-        <span
-          data-tooltip={nameTooltip}
-          className="shrink-0 rounded-md bg-surface px-1.5 py-0.5 font-mono text-xs font-semibold text-fg"
-        >
-          {name}
-        </span>
-        <span className="min-w-0 flex-1 whitespace-pre-wrap break-all font-mono text-xs text-fg-muted sm:truncate">
-          {preview}
-        </span>
+      <div className="flex flex-wrap items-center gap-2 font-mono text-xs break-all">
+        <span className="rounded-md bg-surface px-1.5 py-0.5 font-semibold text-fg">{name}</span>
+        {toolName !== undefined && <span className="text-fg-muted">{toolName}</span>}
       </div>
-      {payload !== undefined && payload !== null && (
-        <pre className="mb-2 max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-md bg-surface/70 px-2 py-1.5 text-xs leading-5 text-fg">
-          {payload}
-        </pre>
+      <ExactText fields={fields} label={name} />
+      {said !== undefined && (
+        <div className="text-xs text-fg-muted">
+          {said.label} <ExactLines lines={said.lines} />
+        </div>
       )}
+      {warnings.map((line) => (
+        <ApprovalNote key={line}>{line}</ApprovalNote>
+      ))}
       {reason !== undefined && (
-        <p
-          data-tooltip={reason.hint}
-          className={`mb-2 flex items-center ${ICON_GAP.row} text-xs text-fg-muted`}
-        >
-          <GlyphIcon d={ICONS.shieldAlert} size={ICON_SIZE.inlineGlyph} />
-          <span className="min-w-0">{reason.text}</span>
-        </p>
+        <ApprovalNote icon={ICONS.shieldAlert} tooltip={reason.hint}>
+          {reason.text}
+        </ApprovalNote>
       )}
-      <ApprovalButtons onDecide={onDecide} labels={labels} />
+      <ApprovalButtons key={id} onDecide={onDecide} labels={labels} />
     </div>
   );
 }

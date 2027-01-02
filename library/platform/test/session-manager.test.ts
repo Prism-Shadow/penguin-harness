@@ -22,6 +22,9 @@
  *   without a person; an organization's Session denies what would wait for a person, while a
  *   development Session under the same mode still waits; a mode PATCHed mid-run applies to the
  *   next decision; an abort collapses pending approvals to deny before the signal fires.
+ * - A subagent that works on after a reload replaced its runtime still asks through the Session: an
+ *   answer that does not say which of two questions it means decides nothing, also with a reload
+ *   between them, and the question of a subagent that is stopped is closed on every page.
  * - A sub-session inherits its parent's organization stamp and persists its session_meta.
  *
  * Lifecycle:
@@ -111,7 +114,7 @@ function approvalFakeSession(sessionId: string, toolName = "write_file"): Runtim
     async *run(_input: AmspRecord[], opts: { approve: ApproveFn; signal: AbortSignal }) {
       const tc = toolCall({ name: toolName, arguments: "{}", toolCallId: "tc-1" });
       yield tc;
-      const decision = await opts.approve(tc);
+      const decision = await opts.approve(tc, undefined, opts.signal);
       yield approvalDecision(decision, "tc-1");
       if (opts.signal.aborted) {
         yield abortEvent();
@@ -136,7 +139,7 @@ function parkedRunSession(order: string[]): RuntimeSession {
       try {
         const tc = toolCall({ name: "write_file", arguments: "{}", toolCallId: "tc-1" });
         yield tc;
-        order.push(`decided ${await opts.approve(tc)}`);
+        order.push(`decided ${await opts.approve(tc, undefined, opts.signal)}`);
         order.push(`aborted ${String(opts.signal.aborted)}`);
       } finally {
         order.push("run ended");
@@ -708,11 +711,11 @@ describe("session-manager", () => {
       async *run(_input: AmspRecord[], opts: { approve: ApproveFn; signal: AbortSignal }) {
         const tc1 = toolCall({ name: "write_file", arguments: "{}", toolCallId: "tc-1" });
         yield tc1;
-        yield approvalDecision(await opts.approve(tc1), "tc-1");
+        yield approvalDecision(await opts.approve(tc1, undefined, opts.signal), "tc-1");
         yield userText(userSteeringText("focus on tests"));
         const tc2 = toolCall({ name: "write_file", arguments: "{}", toolCallId: "tc-2" });
         yield tc2;
-        yield approvalDecision(await opts.approve(tc2), "tc-2");
+        yield approvalDecision(await opts.approve(tc2, undefined, opts.signal), "tc-2");
         yield assistantText("done");
       },
     };
@@ -797,13 +800,20 @@ describe("session-manager", () => {
     expect(runInputs[1]).toEqual(["follow-up 1"]);
     expect(manager.pendingFollowUpCount("session-1")).toBe(1);
 
+    const allow = () =>
+      manager.decideApproval(
+        "session-1",
+        "tc-1",
+        "allow",
+        manager.pendingApprovals("session-1")[0]!.id,
+      );
     // Finishing each run starts the next queued input, in order, one at a time.
     await waitFor(() => manager.pendingApprovalCount("session-1") === 1);
-    manager.decideApproval("session-1", "tc-1", "allow");
+    allow();
     await waitFor(() => runInputs.length === 3);
     expect(runInputs[2]).toEqual(["follow-up 2"]);
     await waitFor(() => manager.pendingApprovalCount("session-1") === 1);
-    manager.decideApproval("session-1", "tc-1", "allow");
+    allow();
     await waitFor(
       () =>
         manager.statusOf("session-1") === "idle" && manager.pendingFollowUpCount("session-1") === 0,
@@ -904,6 +914,40 @@ describe("session-manager", () => {
       .filter((m) => (m.payload as { type?: string }).type === "text")
       .map((m) => (m.payload as { text: string }).text);
     expect(texts).toContain("decision=allow");
+  });
+
+  it("a call asked about twice: a late second yes to the first question answers nothing", async () => {
+    const manager = makeManager(
+      loaderOf(
+        fakeSession("session-1", {
+          async *run(_input: AmspRecord[], opts: { approve: ApproveFn; signal: AbortSignal }) {
+            const tc = toolCall({ name: "write_file", arguments: "{}", toolCallId: "tc-1" });
+            yield tc;
+            const decisions = [
+              await opts.approve(tc, undefined, opts.signal),
+              await opts.approve(tc, undefined, opts.signal),
+            ];
+            yield assistantText(decisions.join(", "));
+          },
+        }),
+      ),
+    );
+    const questions = (): string[] => manager.pendingApprovals("session-1").map(({ id }) => id);
+    await manager.startTask("session-1", [userText("go")]);
+    await waitFor(() => questions().length === 1);
+    const [first] = questions();
+    expect(manager.decideApproval("session-1", "tc-1", "allow", first)).toBe(true);
+    await waitFor(() => questions().length === 1);
+    const [second] = questions();
+    expect(second).not.toBe(first);
+
+    expect(manager.decideApproval("session-1", "tc-1", "allow", first)).toBe(false);
+    // One without an id may be meant for the first as well.
+    expect(() => manager.decideApproval("session-1", "tc-1", "allow")).toThrow(/stays open/);
+    expect(questions()).toEqual([second]);
+    expect(manager.decideApproval("session-1", "tc-1", "deny", second)).toBe(true);
+    await waitFor(() => manager.statusOf("session-1") === "idle");
+    expect(recorded.map((m) => (m.payload as { text?: string }).text)).toContain("allow, deny");
   });
 
   it("deny-all / read-only decide automatically (no human handoff)", async () => {
@@ -1095,10 +1139,10 @@ describe("session-manager", () => {
       async *run(_input, opts) {
         const tc1 = toolCall({ name: "t1", arguments: "{}", toolCallId: "tc-1" });
         yield tc1;
-        yield approvalDecision(await opts.approve(tc1), "tc-1");
+        yield approvalDecision(await opts.approve(tc1, undefined, opts.signal), "tc-1");
         const tc2 = toolCall({ name: "t2", arguments: "{}", toolCallId: "tc-2" });
         yield tc2;
-        yield approvalDecision(await opts.approve(tc2), "tc-2");
+        yield approvalDecision(await opts.approve(tc2, undefined, opts.signal), "tc-2");
       },
     });
     const manager = makeManager(loaderOf(fake));
@@ -1596,6 +1640,54 @@ describe("session-manager", () => {
     await manager.startTask("session-3", [userText("c")]);
     await waitFor(() => manager.statusOf("session-3") === "idle");
     expect(loads).toBe(2);
+  });
+
+  it("keeps the questions of a subagent whose runtime a reload replaced", async () => {
+    let loads = 0;
+    const manager = makeManager({
+      load: async () => (loads++, approvalFakeSession("session-1")),
+    });
+    const onOwnPage = capture("session-1");
+    const onChildPage = capture("session-child");
+    let ask!: ApproveFn;
+    manager.adopt(ROW, {
+      ...approvalFakeSession("session-1"),
+      hasRunningBackgroundSubagents: () => true,
+      setSubagentApprovalFallback: (approve) => (ask = approve),
+    });
+    const reload = async () => {
+      manager.invalidateProjectRuntimes("p1");
+      await manager.preload("session-1");
+    };
+    const askFor = async (args: string, signal?: AbortSignal) => {
+      const call = toolCall({ name: "exec_command", arguments: args, toolCallId: "call-1" });
+      const answer = ask(withOrigin(call, "session-child"), undefined, signal);
+      await waitFor(() => manager.pendingApprovalCount("session-1") === 1);
+      return { answer };
+    };
+    await reload();
+    const first = await askFor('{"cmd":"ls"}');
+    // The open question does not hold back the next change of the settings.
+    await reload();
+    expect(loads).toBe(2);
+    expect(manager.decideApproval("session-1", "call-1", "allow")).toBe(true);
+    expect(await first.answer).toBe("allow");
+
+    const stop = new AbortController();
+    const second = await askFor('{"cmd":"rm x"}', stop.signal);
+    // Whoever answers without an id may have seen the first question.
+    expect(() => manager.decideApproval("session-1", "call-1", "allow")).toThrow(
+      /more than one question/,
+    );
+    const [question] = manager.pendingApprovals("session-1");
+    stop.abort();
+    expect(await second.answer).toBe("deny");
+    expect(manager.decideApproval("session-1", "call-1", "allow", question!.id)).toBe(false);
+    const closed = (events: ChannelEvent[]) =>
+      serverEvents(events).filter((e) => e.type === "approval_closed");
+    const gone = { type: "approval_closed", id: question!.id, toolCallId: "call-1" };
+    expect(closed(onOwnPage)).toEqual([{ ...gone, origin: ["session-child"] }]);
+    expect(closed(onChildPage)).toEqual([gone]);
   });
 
   it("sweepIdle: entries that are running / have pending approvals are not evicted", async () => {

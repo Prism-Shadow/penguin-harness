@@ -89,6 +89,8 @@ import {
 
 /** A single pending approval (keyed by approvalKey(origin, toolCallId)). */
 export interface PendingApproval {
+  /** The question's own id, which its answer names; absent from a server older than it. */
+  id?: string;
   toolCall: AmspRecord<ToolCallPayload>;
   origin?: string[];
   /** Why it asks when the approval mode did not send it (a command-policy `ask` rule). */
@@ -283,8 +285,12 @@ export interface StreamController {
   handleServer: (ev: ServerEvent, eventId?: string | null) => void;
   /** Register that this end clicked an approval ("manual" label, persists across resync rebuilds). */
   markLocalDecision: (toolCallId: string) => void;
-  /** Remove a pending approval by its composite key (optimistic update; also removed as a fallback when the event arrives). */
-  resolveApproval: (key: string) => void;
+  /**
+   * Remove the pending approval a person has answered (optimistic update; also removed as a fallback
+   * when the event arrives). `id` is the question they saw: the same call may have been asked again
+   * before the answer to this one returned, and that question stays.
+   */
+  resolveApproval: (key: string, id: string | undefined) => void;
   dispose: () => void;
 }
 
@@ -697,7 +703,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   // Main-session approvals only (the task-idle flip): an origin-tagged approval belongs to a
   // subagent child that outlives the parent's task — the server keeps it pending across idle
   // (see the registry's denyMain), so dropping its card here would hide a question that
-  // still blocks the child. Child cards leave via their approval_decision instead.
+  // still blocks the child. Child cards leave via their approval_decision, or via the
+  // approval_closed of a child that was stopped.
   const clearMainPending = (): void => {
     let dropped = false;
     for (const [key, entry] of [...pending]) {
@@ -738,6 +745,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       case "approval_request": {
         const toolCallId = ev.toolCall.payload.tool_call_id;
         const entry: PendingApproval = { toolCall: ev.toolCall };
+        if (ev.id !== undefined) entry.id = ev.id;
         if (ev.origin) entry.origin = ev.origin;
         if (ev.reason) entry.reason = ev.reason;
         pending.set(approvalKey(ev.origin, toolCallId), entry);
@@ -762,6 +770,11 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
           deps.onModelChange();
         }
         deps.onPendingChange();
+        return;
+      }
+      case "approval_closed": {
+        // The run that asked was stopped: nothing is left to answer, and no decision follows.
+        if (pending.delete(approvalKey(ev.origin, ev.toolCallId))) deps.onPendingChange();
         return;
       }
       case "task_state": {
@@ -1370,9 +1383,9 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     markLocalDecision: (toolCallId) => {
       registerLocalDecision(model, toolCallId);
     },
-    resolveApproval: (key) => {
+    resolveApproval: (key, id) => {
       const entry = pending.get(key);
-      if (entry === undefined) return;
+      if (entry === undefined || entry.id !== id) return;
       pending.delete(key);
       // The local answer time, stamped as the pending entry goes: the approval_decision event
       // that sets approvalAtMs lands a broadcast later, and in that window an elapsed-time gate

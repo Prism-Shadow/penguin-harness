@@ -67,6 +67,8 @@ export interface SubagentExit {
 interface PendingApproval {
   toolCall: AmspRecord<ToolCallPayload>;
   context?: ApprovalContext;
+  /** Aborts when the child's run is stopped: whoever asks a person takes the question back. */
+  signal?: AbortSignal;
   settled: boolean;
   resolve: (decision: ApprovalDecision) => void;
 }
@@ -550,12 +552,13 @@ export class ManagedSubagentSession {
   // -------------------------------------------------------------------------
 
   /** Approval callback handed to the child Session: the request is queued and waits for some parent tool call to consult Human and give a decision. */
-  private readonly childApprove: ApproveFn = (toolCall, context) => {
+  private readonly childApprove: ApproveFn = (toolCall, context, signal) => {
     if (this.killed) return Promise.resolve("deny");
     return new Promise<ApprovalDecision>((resolve) => {
       this.approvals.push({
         toolCall,
         ...(context !== undefined ? { context } : {}),
+        ...(signal !== undefined ? { signal } : {}),
         settled: false,
         resolve,
       });
@@ -623,9 +626,9 @@ function roundInputText(messages: readonly AmspRecord[]): string {
   return parts.join("\n");
 }
 
-/** The arguments a sink is consulted with: the call, plus its context when the child's wrapper attached one. */
+/** The arguments a sink is consulted with: the call, what the child's wrapper said about it, and the child's signal. */
 function consultArgs(req: PendingApproval): Parameters<ApproveFn> {
-  return req.context === undefined ? [req.toolCall] : [req.toolCall, req.context];
+  return [req.toolCall, req.context, req.signal];
 }
 
 /** Converts a run's terminal state into a tool result (note is appended outside the truncation, so it isn't lost with long output). A failed child run is fatal for this call — nothing retries a tool. */

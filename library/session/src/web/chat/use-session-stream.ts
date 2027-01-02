@@ -119,7 +119,7 @@ export interface SessionStreamState {
   /** Recorded when this client clicks an approval decision (marks it as "manual"). */
   markLocalDecision: (toolCallId: string) => void;
   /** Removed from the pending table immediately after this client submits a decision (optimistic update; keyed by approvalKey). */
-  resolveApproval: (key: string) => void;
+  resolveApproval: (key: string, id: string | undefined) => void;
   /** History load failure message (paired with retry to show a retry entry point). */
   error: string | null;
   /** What the failed load threw, for judging whether it is a defect worth a report; null with no failure. */
@@ -433,8 +433,8 @@ export function useSessionStream(
     controllerRef.current?.markLocalDecision(toolCallId);
   }, []);
 
-  const resolveApproval = useCallback((key: string) => {
-    controllerRef.current?.resolveApproval(key);
+  const resolveApproval = useCallback((key: string, id: string | undefined) => {
+    controllerRef.current?.resolveApproval(key, id);
   }, []);
 
   const retry = useCallback(() => {

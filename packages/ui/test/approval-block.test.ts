@@ -1,137 +1,157 @@
+// @vitest-environment jsdom
 /**
- * The approval band (src/components/chat/approval-block/approval-block.tsx): what a tool call
- * waiting on a person shows under its row. What the card around it renders while collapsed is
- * the tool-call card's test.
+ * The approval band (src/components/chat/approval-block/approval-block.tsx) and the box it
+ * shows the call in (content/exact-text). jsdom lays nothing out, so what the box measures is given
+ * here.
  *
- * - The band names its tone in the notice hook's words and declares itself a tone surface, so a
- *   custom background thins its amber the way it thins a notice's (how is the stylesheet's,
- *   wallpaper.css, checked in a browser).
- * - Pressing Allow or Deny hands that decision to the caller once, and both buttons hold still
- *   until the caller has settled it.
- * - A call a command-policy rule sent to a person says so, with its explanation on hover; a call
- *   the approval mode sent says nothing extra.
- *
- * vitest runs node-only here (no DOM), so nothing mounts the buttons: their one piece of state is
- * kept by a minimal stand-in for React's useState (slots in call order, the cursor rewound on
- * each render, as the copy button's write test does), the buttons are called as a plain
- * function, and their handlers are driven directly.
+ * - The band names its tone as a notice does and declares itself a tone surface.
+ * - Every argument stands there whole, under its own name; the model's account of the call comes
+ *   after them, and what the reader has to know next to the buttons, a policy rule that asked
+ *   with its explanation on hover. An alias has the tool's own name beside it.
+ * - A press counts once the buttons have stood for 0.7 s. An earlier one decides nothing and rings
+ *   them. The same call asked again starts the time anew.
+ * - A decision is handed over once, and both buttons hold still until the caller has settled it.
+ * - A call longer than its box says how many lines are below, and opens to its full length.
+ * - Marks are told apart from the text's own characters, and a tab keeps its width.
  */
-import { createElement } from "react";
-import type { ReactElement } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  ApprovalBlock,
-  ApprovalButtons,
-} from "../src/components/chat/approval-block/approval-block";
-import type { ApprovalChoice } from "../src/components/chat/approval-block/approval-block";
-import { renderStatic } from "../src/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, createElement as h } from "react";
+import { ApprovalBlock } from "../src/components/chat/approval-block/approval-block";
+import type { ApprovalBlockProps } from "../src/components/chat/approval-block/approval-block";
+import { button, hasButton, mount, unmountAll } from "./helpers/dom";
 
-/** Hook slots in call order, and the cursor rewound before each render. */
-const hooks = vi.hoisted(() => ({ slots: [] as unknown[], cursor: 0 }));
+const onDecide = vi.fn(async (_decision: string) => {});
+const page = (over: Partial<ApprovalBlockProps> = {}) =>
+  h(ApprovalBlock, {
+    name: "Run command",
+    fields: [{ label: "cmd", lines: [["ls -la"]] }],
+    onDecide,
+    labels: { allow: "Allow", deny: "Deny" },
+    ...over,
+  });
 
-vi.mock("react", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("react")>();
-  return {
-    ...actual,
-    useState: <T>(initial: T) => {
-      const i = hooks.cursor++;
-      if (!(i in hooks.slots)) hooks.slots[i] = initial;
-      const set = (value: T) => {
-        hooks.slots[i] = value;
-      };
-      return [hooks.slots[i] as T, set];
-    },
-  };
-});
-
-const labels = { allow: "Allow", deny: "Deny" };
-
-type DecisionButton = ReactElement<{ disabled: boolean; onClick: () => void; children: string }>;
-
-/** One render of the two buttons, by their words. */
-function buttons(onDecide: (decision: ApprovalChoice) => Promise<void>) {
-  hooks.cursor = 0;
-  const row = ApprovalButtons({ onDecide, labels }) as ReactElement<{
-    children: DecisionButton[];
-  }>;
-  const byLabel = (label: string) => row.props.children.find((b) => b.props.children === label)!;
-  return { allow: byLabel(labels.allow), deny: byLabel(labels.deny) };
-}
-
-const disabled = (onDecide: (decision: ApprovalChoice) => Promise<void>) => {
-  const { allow, deny } = buttons(onDecide);
-  return [allow.props.disabled, deny.props.disabled];
-};
-
-/** Lets the decision's resolution and the `finally` behind it run. */
-async function settle() {
-  for (let i = 0; i < 3; i++) await Promise.resolve();
-}
+const row = () => button("Allow").parentElement!;
+const isRinged = () => row().className.includes("ring");
+const click = (el: HTMLElement) => act(async () => el.click());
+const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 beforeEach(() => {
-  hooks.slots = [];
-  hooks.cursor = 0;
+  vi.useFakeTimers();
+});
+afterEach(async () => {
+  await unmountAll();
+  onDecide.mockReset();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
-describe("ApprovalBlock", () => {
-  it("names its tone as a notice does and declares itself a tone surface", () => {
-    const html = renderStatic(
-      createElement(ApprovalBlock, {
-        name: "Run command",
-        preview: "$ ls -la",
-        onDecide: async () => {},
-        labels,
+describe("what the band says", () => {
+  it("shows every argument whole, then the model's word, then what to know before deciding", async () => {
+    const { container } = await mount(
+      page({
+        toolName: "exec_command",
+        fields: [
+          { label: "cmd", lines: [["echo hallo"], ["  rm -f note.txt"]], code: true },
+          { label: "workdir", lines: [["../a/long/way/off"]], code: true },
+        ],
+        said: { label: "The agent says:", lines: [["Look at the files"]] },
+        warnings: ["1 mark"],
+        reason: { text: "A rule asks", hint: "It asks every time." },
       }),
     );
-    const root = /^<[^>]*>/.exec(html)?.[0] ?? "";
-    expect(root).toContain('data-wallpaper-surface="tone"');
-    expect(root).toContain('data-tone="warning"');
+    expect(container.textContent).toBe(
+      "Run commandexec_command" +
+        "cmdecho hallo  rm -f note.txtworkdir../a/long/way/off" +
+        "The agent says: Look at the files" +
+        "1 markA rule asksAllowDeny",
+    );
+    expect(container.querySelector("[data-tooltip]")?.getAttribute("data-tooltip")).toBe(
+      "It asks every time.",
+    );
+    const band = container.firstElementChild!;
+    expect(band.getAttribute("data-wallpaper-surface")).toBe("tone");
+    expect(band.getAttribute("data-tone")).toBe("warning");
   });
 
-  it("says why a call waits when a command-policy rule, not the approval mode, sent it", () => {
-    const block = (reason?: { text: string; hint: string }) =>
-      renderStatic(
-        createElement(ApprovalBlock, {
-          name: "Run command",
-          preview: "$ gh pr merge 7",
-          onDecide: async () => {},
-          labels,
-          ...(reason ? { reason } : {}),
-        }),
-      );
-    const asked = block({
-      text: "Confirmation required by command-policy rule gh-pr-merge-close",
-      hint: "This rule asks a person every time.",
+  it("tells marks from the text itself, and keeps a tab's width", async () => {
+    const line = [
+      { mark: "→", hidden: false },
+      "\tcat x",
+      { mark: "U+202E", hidden: true },
+      "gpj.sh",
+    ];
+    const { container } = await mount(page({ fields: [{ label: "cmd", lines: [line] }] }));
+    expect(container.textContent).toContain("→\tcat xU+202Egpj.sh");
+    const marks = [...container.querySelectorAll("[data-exact-mark]")].map((m) => m.textContent);
+    expect(marks).toEqual(["U+202E"]);
+  });
+
+  it("says how many lines are below the box until they are scrolled to, or opened", async () => {
+    const size = { full: 40, shown: 16 };
+    const rowHeight = 22;
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) =>
+      Object.assign(real(el, pseudo), { lineHeight: `${rowHeight}px` }),
+    );
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(size.full * rowHeight);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(
+      () => size.shown * rowHeight,
+    );
+    const lines = Array.from({ length: 40 }, (_, i) => [`line ${i + 1}`]);
+    const { container } = await mount(page({ fields: [{ label: "cmd", lines }] }));
+    expect(container.textContent).toContain("line 40");
+    expect(container.textContent).toContain("24 more lines below");
+    const box = container.querySelector('[role="region"]')!;
+    await act(async () => {
+      box.scrollTop = 24 * rowHeight;
+      box.dispatchEvent(new Event("scroll"));
     });
-    expect(asked).toContain("Confirmation required by command-policy rule gh-pr-merge-close");
-    expect(asked).toContain('data-tooltip="This rule asks a person every time."');
-    // Without a reason no line (and so no hover explanation) is drawn.
-    expect(block()).not.toContain("data-tooltip");
+    expect(container.textContent).not.toContain("below");
+    size.shown = 40;
+    await click(button("Show all"));
+    expect(button("Collapse").getAttribute("aria-expanded")).toBe("true");
   });
 
-  it.each(["allow", "deny"] as const)(
-    "hands %s to the caller once, and holds both buttons still until it settles",
-    async (choice) => {
-      let done!: () => void;
-      const onDecide = vi.fn<(decision: ApprovalChoice) => Promise<void>>(
-        () =>
-          new Promise<void>((resolve) => {
-            done = resolve;
-          }),
-      );
-      expect(disabled(onDecide)).toEqual([false, false]);
+  it("offers nothing to open when the whole call is in sight", async () => {
+    await mount(page());
+    expect(hasButton("Show all")).toBe(false);
+  });
+});
 
-      buttons(onDecide)[choice].props.onClick();
+describe("a press on its buttons", () => {
+  it("counts after 0.7 s; an earlier one decides nothing and rings them", async () => {
+    await mount(page());
+    await pass(600);
+    await click(button("Allow"));
+    expect(onDecide).not.toHaveBeenCalled();
+    expect(isRinged()).toBe(true);
+    await pass(700);
+    expect(isRinged()).toBe(false);
+    await click(button("Deny"));
+    expect(onDecide.mock.calls).toEqual([["deny"]]);
+  });
 
-      expect(onDecide).toHaveBeenCalledTimes(1);
-      expect(onDecide).toHaveBeenCalledWith(choice);
-      expect(disabled(onDecide)).toEqual([true, true]);
+  it("starts anew when the same call is asked again", async () => {
+    const view = await mount(page({ id: "first" }));
+    await pass(1000);
+    await view.rerender(page({ id: "second" }));
+    await click(button("Allow"));
+    expect(onDecide).not.toHaveBeenCalled();
+    await pass(700);
+    await click(button("Allow"));
+    expect(onDecide).toHaveBeenCalledTimes(1);
+  });
 
-      done();
-      await settle();
-
-      expect(disabled(onDecide)).toEqual([false, false]);
-      expect(onDecide).toHaveBeenCalledTimes(1);
-    },
-  );
+  it("is handed over once, and both hold still until the caller has settled it", async () => {
+    let settle!: () => void;
+    onDecide.mockReturnValue(new Promise<void>((done) => (settle = done)));
+    await mount(page());
+    await pass(700);
+    await click(button("Allow"));
+    await click(button("Allow"));
+    expect(onDecide.mock.calls).toEqual([["allow"]]);
+    expect(button("Deny").disabled).toBe(true);
+    await act(async () => settle());
+    expect(button("Deny").disabled).toBe(false);
+  });
 });

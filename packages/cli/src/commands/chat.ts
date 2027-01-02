@@ -44,12 +44,7 @@
  */
 import { clearLine, createInterface, cursorTo, type Interface, type Key } from "node:readline";
 import type { Command } from "commander";
-import type {
-  ApprovalDecision,
-  AmspRecord,
-  ThinkingLevelName,
-  ToolCallPayload,
-} from "@prismshadow/penguin-core";
+import type { ApprovalDecision, ThinkingLevelName } from "@prismshadow/penguin-core";
 import { buildInfo } from "@prismshadow/penguin-core";
 
 import type { SessionInfo, Messages } from "@prismshadow/penguin-server/cli";
@@ -95,6 +90,8 @@ import {
   resolveWorkspace,
 } from "../server-session.js";
 import { modelReadiness, modelReadinessNotice } from "../model-readiness.js";
+import { showApprovalRequest } from "../approval-request.js";
+import type { ApprovalPrompt } from "../server-task.js";
 import { SessionView, type SessionViewOptions } from "../session-view.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
@@ -768,10 +765,10 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           }
         });
 
-      // Interactive approval prompt: reuses the persistent readline; the tool call is
-      // already rendered above via streaming, so it is not re-rendered here.
-      const interactivePrompt = (_tc: AmspRecord<ToolCallPayload>): Promise<ApprovalDecision> =>
+      // Interactive approval prompt: reuses the persistent readline, below the whole call.
+      const interactivePrompt: ApprovalPrompt = (tc) =>
         new Promise((resolve) => {
+          showApprovalRequest(out, tc.payload, t);
           const { line, cursor } = rli;
           rli.line = "";
           rli.cursor = 0;

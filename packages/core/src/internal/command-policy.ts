@@ -224,7 +224,7 @@ export type CommandPolicySource = () => CommandPolicyConfig | undefined;
  * rules, switched on, rather than waving the call through.
  */
 export function withCommandPolicy(approve: ApproveFn, source?: CommandPolicySource): ApproveFn {
-  return async (toolCall, context) => {
+  return async (toolCall, context, signal) => {
     let policy: CommandPolicyConfig | undefined;
     try {
       policy = source?.();
@@ -234,9 +234,8 @@ export function withCommandPolicy(approve: ApproveFn, source?: CommandPolicySour
     const veto = vetoForToolCall(toolCall.payload.name, toolCall.payload.arguments, policy);
     if (veto?.action === "deny") return "forbidden";
     if (veto?.action === "ask") {
-      return approve(toolCall, { reason: { kind: "policy", rule: veto.rule } });
+      return approve(toolCall, { reason: { kind: "policy", rule: veto.rule } }, signal);
     }
-    // Forwarded as it came: an ordinary call still reaches `approve` with the call alone.
-    return context === undefined ? approve(toolCall) : approve(toolCall, context);
+    return approve(toolCall, context, signal);
   };
 }

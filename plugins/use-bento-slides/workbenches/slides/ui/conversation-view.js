@@ -138,7 +138,7 @@ export function showConversation(list, messages, trace, options) {
       group.firstElementChild.className = "turn-state";
       row.append(group);
     } else if (state) row.append(element("span", "turn-state", state));
-    for (const { tool_call: call } of waiting) {
+    for (const { id, tool_call: call } of waiting) {
       const actions = element("div", "turn-approval");
       actions.append(element("span", "", S.tools[call.name] || call.name || S.tool));
       // Show the actual request before asking to authorize it, including the command or file.
@@ -149,7 +149,7 @@ export function showConversation(list, messages, trace, options) {
         const btn = element("button", "", S[decision]);
         btn.type = "button";
         btn.disabled = decidingCalls?.has(call.tool_call_id) ?? false;
-        btn.onclick = () => decide(call.tool_call_id, decision);
+        btn.onclick = () => decide(call.tool_call_id, decision, id);
         actions.append(btn);
       }
       group.append(actions);

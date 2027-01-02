@@ -58,7 +58,7 @@ function steeringFakeSession(sessionId: string, steered: AmspRecord[][]): Runtim
     async *run(_input: AmspRecord[], opts: { approve: ApproveFn; signal: AbortSignal }) {
       const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-steer" });
       yield tc;
-      yield approvalDecision(await opts.approve(tc), "tc-steer");
+      yield approvalDecision(await opts.approve(tc, undefined, opts.signal), "tc-steer");
       yield assistantText("done");
     },
   });
@@ -377,7 +377,7 @@ describe("steer route", () => {
         async *run(_input: AmspRecord[], opts: { approve: ApproveFn; signal: AbortSignal }) {
           const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-steer" });
           yield tc;
-          yield approvalDecision(await opts.approve(tc), "tc-steer");
+          yield approvalDecision(await opts.approve(tc, undefined, opts.signal), "tc-steer");
           // The delivery itself: core emits one such message per queued entry.
           yield userText(userSteeringText("already gone"));
           yield assistantText("done");

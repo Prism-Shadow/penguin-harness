@@ -25,7 +25,6 @@ import type {
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { ScheduleStateRow } from "./repos/schedules.js";
 import type { ScheduleDefinition } from "./schedule-file.js";
-import type { ApprovalReason as CoreApprovalReason } from "@prismshadow/penguin-core/interfaces";
 import type {
   ApprovalMode,
   ApprovalReason,
@@ -380,14 +379,28 @@ export interface RuntimeSession {
 export interface Approvals {
   readonly size: number;
   list(): PendingApproval[];
-  wait(toolCall: AmspRecord<ToolCallPayload>, reason?: ApprovalReason): Promise<ApprovalDecision>;
-  decide(toolCallId: string, decision: ApprovalDecision): boolean;
-  denyAll(): void;
-  denyMain(): void;
+  /** The open question about this very call, if there is one. */
+  find(toolCall: AmspRecord<ToolCallPayload>): PendingApproval | undefined;
+  /** Puts the call to a person; `signal` takes the question back. */
+  ask(
+    toolCall: AmspRecord<ToolCallPayload>,
+    why?: Pick<PendingApproval, "reason">,
+    signal?: AbortSignal,
+  ): { question: PendingApproval; answer: Promise<ApprovalDecision> };
+  /** How many questions there were under this `tool_call_id`, the ones that ended included. */
+  timesAsked(toolCallId: string): number;
+  /** Answers the question `id`; false when it is not open. */
+  decide(id: string, decision: ApprovalDecision): boolean;
+  closeAll(): void;
 }
 
 /** One pending approval, as the approval subscription replays it. */
 export interface PendingApproval {
+  /**
+   * The question's own id, made when it is asked. A `tool_call_id` comes from the provider and can
+   * repeat, so an answer names this one.
+   */
+  id: string;
   toolCall: AmspRecord<ToolCallPayload>;
   origin?: string[];
   /** Why the call asks, when the mode did not send it here (a command-policy `ask` rule). */
