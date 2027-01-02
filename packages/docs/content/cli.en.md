@@ -137,8 +137,11 @@ What Ctrl-C does depends on the REPL's state:
 | --- | --- |
 | Awaiting tool approval | Denies that tool call. |
 | Task running | Aborts the current Task and returns to input. |
+| Task running, after the chat said that the server is away | Leaves the chat. |
 | Input buffer not empty | Clears the current input. |
 | Idle with an empty buffer | Shows an exit confirmation (y/N). |
+
+If the server goes away while a run is shown, the chat says so once, after about 5 seconds, and tries to reach it every 1.5 seconds. If only the connection was lost, the chat goes on with the run once it is back; a server that restarted has ended the run, and the chat gives you the prompt. An open approval question is taken back and asked again only if the server still waits for the answer. What you had typed at it stays as a message and never answers.
 
 ## penguin session
 
@@ -805,7 +808,7 @@ penguin backup restore <part>|all <file> [--replace] [--yes]                    
 | `read-only` | Approves read-only tools automatically and asks about the rest |
 | `always-ask` | Asks about every tool call |
 
-At an approval prompt, `n` or `no` denies the call. `y`, `yes` or any other answer, including a bare Enter, approves it.
+At an approval prompt, `y`, `yes` or Enter alone approves the call and `n` or `no` denies it. Nothing approves in the first 0.7 seconds, before you can have read the prompt: it says so and asks again. Any other line decides nothing. In `penguin chat` it goes to the running Task as a message, and so does a line you had begun before the prompt opened. When the input is a pipe or a file, or the prompt doesn't go to a terminal, it reads `[y/N]`: an empty line or the end of the input denies the call, and in `penguin run` and `penguin session input` so does any line but `y` or `yes`. The prompt closes by itself when the call is answered elsewhere or the run ends; a subagent's stays open then, because the subagent still waits.
 
 ## penguin config
 

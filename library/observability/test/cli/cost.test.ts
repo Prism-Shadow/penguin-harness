@@ -40,6 +40,7 @@ const en: CostMessages = {
     sessionNotFound: (ref, projectId) => `no session ${ref} in ${projectId}`,
     sessionAmbiguous: (ref, candidates) => `session ${ref} is ambiguous: ${candidates.join(", ")}`,
     streamLost: (detail) => `stream lost: ${detail}`,
+    streamWaiting: (detail) => `stream waiting: ${detail}`,
     streamResynced: () => "stream resynced",
     timeoutInvalid: (value) => `invalid timeout: ${value}`,
     stillRunning: (shortId) => `still running: ${shortId}`,

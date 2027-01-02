@@ -960,14 +960,27 @@ export class MachinesService {
   /**
    * The version this server would install, or null when it has none to name. A hot-pushed
    * server names its pushed state; a release nothing was pushed to names the image it
-   * shipped, once that is laid down (at boot, by start()'s sweep); a source checkout names the
-   * image it last built — its next install builds again, from the checkout as it is then —
-   * and null before the first build. A server that is none of these has no image at all. The
-   * page asks so it can say so up front, rather than letting every install fail at the same
-   * step.
+   * shipped, once that is laid down (at boot, by start()'s sweep), and before the first machine
+   * only itself; a source checkout names the image it last built — its next install builds
+   * again, from the checkout as it is then — and null before the first build. A server that is
+   * none of these has no image at all. The page asks so it can say so up front, rather than
+   * letting every install fail at the same step.
    */
   imageVersion(): string | null {
-    return this.#plan()?.version ?? null;
+    const plan = this.#plan();
+    if (plan !== null) return plan.version;
+    // With a machine installed, the bare release would call it outdated until the image is laid.
+    return this.#installedOn().length === 0
+      ? (this.#effects.shippedImage?.baseVersion ?? null)
+      : null;
+  }
+
+  /** The addresses of the machines this server has installed on. */
+  #installedOn(): string[] {
+    return this.repo
+      .all()
+      .filter((row) => row.version !== null)
+      .map((row) => row.address);
   }
 
   /** The checkout's image, for the page to speak of; null unless this server builds its image from a checkout. */
@@ -3888,14 +3901,16 @@ export class MachinesService {
    * this build on its disk and still serve a process it started before it — the pair a stream
    * fails on — so every machine is asked the handshake (`#settleBuild`). One already in line
    * costs one request; one that cannot be asked keeps the hand-over this sweep always did.
+   *
+   * With no such machine nothing is laid down: the image takes about 110 MB, and most people use
+   * one computer. The first install lays it.
    */
   async syncOutOfDate(): Promise<void> {
+    await this.#shipped?.dropOlder();
+    const known = this.#installedOn();
+    if (known.length === 0) return;
     const plan = await this.#readyPlan();
     if (plan === null) return;
-    const known = this.repo
-      .all()
-      .filter((row) => row.version !== null)
-      .map((row) => row.address);
     const sweep = () =>
       this.#sweep(known, async (address, target, signal) => {
         const settled = await this.#settleBuild(address, target, plan, () => {});
@@ -3972,11 +3987,11 @@ export abstract class Machines {
   /**
    * The version this server would install, or null when it has none to name. A hot-pushed
    * server names its pushed state; a release nothing was pushed to names the image it
-   * shipped, once that is laid down (at boot, by start()'s sweep); a source checkout names the
-   * image it last built — its next install builds again, from the checkout as it is then —
-   * and null before the first build. A server that is none of these has no image at all. The
-   * page asks so it can say so up front, rather than letting every install fail at the same
-   * step.
+   * shipped, once that is laid down (at boot, by start()'s sweep), and before the first machine
+   * only itself; a source checkout names the image it last built — its next install builds
+   * again, from the checkout as it is then — and null before the first build. A server that is
+   * none of these has no image at all. The page asks so it can say so up front, rather than
+   * letting every install fail at the same step.
    */
   abstract imageVersion(): string | null;
 

@@ -18,7 +18,7 @@ import { resolveLanguage } from "@prismshadow/penguin-library-cli/i18n";
 
 /**
  * The bundle the approval helpers read: the locale the host resolved plus the session-runtime
- * group, whose `approvePrompt` / `approveModeInvalid` are the only members they mention. A
+ * group, whose `approvePrompt` / `approveTooSoon` / `approveModeInvalid` are the only members they mention. A
  * host whose table carries these satisfies it.
  */
 export type ApprovalMessages = CliCommandMessages & SessionRuntimeText;
@@ -93,6 +93,8 @@ export interface PromptApprovalOptions {
   input?: NodeJS.ReadableStream;
   /** Stream to print the approval prompt to; defaults to `process.stdout`. */
   output?: NodeJS.WritableStream;
+  /** Aborts once nobody waits for the answer any more: the question closes without one. */
+  closed?: AbortSignal;
 }
 
 /**
@@ -112,7 +114,7 @@ export function denyActivePrompt(): boolean {
 /**
  * The approval prompt in the invocation's language — the host table's own language resolve
  * (`PENGUIN_LANG`, `zh` matching exactly, everything else English), scoped to the group this
- * module reads: the only member `promptApproval` mentions is `approvePrompt`.
+ * module reads.
  */
 function defaultApprovalMessages(): ApprovalMessages {
   const language = resolveLanguage();
@@ -123,9 +125,12 @@ function defaultApprovalMessages(): ApprovalMessages {
  * One-off interactive approval Q&A (for non-persistent REPL scenarios like `run`). The pending
  * tool call has already been streamed above. Input-stream EOF/close is treated as a deny;
  * Ctrl-C while waiting is collapsed to a deny by the caller (run) via `denyActivePrompt`. The
- * readline instance is closed after reading.
+ * readline instance is closed after reading. From a pipe each line answers one call, and any but a
+ * yes is a no.
  */
-export function promptApproval(opts: PromptApprovalOptions = {}): Promise<ApprovalDecision> {
+export function promptApproval(
+  opts: PromptApprovalOptions = {},
+): Promise<ApprovalDecision | undefined> {
   // The caller's stream, or the terminal's, which this prompt releases once it is answered.
   const terminal = opts.input === undefined ? terminalInput() : null;
   const input: NodeJS.ReadableStream = terminal?.stream ?? opts.input ?? process.stdin;
@@ -138,9 +143,9 @@ export function promptApproval(opts: PromptApprovalOptions = {}): Promise<Approv
   const output = opts.output ?? process.stdout;
   const t = opts.t ?? defaultApprovalMessages();
   const rl = createInterface({ input, output });
-  return new Promise<ApprovalDecision>((resolve) => {
+  return new Promise((resolve) => {
     let resolved = false;
-    const finish = (decision: ApprovalDecision) => {
+    const finish = (decision: ApprovalDecision | undefined) => {
       if (resolved) return;
       resolved = true;
       // Only clear our own slot: even under concurrent prompts (upstream already serializes
@@ -158,25 +163,58 @@ export function promptApproval(opts: PromptApprovalOptions = {}): Promise<Approv
     activePromptDeny = deny;
     rl.on("close", deny);
     input.once("close", deny);
-    rl.question(t.approvePrompt(), (answer) => {
-      // Tool approval defaults to allow: a bare Enter (empty input) counts as allow.
-      finish(parseApprovalAnswer(answer, "allow"));
-    });
+    const giveUp = (): void => {
+      output.write("\n");
+      finish(undefined);
+    };
+    if (opts.closed?.aborted) return giveUp();
+    opts.closed?.addEventListener("abort", giveUp, { once: true });
+    const seen = isTerminal(input) && isTerminal(output);
+    const ask = (): void => {
+      const shownAt = seen ? performance.now() : null;
+      rl.question(t.approvePrompt(seen), (line) => {
+        const answer = approvalAnswer(line, shownAt) ?? (seen ? undefined : "deny");
+        if (answer === "allow" || answer === "deny") return finish(answer);
+        if (answer === "early") output.write(`${t.approveTooSoon()}\n`);
+        ask();
+      });
+    };
+    ask();
   });
 }
 
+const isTerminal = (stream: object): boolean => (stream as { isTTY?: boolean }).isTTY === true;
+
 /**
- * Parse an approval/confirmation answer (trimmed, case-insensitive): `y`/`yes` → allow,
- * `n`/`no` → deny, everything else (including empty input/bare Enter) → `fallback`. Tool
- * approval defaults to allow (pass `"allow"`); exit/restart-style confirmations default to no
- * (the default `"deny"`).
+ * How long a question stands on the screen before anything allows its call. A yes or an Enter in
+ * that time was meant for what stood there before: for the question before, or for a message.
  */
-export function parseApprovalAnswer(
-  answer: string,
-  fallback: ApprovalDecision = "deny",
-): ApprovalDecision {
+export const APPROVAL_READING_MS = 700;
+
+/**
+ * What a line does that is entered at an approval question. `y`, `yes` and Enter alone allow, but
+ * are `early` before the question could be read; `n` and `no` deny; anything else is no answer.
+ * `shownAt` is when the question went on the screen, by `performance.now()`. It is null behind a
+ * pipe or a file, where nobody reads the question: there an empty line denies.
+ */
+export function approvalAnswer(
+  line: string,
+  shownAt: number | null,
+): ApprovalDecision | "early" | undefined {
+  const empty = line.trim() === "";
+  if (shownAt === null) return empty ? "deny" : parseApprovalAnswer(line);
+  const answer = empty ? "allow" : parseApprovalAnswer(line);
+  const early = performance.now() - shownAt < APPROVAL_READING_MS;
+  return answer === "allow" && early ? "early" : answer;
+}
+
+/**
+ * The clear answers (trimmed, case-insensitive): `y`/`yes` → allow, `n`/`no` → deny. Anything else,
+ * a bare Enter included, is none.
+ */
+export function parseApprovalAnswer(answer: string): ApprovalDecision | undefined {
   const normalized = answer.trim().toLowerCase();
   if (normalized === "y" || normalized === "yes") return "allow";
   if (normalized === "n" || normalized === "no") return "deny";
-  return fallback;
+  return undefined;
 }

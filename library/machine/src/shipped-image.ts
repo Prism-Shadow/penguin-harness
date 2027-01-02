@@ -15,10 +15,11 @@
  * image is laid down from too. It is laid down with the same writer (hmr/pushed-build.ts's
  * writePushedBuild), so the store a machine receives is the store a push would have left.
  *
- * Laid down once per body, under `<root>/machines/release-image/<id>/hmr`, the id naming the
- * body's own bytes. Nothing on disk points at an image: the directory is found from the body
- * the running program ships, so after an upgrade the new body names a new directory and the
- * old one is never read again — it is removed when the new one is laid down.
+ * Laid down once per body, when a machine first needs it, under
+ * `<root>/machines/release-image/<id>/hmr`, the id naming the body's own bytes. Nothing on disk
+ * points at an image: the directory is found from the body the running program ships, so after
+ * an upgrade the new body names a new directory and the old one is never read again — the next
+ * start removes it.
  */
 import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import { layCarriedStore } from "./carried-store.js";
@@ -57,6 +58,23 @@ export class ShippedImage {
     if (id === null) return null;
     const plan = planOver(this.baseVersion, path.join(this.dir, id, "hmr"));
     return plan.harness === null ? null : plan;
+  }
+
+  /**
+   * At a start: removes older releases' images and what a lay-down left that died with its
+   * process. Nothing reads either again.
+   */
+  async dropOlder(): Promise<void> {
+    const names = await fsp.readdir(this.dir).catch(() => []);
+    // The whole body is read for its id: only when there is something to compare it with.
+    const id = names.length === 0 ? null : this.#bodyId();
+    if (id === null) return;
+    for (const name of names) {
+      if (name === id || name === `.staging-${process.pid}-${id}`) continue;
+      if (IMAGE_ID.test(name) || name.startsWith(".staging-")) {
+        await fsp.rm(path.join(this.dir, name), { recursive: true, force: true }).catch(() => {});
+      }
+    }
   }
 
   /** Lays the image down unless it is already, or joins the lay-down in flight. Never throws. */
@@ -117,13 +135,6 @@ export class ShippedImage {
       await this.writeBuild(path.join(staging, "hmr"), build, this.clock.now());
       await fsp.rm(path.join(this.dir, id), { recursive: true, force: true });
       await fsp.rename(staging, path.join(this.dir, id));
-      // Every other image is an older release's, or a lay-down that died with its process:
-      // nothing reads either again.
-      for (const name of await fsp.readdir(this.dir)) {
-        if (name !== id && (IMAGE_ID.test(name) || name.startsWith(".staging-"))) {
-          await fsp.rm(path.join(this.dir, name), { recursive: true, force: true }).catch(() => {});
-        }
-      }
       const plan = this.plan();
       return plan === null
         ? { ok: false, detail: "the image was written but cannot be read back." }

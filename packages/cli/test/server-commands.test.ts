@@ -1461,8 +1461,8 @@ describe("approval prompts under --json and non-interactive EOF stdin", () => {
     const parsed = JSON.parse(out()) as { sessionId: string; status: string; text: string };
     expect(parsed.status).toBe("completed");
     expect(parsed.text).toBe("finished after denials");
-    expect(out()).not.toContain(t.approvePrompt());
-    expect(err()).toContain(t.approvePrompt());
+    expect(out()).not.toContain(t.approvePrompt(false));
+    expect(err()).toContain(t.approvePrompt(false));
   });
 
   it("session input -m --json on EOF stdin denies repeated approval requests and keeps stdout valid JSON", async () => {
@@ -1483,8 +1483,8 @@ describe("approval prompts under --json and non-interactive EOF stdin", () => {
       status: "completed",
       text: "finished after denials",
     });
-    expect(out()).not.toContain(t.approvePrompt());
-    expect(err()).toContain(t.approvePrompt());
+    expect(out()).not.toContain(t.approvePrompt(false));
+    expect(err()).toContain(t.approvePrompt(false));
   });
 
   it("non-json run writes the approval prompt to stdout and sends the typed decision", async () => {
@@ -1507,7 +1507,7 @@ describe("approval prompts under --json and non-interactive EOF stdin", () => {
       expect(code).toBe(0);
     });
     expect(decisions).toEqual([{ id: "c1", decision: "allow" }]);
-    expect(out()).toContain(t.approvePrompt());
-    expect(err()).not.toContain(t.approvePrompt());
+    expect(out()).toContain(t.approvePrompt(false));
+    expect(err()).not.toContain(t.approvePrompt(false));
   });
 });

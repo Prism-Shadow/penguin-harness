@@ -5,7 +5,9 @@
  * - Given `penguin chat`, when a local command is typed, the chat answers it, and `/exit` then
  *   ends it with status 0.
  * - Given `penguin run --approve always-ask` and a tool call waiting for approval, when `y` is
- *   typed at the prompt, the server is told `allow` and the run ends with status 0.
+ *   typed at the prompt, the server is told `allow` and the run ends with status 0. A yes entered
+ *   before the question allows nothing. When the run ends while the question is open, the command
+ *   ends too.
  * - Given `penguin auth login`, when Enter takes the suggested account and the password is
  *   typed, the password reaches the server and never shows on the screen, and the sign-in ends
  *   with status 0.
@@ -21,7 +23,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IPty } from "node-pty";
 import { toolCall } from "@prismshadow/penguin-core";
 import { getMessages } from "@prismshadow/penguin-server/cli";
@@ -248,38 +250,75 @@ describe("the CLI's prompts in a terminal", () => {
     PROCESS_TIMEOUT,
   );
 
+  /** A Task that waits on one tool call's approval, asked at once or by the returned call, and ends once it is answered. */
+  const taskWaitingOnApproval = (askAtOnce: boolean): (() => void) => {
+    const ask = (): void =>
+      server.emitServerEvent([...server.sessions.keys()][0]!, {
+        type: "approval_request",
+        toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" }),
+      });
+    server.hangTasks = true;
+    server.onTask = () => {
+      if (askAtOnce) ask();
+      return [];
+    };
+    server.onApproval = (session) => {
+      session.status = "idle";
+      server.emitServerEvent(session.sessionId, { type: "task_state", state: "idle" });
+    };
+    return ask;
+  };
+  const RUN = ["run", "--approve", "always-ask", "-m", "list it", "--server"];
+  const answer = (): unknown =>
+    server.requests.find((r) => r.method === "POST" && r.path.endsWith("/approvals/c1"))?.body;
+
+  /** A question allows nothing before it could be read. */
+  const read = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 750));
+
   it.each(promptLaunches)(
     "run --approve always-ask, started through $name, sends the approval typed at its prompt",
     async (launch) => {
-      // The task waits on one tool call's approval, and ends once it is answered.
-      server.hangTasks = true;
-      server.onTask = (session) => {
-        server.emitServerEvent(session.sessionId, {
-          type: "approval_request",
-          toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" }),
-        });
-        return [];
-      };
-      server.onApproval = (session) => {
-        session.status = "idle";
-        server.emitServerEvent(session.sessionId, { type: "task_state", state: "idle" });
-      };
-      const run = start(launch, [
-        "run",
-        "--approve",
-        "always-ask",
-        "-m",
-        "list it",
-        "--server",
-        url,
-      ]);
+      taskWaitingOnApproval(true);
+      const run = start(launch, [...RUN, url]);
       await run.shows(t.approvePrompt());
+      await read();
       run.type("y\r");
       expect(await run.exited).toBe(0);
-      const answer = server.requests.find(
-        (r) => r.method === "POST" && r.path.endsWith("/approvals/c1"),
-      );
-      expect(answer?.body).toEqual({ decision: "allow" });
+      expect(answer()).toEqual({ decision: "allow" });
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it(
+    "run --approve always-ask allows nothing on a yes entered before the question",
+    async () => {
+      const ask = taskWaitingOnApproval(false);
+      const run = start(promptLaunches[0]!, [...RUN, url]);
+      await vi.waitFor(() => expect([...server.sessions.values()][0]?.tasks).toHaveLength(1), {
+        timeout: PROCESS_TIMEOUT,
+      });
+      run.type("yes\r");
+      await run.shows("yes"); // the terminal has it
+      ask();
+      await run.shows(t.approvePrompt());
+      run.type("\rn\r");
+      expect(await run.exited).toBe(0);
+      expect(answer()).toEqual({ decision: "deny" });
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it(
+    "run --approve always-ask ends by itself when its run ends while it asks",
+    async () => {
+      taskWaitingOnApproval(true);
+      const run = start(promptLaunches[0]!, [...RUN, url]);
+      await run.shows(t.approvePrompt());
+      const session = [...server.sessions.values()][0]!;
+      session.status = "idle";
+      server.emitServerEvent(session.sessionId, { type: "task_state", state: "idle" });
+      expect(await run.exited).toBe(0);
+      expect(answer()).toBeUndefined();
     },
     PROCESS_TIMEOUT,
   );

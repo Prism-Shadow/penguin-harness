@@ -35,11 +35,8 @@ describe("parseApprovalAnswer", () => {
     expect(parseApprovalAnswer("n")).toBe("deny");
     expect(parseApprovalAnswer("NO")).toBe("deny");
   });
-  it("empty/unrelated input uses the fallback (default deny; tool approval passes allow)", () => {
-    expect(parseApprovalAnswer("")).toBe("deny"); // default fallback
-    expect(parseApprovalAnswer("nope")).toBe("deny");
-    expect(parseApprovalAnswer("", "allow")).toBe("allow"); // tool approval defaults to allow
-    expect(parseApprovalAnswer("nope", "allow")).toBe("allow");
-    expect(parseApprovalAnswer("n", "allow")).toBe("deny"); // explicit n still denies
+  it("empty/unrelated input is no answer", () => {
+    expect(parseApprovalAnswer("")).toBeUndefined();
+    expect(parseApprovalAnswer("nope")).toBeUndefined();
   });
 });
