@@ -779,6 +779,40 @@ function asPlugin(module: unknown): Plugin | null {
  * application root's explicit plugin list: caller controls which specifiers are requested,
  * which bases are searched, and whether failures are skipped or fatal.
  */
+const MAX_BUILTIN_LOADED_CACHE = 64;
+const builtinLoadedCache = new Map<
+  string,
+  {
+    spec: string;
+    dependencies: object | undefined;
+    table: IfaceTable | null;
+    pushedAssets: string | null;
+    packageName: string | null;
+    pluginName: string;
+    plugin: Plugin;
+    manifests: ManifestTable;
+    ifaces: IfaceTable;
+  }
+>();
+
+function instantiatePluginDefs(
+  plugin: Plugin,
+  manifests: ManifestTable,
+  pluginName: string,
+): { modules: ModuleDef[]; replaces: ModuleDef[] } {
+  const seen = new Set<string>();
+  const pair = (classes: readonly ModuleClass[] | undefined): ModuleDef[] =>
+    (classes ?? []).map((cls) => {
+      const def = moduleDefOf(cls, { manifests, plugin: pluginName });
+      if (seen.has(def.manifest.name)) {
+        throw new Error(`the default export lists '${def.manifest.name}' twice`);
+      }
+      seen.add(def.manifest.name);
+      return def;
+    });
+  return { modules: pair(plugin.modules), replaces: pair(plugin.replaces) };
+}
+
 export async function loadPluginSpecifiers(
   specifiers: readonly string[],
   bases: readonly PluginBase[],
@@ -809,13 +843,13 @@ export async function loadPluginSpecifiers(
     const held = reuse.get(specifier);
     const previous = held && checkedHost.get(held.modules);
     const heldFile = held?.file;
-    const resolved =
-      held !== undefined && heldFile != null ? resolvePlugin(specifier, bases) : null;
+    const resolved = resolvePlugin(specifier, bases);
     const currentBuiltinSpec =
       resolved !== null &&
       "file" in resolved &&
       resolved.base.flat !== true &&
-      resolved.base.program !== true
+      resolved.base.program !== true &&
+      existsSync(resolved.file)
         ? await builtinArchiveSpecInManifest(resolved.base.file, specifier, manifestDepsCache)
         : null;
     if (
@@ -854,6 +888,34 @@ export async function loadPluginSpecifiers(
       }
       continue;
     }
+    if (currentBuiltinSpec !== null && resolved !== null && "file" in resolved) {
+      const cached = builtinLoadedCache.get(specifier);
+      if (
+        cached !== undefined &&
+        cached.spec === currentBuiltinSpec &&
+        cached.dependencies === options.dependencies &&
+        cached.table === currentTable &&
+        cached.pushedAssets === pushedAssets
+      ) {
+        const { modules, replaces } = instantiatePluginDefs(
+          cached.plugin,
+          cached.manifests,
+          cached.pluginName,
+        );
+        checkedHost.set(modules, { table: currentTable, dependencies: options.dependencies });
+        loaded.push({
+          specifier,
+          file: resolved.file,
+          stamp: entryStamp(resolved.file),
+          builtinSpec: currentBuiltinSpec,
+          packageName: cached.packageName,
+          modules,
+          replaces,
+          ifaces: cached.ifaces,
+        });
+        continue;
+      }
+    }
     try {
       const { module, file, stamp, builtinSpec } = await importPlugin(
         specifier,
@@ -884,20 +946,9 @@ export async function loadPluginSpecifiers(
       }
       // Each class is checked against its generated manifest here (a stale table is a
       // named error); the manifest is checked against the tree at boot.
-      const seen = new Set<string>();
       const pkgName = packageNameOf(read.where);
       const pluginName = unscopedPackageName(pkgName ?? specifier);
-      const pair = (classes: readonly ModuleClass[] | undefined): ModuleDef[] =>
-        (classes ?? []).map((cls) => {
-          const def = moduleDefOf(cls, { manifests: read.manifests, plugin: pluginName });
-          if (seen.has(def.manifest.name)) {
-            throw new Error(`the default export lists '${def.manifest.name}' twice`);
-          }
-          seen.add(def.manifest.name);
-          return def;
-        });
-      const modules = pair(plugin.modules);
-      const replaces = pair(plugin.replaces);
+      const { modules, replaces } = instantiatePluginDefs(plugin, read.manifests, pluginName);
       const misfits = await interfaceMisfits(
         specifier,
         read.ifaces,
@@ -917,6 +968,23 @@ export async function loadPluginSpecifiers(
         ifaces: read.ifaces,
       };
       checkedHost.set(entry.modules, { table: currentTable, dependencies: options.dependencies });
+      if (builtinSpec !== null) {
+        if (builtinLoadedCache.size >= MAX_BUILTIN_LOADED_CACHE) {
+          const oldest = builtinLoadedCache.keys().next().value;
+          if (oldest !== undefined) builtinLoadedCache.delete(oldest);
+        }
+        builtinLoadedCache.set(specifier, {
+          spec: builtinSpec,
+          dependencies: options.dependencies,
+          table: currentTable,
+          pushedAssets,
+          packageName: pkgName,
+          pluginName,
+          plugin,
+          manifests: read.manifests,
+          ifaces: read.ifaces,
+        });
+      }
       loaded.push(entry);
     } catch (err) {
       failed.set(specifier, err instanceof Error ? err.message : String(err));

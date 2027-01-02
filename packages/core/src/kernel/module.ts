@@ -169,6 +169,24 @@ export type ManifestTable = Readonly<Record<string, Manifest>>;
  * child class a child. A mismatch means the table is stale, and says so. `instances`
  * supplies pre-built instances for classes whose constructor takes arguments.
  */
+const manifestWithWildcard = new WeakMap<Manifest, Manifest>();
+const manifestWithoutWildcard = new WeakMap<Manifest, Manifest>();
+
+function manifestForExtra(manifest: Manifest, hasExtra: boolean): Manifest {
+  const hasStar = manifest.children.includes("*");
+  if (hasStar === hasExtra) return manifest;
+  const cache = hasExtra ? manifestWithWildcard : manifestWithoutWildcard;
+  let cached = cache.get(manifest);
+  if (cached === undefined) {
+    cached = {
+      ...manifest,
+      children: [...manifest.children.filter((c) => c !== "*"), ...(hasExtra ? ["*"] : [])],
+    };
+    cache.set(manifest, cached);
+  }
+  return cached;
+}
+
 export function moduleDefOf(
   cls: ModuleClass,
   opts: {
@@ -268,10 +286,7 @@ export function moduleDefOf(
   }
   const extra = opts.extra ?? [];
   const def: ModuleDef = {
-    manifest: {
-      ...manifest,
-      children: [...manifest.children.filter((c) => c !== "*"), ...(extra.length > 0 ? ["*"] : [])],
-    },
+    manifest: manifestForExtra(manifest, extra.length > 0),
     async create(ctx, context) {
       // A supplied instance (a double) keeps the fields it came with; the tree fills the
       // rest, so a double may be partial.
@@ -451,37 +466,88 @@ function migrateContext(def: ModuleDef, doc: Json | undefined): Json {
   return self;
 }
 
+const MAX_BOOT_PLAN_CACHE = 64;
+type PublishedEntry = readonly [string, ReadonlyArray<readonly [string, IfaceDecl]>];
+interface BootPlan {
+  ifaces: TableLike;
+  publishedEntries: readonly PublishedEntry[];
+  manifests: readonly Manifest[];
+  parentIndices: readonly number[];
+  provides: Record<string, Record<string, IfaceDecl>>;
+  wires: ReadonlyMap<string, Record<string, { from: string; alias: string }>>;
+  orderNames: readonly string[];
+}
+const bootPlanCache: BootPlan[] = [];
+
+function publishedMatches(published: Published, entries: readonly PublishedEntry[]): boolean {
+  const keys = Object.keys(published);
+  if (keys.length === 0 && entries.length === 0) return true;
+  if (keys.length !== entries.length) return false;
+  for (let i = 0; i < entries.length; i++) {
+    const [mod, ifaceEntries] = entries[i]!;
+    const offered = published[mod];
+    if (offered === undefined) return false;
+    const offeredKeys = Object.keys(offered);
+    if (offeredKeys.length !== ifaceEntries.length) return false;
+    for (let j = 0; j < ifaceEntries.length; j++) {
+      const [alias, decl] = ifaceEntries[j]!;
+      if (offered[alias] !== decl) return false;
+    }
+  }
+  return true;
+}
+
+function snapshotPublished(published: Published): PublishedEntry[] {
+  const keys = Object.keys(published);
+  if (keys.length === 0) return [];
+  return keys.map((mod) => [mod, Object.entries(published[mod]!)] as const);
+}
+
 /** Statically checks a {@link ModuleDef} tree against its interface table and boots every module in dependency order. */
 export async function bootModules(root: ModuleDef, opts: BootModulesOptions): Promise<ModuleTree> {
   const { nodes, tree } = flatten(root);
-  // The manifest's `children` is the declared shape; the defs are what boots. They must
-  // agree — except that a manifest listing "*" accepts modules supplied at runtime
-  // beyond the ones it names (plugin modules under the platform root).
-  for (const n of nodes) {
-    const declared = n.def.manifest.children.map((c) => (typeof c === "string" ? c : c.keyed));
-    const open = declared.includes("*");
-    const named = declared.filter((c) => c !== "*").sort();
-    const actual = n.childrenDefs.map((c) => c.manifest.name).sort();
-    const missing = named.filter((c) => !actual.includes(c));
-    const extra = actual.filter((c) => !named.includes(c));
-    if (missing.length > 0 || (!open && extra.length > 0)) {
-      throw new ModuleBootError(
-        `${n.def.manifest.name}: manifest declares children [${declared.join(", ")}] but the code supplies [${actual.join(", ")}]`,
-      );
-    }
-  }
   const publishedIfaces = opts.published?.ifaces ?? {};
-  const { problems, provides } = checkTree(tree, opts.ifaces, publishedIfaces);
-  if (problems.length > 0) {
-    throw new ModuleBootError(
-      `module tree rejected:\n${problems.map((p) => `  - ${describeProblem(p)}`).join("\n")}`,
-      problems,
-    );
+  const nodeIndex = new Map<Flat, number>();
+  const parentIndices: number[] = new Array(nodes.length);
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i]!;
+    nodeIndex.set(n, i);
+    parentIndices[i] = n.parent === null ? -1 : (nodeIndex.get(n.parent) ?? -1);
   }
   const byName = new Map(nodes.map((n) => [n.def.manifest.name, n]));
-  const wires = new Map<string, Record<string, { from: string; alias: string }>>();
-  for (const n of nodes)
-    wires.set(n.def.manifest.name, wiring(n.def.manifest, provides, opts.ifaces, n.ancestors));
+
+  let cachedPlan: BootPlan | undefined;
+  for (let i = bootPlanCache.length - 1; i >= 0; i--) {
+    const plan = bootPlanCache[i]!;
+    if (
+      plan.ifaces === opts.ifaces &&
+      plan.manifests.length === nodes.length &&
+      publishedMatches(publishedIfaces, plan.publishedEntries)
+    ) {
+      let match = true;
+      for (let j = 0; j < nodes.length; j++) {
+        if (
+          plan.manifests[j] !== nodes[j]!.def.manifest ||
+          plan.parentIndices[j] !== parentIndices[j]
+        ) {
+          match = false;
+          break;
+        }
+      }
+      if (match) {
+        cachedPlan = plan;
+        if (i !== bootPlanCache.length - 1) {
+          bootPlanCache.splice(i, 1);
+          bootPlanCache.push(plan);
+        }
+        break;
+      }
+    }
+  }
+
+  let provides: Record<string, Record<string, IfaceDecl>>;
+  let wires: ReadonlyMap<string, Record<string, { from: string; alias: string }>>;
+  let order: Flat[];
 
   /**
    * Where an exported alias actually comes from: the child declaring the interface (else
@@ -516,39 +582,88 @@ export async function bootModules(root: ModuleDef, opts: BootModulesOptions): Pr
     return exportTarget(found[0]!.module, found[0]!.alias);
   };
 
-  // Edges: a module comes after what it requires (resolved through exports to the node
-  // that provides it), after what contributes code to it, and after its children.
-  const after = new Map<string, Set<string>>();
-  for (const n of nodes) after.set(n.def.manifest.name, new Set());
-  for (const n of nodes) {
-    const name = n.def.manifest.name;
-    for (const w of Object.values(wires.get(name)!)) {
-      if (byName.has(w.from)) after.get(name)!.add(exportTarget(w.from, w.alias).module);
+  if (cachedPlan !== undefined) {
+    provides = cachedPlan.provides;
+    wires = cachedPlan.wires;
+    order = cachedPlan.orderNames.map((name) => byName.get(name)!);
+  } else {
+    // The manifest's `children` is the declared shape; the defs are what boots. They must
+    // agree — except that a manifest listing "*" accepts modules supplied at runtime
+    // beyond the ones it names (plugin modules under the platform root).
+    for (const n of nodes) {
+      const declared = n.def.manifest.children.map((c) => (typeof c === "string" ? c : c.keyed));
+      const open = declared.includes("*");
+      const named = declared.filter((c) => c !== "*").sort();
+      const actual = n.childrenDefs.map((c) => c.manifest.name).sort();
+      const missing = named.filter((c) => !actual.includes(c));
+      const extra = actual.filter((c) => !named.includes(c));
+      if (missing.length > 0 || (!open && extra.length > 0)) {
+        throw new ModuleBootError(
+          `${n.def.manifest.name}: manifest declares children [${declared.join(", ")}] but the code supplies [${actual.join(", ")}]`,
+        );
+      }
     }
-    for (const slotKey of Object.keys(n.def.manifest.contributes)) {
-      const split = splitSlotKey(slotKey)!;
-      if (!byName.has(split.module)) continue;
-      const slotDecl = Object.values(provides[split.module] ?? {})
-        .map((d) => d.slots[split.slot])
-        .find((s) => s !== undefined);
-      if (slotDecl?.code !== undefined) after.get(split.module)!.add(name);
+    const checked = checkTree(tree, opts.ifaces, publishedIfaces);
+    if (checked.problems.length > 0) {
+      throw new ModuleBootError(
+        `module tree rejected:\n${checked.problems.map((p) => `  - ${describeProblem(p)}`).join("\n")}`,
+        checked.problems,
+      );
     }
-    for (const child of n.childrenDefs) after.get(name)!.add(child.manifest.name);
+    provides = checked.provides;
+    const computedWires = new Map<string, Record<string, { from: string; alias: string }>>();
+    for (const n of nodes)
+      computedWires.set(
+        n.def.manifest.name,
+        wiring(n.def.manifest, provides, opts.ifaces, n.ancestors),
+      );
+    wires = computedWires;
+
+    // Edges: a module comes after what it requires (resolved through exports to the node
+    // that provides it), after what contributes code to it, and after its children.
+    const after = new Map<string, Set<string>>();
+    for (const n of nodes) after.set(n.def.manifest.name, new Set());
+    for (const n of nodes) {
+      const name = n.def.manifest.name;
+      for (const w of Object.values(wires.get(name)!)) {
+        if (byName.has(w.from)) after.get(name)!.add(exportTarget(w.from, w.alias).module);
+      }
+      for (const slotKey of Object.keys(n.def.manifest.contributes)) {
+        const split = splitSlotKey(slotKey)!;
+        if (!byName.has(split.module)) continue;
+        const slotDecl = Object.values(provides[split.module] ?? {})
+          .map((d) => d.slots[split.slot])
+          .find((s) => s !== undefined);
+        if (slotDecl?.code !== undefined) after.get(split.module)!.add(name);
+      }
+      for (const child of n.childrenDefs) after.get(name)!.add(child.manifest.name);
+    }
+    order = [];
+    const state = new Map<string, "visiting" | "done">();
+    const visit = (name: string, stack: string[]) => {
+      const s = state.get(name);
+      if (s === "done") return;
+      if (s === "visiting") {
+        throw new ModuleBootError(`module dependency cycle: ${[...stack, name].join(" → ")}`);
+      }
+      state.set(name, "visiting");
+      for (const dep of after.get(name)!) visit(dep, [...stack, name]);
+      state.set(name, "done");
+      order.push(byName.get(name)!);
+    };
+    for (const n of nodes) visit(n.def.manifest.name, []);
+
+    if (bootPlanCache.length >= MAX_BOOT_PLAN_CACHE) bootPlanCache.shift();
+    bootPlanCache.push({
+      ifaces: opts.ifaces,
+      publishedEntries: snapshotPublished(publishedIfaces),
+      manifests: nodes.map((n) => n.def.manifest),
+      parentIndices,
+      provides,
+      wires,
+      orderNames: order.map((n) => n.def.manifest.name),
+    });
   }
-  const order: Flat[] = [];
-  const state = new Map<string, "visiting" | "done">();
-  const visit = (name: string, stack: string[]) => {
-    const s = state.get(name);
-    if (s === "done") return;
-    if (s === "visiting") {
-      throw new ModuleBootError(`module dependency cycle: ${[...stack, name].join(" → ")}`);
-    }
-    state.set(name, "visiting");
-    for (const dep of after.get(name)!) visit(dep, [...stack, name]);
-    state.set(name, "done");
-    order.push(byName.get(name)!);
-  };
-  for (const n of nodes) visit(n.def.manifest.name, []);
 
   const instances = new Map<string, { inst: ModuleInstance; disposers: Array<() => void> }>();
   const created: string[] = [];

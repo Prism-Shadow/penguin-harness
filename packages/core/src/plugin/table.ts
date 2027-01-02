@@ -325,7 +325,7 @@ export function parsePluginTable(text: string, file: string): PluginTable {
   };
 }
 
-const MAX_PLUGIN_TABLE_CACHE = 64;
+const MAX_PLUGIN_TABLE_CACHE = 128;
 const pluginTableCache = new Map<string, PluginTable>();
 
 /**
@@ -342,15 +342,16 @@ export function readPluginTable(dir: string): PluginTable | null {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw err;
   }
-  const cacheKey = `${file}\0${text}`;
-  const cached = pluginTableCache.get(cacheKey);
-  if (cached !== undefined) return cached;
+  const cached = pluginTableCache.get(text);
+  if (cached !== undefined) {
+    return cached.file === file ? cached : { ...cached, file };
+  }
   const parsed = parsePluginTable(text, file);
   if (pluginTableCache.size >= MAX_PLUGIN_TABLE_CACHE) {
     const oldest = pluginTableCache.keys().next().value;
     if (oldest !== undefined) pluginTableCache.delete(oldest);
   }
-  pluginTableCache.set(cacheKey, parsed);
+  pluginTableCache.set(text, parsed);
   return parsed;
 }
 

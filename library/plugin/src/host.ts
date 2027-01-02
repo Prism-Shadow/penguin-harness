@@ -40,6 +40,13 @@ export interface LoadedPlugin {
   packageName?: string | null;
 }
 
+const MAX_MERGED_IFACES_CACHE = 32;
+const mergedIfacesCache: Array<{
+  host: IfaceTable;
+  pluginIfaces: readonly IfaceTable[];
+  merged: IfaceTable;
+}> = [];
+
 /** One host per platform generation; load order is the order the modules join the tree. */
 export class PluginHost {
   private readonly plugins: LoadedPlugin[] = [];
@@ -96,14 +103,34 @@ export class PluginHost {
    * always looked up in.
    */
   ifaces(host: IfaceTable): IfaceTable {
+    const pluginIfaces: IfaceTable[] = [];
+    for (const plugin of this.plugins) {
+      if (plugin.ifaces !== undefined) pluginIfaces.push(plugin.ifaces);
+    }
+    for (let i = mergedIfacesCache.length - 1; i >= 0; i--) {
+      const entry = mergedIfacesCache[i]!;
+      if (
+        entry.host === host &&
+        entry.pluginIfaces.length === pluginIfaces.length &&
+        entry.pluginIfaces.every((t, idx) => t === pluginIfaces[idx])
+      ) {
+        if (i !== mergedIfacesCache.length - 1) {
+          mergedIfacesCache.splice(i, 1);
+          mergedIfacesCache.push(entry);
+        }
+        return entry.merged;
+      }
+    }
     const ifaces = { ...host.ifaces };
     const types = { ...host.types };
-    for (const plugin of this.plugins) {
-      if (plugin.ifaces === undefined) continue;
-      for (const [key, decl] of Object.entries(plugin.ifaces.ifaces)) ifaces[key] ??= decl;
-      for (const [key, decl] of Object.entries(plugin.ifaces.types)) types[key] ??= decl;
+    for (const table of pluginIfaces) {
+      for (const [key, decl] of Object.entries(table.ifaces)) ifaces[key] ??= decl;
+      for (const [key, decl] of Object.entries(table.types)) types[key] ??= decl;
     }
-    return { ifaces, types };
+    const merged: IfaceTable = { ifaces, types };
+    if (mergedIfacesCache.length >= MAX_MERGED_IFACES_CACHE) mergedIfacesCache.shift();
+    mergedIfacesCache.push({ host, pluginIfaces, merged });
+    return merged;
   }
 
   /** Optional/operator-loaded plugins, by specifier — what Plugins UI and contribution routes read. */
