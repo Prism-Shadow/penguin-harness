@@ -242,6 +242,8 @@ export class AgentWorld {
   readonly sessionsRepo: SessionsRepo;
   readonly traceIndex: TraceIndexService;
   readonly traces: TraceService;
+  /** The confinement mcp-test starts a local server under; none unless a test sets one. */
+  confineSpawn: AgentConfigRouteDeps["confineSpawn"] = () => null;
   private readonly app: Hono<AppEnv>;
 
   constructor(root: string, opts: AgentWorldOpts = {}) {
@@ -375,6 +377,7 @@ export class AgentWorld {
 
     const agentsDeps: AgentsRouteDeps = {
       agentApi: this.agentApi,
+      mcpCredentials: rows,
       agentConfigService: this.agentConfig,
       agentService: this.agentService,
       errorsRepo: rows,
@@ -410,9 +413,19 @@ export class AgentWorld {
     };
     const configDeps: AgentConfigRouteDeps = {
       agentConfigService: this.agentConfig,
+      mcpCredentials: {
+        authFor: () => ({
+          identity: "nobody",
+          token: async () => undefined,
+          onUnauthorized: async () => undefined,
+          onInsufficientScope: () => undefined,
+        }),
+        prune: async () => undefined,
+      },
       manager,
       access: this.access,
       config: { root: this.root },
+      confineSpawn: (projectId, agentId) => this.confineSpawn(projectId, agentId),
     };
     const apiDeps: AgentApiRouteDeps = {
       agentApi: this.agentApi,

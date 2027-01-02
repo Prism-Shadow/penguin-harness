@@ -818,7 +818,7 @@ export async function listInstalledSkills(
  * renaming the plugin's server would rename its tools away from what its skills say. They are
  * then merged into system_config.yaml in place (comments and the user's entries kept): every
  * entry this plugin installed before is replaced, so an update drops a server the new version no
- * longer ships and overwrites one the user edited, as it does a skill.
+ * longer ships and overwrites one the user edited, as it does a skill, but for its `exposure`.
  */
 export async function installPlugin(
   root: string,
@@ -909,8 +909,24 @@ export function pluginMcpServerEntries(plugin: LibraryPlugin): MCPServerConfig[]
 }
 
 /**
+ * The entries installing `plugin` writes over `stored`: its own, each exposed as the Agent already
+ * had that server.
+ */
+function pluginEntriesOver(stored: readonly unknown[], plugin: LibraryPlugin): MCPServerConfig[] {
+  return pluginMcpServerEntries(plugin).map((entry) => {
+    const old = stored
+      .filter(isRecord)
+      .find(({ plugin: owner, name }) => owner === plugin.name && name === entry.name)?.config;
+    if (!isRecord(old)) return entry;
+    const { exposure: _shipped, ...config } = entry.config;
+    const { exposure } = old;
+    return { ...entry, config: exposure === undefined ? config : { ...config, exposure } };
+  });
+}
+
+/**
  * `entries` (an Agent's `tools.mcpServers` as stored) with `plugin`'s servers in place: every
- * entry it installed before removed, its servers appended. Throws McpServerNameTakenError for a
+ * entry it installed before removed, its servers appended (see pluginEntriesOver). Throws McpServerNameTakenError for a
  * server name another owner holds.
  */
 function withPluginMcpServers(
@@ -919,7 +935,7 @@ function withPluginMcpServers(
   agentId: string,
 ): unknown[] {
   if (plugin.mcpServers.length === 0) return [...entries];
-  const own = pluginMcpServerEntries(plugin);
+  const own = pluginEntriesOver(entries, plugin);
   const kept = entries.filter((entry) => !(isRecord(entry) && entry.plugin === plugin.name));
   for (const server of own) {
     const taken = kept.find((entry) => isRecord(entry) && entry.name === server.name);
@@ -977,11 +993,12 @@ async function writePluginMcpServers(
   const doc = parseDocument(await fs.readFile(file, "utf8"));
   const js = doc.toJS() as unknown;
   const stored = isRecord(js) && isRecord(js.tools) ? js.tools.mcpServers : undefined;
-  withPluginMcpServers(Array.isArray(stored) ? stored : [], plugin, agentId);
+  const entries: unknown[] = Array.isArray(stored) ? stored : [];
+  withPluginMcpServers(entries, plugin, agentId);
   const current = doc.getIn(["tools", "mcpServers"]);
   const list = isSeq(current) ? current : (doc.createNode([]) as YAMLSeq);
   list.items = list.items.filter((item) => !(isMap(item) && item.get("plugin") === plugin.name));
-  for (const entry of pluginMcpServerEntries(plugin)) list.items.push(doc.createNode(entry));
+  for (const entry of pluginEntriesOver(entries, plugin)) list.items.push(doc.createNode(entry));
   // The default config writes an empty list in flow style (`[]`); entries read as a block.
   list.flow = false;
   if (list !== current) doc.setIn(["tools", "mcpServers"], list);

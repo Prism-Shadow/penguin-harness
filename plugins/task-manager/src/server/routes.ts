@@ -18,6 +18,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { errorBody, type AppEnv, type PendingApproval } from "@prismshadow/penguin-server/plugin";
 import type { ToolCallListing } from "@prismshadow/penguin-core";
+import { MCP_CALL_NAME, readMcpCall } from "@prismshadow/penguin-core/interfaces";
 import {
   NO_TOKENS,
   TASK_PROCESS_SIGNALS,
@@ -181,9 +182,11 @@ function pendingSeed(approval: PendingApproval): ToolCallSeed {
   } catch {
     // Malformed arguments on a pending approval simply omit detail/description.
   }
+  const { name } = approval.toolCall.payload;
+  if (name === MCP_CALL_NAME) detail = readMcpCall(approval.toolCall.payload.arguments)?.target;
   return {
     toolCallId: approval.toolCall.payload.tool_call_id,
-    name: approval.toolCall.payload.name,
+    name,
     startedAtMs: null,
     ...(detail !== undefined ? { detail } : {}),
     ...(description !== undefined ? { description } : {}),

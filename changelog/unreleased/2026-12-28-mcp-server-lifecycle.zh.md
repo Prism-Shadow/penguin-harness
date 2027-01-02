@@ -1,0 +1,19 @@
+# 重新连接中途断开的 MCP Server，并完整显示结果
+
+- **Date:** 2026-12-28
+- **Type:** fix
+- **Scope:** `packages/core`, `packages/docs`
+- **PR:** [#2570](https://github.com/Prism-Shadow/penguin-harness/pull/2570)
+
+[English](2026-12-28-mcp-server-lifecycle.md)
+
+MCP Server 退出或不再认得会话后，会在下一次调用它的工具时或下一个模型上下文重新连接。此前它的工具会一直失败，直到 Session 关闭。断开时正在执行的调用不会重新发送。
+
+## 细节
+
+- 修改条目的 `permission`、超时或输出上限不再重启 Server。
+- 只支持 2026-07-28 版协议的 Server 可以通过 Streamable HTTP 连接。这类本地 Server 仍然连不上，错误信息会说明原因。
+- 结果不符合工具的输出 schema 时照常显示。此前这样的结果会丢失。
+- 工具列表有变时，下一个模型上下文采用新列表。
+- 工具在调用过程中要求输入时，调用失败并说明原因。
+- Server 返回 401 时报告为等待登录；条目自带 `Authorization` 请求头的除外。

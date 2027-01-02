@@ -62,7 +62,7 @@ curl -c cookies.txt -H "Content-Type: application/json" \
 - 服务器每次启动都生成一个新 token，写入 `<root>/api-token`，文件权限仅限所有者（`0600`）。新 token 一经生成，上一次启动的 token 立即失效。
 - 有效的 Bearer token 以内置 `admin` 的身份通过认证。这是有意设计的授权模型：在本机文件系统上能访问数据根目录，本身就等于管理员权限，因为能读 `api-token` 的人也能读它旁边的 `web.db`。`penguin server reset-admin-password` 依赖的正是这条规则。
 - 服务器驱动的会话会把当前 token 注入每个工具子进程的环境变量 `PENGUIN_API_TOKEN`，同时注入 `PENGUIN_API_URL`、`PENGUIN_PROJECT_ID`、`PENGUIN_AGENT_ID` 和 `PENGUIN_SESSION_ID`。Agent 自己的 `penguin` 命令和 API 调用正是靠这些变量获得授权，才能连上运行自己的服务器。
-- 这个 token 不能改变 Agent 的对外暴露。`PUT …/agents/:agentId/api`、`POST …/api/keys`、`DELETE …/api/keys/:keyId`、`POST …/api/try`，以及请求体带 `agentApiEnabled` 的 `PUT /api/admin/settings`，对它一律答 `403` `human_required`，不写入任何内容；这些路由只接受 Cookie 会话。[Agent 浏览器](#agent-浏览器)的选择后端与生成配对码对它也是同一种拒绝。读取路由对它照常开放。每个工具子进程都持有这个 token，否则 Agent 就能在自己的 shell 里把自己开放到网络上。这收窄了交给 Agent 的凭据，但不是边界：在沙盒之外、以数据根目录所属操作系统账号运行的进程可以用 `penguin auth token` 自行铸造会话。边界是沙盒。
+- 这个 token 不能改变 Agent 的对外暴露。`PUT …/agents/:agentId/api`、`POST …/api/keys`、`DELETE …/api/keys/:keyId`、`POST …/api/try`，以及请求体带 `agentApiEnabled` 的 `PUT /api/admin/settings`，对它一律答 `403` `human_required`，不写入任何内容；这些路由只接受 Cookie 会话。[Agent 浏览器](#agent-浏览器)的选择后端与生成配对码对它也是同一种拒绝。读取路由对它照常开放。每个工具子进程都持有这个 token，否则 Agent 就能在自己的 shell 里把自己开放到网络上。这收窄了交给 Agent 的凭据，但不是边界：以数据根目录所属操作系统账号运行的进程可以用 `penguin auth token` 自行铸造会话，使用沙盒预设时也一样。屏蔽数据根目录并切断到服务器的网络的沙盒才是边界（见[磁盘上存了什么](/security#磁盘上存了什么)）。
 - SSE 端点和其他路由一样接受这个请求头。消费它们要用 `fetch`，不要用 `EventSource`——后者无法发送请求头。
 - 写请求只接受 JSON 的 Content-Type 检查，对 Bearer 请求同样生效。
 
@@ -75,7 +75,7 @@ curl -H "Authorization: Bearer $(cat ~/.penguin/data/api-token)" \
 
 `POST /api/remote/session` 将当前本地 API token 所代表的权限兑换为一个以内置管理员身份创建的短期浏览器会话。接口只接受 `Authorization: Bearer <本地 API token>`：未提供或提供错误的 Bearer token 返回 `401`；已通过密码、桌面、首次登录或 Remote Cookie 认证的请求返回 `403`。请求必须使用 `Content-Type: application/json`，请求体为空对象（`{}`）。该接口不会新增任何 CORS 开放。
 
-有效期固定为一小时，调用方不能自行指定。持久化的会话来源在内部标记为 `remote`，不会进入 30 天滑动续期路径。`/api/me` 对它返回 `sessionVia: "remote"`，它算作人的登录：以 `human_required` 拒绝本地 API token 的写操作接受它；Agent 身份规则也把它当作普通的 Cookie 会话，它携带的 `sessionId` 或 `agentId` 不会被当作 Agent 的身份声明。它打不开只属于桌面应用自己窗口的路由，用它修改密码仍需提供当前密码。持有本地 API token 的 Agent 同样能兑换这样的会话，所以这也不是边界，边界是沙盒。Remote Cookie 不能再次兑换会话；兑换请求必须在 Bearer 头中携带真正的本地 API token。成功响应带有 `Cache-Control: no-store`，不包含 `Set-Cookie`，并返回：
+有效期固定为一小时，调用方不能自行指定。持久化的会话来源在内部标记为 `remote`，不会进入 30 天滑动续期路径。`/api/me` 对它返回 `sessionVia: "remote"`，它算作人的登录：以 `human_required` 拒绝本地 API token 的写操作接受它；Agent 身份规则也把它当作普通的 Cookie 会话，它携带的 `sessionId` 或 `agentId` 不会被当作 Agent 的身份声明。它打不开只属于桌面应用自己窗口的路由，用它修改密码仍需提供当前密码。持有本地 API token 的 Agent 同样能兑换这样的会话，所以这也不是边界。Remote Cookie 不能再次兑换会话；兑换请求必须在 Bearer 头中携带真正的本地 API token。成功响应带有 `Cache-Control: no-store`，不包含 `Set-Cookie`，并返回：
 
 ```json
 {
@@ -558,7 +558,7 @@ flow id 指向的流程不存在时返回 `404 platform_auth_flow_not_found`。`
 | DELETE | `/agents/:agentId` | 删除一个 Agent（仅所有者）：目录以一次 rename 移出 agents 目录，文件在后台删除 → `202 {deletion}`；其他程序打开着目录里的文件时返回 `409 agent_folder_busy`，什么都不删 |
 | GET | `/agent-deletions/:deletionId` | 一次删除在后台进行到哪一步（仅所有者）：`{deletion: {phase: counting\|removing\|done\|failed, total, removed, error?}}` |
 | GET / PUT | `/agents/:agentId/config` | 读取 / 写入配置（`AGENTS.md` 和 `system_config.yaml`；PUT 保留 YAML 注释） |
-| POST | `/agents/:agentId/config/mcp-test` | 测试一条 MCP 服务器配置：`{name, config}` → `{ok, tools?, error?, latencyMs?, saveFirst?}` |
+| POST | `/agents/:agentId/config/mcp-test` | 测试一条 MCP 服务器配置：`{name, config}` → `{ok, tools?, definitionBytes?, error?, latencyMs?, saveFirst?, signInRequired?}` |
 | POST | `/agents/:agentId/config/kernel-update` | 将配置合并升级到当前默认值：→ `{advanced, kept, kernelVersion}` |
 | POST | `/agents/:agentId/config/reset` | 用当前默认值覆盖 `system_config.yaml`，并返回新生成的配置 |
 | GET / PUT | `/agents/:agentId/vault` | Vault 环境变量（值做掩码处理；PUT 替换全部值，仅限所有者） |
@@ -583,6 +583,11 @@ flow id 指向的流程不存在时返回 `404 platform_auth_flow_not_found`。`
 | DELETE | `/agents/:agentId/hooks/:name` | 卸载一个钩子包 |
 | GET | `/agents/:agentId/mcp-servers` | Agent 的 MCP 服务器条目，连同来源插件和尚缺的设置：`{servers}` |
 | DELETE | `/agents/:agentId/mcp-servers/:name` | 移除一条 MCP 服务器条目 |
+| GET | `/agents/:agentId/mcp-oauth` | 要求登录或已经登录的 MCP 服务器：`{servers}` |
+| POST | `/agents/:agentId/mcp-oauth/servers/:name/start` | 发起登录：→ `{flowId, authorizeUrl, authorizationHost, serverHost, scopes}`（仅 owner） |
+| GET | `/agents/:agentId/mcp-oauth/flows/:flowId` | 查询登录的状态：`{status: pending\|done\|error, error?}`（仅 owner） |
+| POST | `/agents/:agentId/mcp-oauth/flows/:flowId/paste` | 用浏览器最后停留的地址完成登录：`{url}` → 同样的响应（仅 owner） |
+| DELETE | `/agents/:agentId/mcp-oauth/servers/:name` | 退出登录（仅 owner）；返回 `204` |
 | GET / PUT | `/agents/:agentId/api` | Agent 的 API 设置：开关、无密钥访问、审批模式和密钥（PUT 仅限所有者） |
 | POST | `/agents/:agentId/api/keys` | 新建 API 密钥：`{name}` → 201 `{key, secret}`（仅所有者） |
 | DELETE | `/agents/:agentId/api/keys/:keyId` | 删除 API 密钥（仅所有者） |
@@ -597,7 +602,7 @@ flow id 指向的流程不存在时返回 `404 platform_auth_flow_not_found`。`
 - `POST /agents` 接受 `{agentId, name?, description?, author?, plugins?, skillsDirectory?, directorySkills?}`，返回 201 和 `{agent}`。`author` 缺省为 `user`，`user`、`agent`、`company` 以外的取值返回 400。`plugins` 指定要预装的插件库插件；遇到未知名称会拒绝请求，且不会创建 Agent 目录。`skillsDirectory` 和 `directorySkills` 从用户选择的目录导入 Skill（参见 [Session 创建与目录浏览](#session-创建与目录浏览)中的 `GET /dir-skills`），两者必须一起发送。
 - `GET …/archive` 返回 `<agentId>-<yyyymmdd>.zip`，即磁盘上的 Agent 目录：`<agentId>/agent_state/…`，以及所选 Session 全部分文件的 `<agentId>/traces/<date>/<session>_<index>.jsonl`。查询参数 `skills`、`hooks`、`memory`、`workbenches`、`workbenchData`（各 Workbench 的 `state.json` 与数据文件夹 `<agentId>/app/data/<id>/…`）与 `schedules` 取 `0` 或 `1`，除 `schedules` 外缺省都为 `1`；`traces` 取 `none`（缺省）、`last:<N>`（1~500，按最近活跃，Subagent 会话随其父）或 `<yyyy-mm-dd>..<yyyy-mm-dd>`（按日期目录，含两端）。快照排除的内容从不进包：`.vault.toml`、`*.penguin-tmp*`、`.git` 条目，以及 Workbench 的 `.build/` 与 `node_modules/`。Trace 中不少于 8 个字符的 vault 值写作 `[vault:<KEY>]`；配置原样导出，直接写在配置里的凭据也会随包带出。超出导入上限的导出返回 413 `archive_too_large`。
 - `POST /agents/import?agentId=<id>&overwrite=1` 的请求体就是文件本身，以 `application/octet-stream` 发送：最大 64MB，解包后至多 512MB、20 000 个条目。id 先取查询参数，没有则取 zip 的顶层目录名；tar.gz 快照包（1.0 之前仍接受）必须带查询参数。id 未被占用时新建 Agent，任何成员都可以。已被占用时返回 409 `agent_exists`（`details.agentId`），除非带 `overwrite=1`：仅 Project 所有者可用（否则 403），先把当前 State 打包为 `snapshots/import-backup-v<version>-<time>-<random>.tar.gz`（即 `backup`）。两种情况都以改名换入包内的 `agent_state/` 并保留 vault；Agent 的 Session、其他 Trace 与 API 密钥都保留。zip 含链接、条目越出顶层目录、名字含控制字符或两个名字只差大小写，或包里没有可读的 `system_config.yaml` 时返回 400，什么也不写。缺 `system_prompt` 的 `system_config.yaml` 叠加在模板配置之上（对象逐键合并，数组与标量整体替换），并按配置写入的同一套校验检查。随后 `traces/` 中的每个 Session 落为该 Agent 的 Session；本安装已有同 id 的跳过，并列在 `sessions.skipped` 中。导入的 Agent 保留其 `system_config.yaml` 里的 `author`（没有时视为 `user`）。
-- `POST …/config/mcp-test` 从本机连接一条 MCP 服务器配置，列出它的工具后断开，不写入任何 Agent State。配置条目格式有误时返回 400。服务器连不上不算 HTTP 错误，照常返回 `{ok: false, error}`。只有当条目与该 Agent 已保存的某个条目完全一致（名称与 `config` 都相同）时，才会像对话连接时一样，从 Agent 的 Vault 填入条目中的 `${KEY}` 引用；Vault 缺键时返回 `{ok: false, error}`，`error` 以 `needs setup:` 开头并列出键名，不会连接任何服务器。新的或改动过、又引用了 Vault 的条目返回 `{ok: false, saveFirst: true, error}`：什么都不填入，也不连接任何服务器，调用方因此无法把 Vault 中的值发往自己指定的地址。先保存条目，再测试。响应从不回显条目内容。
+- `POST …/config/mcp-test` 从本机连接一条 MCP 服务器配置，列出它的工具后断开，不写入任何 Agent State。`definitionBytes` 是这些工具定义的 JSON 大小，服务器为 `direct` 时每次请求都会带上它们；`on-demand` 条目也按同样的方式测量。配置条目格式有误时返回 400。服务器连不上不算 HTTP 错误，照常返回 `{ok: false, error}`。只有当条目与该 Agent 已保存的某个条目完全一致（名称与 `config` 都相同）时，才会像对话连接时一样，从 Agent 的 Vault 填入条目中的 `${KEY}` 引用；Vault 缺键时返回 `{ok: false, error}`，`error` 以 `needs setup:` 开头并列出键名，不会连接任何服务器。新的或改动过、又引用了 Vault 的条目返回 `{ok: false, saveFirst: true, error}`：什么都不填入，也不连接任何服务器，调用方因此无法把 Vault 中的值发往自己指定的地址。先保存条目，再测试。响应从不回显条目内容。
 - `POST …/config/kernel-update` 是 `reset` 的无损版本。它把缺失或仍保持旧默认值的设置标签页升级到当前默认值（记入 `advanced`），完整保留已自定义的标签页（记入 `kept`），并写入新的默认值版本（`kernelVersion`）。
 - `template-placeholder` 路由都是幂等的。Vault 和 Skills 两个路由会在 Prompt 模板中插入 `{{VAULT}}` 或 `{{SKILLS}}`；如果模板里是旧版硬编码的 `# Vault` 或 `# Skills` 小节，则替换成对应的占位符。记忆路由插入 `{{MEMORY}}`，在记忆功能推出之前创建的 Agent 就是通过它接入记忆的。
 - `POST …/skills/archive` 接受最大 14MB 的 zip。不带 `overwrite` 时，同名 Skill 已安装会返回 409 `skill_exists`。`GET …/skills/:name/archive` 导出的文件名为 `<name>.zip`；如果 Skill 的 `SKILL.md` 声明了版本，则为 `<name>-v<version>.zip`。Skill 未安装时，导出和卸载路由都返回 404 `not_found`。
@@ -614,8 +619,9 @@ flow id 指向的流程不存在时返回 `404 platform_auth_flow_not_found`。`
 ### 插件与钩子
 
 - `POST …/plugins` 会安装每个指定插件的 Skill、钩子包和 MCP 服务器；再次安装即更新。名称不存在时返回 404 `unknown_plugin`，且不做任何写入。MCP 服务器追加到 Agent 的 `tools.mcpServers`，每个条目的 `plugin` 设为插件名；再次安装只替换带这个名字的条目。Agent 上已有同名、且不属于这个插件的服务器时，路由返回 409 `mcp_server_name_taken`，说明是哪个服务器、占用它的是另一个插件还是手写的条目，且不做任何写入。201 响应为 `{skills, hooks, mcpServers}`，`mcpServers` 的形态与 `GET …/mcp-servers` 列出的相同。
-- `GET …/mcp-servers` 返回 `{servers}`，`tools.mcpServers` 的每个条目一项：`{name, transport, target, plugin?, missingKeys, signIn}`。`target` 是 URL，或 stdio 服务器的命令行，其中的 `${KEY}` 引用保持原样；`plugin` 是安装该条目的插件，用户自己添加的条目没有这个字段；`missingKeys` 列出条目引用了、而 Agent 的 Vault 中没有的键，只给键名；`signIn` 标记需要 OAuth 登录的条目，本版本还不能登录。任何请求头、`env` 或 `oauth` 的值都不会返回。
+- `GET …/mcp-servers` 返回 `{servers}`，`tools.mcpServers` 的每个条目一项：`{name, transport, target, plugin?, missingKeys, signIn}`。`target` 是 URL，或 stdio 服务器的命令行，其中的 `${KEY}` 引用保持原样；`plugin` 是安装该条目的插件，用户自己添加的条目没有这个字段；`missingKeys` 列出条目引用了、而 Agent 的 Vault 中没有的键，只给键名；`signIn` 标记 `oauth` 块要求登录的条目；Agent 是否已登录见 `…/mcp-oauth`。任何请求头、`env` 或 `oauth` 的值都不会返回。
 - `DELETE …/mcp-servers/:name` 移除指定的条目，无论它是怎么装上的，返回 204；Agent 没有这个名称时返回 404 `unknown_mcp_server`。任何成员都可以调用，就像任何成员都能通过 `PUT …/config` 改写整个列表一样。
+- `…/mcp-oauth` 路由让 Agent 登录需要 OAuth 的 MCP 服务器。`servers` 的每一项是 `{name, signedIn, account?, missingScopes?}`：`account` 给出授权的主机、权限、登录人和时间，登录失效后仍会保留；`missingScopes` 列出调用时缺少的权限。写操作和轮询需要人的会话：本地 API token 会以 403 `human_required` 拒绝。流程属于发起它的用户，10 分钟内有效，只能使用一次。粘贴的地址不属于这次登录时返回 400 `mcp_oauth_wrong_address`，流程保持打开。浏览器返回到 `GET /api/mcp-oauth/callback`，该路径不需要会话，由它完成登录，发起登录的页面是否还开着都一样。任何路由都不返回 token。
 - `GET …/hooks` 返回每个已安装钩子包的名称、描述、版本、钩子点和插件图标。
 - `POST …/hooks/archive` 要求 `hooks.json` 及其脚本位于 zip 根目录或同一个顶层目录内，且列出的每条命令都必须指向包内的文件。不带 `overwrite` 时，同名钩子包已安装会返回 409 `hook_exists`。`GET …/hooks/:name/archive` 导出的 zip 可以再通过这个路由安装。
 - `GET /api/plugins` 按分类返回插件库的全部插件：插件的 npm `version`、npm 包名 `package` 与 `source`（随构建发布的为 `builtin`，管理员安装到服务端的为 `installed`）、各 Skill 的元数据（每个 Skill 带自己的日期 `version`）、钩子点，以及钩子包的 `hookVersion`。插件库会列出服务端插件前缀中构建产物 `ifaces.json` 向插件库贡献了 Skill、钩子包、MCP 服务器或 Workbench 的所有包；仍以已退场的 `penguin` 块书写、没有 `ifaces.json` 的包不列出，服务端日志记一行；与构建自带插件同名时以构建自带的为准。插件还带上包里声明的展示字段——`title`、`titleZh`、`author`、`license`、`homepage`、`repository`——包里有才带，`description` 可以为空。`mcpServers` 列出插件声明的 MCP 服务器，没有时为 `[]`：`{name, transport, target, setup, oauth, signIn}`，其中 `setup` 是服务器需要的 Vault 键（`{key, label?, labelZh?, help?}`），`oauth` 表示它是否用 OAuth 登录，`signIn` 表示它因没有自己的 `Authorization` 请求头而需要登录；不包含任何请求头或 `env` 的值。

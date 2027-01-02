@@ -11,6 +11,7 @@ const NOTES: Record<string, Text> = {
   agent: t("设置、记忆、导出", "settings, memory, export"),
   project: t("Project 与成员", "Projects and members"),
   model: t("模型目录与账号", "catalog and accounts"),
+  mcp: t("登录 MCP Server", "MCP server sign-in"),
   plugin: t("插件的下载与加载", "gets and loads plugins"),
   workbench: t("应用的编译与版本", "builds and versions apps"),
   workspace: t("文件夹和文件面板", "folders and files"),
@@ -116,6 +117,18 @@ export const nodes: MapNodeInput[] = [
     t(
       "预置模型目录、账号授权和模型选择器。",
       "The model catalog, provider sign-in and the model pickers.",
+    ),
+  ),
+  library(
+    "mcp",
+    t("mcp", "mcp"),
+    t(
+      "Agent 登录 MCP Server，凭据的保管和续期。",
+      "An Agent's sign-in to MCP servers, kept and renewed.",
+    ),
+    t(
+      "只负责登录。连接和工具调用在 core 里，它每次请求前来这里取 token。令牌不进 Agent 的目录，也不会出现在接口的回答里。",
+      "The sign-in alone. Connecting and calling tools is in core, which asks here for a token before each request. A token is never in the Agent's folder or in an answer of the API.",
     ),
   ),
   library(

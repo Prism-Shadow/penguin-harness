@@ -39,12 +39,16 @@ export {
   mcpSkipMessage,
   mcpToolName,
   needsSignIn,
+  SIGN_IN_REQUIRED,
   readsVaultReferences,
   resolveMCPServer,
   resolveMCPServers,
+  sendsAuthorization,
   substituteVaultRefs,
 } from "./mcp/index.js";
 export type {
+  McpAuthResolver,
+  McpServerAuth,
   MCPServerPermissionMode,
   MCPServerSkip,
   McpToolProviderOptions,

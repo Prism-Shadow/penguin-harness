@@ -9,7 +9,9 @@ AGENT_URL="$PENGUIN_API_URL/api/projects/$PENGUIN_PROJECT_ID/agents/<id>"
 curl -s -H "Authorization: Bearer $PENGUIN_API_TOKEN" "$AGENT_URL/mcp-servers"
 ```
 
-It lists each server. `missingKeys` names the vault keys still to fill in; `signIn: true` means that it wants an OAuth sign-in, which this version cannot do. Either way it is skipped.
+It lists each server. `missingKeys` names the vault keys still to fill in; `signIn: true` means that its entry asks for an OAuth sign-in. Until that is there, the server is skipped.
+
+`GET $AGENT_URL/mcp-oauth` lists the servers that want a sign-in, with `signedIn`. **You cannot sign in or out.** Ask the Project owner to select **Sign in** on the server's row in the Agent's Tools settings. Tell them that everyone who uses the Agent then acts as that account.
 
 ## Add
 
@@ -32,6 +34,7 @@ tools:
 
 - **Ask first for a server started by `command`**: it runs a program on the user's computer. Name the package.
 - Never write a secret into the file. Write `${NAME}`, and let the user put the value into the Agent's vault (`penguin-config` Skill). A server gets no other vault value.
+- `exposure: on-demand` beside `url` or `command` keeps the tools of a large server out of every request: the Agent finds them with `mcp_search` and runs them with `mcp_call`. Then say in `description` what the server is for.
 - `permission: r` or `rw` beside `url` or `command` says how the approval mode "read-only" treats its tools. Leave it out to follow what the server declares.
 
 ## Check

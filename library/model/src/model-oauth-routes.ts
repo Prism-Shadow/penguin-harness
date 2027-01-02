@@ -77,11 +77,11 @@ function parseMode(value: unknown): ModelOAuthMode {
  * it carries its own styling and loads nothing: no script, no font, no image. It reports the
  * outcome and nothing else — never the code, never the key, never anything about the Project.
  */
-function resultPage(title: string, body: string): string {
+export function resultPage(title: string, body: string, language = "en"): string {
   const esc = (s: string): string =>
     s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   return `<!doctype html>
-<html lang="en">
+<html lang="${language}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -93,7 +93,7 @@ body {
   font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
   background: #f9fafb; color: #111827;
 }
-main { max-width: 30rem; padding: 2rem; text-align: center; }
+main { max-width: 30rem; padding: 2rem; text-align: center; overflow-wrap: anywhere; }
 h1 { margin: 0 0 0.5rem; font-size: 1.125rem; font-weight: 600; }
 p { margin: 0; color: #4b5563; }
 @media (prefers-color-scheme: dark) {

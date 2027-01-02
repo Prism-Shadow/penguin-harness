@@ -1,0 +1,403 @@
+/**
+ * Signing an Agent in to an MCP server.
+ *
+ * `start` asks the server how it is signed in to, registers this installation there and builds the
+ * page the person is sent to. The sign-in is finished (`finish`) by what the browser brings back,
+ * or by the address of that page, pasted. It doesn't wait for the page it was started on, which may
+ * be closed by then. The browser that comes back may hold no session: the flow's `state` stands for
+ * the owner who started it, 32 random bytes that only the authorization address holds.
+ *
+ * Flows are kept in memory for ten minutes and are good for one answer. A restart drops them, which
+ * costs a new sign-in. The PKCE verifier never leaves this process.
+ */
+import { randomBytes } from "node:crypto";
+import {
+  computeScopeUnion,
+  exchangeAuthorization,
+  extractWWWAuthenticateParams,
+  startAuthorization,
+  validateAuthorizationResponseIssuer,
+} from "@modelcontextprotocol/client";
+import type { OAuthClientInformationMixed } from "@modelcontextprotocol/client";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
+import type { McpCredentialsDeps, McpCredentialsService } from "./credentials-service.js";
+import { configuredClient, type McpEntry } from "./entry.js";
+import { McpSignIn } from "./mcp.js";
+import type { McpAuthorizationAnswer, McpFinishedSignIn, McpFlowRef } from "./mcp.js";
+import {
+  discover,
+  McpSignInError,
+  missingScopes,
+  register,
+  signInError,
+  splitScopes,
+  storedTokens,
+  type AuthorizationServer,
+} from "./protocol.js";
+import type { McpCredentialRow } from "./repos/mcp-credentials.js";
+import { mayCarryToken, mayOpen, signInFetch } from "./sign-in-fetch.js";
+import type {
+  McpServerSignIn,
+  McpSignInErrorCode,
+  McpSignInFlowResponse,
+  McpSignInStartResponse,
+} from "./types.js";
+
+export const FLOW_TTL_MS = 10 * 60_000;
+/** Shorter than a sign-in's requests: the list waits for the slowest server. */
+const PROBE_TIMEOUT_MS = 5_000;
+/** Where every redirect lands. */
+export const CALLBACK_PATH = "/api/mcp-oauth/callback";
+
+interface Flow extends McpFlowRef {
+  entry: McpEntry;
+  authorization: AuthorizationServer;
+  client: OAuthClientInformationMixed;
+  redirectUri: string;
+  scope: string | null;
+  state: string;
+  /** Dropped the moment the flow is spent. */
+  verifier: string | null;
+  expiresAt: number;
+  outcome: McpSignInFlowResponse;
+}
+
+export interface McpSignInDeps extends McpCredentialsDeps {
+  credentials: McpCredentialsService;
+  /** This server on its own machine: where the browser is sent that can't come back to the page's origin. */
+  localOrigin(): string;
+}
+
+const flowGone = () =>
+  new HttpError(
+    404,
+    "mcp_oauth_flow_not_found",
+    "This sign-in has expired or was already used. Start a new one.",
+  );
+
+/** Why a sign-in could not start, in words. How an open one ended is told by its code alone. */
+const MESSAGES: Partial<Record<McpSignInErrorCode, string>> = {
+  not_supported:
+    "The server offers no OAuth sign-in that PenguinHarness supports (PKCE with S256, and metadata about this very server).",
+  client_id_needed:
+    "The authorization server doesn't register PenguinHarness by itself. Register it there with the redirect address below and set oauth.client_id in the server's entry.",
+  issuer_needed:
+    "The entry has an oauth.client_secret but doesn't say which authorization server it is for. The MCP server names the one below. If the client is registered there, add it to the entry as oauth.issuer.",
+  https_needed:
+    "The server's address starts with http://, so the access token would travel unencrypted. Use its https:// address. Plain http works only for an IP address in the private network, or on this machine.",
+  unsafe_address:
+    "The sign-in leads into a private network, or to an address without https. An authorization server needs an https:// address, and one in a private network has to be named in the entry as oauth.issuer. Only on this machine does http:// work.",
+  unreachable: "The server or its authorization server did not answer. Try again later.",
+};
+
+/** Whether an authorization server may redirect a browser to this origin: https, or this very machine. */
+function receivesRedirects(origin: string): boolean {
+  return /^(?:https:\/\/|http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::|$))/.test(origin);
+}
+
+/** A credential as the owner sees it. */
+function standing(row: McpCredentialRow): McpServerSignIn {
+  const missing = missingScopes(row.wantedScope, row.scope);
+  return {
+    name: row.server,
+    signedIn: row.accessToken !== null,
+    account: {
+      issuerHost: new URL(row.issuer).host,
+      scopes: splitScopes(row.scope),
+      ...(row.signedInBy !== null ? { signedInBy: row.signedInBy } : {}),
+      signedInAt: row.signedInAt,
+    },
+    ...(missing.length > 0 ? { missingScopes: missing } : {}),
+  };
+}
+
+export class McpSignInService implements McpSignIn {
+  private readonly flows = new Map<string, Flow>();
+  private readonly clock: Clock;
+
+  constructor(private readonly deps: McpSignInDeps) {
+    this.clock = deps.clock ?? systemClock;
+  }
+
+  private now(): number {
+    return this.clock.now().getTime();
+  }
+
+  async list(projectId: string, agentId: string): Promise<McpServerSignIn[]> {
+    // The file can be edited by hand, and a snapshot or a plugin replaces entries as well.
+    await this.deps.credentials.prune(projectId, agentId);
+    const { entries } = await this.deps.entries(projectId, agentId);
+    const kept = this.deps.repo.listByAgent(projectId, agentId);
+    const others = entries.filter(({ name }) => !kept.some(({ server }) => server === name));
+    const asked = others.map(async (entry): Promise<McpServerSignIn[]> => {
+      const asks = entry.declared || (await this.probe(entry))?.status === 401;
+      return asks ? [{ name: entry.name, signedIn: false }] : [];
+    });
+    return [...kept.map(standing), ...(await Promise.all(asked)).flat()];
+  }
+
+  /** The server's answer to something small without a credential; null when it doesn't answer. */
+  private async probe({ url, transport, headers }: McpEntry): Promise<Response | null> {
+    const isPost = transport === "http";
+    try {
+      const response = await fetch(url, {
+        method: isPost ? "POST" : "GET",
+        headers: {
+          ...headers,
+          accept: "application/json, text/event-stream",
+          ...(isPost ? { "content-type": "application/json" } : {}),
+        },
+        ...(isPost ? { body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }) } : {}),
+        redirect: "manual",
+        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      });
+      // It may be a stream that never ends.
+      void response.body?.cancel().catch(() => undefined);
+      return response;
+    } catch {
+      return null;
+    }
+  }
+
+  async start(input: {
+    projectId: string;
+    agentId: string;
+    server: string;
+    userId: string;
+    origin: string;
+  }): Promise<McpSignInStartResponse> {
+    const { entries } = await this.deps.entries(input.projectId, input.agentId);
+    const entry = entries.find((e) => e.name === input.server);
+    if (entry === undefined) {
+      throw new HttpError(
+        404,
+        "mcp_server_not_found",
+        "The Agent has no MCP server of this name that can be signed in to: an http or sse entry without an Authorization header of its own, with every vault key set.",
+      );
+    }
+    try {
+      return await this.open(entry, input);
+    } catch (err) {
+      const { code, value } = signInError(err, "not_supported");
+      throw new HttpError(
+        code === "unreachable" ? 502 : 422,
+        `mcp_oauth_${code}`,
+        `${MESSAGES[code] ?? code}${value !== undefined ? `\n${value}` : ""}`,
+        undefined,
+        value !== undefined ? { value } : undefined,
+      );
+    }
+  }
+
+  private async open(
+    entry: McpEntry,
+    { projectId, agentId, userId, origin }: Parameters<McpSignIn["start"]>[0],
+  ): Promise<McpSignInStartResponse> {
+    if (!mayCarryToken(entry.url)) throw new McpSignInError("https_needed");
+    const asked = await this.probe(entry);
+    if (asked === null) throw new McpSignInError("unreachable");
+    const challenge = extractWWWAuthenticateParams(asked);
+    const fetchFn = signInFetch(entry, this.deps);
+    const authorization = await discover(entry, challenge.resourceMetadataUrl, fetchFn);
+    const { metadata, resource } = authorization;
+    // The MCP server says who its authorization server is, and could name one that collects secrets.
+    if (entry.clientSecret !== undefined && entry.issuer === undefined) {
+      throw new McpSignInError("issuer_needed", new URL(metadata.issuer).href);
+    }
+
+    // The entry's own scopes when it has some, because a person wrote them; else what the server asks
+    // for. After a call that lacked one, that and all that is granted already, so that nothing is lost.
+    const before = this.deps.credentials.current({ projectId, agentId }, entry);
+    const named = entry.scopes.join(" ") || (challenge.scope ?? authorization.scopes.join(" "));
+    const lacked = before?.wantedScope ? [before.scope ?? "", before.wantedScope] : [];
+    let scope = computeScopeUnion(named, ...lacked);
+    // Without it many issue no refresh token.
+    if (scope !== undefined && metadata.scopes_supported?.includes("offline_access")) {
+      scope = computeScopeUnion(scope, "offline_access");
+    }
+    const base = receivesRedirects(origin) ? origin : this.deps.localOrigin();
+    const redirectUri = `${base}${CALLBACK_PATH}`;
+    const client =
+      configuredClient(entry) ?? (await register(metadata, redirectUri, scope, fetchFn));
+    const state = randomBytes(32).toString("base64url");
+    const { authorizationUrl, codeVerifier } = await startAuthorization(metadata.issuer, {
+      metadata,
+      clientInformation: client,
+      redirectUrl: redirectUri,
+      ...(scope !== undefined ? { scope } : {}),
+      state,
+      resource,
+    });
+    // The SDK sends no code over plain http, but says so only after the person has approved.
+    if (![authorizationUrl, new URL(metadata.token_endpoint)].every((u) => mayOpen(u, entry.url))) {
+      throw new McpSignInError("unsafe_address");
+    }
+
+    // One sign-in per server at a time: a late answer to another must not land in this one's place.
+    this.dropFlows(projectId, agentId, entry.name);
+    const flowId = randomBytes(32).toString("base64url");
+    this.flows.set(flowId, {
+      flowId,
+      projectId,
+      agentId,
+      userId,
+      entry,
+      authorization,
+      client,
+      redirectUri,
+      scope: scope ?? null,
+      state,
+      verifier: codeVerifier,
+      expiresAt: this.now() + FLOW_TTL_MS,
+      outcome: { status: "pending" },
+    });
+    return {
+      flowId,
+      authorizeUrl: authorizationUrl.href,
+      authorizationHost: authorizationUrl.host,
+      serverHost: new URL(entry.url).host,
+      chosenByServer:
+        entry.issuer === undefined && authorizationUrl.host !== new URL(entry.url).host,
+      scopes: splitScopes(scope),
+    };
+  }
+
+  async finish(answer: McpAuthorizationAnswer): Promise<McpFinishedSignIn> {
+    this.sweep();
+    const flow = [...this.flows.values()].find((f) => f.state === answer.state);
+    if (flow === undefined || flow.verifier === null) throw flowGone();
+    // Spent before anything is waited for: a second answer finds nothing to redeem.
+    const { verifier } = flow;
+    flow.verifier = null;
+    try {
+      await this.redeem(flow, answer, verifier);
+      flow.outcome = { status: "done" };
+    } catch (err) {
+      flow.outcome = { status: "error", error: signInError(err, "refused").code };
+    }
+    const { projectId, agentId, entry, outcome } = flow;
+    return { projectId, agentId, server: entry.name, outcome };
+  }
+
+  poll(ref: McpFlowRef): McpSignInFlowResponse {
+    return this.require(ref).outcome;
+  }
+
+  async paste(ref: McpFlowRef, url: string): Promise<McpSignInFlowResponse> {
+    const flow = this.require(ref);
+    const pasted = URL.canParse(url) ? new URL(url) : null;
+    const answer =
+      pasted !== null && `${pasted.origin}${pasted.pathname}` === flow.redirectUri
+        ? answerOf(pasted.searchParams)
+        : null;
+    if (answer?.state !== flow.state) {
+      throw new HttpError(
+        400,
+        "mcp_oauth_wrong_address",
+        "This is not the address the sign-in ended on. Copy the whole address from the browser's address bar.",
+      );
+    }
+    return (await this.finish(answer)).outcome;
+  }
+
+  signOut(projectId: string, agentId: string, server: string): void {
+    this.dropFlows(projectId, agentId, server);
+    const row = this.deps.repo.get({ projectId, agentId, server });
+    if (row !== undefined) this.deps.credentials.forget(row);
+  }
+
+  private async redeem(
+    flow: Flow,
+    answer: McpAuthorizationAnswer,
+    verifier: string,
+  ): Promise<void> {
+    const { projectId, agentId, entry, client, authorization } = flow;
+    const { metadata, resource } = authorization;
+    // Before anything else of the answer is read: an error, too, may come from another server.
+    validateAuthorizationResponseIssuer({
+      iss: answer.iss,
+      expectedIssuer: metadata.issuer,
+      issParameterSupported: metadata.authorization_response_iss_parameter_supported === true,
+    });
+    if (answer.code === undefined) {
+      throw new McpSignInError(answer.error === "access_denied" ? "denied" : "refused");
+    }
+    const answered = await exchangeAuthorization(metadata.issuer, {
+      metadata,
+      clientInformation: client,
+      authorizationCode: answer.code,
+      ...(answer.iss !== undefined ? { iss: answer.iss } : {}),
+      codeVerifier: verifier,
+      redirectUri: flow.redirectUri,
+      resource,
+      fetchFn: signInFetch(entry, this.deps),
+    });
+    const tokens = storedTokens(answered, flow.scope, this.clock.now());
+    if (answered.token_type.toLowerCase() !== "bearer") throw new McpSignInError("refused");
+    // Edited, signed out or started anew meanwhile: the tokens are for nobody.
+    const { entries } = await this.deps.entries(projectId, agentId);
+    const isUnchanged = entries.some(
+      (e) => e.name === entry.name && e.url === entry.url && e.issuer === entry.issuer,
+    );
+    if (!isUnchanged || this.flows.get(flow.flowId) !== flow) {
+      throw new McpSignInError("entry_changed");
+    }
+    this.deps.repo.save({
+      ...{ projectId, agentId, server: entry.name },
+      ...{ serverUrl: entry.url, issuer: metadata.issuer, metadata, client },
+      ...tokens,
+      resource,
+      signedInBy: flow.userId,
+      signedInAt: this.clock.now().toISOString(),
+    });
+  }
+
+  private dropFlows(projectId: string, agentId: string, server: string): void {
+    for (const [id, flow] of this.flows) {
+      const isSame = flow.projectId === projectId && flow.agentId === agentId;
+      if (isSame && flow.entry.name === server) this.flows.delete(id);
+    }
+  }
+
+  /** The caller's own flow. 404 for anything else, so that a flow id tells nothing about what exists. */
+  private require(ref: McpFlowRef): Flow {
+    this.sweep();
+    const flow = this.flows.get(ref.flowId);
+    if (
+      flow?.userId !== ref.userId ||
+      flow.projectId !== ref.projectId ||
+      flow.agentId !== ref.agentId
+    ) {
+      throw flowGone();
+    }
+    return flow;
+  }
+
+  private sweep(): void {
+    for (const [id, flow] of this.flows) if (flow.expiresAt <= this.now()) this.flows.delete(id);
+  }
+}
+
+/** An opaque value as an answer may hold it: bounded, and nothing a page or a log could trip over. */
+const OPAQUE_RE = /^[\x21-\x7e]{1,4096}$/;
+
+/** Reads an answer's query; null when it is not one. The authorization server's error text is not read at all. */
+export function answerOf(query: URLSearchParams): McpAuthorizationAnswer | null {
+  const read = (name: string) => {
+    const value = query.get(name);
+    return value !== null && OPAQUE_RE.test(value) ? value : undefined;
+  };
+  const state = read("state");
+  const code = read("code");
+  const error = read("error");
+  // One that can't be read is another issuer's, not a missing one.
+  const iss = query.has("iss") ? (read("iss") ?? "unreadable") : undefined;
+  if (state === undefined || (code === undefined && error === undefined)) return null;
+  return {
+    state,
+    ...(code !== undefined ? { code } : {}),
+    ...(iss !== undefined ? { iss } : {}),
+    ...(error !== undefined ? { error } : {}),
+  };
+}

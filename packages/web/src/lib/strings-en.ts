@@ -2040,6 +2040,64 @@ export const en: Strings = {
     noAgent: "This Project has no agent yet",
   },
 
+  /** Signing an agent in to a remote MCP server (OAuth). */
+  mcpAuth: {
+    signIn: "Sign in",
+    saveAndSignIn: "Save and sign in",
+    later: "Later",
+    signedIn: "Signed in",
+    signOut: "Sign out",
+    grantMore: "Grant more access",
+    needsSignIn: "Needs sign-in",
+    ownerSignsIn: "This server needs a sign-in by the Project owner.",
+    signedInAs: (user: string): string => `${user} signed in`,
+    title: (server: string): string => `Sign in to ${server}`,
+    accountTitle: (server: string): string => `Sign-in to ${server}`,
+    sharedIdentity:
+      "Everyone who uses this agent acts on the server with the account that is signed in.",
+    accessEnded: "The earlier sign-in has expired or was withdrawn.",
+    approveAt: "Approve on",
+    chosenByServer: "The MCP server chose this address. Don't sign in if you don't know it.",
+    approvedAt: "Approved on",
+    forServer: "For the server",
+    access: "Access",
+    accessMissing: "Also needed",
+    signedInBy: "Signed in by",
+    penguinUser: (user: string): string => `${user} (PenguinHarness user)`,
+    signedInAt: "Signed in at",
+    starting: "Asking the server how to sign in…",
+    openPageAgain: "Open the page again",
+    waiting: "Waiting for your approval in the browser…",
+    pasteInstead: "The browser didn't come back? Paste its address",
+    addressLabel: "Address the browser ended on",
+    addressHint:
+      "The page may show an error after you approve. Copy the whole address from the address bar.",
+    wrongAddress: "This is not the address this sign-in ended on. Copy the whole address.",
+    finish: "Finish",
+    retry: "Start again",
+    expired: "This sign-in has expired or was already used. Start again.",
+    done: (server: string): string =>
+      `Signed in. New conversations can use ${server} now. Running ones can after their next compaction, or at once if the server is on demand.`,
+    signedOut: (server: string): string => `Signed out of ${server}`,
+    testSignIn: "This server needs a sign-in.",
+    savedNeedsSignIn: "The server is saved. The agent can use it once it is signed in.",
+    errors: {
+      not_supported: "This server offers no sign-in that PenguinHarness supports.",
+      client_id_needed:
+        "The sign-in service doesn't accept new apps by itself. Register one there with the address below, and set oauth.client_id in this server's entry.",
+      issuer_needed:
+        "The entry has a client secret but doesn't say which sign-in service it is for. The server names the one below. If the app is registered there, set it as oauth.issuer in this server's entry.",
+      https_needed:
+        "The server's address starts with http://, so its access token would travel unencrypted. Use the https:// address in the server's entry.",
+      unsafe_address:
+        "The sign-in leads into a private network, or to an address without https. The sign-in service needs an https:// address. If it is in a private network, also set that address as oauth.issuer in this server's entry.",
+      unreachable: "The server or its sign-in service did not answer. Try again later.",
+      denied: "Access was not approved.",
+      refused: "The sign-in service refused, or its answer could not be used. Start again.",
+      entry_changed:
+        "The server's entry was changed, or another sign-in was started, in the meantime. Start again.",
+    },
+  },
   agent: {
     savedTakesEffect:
       "Saved. New conversations pick it up right away; running ones after their next compaction.",
@@ -2263,7 +2321,7 @@ export const en: Strings = {
       "The model writes a one-line description of each tool call, shown while it runs. Only tools that accept a description get one.",
     mcpServers: "MCP Servers",
     mcpDesc:
-      "Connect external MCP Servers: their tools join this agent's toolset as mcp__<name>__<tool>. Changes in this block save immediately.",
+      "Connect external MCP Servers: their tools join this agent's toolset as mcp__<name>__<tool>; the model searches an on-demand server when it needs one. Changes in this block save immediately.",
     mcpEmpty: "No MCP Servers configured yet",
     mcpAdd: "Add MCP Server",
     mcpEditTitle: "Edit MCP Server",
@@ -2298,6 +2356,21 @@ export const en: Strings = {
       "Treat every tool of this server as read & write, whatever it declares. Needs manual confirmation when the approval mode is read-only.",
     mcpPermissionHint:
       "Only the read-only approval mode reads this level; allow-all, deny-all and always-ask ignore it. It never restricts what the server itself can do — marking a server read-only that is not one only drops the confirmation read-only mode would have asked for.",
+    mcpExposure: "How the model gets its tools",
+    mcpExposureDirect: "Direct",
+    mcpExposureDirectDescription:
+      "Every request carries the definitions of all its tools, and the model calls them directly. For servers with few tools that are used often.",
+    mcpExposureOnDemand: "On demand",
+    mcpExposureOnDemandDescription:
+      "The model sees only the server's name and description, and searches for a tool when it needs one, which costs one extra step. For servers with many tools.",
+    mcpExposureHint:
+      "Test the connection to see how much its tool definitions add to every request.",
+    mcpExposureMeasured: (tools: number, tokens: string, size: string): string =>
+      `When direct, the definitions of ${tools === 1 ? "its one tool" : `these ${tools} tools`} add about ${tokens} tokens (${size}) to every request.`,
+    mcpDescription: "Description",
+    mcpDescriptionHint:
+      "For the model: what this server does and when to use it. The model decides by it whether to search the server.",
+    mcpDescriptionPlaceholder: "GitHub issues, pull requests and code search",
     mcpConnectTimeout: "Connection timeout (ms)",
     mcpBudgetsHint:
       "Leave empty for defaults: connectTimeoutMs is the connect + tool-discovery budget (default 10000); timeoutMs / maxOutputLength bound every tool of this Server.",
@@ -2319,6 +2392,8 @@ export const en: Strings = {
         : `Connected — ${toolCount} tool${toolCount === 1 ? "" : "s"}${timing}`;
     },
     mcpTestFail: (detail: string): string => `Connection failed: ${detail}`,
+    mcpSaved: (what: string): string => `Saved. ${what}`,
+    mcpChecking: "Checking the connection…",
     mcpTestAllConfirm: (n: number): string =>
       `Connects to ${n === 1 ? "the configured MCP server" : `each of the ${n} configured MCP servers`} in turn and runs tool discovery (real connections, nothing is saved); results land on each row.`,
     mcpTestAllStart: "Start test",
@@ -4065,12 +4140,12 @@ export const en: Strings = {
     mcpNeedsSetup: (keys: string[]): string => `Needs setup: ${keys.join(", ")}`,
     mcpSetUpWhere: "set it in the Vault tab",
     mcpSetUpByOwner: "the Project owner sets it",
-    mcpSignIn: "Sign-in (OAuth) required — not available in this version",
+    mcpSignIn: "Needs a sign-in by the Project owner, on the Tools tab of the agent",
     mcpRunsCommand: (command: string): string =>
-      `Runs ${command} on this server when an agent session starts`,
+      `Runs ${command} on this server during agent sessions`,
     installStdioTitle: (plugin: string, agent: string): string => `Install ${plugin} on ${agent}?`,
     installStdioBody: (server: string, command: string, machine?: string): string =>
-      `Its MCP server ${server} runs ${command} on ${machine ?? "this server"} whenever a session of the agent starts.`,
+      `Its MCP server ${server} runs ${command} on ${machine ?? "this server"} in the agent's sessions.`,
     setUp: "Set up",
     setUpTitle: (plugin: string, agent: string): string => `Set up ${plugin} on ${agent}`,
     setUpDesc: "The values go into the agent's vault; its MCP servers read them when they connect.",
@@ -5355,6 +5430,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       input_command: "follow",
       run_subagent: "subagent",
       input_subagent: "communicate",
+      mcp_search: "find tools",
+      mcp_call: "MCP tool",
     } as Record<string, string>,
     workRunning: "Running",
     workDone: "Done",

@@ -12,7 +12,8 @@ import { z } from "zod";
 import { VERSION } from "../src/index.js";
 import { Environment } from "../src/environment/index.js";
 import { rmEventually } from "./rm-eventually.js";
-import { McpToolProvider, renderCallToolResult } from "../src/environment/mcp/provider.js";
+import { McpToolProvider } from "../src/environment/mcp/provider.js";
+import { renderCallToolResult } from "../src/environment/mcp/result.js";
 import { Session } from "../src/session.js";
 import {
   assistantText,

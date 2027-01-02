@@ -196,9 +196,10 @@ interface GenerativeModelConfig {
 type ApprovalDecision = "allow" | "deny" | "forbidden"; // "forbidden" = the command policy's veto
 type ApproveFn = (
   toolCall: AmspRecord<ToolCallPayload>,
-  context?: ApprovalContext, // why the call needs a person, when the command policy says so
+  context?: ApprovalContext, // the call's permission level, and why it needs a person when the command policy says so
 ) => Promise<ApprovalDecision>;
 interface ApprovalContext {
+  permission?: "r" | "rw"; // the tool's level in the Session that makes the call
   reason?: ApprovalReason;
 }
 type ApprovalReason = { kind: "policy"; rule: string }; // a command-policy `ask` rule matched
@@ -211,9 +212,11 @@ type ApprovalReason = { kind: "policy"; rule: string }; // a command-policy `ask
 | 未注入回调 | 引擎拒绝一切（保守默认） |
 | 子 Agent | 子 Agent 继承父级的审批回调，调用时会带上 `origin` 标记，审批策略因此覆盖整棵委托树 |
 
-`"forbidden"` 永远不是宿主给出的答案。`Session.run` 会用 [Project 命令策略](/configuration#命令策略)包装注入的回调；策略打开时，命中 `deny` 规则的命令不会问到宿主，直接得到 `"forbidden"`。命中 `ask` 规则的命令会带着 `{ reason: { kind: "policy", rule } }` 交给回调：宿主不能只按审批模式作答，而要交给人决定（服务端在 `deny-all` 以外的所有模式下都这样做）。其余调用照旧不带第二个参数。引擎本身始终只传调用本身，从不读取这个原因。
+`"forbidden"` 永远不是宿主给出的答案。`Session.run` 会用 [Project 命令策略](/configuration#命令策略)包装注入的回调；策略打开时，命中 `deny` 规则的命令不会问到宿主，直接得到 `"forbidden"`。命中 `ask` 规则的命令会带着 `reason`（`{ kind: "policy", rule }`）交给回调：宿主不能只按审批模式作答，而要交给人决定（服务端在 `deny-all` 以外的所有模式下都这样做）。引擎本身始终只传调用本身，从不读取这个上下文。
 
-第二个参数是可选的，按单参数签名写的回调照样能通过编译，只是会像对待其他调用一样决定 `ask` 命中。子 Session 无需额外转发：它继承的回调就是父 Session 的策略包装，子 Session 给出的原因随调用一起经过它。
+Session 给每个调用加上 `permission`。经由 `mcp_call` 的调用以这个名字到达，权限则是它指名的那个工具的。请按 `context.permission` 决定，不要拿工具名到父 Session 里查：子 Agent 有自己的工具集，父级可能有另一个同名工具。
+
+第二个参数是可选的，按单参数签名写的回调照样能通过编译，只是会像对待其他调用一样决定 `ask` 命中。子 Session 无需额外转发：它继承的回调就是父 Session 的策略包装，子 Session 给出的原因和权限随调用一起经过它。
 
 两种拒绝都只产生一行固定的 `aborted` 输出：`"deny"` 对应「Tool call denied by user.」，`"forbidden"` 对应「Tool call denied by policy.」。决定值本身随 `approval_decision` 事件传递，Trace 不用额外字段就能记录决策者。已有回调如果只返回 `"allow"` 或 `"deny"`，无需任何改动。
 

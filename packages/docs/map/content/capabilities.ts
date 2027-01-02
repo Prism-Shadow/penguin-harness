@@ -1000,8 +1000,8 @@ const builtin: MapNodeInput[] = [
       "MCP is a common protocol for outside tools. When a service offers an MCP server, enter its address or start command and the AI can use its tools: tickets, calendars, databases.\n\nEach Agent has its own list. A plugin can bring servers too; they appear in the same list.",
     ),
     caution: t(
-      "用命令启动的 Server 会在电脑上运行程序。需要 OAuth 登录的暂不支持。",
-      "A server started by a command runs a program on this computer. Servers with an OAuth sign-in do not work yet.",
+      "用命令启动的 Server 会在电脑上运行程序。使用同一 Agent 的人共用它的登录。",
+      "A server started by a command runs a program on this computer. Everyone who uses the Agent shares its sign-ins.",
     ),
     begin: [
       t(
@@ -1009,8 +1009,8 @@ const builtin: MapNodeInput[] = [
         "Open Agents in the sidebar, select Settings on the card, then Tools.",
       ),
       t(
-        "点「添加 MCP Server」，填名称和地址，点「测试连接」，再点「保存」。",
-        "Select Add MCP Server, enter a name and the address, select Test connection, then Save.",
+        "点「添加 MCP Server」，填名称和地址，点「保存」。需要登录时接着登录。",
+        "Select Add MCP Server, enter a name and the address, then Save. Sign in if the server asks for it.",
       ),
       t(
         "新建对话，交给它一件要用到这项服务的事。",
@@ -1036,6 +1036,7 @@ const builtin: MapNodeInput[] = [
       ),
       disk("systemConfigPath", "tools.mcpServers", "tools.mcpServers"),
     ],
+    wires: ["library:mcp"],
     links: [doc("tools", "MCP Server 参考", "MCP servers reference")],
   }),
   part(
@@ -1085,6 +1086,28 @@ const builtin: MapNodeInput[] = [
           "packages/core/src/environment/mcp/config.ts",
           "填入引用的值",
           "Fills in the referenced values",
+        ),
+      ],
+    },
+  ),
+  part(
+    "mcp/sign-in",
+    t("登录", "Sign-in"),
+    t(
+      "Server 要求登录时，由 Project 所有者登录。",
+      "Where a server asks for it, the Project owner approves in the browser.",
+    ),
+    {
+      code: [
+        at(
+          "library/mcp/src/sign-in-service.ts",
+          "一次登录的全过程",
+          "One sign-in from start to end",
+        ),
+        at(
+          "library/mcp/src/credentials-service.ts",
+          "凭据的保管、续期与撤销",
+          "Keeps, renews and revokes the credentials",
         ),
       ],
     },

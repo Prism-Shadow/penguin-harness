@@ -80,6 +80,10 @@ import {
 } from "@prismshadow/penguin-library-session/runtime/stream-images";
 import { SESSION_ROUTES_BASE } from "@prismshadow/penguin-library-trace/trace-images";
 import { readableSession } from "@prismshadow/penguin-library-session/access";
+import { SandboxModule } from "@prismshadow/penguin-library-sandbox/module";
+import { Sandbox } from "@prismshadow/penguin-library-sandbox/service";
+import type { SandboxService } from "@prismshadow/penguin-library-sandbox/service";
+import { agentWritableRoots } from "@prismshadow/penguin-library-workbench/data-dirs";
 import { audioBase64 } from "../../amsp/audio-input.js";
 import { amspSessionStream } from "../../amsp/session-stream.js";
 import { pendingApprovals } from "../../amsp/approvals.js";
@@ -220,6 +224,7 @@ import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-a
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { McpCredentials } from "@prismshadow/penguin-library-mcp";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import type { OrgService } from "@prismshadow/penguin-library-organization/runtime/service";
 import type { ToolModelBindings } from "../../services/tool-model-bindings.js";
@@ -2141,10 +2146,12 @@ export class SessionApiRoutes {
   @Use() private readonly auth!: Auth;
   @Use() private readonly drivers!: SessionDrivers;
   @Use() private readonly agentApi!: AgentApi;
+  @Use() private readonly mcpCredentials!: McpCredentials;
   @Use() private readonly orgService!: OrgService;
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly drafts!: UserDraftsStore;
   @Use() private readonly clock!: Clock;
+  @Use(SandboxModule) private readonly sandbox!: Sandbox;
   /** Optional for trees without the model tools group: every model then gets the chat probe. */
   @Use() private readonly toolModelBindings?: ToolModelBindings;
   @Bind("session-api.model-oauth-callback") modelOauthCallbackRoutes!: Hono<AppEnv>;
@@ -2169,6 +2176,7 @@ export class SessionApiRoutes {
   setup() {
     const manager = this.manager as SessionManager;
     const sessionService = this.sessionService as SessionService;
+    const sandbox = this.sandbox as SandboxService;
     const agentConfigService = this.agentConfig;
     const access = this.access;
     const projectConfigService = this.projectConfig;
@@ -2247,6 +2255,7 @@ export class SessionApiRoutes {
     });
     this.agentsRoutes = agentsRoutes({
       agentApi: this.agentApi,
+      mcpCredentials: this.mcpCredentials,
       agentConfigService,
       agentService: this.agents,
       errorsRepo: this.errorsRepo,
@@ -2263,9 +2272,16 @@ export class SessionApiRoutes {
     this.agentDeletionsRoutes = agentDeletionsRoutes({ access, agentService: this.agents });
     this.agentConfigRoutes = agentConfigRoutes({
       agentConfigService,
+      mcpCredentials: this.mcpCredentials,
       manager,
       access,
       config: this.config,
+      // A probe has no Session, so no snapshot either: it runs under what a new Session gets.
+      confineSpawn: (projectId, agentId) =>
+        sandbox.confinerFor(
+          () => sandbox.currentSettings(),
+          agentWritableRoots(this.config.root, projectId, agentId),
+        ),
     });
     this.vaultRoutes = vaultRoutes({ agentConfigService, access });
     this.agentSessionsRoutes = agentSessionsRoutes(sessionsDeps);

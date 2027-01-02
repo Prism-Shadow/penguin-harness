@@ -1,0 +1,64 @@
+/** What a failure of the MCP SDK means for the connection and for the call that met it. */
+import {
+  MissingRequiredClientCapabilityError,
+  ProtocolError,
+  ProtocolErrorCode,
+  SdkError,
+  SdkErrorCode,
+  SdkHttpError,
+  SseError,
+} from "@modelcontextprotocol/client";
+import { SIGN_IN_REQUIRED } from "./auth.js";
+
+/** The HTTP status a server refused a request with, when that is what the error says. */
+function httpStatus(err: unknown): number | undefined {
+  if (err instanceof SdkHttpError) return err.status;
+  if (err instanceof SseError) return err.code;
+  return undefined;
+}
+
+/** The server wants a credential this connection doesn't have. */
+export function wantsSignIn(err: unknown): boolean {
+  return httpStatus(err) === 401 || (err as { code?: unknown } | null)?.code === SIGN_IN_REQUIRED;
+}
+
+/**
+ * The request certainly had no effect, so it may be sent once more over a new connection: it
+ * never left (`NotConnected`), or the server no longer knows the session it named (404 to a
+ * request that carried a session id). Anything else that went wrong after sending leaves open
+ * whether the server acted, and a tool call isn't repeated on a guess.
+ */
+export function wasNotRun(err: unknown, sessionId: string | undefined): boolean {
+  if (err instanceof SdkError && err.code === SdkErrorCode.NotConnected) return true;
+  return sessionId !== undefined && httpStatus(err) === 404;
+}
+
+/**
+ * The server refused the session with a 400, as many do that were restarted, where the protocol
+ * says 404. They are told apart from other bad requests by their words, so the call isn't sent
+ * again: only the next one opens a new session.
+ */
+export function refusedSession(err: unknown, sessionId: string | undefined): boolean {
+  if (sessionId === undefined || !(err instanceof SdkHttpError) || err.status !== 400) return false;
+  return SESSION_REFUSED.test(err.message);
+}
+
+/** "No valid session ID provided", "Session not found", "Server not initialized" and their like; not a tool's `session_name`. */
+const SESSION_REFUSED =
+  /\bsession[ -]?id\b|\b(?:invalid|expired|unknown|no valid) session\b|\bsession (?:is |was |has )?(?:not found|invalid|expired|unknown|terminated|closed)\b|\bserver not initialized\b/i;
+
+/** The connection ended while the request was open. */
+export function connectionClosed(err: unknown): boolean {
+  return err instanceof SdkError && err.code === SdkErrorCode.ConnectionClosed;
+}
+
+/** The tool wants an answer from a user or the model before it goes on. */
+export function asksForInput(err: unknown): boolean {
+  if (err instanceof MissingRequiredClientCapabilityError) return true;
+  if (err instanceof ProtocolError) return err.code === ProtocolErrorCode.UrlElicitationRequired;
+  return (
+    err instanceof SdkError &&
+    err.code === SdkErrorCode.UnsupportedResultType &&
+    (err.data as { resultType?: unknown } | undefined)?.resultType === "input_required"
+  );
+}

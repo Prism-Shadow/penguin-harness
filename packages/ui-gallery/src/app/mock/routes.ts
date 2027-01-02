@@ -11,6 +11,7 @@
  *
  * Grouped as endpoints.ts groups them, in its order.
  */
+import type { McpSignInsResponse } from "@prismshadow/penguin-library-mcp/types";
 import type {
   AdminUserCreateResponse,
   AdminUsersResponse,
@@ -2738,6 +2739,23 @@ router
   .get("/api/projects/:projectId/agents/:agentId/mcp-servers", (ctx): AgentMcpServersResponse => ({
     servers: mcpServerItems(ctx),
   }))
+  .get("/api/projects/:projectId/agents/:agentId/mcp-oauth", (ctx): McpSignInsResponse => ({
+    servers: configOf(ctx).config.mcpServers.flatMap(({ name, config }) =>
+      config.oauth === undefined ? [] : [{ name, signedIn: false }],
+    ),
+  }))
+  .post("/api/projects/:projectId/agents/:agentId/mcp-oauth/servers/:name/start", () =>
+    readOnly("sign in to an MCP server"),
+  )
+  .get("/api/projects/:projectId/agents/:agentId/mcp-oauth/flows/:flowId", () =>
+    notFound("Sign-in"),
+  )
+  .post("/api/projects/:projectId/agents/:agentId/mcp-oauth/flows/:flowId/paste", () =>
+    notFound("Sign-in"),
+  )
+  .delete("/api/projects/:projectId/agents/:agentId/mcp-oauth/servers/:name", () =>
+    readOnly("sign out of an MCP server"),
+  )
   .delete("/api/projects/:projectId/agents/:agentId/mcp-servers/:name", (ctx) => {
     const config = configOf(ctx).config;
     const kept = config.mcpServers.filter((entry) => entry.name !== ctx.params.name);

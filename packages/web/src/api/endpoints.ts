@@ -1,3 +1,8 @@
+import type {
+  McpSignInFlowResponse,
+  McpSignInsResponse,
+  McpSignInStartResponse,
+} from "@prismshadow/penguin-library-mcp/types";
 import type { SessionMemoryScope } from "@prismshadow/penguin-library-agent/types";
 import type {
   AdminPasswordResetRequest,
@@ -2381,6 +2386,62 @@ export const getAgentMcpServers = (projectId: string, agentId: string, machineId
     `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}/mcp-servers`,
     { server: machineId },
   );
+
+const mcpOAuthPath = (projectId: string, agentId: string) =>
+  `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}/mcp-oauth`;
+
+/** The Agent's remote MCP servers that have a sign-in or ask for one. */
+export const getMcpSignIns = (projectId: string, agentId: string, machineId: string | null) =>
+  apiFetch<McpSignInsResponse>(mcpOAuthPath(projectId, agentId), { server: machineId });
+
+/** Opens a sign-in to one MCP server (owner only). */
+export const startMcpSignIn = (
+  projectId: string,
+  agentId: string,
+  name: string,
+  machineId: string | null,
+) =>
+  apiFetch<McpSignInStartResponse>(
+    `${mcpOAuthPath(projectId, agentId)}/servers/${encodeURIComponent(name)}/start`,
+    { method: "POST", server: machineId },
+  );
+
+/** How a sign-in stands; finishes it once the browser is back. */
+export const pollMcpSignIn = (
+  projectId: string,
+  agentId: string,
+  flowId: string,
+  machineId: string | null,
+) =>
+  apiFetch<McpSignInFlowResponse>(
+    `${mcpOAuthPath(projectId, agentId)}/flows/${encodeURIComponent(flowId)}`,
+    { server: machineId },
+  );
+
+/** Finishes a sign-in with the address the browser ended on. */
+export const pasteMcpSignIn = (
+  projectId: string,
+  agentId: string,
+  flowId: string,
+  url: string,
+  machineId: string | null,
+) =>
+  apiFetch<McpSignInFlowResponse>(
+    `${mcpOAuthPath(projectId, agentId)}/flows/${encodeURIComponent(flowId)}/paste`,
+    { method: "POST", body: { url }, server: machineId },
+  );
+
+/** Signs the Agent out of one MCP server (owner only). */
+export const signOutOfMcpServer = (
+  projectId: string,
+  agentId: string,
+  name: string,
+  machineId: string | null,
+) =>
+  apiFetch<void>(`${mcpOAuthPath(projectId, agentId)}/servers/${encodeURIComponent(name)}`, {
+    method: "DELETE",
+    server: machineId,
+  });
 
 /** Removes one MCP server entry from the Agent, whoever added it; 204, 404 unknown_mcp_server when it is not there. */
 export const uninstallAgentMcpServer = (

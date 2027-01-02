@@ -863,12 +863,17 @@ export const footprints: Record<string, Footprint> = {
       agent: t("改 system_config.yaml 的 mcpServers", "mcpServers in system_config.yaml"),
     },
     owns: [
+      "library/mcp",
       `${CORE}/environment/mcp`,
+      `${CORE}/interfaces/mcp-gateway.ts`,
+      `${SERVER}/http/routes/mcp-oauth.ts`,
+      `${SERVER}/services/mcp-oauth-service.ts`,
       ...under(
         AGENTS_PAGE,
         "mcp-server-dialog.tsx",
         "mcp-servers-form.ts",
         "mcp-servers-section.tsx",
+        "mcp-sign-in.tsx",
       ),
       `${CHAT}/mcp-connect-banner.tsx`,
       "library/plugin/src/web/plugin-mcp.tsx",
@@ -882,11 +887,12 @@ export const footprints: Record<string, Footprint> = {
       [
         "agents#Add an MCP server",
         "agents#Test MCP servers",
+        "agents#Sign in to an MCP server",
         "tools#MCP Servers",
         "skills#MCP servers in a plugin",
       ],
       [],
-      [],
+      ["library/mcp/README.md"],
     ),
   },
 

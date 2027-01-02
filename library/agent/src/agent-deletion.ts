@@ -60,6 +60,8 @@ export interface AgentDeletionDeps {
   schedulesRepo: Pick<Schedules, "deleteByAgent">;
   errorsRepo: Pick<ErrorLog, "deleteByAgent">;
   agentApi: Pick<AgentApi, "deleteByAgent">;
+  /** Structural: the MCP package sits above this one. */
+  mcpCredentials: { deleteByAgent(projectId: string, agentId: string): void };
 }
 
 /** How long aborted runs get to write their Traces before the folder is moved anyway, ms. */
@@ -166,6 +168,8 @@ async function removeOne(
   // The Agent's API exposure goes with it: a later Agent created under the same id starts
   // off, and no key minted for this one opens it.
   deps.agentApi.deleteByAgent(projectId, agentId);
+  // And what it was signed in to: nobody may find these accounts under the id again.
+  deps.mcpCredentials.deleteByAgent(projectId, agentId);
   return deletion;
 }
 

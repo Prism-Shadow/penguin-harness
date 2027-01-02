@@ -20,6 +20,8 @@
       "@prismshadow/penguin-library-log": ["../../library/log/src/index.ts"],
       "@prismshadow/penguin-library-machine": ["../../library/machine/src/index.ts"],
       "@prismshadow/penguin-library-machine/*": ["../../library/machine/src/*"],
+      "@prismshadow/penguin-library-mcp": ["../../library/mcp/src/index.ts"],
+      "@prismshadow/penguin-library-mcp/*": ["../../library/mcp/src/*"],
       "@prismshadow/penguin-library-messaging": ["../../library/messaging/src/index.ts"],
       "@prismshadow/penguin-library-messaging/*": ["../../library/messaging/src/*"],
       "@prismshadow/penguin-library-model": ["../../library/model/src/index.ts"],

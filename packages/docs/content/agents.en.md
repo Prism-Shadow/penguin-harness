@@ -265,9 +265,12 @@ MCP servers add external tools to the agent. Their tools are named `mcp__<name>_
    - **Auto (readOnlyHint)**: each tool is read-only if it declares the `readOnlyHint` annotation, and read & write otherwise.
    - **Read-only**: every tool of the server is treated as read-only.
    - **Read & write**: every tool of the server is treated as read & write.
-6. Optional: adjust **connectTimeoutMs** (connecting and discovering tools, 10000 by default), **timeoutMs** and **maxOutputLength**, which apply to every tool of the server.
-7. Optional: select **Test connection** to try the settings before you save. It reports the number of tools found and how long it took. An entry that reads a value from the vault (`${KEY}`, described below) is tested only as saved: while it is new or changed, the test fills nothing in and says to save it first.
-8. Select **Save**.
+6. Choose how the model gets at the tools:
+   - **Direct**, the default: every request carries the definitions of all the server's tools.
+   - **On demand**: the model sees the server's name and **Description**, and searches for a tool when it needs one. Choose it for a server with many tools; **Test connection** shows how much their definitions would add to every request. See [On-demand servers](/tools#on-demand-servers).
+7. Optional: adjust **connectTimeoutMs** (connecting and discovering tools, 10000 by default), **timeoutMs** and **maxOutputLength**, which apply to every tool of the server.
+8. Optional: select **Test connection** to try the settings before you save. It reports the number of tools found and how long it took. An entry that reads a value from the vault (`${KEY}`, described below) is tested only as saved: while it is new or changed, the test fills nothing in and says to save it first.
+9. Select **Save**. The entry is stored, and the dialog then checks the connection. It closes once the server answers with its tools. When the server wants a sign-in, the dialog goes on to it; when it doesn't connect, the dialog gives the reason, or the vault keys that are missing, and you can correct the entry. You can close it at any time: the entry stays saved.
 
 > [!NOTE]
 > The permission level matters only in the read-only approval mode; the other approval modes ignore it. It does not restrict what the server can do: marking a server read-only only skips the confirmation that mode would ask for.
@@ -281,7 +284,24 @@ Installing a plugin that carries MCP servers adds them to this list too; see [In
 A row may also show an icon for a server that cannot connect yet. A conversation skips that server, and its MCP connect row says why:
 
 - A key icon: the server needs setup, because the vault lacks keys its entry references. Point at it for their names. The Project owner adds them on the **Vault** tab, or with **Set up** in the plugin's install flow, on its agents step.
-- A sign-in icon: the server signs in with OAuth, which this version does not support yet.
+
+### Sign in to an MCP server
+
+Some `http` and `sse` servers ask for a sign-in with OAuth instead of a token. The list asks such servers when it opens and shows a sign-in icon and a **Sign in** button on their rows. Only the Project owner signs in and out; other members see whether the agent is signed in.
+
+> [!WARNING]
+> The sign-in belongs to the agent. Everyone who uses the agent acts on the server with the account that is signed in, so sign in with an account whose access you want to share with them.
+
+1. Save the server's entry: the dialog goes on to the sign-in. Later, select **Sign in** on the server's row.
+2. Check the host under **Approve on**. The MCP server chose that address. Don't sign in if you don't know it.
+3. Select **Sign in** and approve on the page that opens. The dialog reports when the sign-in is finished.
+4. If the browser ends on an error page, select **The browser didn't come back? Paste its address** and paste the whole address from its address bar. For an agent on another machine, and when you open PenguinHarness over plain `http` from another computer, the dialog asks for the address right away.
+
+New conversations can use the server at once; a running one can after its context is next compacted, or from its next call when the server is on demand.
+
+Select **Signed in** to see which host approved, who signed in and what access was granted, and to sign out. **Grant more access** appears after the server refused a call because the sign-in lacks a permission. **Sign in** comes back when the sign-in has ended and could not be renewed.
+
+Changing the server's URL signs the agent out of it, and so does removing the server. If the sign-in service doesn't accept new apps by itself, register one there and set `oauth.client_id` in the entry; see [MCP sign-in](/tools#mcp-sign-in).
 
 ### Test MCP servers
 

@@ -15,17 +15,19 @@ import { join } from "node:path";
 import { Hono } from "hono";
 import {
   McpToolProvider,
+  SIGN_IN_REQUIRED,
   collectVaultRefs,
   loadAgentVault,
   resolveMCPServer,
 } from "@prismshadow/penguin-core";
-import type { MCPServerConfig } from "@prismshadow/penguin-core";
+import type { MCPServerConfig, SpawnConfiner } from "@prismshadow/penguin-core";
 import type {
   AgentConfigResponse,
   AgentConfigUpdateRequest,
   AgentKernelUpdateResponse,
   McpServerTestResponse,
 } from "../types.js";
+import type { McpCredentials } from "@prismshadow/penguin-library-mcp/mcp";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
 import {
@@ -43,8 +45,15 @@ export interface AgentConfigRouteDeps {
   agentConfigService: AgentConfig;
   manager: Pick<AgentRoutesSessions, "activeCountForAgent" | "invalidateAgentRuntimes">;
   access: Access;
+  /** The Agent's sign-ins to MCP servers. */
+  mcpCredentials: Pick<McpCredentials, "authFor" | "prune">;
   /** The data root, for the Agent's vault the mcp-test probe fills an entry's references from. */
   config: Pick<Config, "root">;
+  /**
+   * What a new Session of the Agent is confined by; the mcp-test probe starts a local server
+   * under the same. Null = nothing confines it.
+   */
+  confineSpawn: (projectId: string, agentId: string) => SpawnConfiner | null;
 }
 
 /** Ceiling on a single mcp-test probe's connect budget (an entry may configure minutes). */
@@ -98,6 +107,10 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
     }
     // Fine-grained validation (numeric ranges / enums) is done inside agent-config-service.
     await deps.agentConfigService.updateConfig(projectId, agentId, req);
+    // The write has landed; what this misses is made up for when the sign-ins are next listed.
+    if (req.config?.mcpServers !== undefined) {
+      await deps.mcpCredentials.prune(projectId, agentId).catch(() => undefined);
+    }
     // Agent State normally needs no invalidation — core re-reads it into the next model
     // context itself, the hook switch included. The switch is still the exception: its
     // saved feedback promises the next turn, and a conversation that is running would
@@ -161,6 +174,9 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
     if (resolved.connectTimeoutMs > MCP_TEST_TIMEOUT_CAP_MS) {
       entry.config = { ...entry.config, connectTimeoutMs: MCP_TEST_TIMEOUT_CAP_MS };
     }
+    // An on-demand server is tested as a direct one: that is what lists its tools, and what
+    // measures the room they would take in every request.
+    entry.config = { ...entry.config, exposure: "direct" };
     const warnings: string[] = [];
     // A fresh empty directory stands in for the Session Workspace (a new session's
     // temporary workspace is exactly that), so a stdio server that resolves relative
@@ -168,10 +184,13 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
     const workspaceDir = await mkdtemp(join(tmpdir(), "penguin-mcp-test-"));
     const provider = new McpToolProvider([entry], {
       workspaceDir,
+      confineSpawn: () => deps.confineSpawn(projectId, agentId),
       // Only a saved entry is given the vault (see above); any other reaches here without a
       // reference, so an empty vault changes nothing for it.
       vault: asSaved ? await loadAgentVault(deps.config.root, projectId, agentId) : {},
       warn: (m) => warnings.push(m),
+      // Bound to name and address: an entry that was changed for the test gets no token.
+      auth: (server) => deps.mcpCredentials.authFor({ projectId, agentId }, server),
     });
     const startedAt = Date.now();
     try {
@@ -187,6 +206,7 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
           error:
             outcome?.error_message ??
             (warnings.length > 0 ? warnings.join("; ") : "connect failed"),
+          ...(outcome?.error_code === SIGN_IN_REQUIRED ? { signInRequired: true } : {}),
           latencyMs,
         } satisfies McpServerTestResponse);
       }
@@ -194,6 +214,11 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
         ok: true,
         tools: tools.map((t) => t.name),
         latencyMs,
+        definitionBytes: Buffer.byteLength(
+          JSON.stringify(
+            tools.map(({ name, description, parameters }) => ({ name, description, parameters })),
+          ),
+        ),
       } satisfies McpServerTestResponse);
     } finally {
       await provider.close();

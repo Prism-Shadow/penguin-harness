@@ -110,7 +110,7 @@ See [Skills & Plugins](/skills#hook-packages).
 
 ### MCP server
 
-An MCP server is a program or service that offers tools through the Model Context Protocol. The tools it offers join the agent's toolset and go through the same approval as the built-in tools. You add one in the agent's settings, or a plugin brings it along and installing the plugin adds it.
+An MCP server is a program or service that offers tools through the Model Context Protocol. The tools it offers join the agent's toolset, or are searched for when the agent needs one, and go through the same approval as the built-in tools. You add one in the agent's settings, or a plugin brings it along and installing the plugin adds it.
 
 See [Tools & Approval](/tools#mcp-servers).
 

@@ -8,7 +8,7 @@
  *
  * Connectivity testing mirrors the models page: the dialog carries a standalone
  * "test connection" button (result as a toast, tool count + latency — the models dialog
- * idiom), and the section header offers a bulk test that probes every configured server
+ * idiom) and checks what it saved, and the section header offers a bulk test that probes every configured server
  * sequentially behind a confirm dialog, writing a tone-colored badge onto each row as its
  * result lands (the group speed-test idiom). The server fills vault values only into an entry
  * saved as it is (the user's rule): the dialog sends the saved entry itself while its form is
@@ -23,8 +23,8 @@
  * which plugin (by its title, read from the library once), the edit dialog says reinstalling
  * the plugin replaces the entry, and the removal says Install on Agent can put it back. What
  * keeps a server from connecting — vault keys its `${KEY}` references name and the vault
- * lacks, an OAuth sign-in this version cannot do — is read from the server (GET …/mcp-servers)
- * and shown as marks in a status column, whoever added the server.
+ * lacks — is read from the server (GET …/mcp-servers) and shown as marks in a status column,
+ * whoever added the server. A remote server's sign-in stands there too (mcp-sign-in.tsx).
  */
 import { useCallback, useEffect, useState } from "react";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
@@ -60,8 +60,9 @@ import {
   failureOf,
 } from "@prismshadow/penguin-web/internal";
 import { McpServerMarks } from "@prismshadow/penguin-web/internal-hub";
-import { permissionOf, transportOf } from "./mcp-servers-form";
+import { exposureOf, permissionOf, transportOf } from "./mcp-servers-form";
 import { McpServerDialog } from "./mcp-server-dialog";
+import { McpSignIn, useMcpSignIns } from "./mcp-sign-in";
 import type { Failure } from "@prismshadow/penguin-ui";
 
 /** Table cell summary: the spawn line for stdio, the URL for http/sse. */
@@ -91,6 +92,8 @@ function TestBadge({ result }: { result: RowTestResult | undefined }) {
       </span>
     );
   }
+  // The row says already that the server wants a sign-in.
+  if (result.signInRequired === true) return null;
   // The row changed on disk since the list was read: nothing was tested, nothing failed.
   if (result.saveFirst === true) {
     return (
@@ -157,6 +160,7 @@ export function McpServersSection({
     );
   }, [projectId, agentId, machineId]);
   useEffect(reloadStatus, [reloadStatus]);
+  const signIns = useMcpSignIns({ projectId, agentId, machineId });
 
   // The library, once, for the titles of the plugins that installed servers here.
   const hasPluginEntries = servers.some((entry) => entry.plugin !== undefined);
@@ -196,7 +200,7 @@ export function McpServersSection({
       );
       setServers(res.config.mcpServers);
       reloadStatus();
-      toastSuccess(S.agent.savedTakesEffect);
+      signIns.reload();
       return null;
     } catch (e) {
       return failureOf(e);
@@ -229,27 +233,31 @@ export function McpServersSection({
     }
   };
 
-  /** The dialog's write: the entry added, or put in place of the row it edits. */
-  const submitEntry = (index: number | null, server: MCPServerConfig) =>
-    persist(
-      index === null ? [...servers, server] : servers.map((s, i) => (i === index ? server : s)),
-    );
+  /** The dialog's write: the entry put in place of the row it edits, or added, and edited from then on. */
+  const submitEntry = async (server: MCPServerConfig) => {
+    const index = dialog?.index ?? servers.length;
+    const failure = await persist([
+      ...servers.slice(0, index),
+      server,
+      ...servers.slice(index + 1),
+    ]);
+    if (failure === null) setDialog({ index });
+    return failure;
+  };
 
   const confirmDelete = async () => {
     if (deleting === null) return;
     const failure = await persist(servers.filter((_, i) => i !== deleting));
-    if (failure !== null) toastFailure(failure);
+    if (failure === null) toastSuccess(S.agent.savedTakesEffect);
+    else toastFailure(failure);
     setDeleting(null);
   };
 
   if (!projectId) return null;
 
   const showBadges = rowResults.size > 0;
-  const waiting = (name: string) => {
-    const state = status.get(name);
-    return state !== undefined && (state.missingKeys.length > 0 || state.signIn);
-  };
-  const showStatus = servers.some((entry) => waiting(entry.name));
+  const waiting = (name: string) => (status.get(name)?.missingKeys.length ?? 0) > 0;
+  const showStatus = servers.some(({ name }) => waiting(name) || signIns.servers.has(name));
 
   return (
     <div className="space-y-4">
@@ -267,7 +275,7 @@ export function McpServersSection({
             <TableHeaderCell>{S.agent.mcpTransport}</TableHeaderCell>
             <TableHeaderCell>{S.agent.mcpPermission}</TableHeaderCell>
             <TableHeaderCell>{S.agent.mcpTarget}</TableHeaderCell>
-            {/* What a server waits for (vault keys, a sign-in): a column only while one does (no headline). */}
+            {/* The vault keys a server waits for, and its sign-in: a column only while one has either (no headline). */}
             {showStatus && <TableHeaderCell />}
             {/* Bulk-test badge column appears only once results exist (no headline). */}
             {showBadges && <TableHeaderCell />}
@@ -306,6 +314,15 @@ export function McpServersSection({
                       </span>
                     )}
                   </span>
+                  {exposureOf(entry) === "on-demand" && (
+                    <span
+                      data-tooltip={S.agent.mcpExposureOnDemandDescription}
+                      data-tooltip-content="text"
+                      className="block w-fit font-sans text-fg-subtle"
+                    >
+                      {S.agent.mcpExposureOnDemand}
+                    </span>
+                  )}
                 </TableCell>
                 <TableCell className="font-mono text-xs text-gray-500 dark:text-gray-400">
                   {transportOf(entry)}
@@ -332,7 +349,17 @@ export function McpServersSection({
                       <McpServerMarks
                         keys={status.get(entry.name)?.missingKeys ?? []}
                         where={isOwner ? S.plugins.mcpSetUpWhere : S.plugins.mcpSetUpByOwner}
-                        signIn={status.get(entry.name)?.signIn ?? false}
+                        signIn={false}
+                      />
+                    )}
+                    {signIns.servers.has(entry.name) && (
+                      <McpSignIn
+                        projectId={projectId}
+                        agentId={agentId}
+                        machineId={machineId}
+                        isOwner={isOwner}
+                        server={signIns.servers.get(entry.name)!}
+                        onChanged={signIns.reload}
                       />
                     )}
                   </TableCell>
@@ -375,16 +402,18 @@ export function McpServersSection({
         {S.agent.mcpAdd}
       </Button>
 
-      {/* Mounted only while open, and keyed by the row: every opening starts from its entry. */}
+      {/* Mounted only while open: every opening starts from its entry. */}
       {dialog !== null && (
         <McpServerDialog
-          key={dialog.index ?? "new"}
           entry={dialog.index === null ? null : (servers[dialog.index] ?? null)}
           takenNames={servers.filter((_, i) => i !== dialog.index).map((s) => s.name)}
           projectId={projectId}
           agentId={agentId}
           pluginTitle={pluginTitle}
-          onSubmit={(server) => submitEntry(dialog.index, server)}
+          isOwner={isOwner}
+          missingKeys={status.get(servers[dialog.index ?? -1]?.name ?? "")?.missingKeys ?? []}
+          onSubmit={submitEntry}
+          onSignedIn={signIns.reload}
           onClose={() => setDialog(null)}
         />
       )}

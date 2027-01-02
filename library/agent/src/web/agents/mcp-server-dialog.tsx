@@ -1,12 +1,20 @@
 /**
  * The add / edit dialog of one MCP Server entry (mcp-servers-section.tsx lists them). Its fields
- * follow the chosen transport; the permission menu and the three budgets sit beside them. A
+ * follow the chosen transport; the permission menu, the way the model gets at the tools and the
+ * three budgets sit beside them. A
  * standalone "test connection" button probes the entry as typed (nothing saved; the result is a
  * toast, the models dialog idiom). The server fills vault values only into an entry saved as it
  * is: while the form still says what the saved entry says, the test sends the saved entry itself
  * (mcp-servers-form.ts `entryToTest`), and a new or changed entry that reads the vault is
- * answered "save first", a muted note beside the button rather than a failure. An entry a plugin
+ * answered "save first", a muted note beside the button rather than a failure. A test also measures
+ * what the server's tools take in every request, which is said where direct or on demand is chosen. An entry a plugin
  * installed says so at the top: reinstalling the plugin replaces it.
+ *
+ * Save stores the entry first, whatever its server says, and then checks the connection with the
+ * same probe: the dialog closes once the server answers with its tools. A server that wants a
+ * sign-in gets it as the next step of this dialog, and one that doesn't connect is told above
+ * the buttons, with the form there to correct it. From the first save on the dialog edits that entry.
+ * Closing it, or saving again, leaves an earlier answer unheard.
  *
  * A record dialog under the settings commit model: the dialog is one form, Save is live only
  * while the entry as Save would write it (mcp-servers-form.ts `formToServer`) differs from the
@@ -14,10 +22,10 @@
  * outside) asks first. A field's error shows once the field differs from what the dialog opened
  * with — an untouched required field is marked by its asterisk, not by an error — and every
  * error shows once a test is asked for an entry that cannot be built. A rejection from the
- * server lands at the dialog's foot, and the dialog stays open with what was typed. The form is
+ * server lands above the buttons, and the dialog stays open with what was typed. The form is
  * mounted only while the dialog is open.
  */
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
 import {
   Button,
@@ -30,6 +38,7 @@ import {
   Modal,
   OptionMenu,
   Segmented,
+  Spinner,
   Textarea,
   toastSuccess,
   useFormDraft,
@@ -42,23 +51,29 @@ import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
   apiErrorText,
+  formatBytes,
   toneInk,
+  type Tone,
   useAgentLocation,
-  toastApiError,
+  failureOf,
   toastFailure,
   toldFailure,
 } from "@prismshadow/penguin-web/internal";
 import {
+  definitionTokens,
   emptyMcpForm,
   entryToTest,
   formToServer,
   serverToForm,
+  type McpExposure,
   type McpFormError,
   type McpFormField,
   type McpPermissionMode,
   type McpServerFormState,
   type McpTransportKind,
 } from "./mcp-servers-form";
+import { useSignInFlow } from "./mcp-sign-in";
+
 /** Maps a validation error code to its localized message. */
 function errorText(err: McpFormError | undefined): string | undefined {
   if (!err) return undefined;
@@ -113,10 +128,15 @@ export interface McpServerDialogProps {
   takenNames: readonly string[];
   projectId: string;
   agentId: string;
+  /** Who may sign the Agent in, and fill its vault. */
+  isOwner: boolean;
+  /** The vault keys the stored entry names and the vault lacks. */
+  missingKeys: readonly string[];
   /** A plugin's title in the UI language, by its name: who installed an entry that says so. */
   pluginTitle: (name: string) => string;
-  /** Writes the entry; resolves with null when stored, else with why not (its report, for a failure). */
+  /** Writes the entry, which is `entry` from then on; resolves with null when stored, else with why not (its report, for a failure). */
   onSubmit: (server: MCPServerConfig) => Promise<Failure | null>;
+  onSignedIn: () => void;
   onClose: () => void;
 }
 
@@ -125,24 +145,49 @@ export function McpServerDialog({
   takenNames,
   projectId,
   agentId,
+  isOwner,
+  missingKeys,
   pluginTitle,
   onSubmit,
+  onSignedIn,
   onClose,
 }: McpServerDialogProps) {
-  const [initial] = useState(() => (entry === null ? emptyMcpForm() : serverToForm(entry)));
-  const form = useFormDraft(initial, { normalize: normalizeMcp });
-  // Server-side rejection (transport validation 400) rendered at the dialog's foot.
-  const [refused, setRefused] = useState<ReactNode>(null);
+  // Follows the entry: once a new one is stored, the form is compared with that.
+  const form = useFormDraft(entry === null ? emptyMcpForm() : serverToForm(entry), {
+    normalize: normalizeMcp,
+  });
+  /** Told above the buttons: why the entry was not stored, or what the check of the stored one found. */
+  const [foot, setFoot] = useState<{
+    text: ReactNode;
+    kind: "refused" | "failed" | "signIn";
+  } | null>(null);
+  /** This opening stored the entry: its close cancels nothing any more. */
+  const [stored, setStored] = useState(false);
   const [busy, setBusy] = useState(false);
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
-  // Connectivity probe: runs the current form through POST /config/mcp-test (server-side
-  // connect + discovery, nothing saved); the result pops as a toast.
-  const [testing, setTesting] = useState(false);
+  /** The probe that runs (POST /config/mcp-test: server-side connect + discovery): the button's, or the one after a save. */
+  const [probing, setProbing] = useState<"test" | "saved" | null>(null);
+  /** Counts the probes: only the newest is heard, and none once the dialog is closed. */
+  const latest = useRef(0);
+  const isClosed = useRef(false);
+  useEffect(() => {
+    isClosed.current = false;
+    return () => {
+      isClosed.current = true;
+    };
+  }, []);
+  // As it is when an answer arrives: text typed since the save is neither closed over nor covered by the sign-in.
+  const isDirty = useRef(false);
+  isDirty.current = form.dirty;
+  /** The sign-in stands in the form's place. */
+  const [signingIn, setSigningIn] = useState(false);
   /** The machine the Agent lives on: the probe runs there, where the server would. */
   const machineId = useAgentLocation();
-  // The probe's "save first" answer (an unsaved entry that reads the vault), shown beside the
-  // test button until the form changes.
-  const [saveFirst, setSaveFirst] = useState(false);
+  // The probe's answers that are no failure, shown beside the test button until the form changes:
+  // the entry reads the vault and is not saved as it is, or its server wants a sign-in.
+  const [testNote, setTestNote] = useState<"save" | "signIn" | null>(null);
+  /** What the tools take in every request when they are direct, as the last test measured it. */
+  const [measured, setMeasured] = useState<{ tools: number; bytes: number } | null>(null);
   /** A test was asked for an entry that cannot be built: every error shows, untouched or not. */
   const [revealAll, setRevealAll] = useState(false);
 
@@ -179,7 +224,23 @@ export function McpServerDialog({
     },
   ];
 
+  const exposureOptions: ReadonlyArray<OptionMenuChoice<McpExposure>> = [
+    {
+      value: "direct",
+      triggerLabel: S.agent.mcpExposureDirect,
+      label: S.agent.mcpExposureDirect,
+      description: S.agent.mcpExposureDirectDescription,
+    },
+    {
+      value: "on-demand",
+      triggerLabel: S.agent.mcpExposureOnDemand,
+      label: S.agent.mcpExposureOnDemand,
+      description: S.agent.mcpExposureOnDemandDescription,
+    },
+  ];
+
   const draft = form.draft;
+  const exposure = draft.exposure ?? "direct";
   const built = formToServer(draft);
   const errors: Partial<Record<McpFormField, McpFormError>> = built.ok ? {} : { ...built.errors };
   // Same-name collision against the other rows (the edited row may keep its own name),
@@ -197,61 +258,142 @@ export function McpServerDialog({
 
   const patch = (next: Partial<McpServerFormState>) => {
     form.patch(next);
-    setRefused(null);
-    setSaveFirst(false);
+    setFoot(null);
+    setTestNote(null);
   };
 
   /**
-   * Probes the form as typed (unsaved values on purpose: verify before persisting). An untouched
-   * saved entry goes as saved; a new or changed one that reads the vault is answered "save
-   * first" — no vault value is filled into an unsaved entry — which shows beside the button as a
-   * note, not as a failure.
+   * Asks the server for its tools: for the button, or after a save. An untouched saved entry goes
+   * as saved; a new or changed one that reads the vault is answered "save first" — no vault value
+   * is filled into an unsaved entry — which is a note, not a failure.
    */
-  const testConnection = async () => {
-    const tested = entryToTest(draft, entry ?? undefined);
-    if (!tested.ok) {
-      setRevealAll(true);
-      return;
-    }
-    setTesting(true);
-    setSaveFirst(false);
+  const probe = async (server: MCPServerConfig, kind: "test" | "saved") => {
+    const asked = ++latest.current;
+    const isHeard = () => latest.current === asked && !isClosed.current;
+    setProbing(kind);
+    setTestNote(null);
+    setFoot(null);
+    const fail = (failure: Failure) => {
+      if (kind === "test") toastFailure(failure);
+      else setFoot({ text: <FailureText failure={failure} />, kind: "failed" });
+    };
+    const words = (reason: string) =>
+      kind === "test" ? S.agent.mcpTestFail(reason) : S.agent.mcpSaved(S.agent.mcpTestFail(reason));
     try {
-      const res = await api.testAgentMcpServer(projectId, agentId, tested.server, machineId);
-      if (res.ok) toastSuccess(S.agent.mcpTestOk(res.tools?.length ?? 0, res.latencyMs));
-      else if (res.saveFirst === true) setSaveFirst(true);
+      const res = await api.testAgentMcpServer(projectId, agentId, server, machineId);
+      if (!isHeard()) return;
+      if (res.ok) {
+        const tools = res.tools?.length ?? 0;
+        if (res.definitionBytes !== undefined) setMeasured({ tools, bytes: res.definitionBytes });
+        const connected = S.agent.mcpTestOk(tools, res.latencyMs);
+        toastSuccess(kind === "test" ? connected : connected + S.agent.takesEffectSuffix);
+        if (kind === "saved" && !isDirty.current) onClose();
+      } else if (res.signInRequired === true) {
+        if (kind === "test") setTestNote("signIn");
+        else if (isOwner && !isDirty.current) setSigningIn(true);
+        else setFoot({ text: S.agent.mcpSaved(needsSignIn), kind: "signIn" });
+      } else if (res.saveFirst === true) setTestNote("save");
       // The report carries the server's words masked: a stdio child can print its command
       // line, a URL or an environment value.
       else
-        toastFailure(
-          toldFailure(S.agent.mcpTestFail(res.error ?? S.common.unknownError), {
+        fail(
+          toldFailure(words(res.error ?? S.common.unknownError), {
             what: "an MCP server could not be connected",
             detail: res.error ?? null,
             mask: { hosts: true },
           }),
         );
     } catch (e) {
-      toastApiError(e, { text: S.agent.mcpTestFail(apiErrorText(e)) });
+      if (isHeard()) fail(failureOf(e, { text: words(apiErrorText(e)) }));
     } finally {
-      setTesting(false);
+      if (isHeard()) setProbing(null);
     }
+  };
+  const needsSignIn = isOwner ? S.mcpAuth.testSignIn : S.mcpAuth.ownerSignsIn;
+
+  /** The button's probe, of the form as typed: verify before persisting. */
+  const testConnection = () => {
+    const tested = entryToTest(draft, entry ?? undefined);
+    if (tested.ok) void probe(tested.server, "test");
+    else setRevealAll(true);
   };
 
   const submit = async () => {
     if (!built.ok || !valid || !form.dirty || busy) return;
+    latest.current++;
+    setProbing(null);
     setBusy(true);
-    try {
-      const refusal = await onSubmit(built.server);
-      if (refusal === null) onClose();
-      else setRefused(<FailureText failure={refusal} />);
-    } finally {
-      setBusy(false);
+    const refusal = await onSubmit(built.server);
+    setBusy(false);
+    if (refusal !== null) {
+      setFoot({ text: <FailureText failure={refusal} />, kind: "refused" });
+      return;
     }
+    setStored(true);
+    isDirty.current = false;
+    await probe(built.server, "saved");
   };
+
+  const signIn = useSignInFlow({
+    projectId,
+    agentId,
+    machineId,
+    server: signingIn ? entry!.name : null,
+    onDone: () => {
+      setSigningIn(false);
+      onSignedIn();
+      if (!isClosed.current) void probe(entry!, "saved");
+    },
+  });
+
+  /** What stands above the buttons, in view however far the form is scrolled. */
+  const told: { text: ReactNode; tone: Tone } | null =
+    probing === "saved"
+      ? {
+          tone: "muted",
+          text: (
+            <span className={`inline-flex items-center ${ICON_GAP.row}`}>
+              <Spinner size="xs" label={S.common.loading} />
+              {S.agent.mcpSaved(S.agent.mcpChecking)}
+            </span>
+          ),
+        }
+      : foot?.kind === "failed" && missingKeys.length > 0
+        ? {
+            tone: "attention",
+            text: S.agent.mcpSaved(
+              `${S.plugins.mcpNeedsSetup([...missingKeys])} · ${isOwner ? S.plugins.mcpSetUpWhere : S.plugins.mcpSetUpByOwner}`,
+            ),
+          }
+        : foot && { text: foot.text, tone: foot.kind === "signIn" ? "attention" : "danger" };
 
   // The form's target field (command / url) — the same gate the models dialog uses for its
   // test button (disabled until the identity is filled in).
   const targetFilled =
     draft.transport === "stdio" ? draft.command.trim() !== "" : draft.url.trim() !== "";
+
+  if (signingIn) {
+    return (
+      <Modal
+        open
+        title={S.mcpAuth.title(entry!.name)}
+        onClose={requestClose}
+        footer={
+          <>
+            <Button size="sm" onClick={requestClose}>
+              {S.mcpAuth.later}
+            </Button>
+            {signIn.action}
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-sm">{S.mcpAuth.savedNeedsSignIn}</p>
+          {signIn.body}
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal
@@ -260,8 +402,16 @@ export function McpServerDialog({
       onClose={requestClose}
       footer={
         <>
+          {told !== null && (
+            <div
+              role="status"
+              className={`max-h-32 w-full overflow-y-auto text-xs [overflow-wrap:anywhere] ${toneInk[told.tone]}`}
+            >
+              {told.text}
+            </div>
+          )}
           <Button size="sm" onClick={requestClose}>
-            {S.common.cancel}
+            {stored && !form.dirty ? S.common.close : S.common.cancel}
           </Button>
           <Button
             size="sm"
@@ -298,22 +448,30 @@ export function McpServerDialog({
         <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
-            disabled={testing || busy || !targetFilled}
-            onClick={() => void testConnection()}
+            disabled={probing !== null || busy || !targetFilled}
+            onClick={testConnection}
           >
-            {testing ? S.agent.mcpTesting : S.agent.mcpTest}
+            {probing === "test" ? S.agent.mcpTesting : S.agent.mcpTest}
           </Button>
-          {/* Not a failure: the entry reads the vault and is not saved as it is, so the test
-              fills nothing in — a muted line with the key in the attention tone, no red. */}
-          {saveFirst && (
+          {/* Not a failure: a muted line with its glyph in the attention tone, no red. */}
+          {testNote !== null && (
             <span className={`inline-flex items-center ${ICON_GAP.row} text-xs text-fg-muted`}>
               <GlyphIcon
-                d={ICONS.key}
+                d={testNote === "save" ? ICONS.key : ICONS.signIn}
                 size={ICON_SIZE.inlineGlyph}
                 className={`shrink-0 ${toneInk.attention}`}
               />
-              {S.agent.mcpTestSaveFirst}
+              {testNote === "save" ? S.agent.mcpTestSaveFirst : needsSignIn}
             </span>
+          )}
+          {testNote === "signIn" && isOwner && (
+            <Button
+              size="sm"
+              disabled={busy || !valid}
+              onClick={() => (form.dirty ? void submit() : setSigningIn(true))}
+            >
+              {form.dirty ? S.mcpAuth.saveAndSignIn : S.mcpAuth.signIn}
+            </Button>
           )}
         </div>
         <Input
@@ -409,6 +567,41 @@ export function McpServerDialog({
           />
           <p className="text-xs text-gray-400 dark:text-gray-500">{S.agent.mcpPermissionHint}</p>
         </div>
+        <div className="space-y-1">
+          <OptionMenu
+            size="sm"
+            fullWidth
+            label={S.agent.mcpExposure}
+            options={exposureOptions}
+            value={exposure}
+            // Back at what an entry that doesn't say it means: that is no change of the entry.
+            onChange={(v) =>
+              patch({
+                exposure: v === "direct" && form.baseline.exposure === undefined ? undefined : v,
+              })
+            }
+          />
+          <p className="text-xs text-gray-400 dark:text-gray-500">
+            {measured === null
+              ? S.agent.mcpExposureHint
+              : S.agent.mcpExposureMeasured(
+                  measured.tools,
+                  definitionTokens(measured.bytes),
+                  formatBytes(measured.bytes),
+                )}
+          </p>
+        </div>
+        {exposure === "on-demand" && (
+          <Input
+            size="sm"
+            label={S.agent.mcpDescription}
+            hint={S.agent.mcpDescriptionHint}
+            value={draft.description}
+            onChange={(e) => patch({ description: e.target.value })}
+            placeholder={S.agent.mcpDescriptionPlaceholder}
+            autoComplete="off"
+          />
+        )}
         <div className="grid grid-cols-3 gap-2">
           <Input
             size="sm"
@@ -442,7 +635,6 @@ export function McpServerDialog({
           />
         </div>
         <p className="text-xs text-gray-400 dark:text-gray-500">{S.agent.mcpBudgetsHint}</p>
-        {refused && <p className="text-xs text-red-600 dark:text-red-400">{refused}</p>}
       </div>
     </Modal>
   );

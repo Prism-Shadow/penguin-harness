@@ -42,8 +42,8 @@ export const dataFolder: MapNodeInput[] = [
   at("web-db", "web.db", t("账号、索引和用量。", "Accounts, indexes and usage."), {
     base: true,
     more: t(
-      "对话正文不在这里，在各个 Agent 的 `traces/` 里。",
-      "The conversations are not in here; they are in the `traces/` of each Agent.",
+      "Agent 登录 MCP Server 的凭据也在这里，因此只有服务器自己的账户能读这个文件。对话正文不在这里，在各个 Agent 的 `traces/` 里。",
+      "The Agents' sign-ins to MCP servers are here too, so only the server's own account can read the file. The conversations are not in here; they are in the `traces/` of each Agent.",
     ),
     code: [{ path: "library/db/src", role: t("表结构与升级", "The tables and their upgrades") }],
   }),

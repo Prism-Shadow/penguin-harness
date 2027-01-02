@@ -46,6 +46,7 @@ import {
   type SqlStatement,
 } from "@prismshadow/penguin-library-db";
 import { MACHINE_SCHEMA } from "@prismshadow/penguin-library-machine";
+import { MCP_SCHEMA } from "@prismshadow/penguin-library-mcp";
 import { MESSAGING_SCHEMA } from "@prismshadow/penguin-library-messaging";
 import { MessagingBindingsRepo } from "@prismshadow/penguin-library-messaging/repos/messaging-bindings";
 import { MODEL_SCHEMA } from "@prismshadow/penguin-library-model";
@@ -68,6 +69,7 @@ const ALL_PLATFORM_SCHEMAS: readonly DbSchema[] = [
   SETTINGS_SCHEMA,
   PROJECTS_SCHEMA,
   MODEL_SCHEMA,
+  MCP_SCHEMA,
   OBSERVABILITY_SCHEMA,
   TRACE_SCHEMA,
   SESSION_SCHEMA,
