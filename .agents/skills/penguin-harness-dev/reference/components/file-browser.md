@@ -39,7 +39,7 @@ No CLI and no data of its own: the state is the files.
 ## Change together
 
 - An operation or a field: `contract.ts`, the service, `packages/web/src/api/workspace-files.ts`, `server-api` in both languages.
-- A file type: `workspace-file-policy.ts`, the preview's choice in `packages/web/src/lib/workspace-tree.ts`, `files#preview-a-file`.
+- A file type: `workspace-file-policy.ts`, the preview's choice in `library/workspace/src/web/workspace-tree.ts`, `files#preview-a-file`.
 - What a reply may link: `reply-link.ts` or `file-path.ts`, the default prompt in `packages/core/src/state/default-config.ts`, and `penguin-orchestration/reference/file-browser.md`.
 - The look: the component in `packages/ui`, with its gallery board.
 

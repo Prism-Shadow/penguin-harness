@@ -13,7 +13,7 @@
  */
 import { readFileSync } from "node:fs";
 import { version } from "../../../../web/package.json";
-import { dirname, resolve } from "node:path";
+import { dirname, isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
@@ -34,10 +34,13 @@ const SWAPPED_SPECIFIERS: Readonly<Record<string, string>> = {
 export function swappedModuleFor(source: string, importer: string | undefined): string | null {
   if (importer === undefined) return null;
   const from = importer.split("?")[0] ?? importer;
-  const bare = SWAPPED_SPECIFIERS[source];
+  const cleanSource = source.split("?")[0] ?? source;
+  const bare = SWAPPED_SPECIFIERS[cleanSource];
   if (bare !== undefined) return bare === from ? null : bare;
-  if (!source.startsWith(".")) return null;
-  const target = resolve(dirname(from), source).replace(/\.tsx?$/, "");
+  if (!cleanSource.startsWith(".") && !isAbsolute(cleanSource)) return null;
+  const target = (
+    isAbsolute(cleanSource) ? resolve(cleanSource) : resolve(dirname(from), cleanSource)
+  ).replace(/\.tsx?$/, "");
   const mock = SWAPPED_MODULES[target];
   // A stand-in can import the original to delegate everything outside its own fixture.
   return mock === from ? null : (mock ?? null);

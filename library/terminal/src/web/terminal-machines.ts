@@ -12,7 +12,10 @@
  * displays them, and a stale entry surviving a reload would address a pty on a machine that
  * may no longer hold — or no longer have — it.
  */
-import { apiUrl } from "@prismshadow/penguin-web/internal";
+function machineApiUrl(path: string, machineId: string | null): string {
+  if (machineId === null || !path.startsWith("/api")) return path;
+  return `/server/${encodeURIComponent(machineId)}${path}`;
+}
 
 /** terminalId → the machine it lives on. Absent = this server. */
 const owners = new Map<string, string>();
@@ -74,7 +77,7 @@ export function terminalIdInPath(path: string): string | null {
  * the one call that cannot use it: creating a terminal names a machine before any id exists.
  */
 export function terminalUrl(path: string, server?: string | null): string {
-  if (server !== undefined) return apiUrl(path, server);
+  if (server !== undefined) return machineApiUrl(path, server);
   const id = terminalIdInPath(path);
-  return apiUrl(path, id === null ? null : machineForTerminal(id));
+  return machineApiUrl(path, id === null ? null : machineForTerminal(id));
 }
