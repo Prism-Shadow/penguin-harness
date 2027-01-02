@@ -563,7 +563,15 @@ describe("MessageStream older history", () => {
     await unmountAll();
   });
 
-  const scrolledToTop = async (held: boolean) => {
+  const scrollToTop = async () => {
+    const region = document.querySelector<HTMLElement>('[data-find-region="main"]')!;
+    region.scrollTop = 0;
+    await act(async () => {
+      region.dispatchEvent(new Event("scroll"));
+    });
+  };
+  /** A page too short to scroll: the view stands at its top from the start. */
+  const shortPage = async (held: boolean) => {
     const onLoad = vi.fn();
     await mount(
       createElement(RouterStream, {
@@ -575,27 +583,25 @@ describe("MessageStream older history", () => {
         older: { hasMore: true, loading: false, error: null, prependedCount: 1, onLoad, held },
       }),
     );
-    const region = document.querySelector<HTMLElement>('[data-find-region="main"]')!;
-    region.scrollTop = 0;
-    await act(async () => {
-      region.dispatchEvent(new Event("scroll"));
-    });
     return onLoad;
   };
 
   it("held: the top offers Load earlier, its press asks for the previous window, and scrolling up asks nothing", async () => {
     expect(pressNames(top({ held: true }))).toEqual([S.chat.loadEarlier]);
-    const onLoad = await scrolledToTop(true);
+    const onLoad = await shortPage(true);
+    await scrollToTop();
     expect(onLoad).not.toHaveBeenCalled();
     await click(button(S.chat.loadEarlier));
     expect(onLoad).toHaveBeenCalledTimes(1);
     await unmountAll();
   });
 
-  it("not held: scrolling to the top asks by itself, and there is no Load earlier", async () => {
+  it("not held: a page that leaves nothing to scroll asks by itself, as scrolling to the top does, and there is no Load earlier", async () => {
     expect(pressNames(top({ held: false }))).toEqual([]);
-    const onLoad = await scrolledToTop(false);
+    const onLoad = await shortPage(false);
     expect(onLoad).toHaveBeenCalledTimes(1);
+    await scrollToTop();
+    expect(onLoad).toHaveBeenCalledTimes(2);
     await unmountAll();
   });
 });

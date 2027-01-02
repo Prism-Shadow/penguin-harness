@@ -5533,6 +5533,15 @@ export const zh = {
       if (status === "stopped") return `${what}已停止`;
       return status === "completed" ? `${what}完成` : `${what}失败`;
     },
+    /** The line a stretch of background work folds into: what it got done so far, or, with nothing done yet, what it started. */
+    backgroundStretch: (finished: number, stopped: number, started: number): string => {
+      const parts = [
+        ...(finished > 0 ? [`已完成 ${finished} 步`] : []),
+        ...(stopped > 0 ? [`已停止 ${stopped} 步`] : []),
+      ];
+      if (parts.length === 0 && started > 0) parts.push(`已启动 ${started} 个任务`);
+      return parts.length === 0 ? "后台工作" : `后台工作：${parts.join("，")}`;
+    },
     emptyGreeting: "开始一段新对话",
     /** Unified step-row titles (same header idiom as workRunning/workDone). */
     mcpConnectTitle: "MCP 连接",
@@ -5853,7 +5862,7 @@ export const zh = {
     goalPluginMissing: "目标模式需要 goal 插件：安装到此 Agent 后即可发起目标。",
     goalPluginInstall: "安装到此 Agent",
     /** Label of the collapsed card a harness-injected user message renders as (a stop hook's continue, a goal round's protocol, a user_prompt hook's expansion). */
-    harnessInjected: "由 harness 注入",
+    harnessInjected: "自动附加的说明",
     /** The goal line's fixed phrase; the objective follows it as the line's subject. */
     goalLabel: "目标",
     goalProgress: (rounds: number, tokens: string): string => `第 ${rounds} 轮 · tokens ${tokens}`,

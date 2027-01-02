@@ -24,6 +24,21 @@ export interface OutlineEntry {
   question: string;
   /** Plain accumulated assistant reply (capped — a preview source, not a transcript); "" while nothing arrived. */
   answer: string;
+  /** Opened by a background task's report rather than by a question. */
+  report?: true;
+}
+
+/**
+ * The entries worth a tick, each with its place among all of them: a background report the agent
+ * said nothing about folds into the transcript's background line, so there is nothing to jump to.
+ * It still counts, since the server numbers the turns of unloaded history by the same rule.
+ */
+export function listedEntries(
+  entries: readonly OutlineEntry[],
+): { entry: OutlineEntry; index: number }[] {
+  return entries.flatMap((entry, index) =>
+    entry.report && entry.answer === "" ? [] : [{ entry, index }],
+  );
 }
 
 /** Answer accumulation cap: enough for any preview length while keeping rebuilds O(entries) cheap. */
@@ -115,6 +130,7 @@ export function buildOutline(items: readonly ChatItem[]): OutlineEntry[] {
   for (const item of items) {
     if (item.kind === "user_text" || item.kind === "user_image") {
       let body = "";
+      let report = false;
       if (item.kind === "user_text") {
         const parsed = parseUserMessageBody(item.text);
         // A banner-only or harness-injected item (a goal round, a hook continue) is not a
@@ -126,13 +142,19 @@ export function buildOutline(items: readonly ChatItem[]): OutlineEntry[] {
           continue;
         }
         body = parsed.body;
+        report = parsed.backgroundDone === true;
       }
       if (lastWasUser && current) {
         // Same prompt, next fragment: only adopt a question if the entry has none yet
         // (text after images), never overwrite one.
         if (current.question === "" && body !== "") current.question = body;
       } else {
-        current = { anchorId: item.id, question: body, answer: "" };
+        current = {
+          anchorId: item.id,
+          question: body,
+          answer: "",
+          ...(report ? { report: true as const } : {}),
+        };
         out.push(current);
       }
       lastWasUser = true;

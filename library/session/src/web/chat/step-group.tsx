@@ -57,7 +57,7 @@ export function stepNeedsAction(item: ChatItem, ctx: StreamRenderContext): boole
 }
 
 /** Show the child's approval badge without changing the parent tool's own execution state. */
-function hasChildApproval(item: ChatItem, ctx: StreamRenderContext): boolean {
+export function hasChildApproval(item: ChatItem, ctx: StreamRenderContext): boolean {
   if (item.kind !== "tool_call" || ctx.pendingApprovals.size === 0) return false;
   const child = item.subagentSessionId ?? item.subagentPointer;
   return (
@@ -67,7 +67,7 @@ function hasChildApproval(item: ChatItem, ctx: StreamRenderContext): boolean {
 }
 
 /** What the compact display mode's head says about a step while it is the current one. */
-function stepSummary(
+export function stepSummary(
   item: ChatItem,
   ctx: StreamRenderContext,
   toolAliases: boolean,

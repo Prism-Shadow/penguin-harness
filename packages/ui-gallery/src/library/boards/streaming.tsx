@@ -23,6 +23,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityGroup,
+  ActivityStretch,
   Button,
   Segmented,
   AssistantText,
@@ -31,6 +32,7 @@ import {
   ToolCallCard,
   DISCLOSURE_OUTPUT_CAP_CLASS,
   DISCLOSURE_OUTPUT_CLASS,
+  DISCLOSURE_OUTPUT_PRE_CLASS,
   STREAM_REVEALS,
   StreamText,
   usePrefersReducedMotion,
@@ -132,6 +134,45 @@ function StreamCaption({ tokens }: { tokens: StreamTokens }) {
       {known && reveal !== "instant" && rate > 0 && ` · ${t.rate(rate)}`}
       {reduced && ` · ${t.reduced}`}
     </p>
+  );
+}
+
+/** A stretch of background reports, `done` of them in, with one more being worked on if `active`. */
+function Reports({ done, active = false }: { done: number; active?: boolean }) {
+  const t = useGallery().S.library.streaming;
+  return (
+    <ActivityStretch
+      folded={done > 1}
+      title={t.stretchTitle(done)}
+      active={active}
+      detail={t.stretchNow}
+    >
+      {Array.from({ length: done }, (_, at) => (
+        <ActivityGroup key={at} kind="event" state="done" title={t.stretchRow}>
+          <pre className={DISCLOSURE_OUTPUT_PRE_CLASS}>{t.stretchReport}</pre>
+        </ActivityGroup>
+      ))}
+    </ActivityStretch>
+  );
+}
+
+/** The line a stretch folds into: one that grows by hand from its first row, one at work. */
+function StretchGroup() {
+  const t = useGallery().S.library.streaming;
+  const [done, setDone] = useState(1);
+  return (
+    <BoardGroup
+      title={t.stretch}
+      aside={t.stretchAside}
+      action={
+        <Button variant="secondary" size="xs" onClick={() => setDone((n) => n + 1)}>
+          {t.stretchStep}
+        </Button>
+      }
+    >
+      <Reports done={done} />
+      <Reports done={6} active />
+    </BoardGroup>
   );
 }
 
@@ -276,6 +317,7 @@ export function StreamingBoard() {
           stepNavigation={{ ...t.navigation, revealAll: false }}
         />
       </BoardGroup>
+      <StretchGroup />
       <BoardGroup title={t.output} aside={stream.streaming ? t.receiving : t.received}>
         <div className="lib-stream lib-stream-output">
           <div className="lib-stream-sizer" aria-hidden inert>

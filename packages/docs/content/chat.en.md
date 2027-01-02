@@ -147,6 +147,8 @@ When a tool call needs your approval, it shows allow and deny buttons in the con
 
 When an `exec_command` or `run_subagent` call, or an `input_command` / `input_subagent` call waiting on that work, has been running for 10 seconds, its row offers **Send to background**. The call returns at once with a handle to the work, nothing is stopped, and the turn continues instead of waiting. The result arrives later as a background-task notice. The row then shows **[Background]**, and a moved command appears under [Processes](#processes).
 
+When reports and the work they set off follow one another without a word from the agent to you, they fold into one line, such as **Background work: 6 steps finished**. Select the line to see every step. A failed task, an approval, an error and anything the agent writes to you stay outside it.
+
 ### Retry or give up
 
 When a model request fails and the harness waits at least 2s before retrying, the retry line counts down to the next attempt. Select **Retry now** to skip the wait, or **Give up** to stop the Task.

@@ -1205,6 +1205,15 @@ export const en: GalleryStrings = {
       plan: "I’ll read the meeting notes and collect the action items.",
       read: "Read meeting notes",
       navigation: { count: "1 step", elapsed: "Activity time" },
+      stretch: "Background work",
+      stretchAside:
+        "Rows nobody has to read fold into one line from the second on; the count goes up in place, and the line opens only by hand",
+      stretchTitle: (steps) =>
+        `Background work: ${steps} ${steps === 1 ? "step" : "steps"} finished`,
+      stretchRow: "Background task finished",
+      stretchReport: "Three pages take longer than a second.",
+      stretchStep: "Next step",
+      stretchNow: "Read access.log",
       reply: "Assistant reply",
       output: "Tool output",
       receiving: "Receiving…",

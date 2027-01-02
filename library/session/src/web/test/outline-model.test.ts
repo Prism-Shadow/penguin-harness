@@ -15,6 +15,7 @@ import {
   TICK_PITCH_MIN,
   buildOutline,
   globalTurnNumber,
+  listedEntries,
   outlineVisible,
   previewText,
   railTickPitch,
@@ -44,6 +45,30 @@ const stats = (): ChatItem => ({
   id: nextId++,
   stats: null,
   assistantText: "",
+});
+
+describe("listedEntries", () => {
+  it("leaves out a background report with no reply, and keeps every number", () => {
+    const report = () =>
+      harness(
+        buildBackgroundTaskDoneMessage(
+          { id: "3f2a", kind: "subagent", status: "completed", detail: "" },
+          "It is done.",
+        ),
+      );
+    const entries = buildOutline([
+      user("Check the logs"),
+      assistant("Started."),
+      report(),
+      stats(),
+      report(),
+      assistant("Three pages are slow."),
+    ]);
+    expect(listedEntries(entries).map(({ entry, index }) => [index, entry.answer])).toEqual([
+      [0, "Started."],
+      [2, "Three pages are slow."],
+    ]);
+  });
 });
 
 describe("buildOutline", () => {

@@ -274,6 +274,7 @@ export * from "./components/chat/changes-card/changes-card";
 // events alike) and its rows (the thinking row, the tool call and the approval block it holds),
 // the one-line note, and the subagent row.
 export * from "./components/chat/activity-group/activity-group";
+export * from "./components/chat/activity-stretch/activity-stretch";
 export * from "./components/chat/thinking-block/thinking-block";
 export * from "./components/chat/tool-call-card/tool-call-card";
 export * from "./components/chat/approval-block/approval-block";

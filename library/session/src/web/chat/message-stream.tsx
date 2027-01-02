@@ -51,6 +51,15 @@ import { parseUserMessageBody } from "./user-message-body";
 import { interactiveReplyIndex } from "./a2ui-reply";
 import { readOnlyActions } from "./a2ui-answered";
 
+import {
+  backgroundBlocks,
+  segmentId,
+  stretchKeys,
+  type Block,
+  type Segment,
+} from "./background-stretch";
+import { SessionStretch } from "./session-stretch";
+import { hasChildApproval, stepNeedsAction } from "./step-group";
 import { SessionWorkGroup, isWorkItem } from "./work-group";
 import { ElidedBodiesContext } from "./elided-body";
 import { HistoryTransferLine } from "./history-loading";
@@ -69,6 +78,7 @@ export type A2uiActions = ComponentProps<typeof A2uiActionsProvider>["value"];
 
 /** No reply yet: the read-only actions a first render starts from. */
 const NO_ACTIONS: ReadonlyMap<number, A2uiActions> = new Map();
+const NO_KEYS: ReadonlyMap<number, number> = new Map();
 
 /** Context passed down to nested rendering (pending approvals + approval submit callback + current origin chain). */
 export interface StreamRenderContext {
@@ -190,9 +200,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
   // still in progress) to decide its default expanded/collapsed state. A prompt's images arrive as
   // image items right behind its text; they join the prompt's segment, so the message draws them
   // as one row above its text with one footer, the way the composer showed them.
-  type Seg =
-    { type: "group"; items: ChatItem[] } | { type: "single"; item: ChatItem; images?: string[] };
-  const segs: Seg[] = [];
+  const segs: Segment[] = [];
   let run: ChatItem[] = [];
   const flushRun = () => {
     if (run.length > 0) {
@@ -213,6 +221,20 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
     }
   }
   flushRun();
+
+  // Stretches of background work fold into one line each (background-stretch.ts), known again by
+  // any of their rows while an older page or a new step joins them, so what the reader opened
+  // stays open.
+  const blocks = backgroundBlocks(
+    segs,
+    (item) => stepNeedsAction(item, ctx) || hasChildApproval(item, ctx),
+  );
+  const keptKeys = useRef<ReadonlyMap<number, number>>(NO_KEYS);
+  const keys = stretchKeys(
+    keptKeys.current,
+    blocks.filter((block) => block.quiet).map((block) => block.segs),
+  );
+  keptKeys.current = keys;
 
   // A reply's choice or form takes input only as the main conversation's open question
   // (a2ui-reply.ts; the subagent panel spreads this ctx under its own origin). Every other
@@ -237,13 +259,13 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
   // A stop marker there may also offer Edit: the message the stopped run holds, if any.
   const stopped = tail?.kind === "abort" ? stoppedTurnMessage(items, tailAt) : null;
 
-  const renderSeg = (seg: Seg, i: number): ReactNode =>
+  const renderSeg = (seg: Segment): ReactNode =>
     seg.type === "group" ? (
       <SessionWorkGroup
         key={`wg-${seg.items[0]!.id}`}
         items={seg.items}
         ctx={ctx}
-        isLast={i === segs.length - 1}
+        isLast={seg === segs.at(-1)}
       />
     ) : seg.item.kind === "assistant_text" && live !== undefined && still !== undefined ? (
       // Every reply gets a provider and only its value moves between the two: when the user
@@ -291,57 +313,84 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
    * it is drawn as the person's message, so the reply around it splits into two containers, and
    * the Task's stats row surfaces with the part after it.
    */
-  const nodes: ReactNode[] = [];
-  let turn: { seg: Seg; i: number }[] = [];
-  const flushTurn = () => {
-    if (turn.length === 0) return;
-    const first = turn[0]!.seg;
-    const key = first.type === "group" ? first.items[0]!.id : first.item.id;
-    const body = turn;
-    turn = [];
-    nodes.push(
-      <div key={`turn-${key}`} className="group">
-        {body.map((t) => renderSeg(t.seg, t.i))}
-      </div>,
-    );
+  const layout = (parts: readonly Block[]): ReactNode[] => {
+    const nodes: ReactNode[] = [];
+    let turn: ReactNode[] = [];
+    let turnId = 0;
+    const flushTurn = () => {
+      if (turn.length === 0) return;
+      nodes.push(
+        <div key={`turn-${turnId}`} className="group">
+          {turn}
+        </div>,
+      );
+      turn = [];
+    };
+    const addToTurn = (seg: Segment, node: ReactNode) => {
+      if (turn.length === 0) turnId = segmentId(seg);
+      turn.push(node);
+    };
+    for (const part of parts) {
+      const first = part.segs[0]!;
+      if (part.quiet) {
+        // Its rows are laid out as they are anywhere; the line they fold into takes their place.
+        // One of the harness's own Tasks stands by itself, since it can reach over several; one
+        // inside the reader's Task stays in that turn.
+        const stretch = (
+          <SessionStretch
+            key={`stretch-${keys.get(segmentId(first))}`}
+            segs={part.segs}
+            ctx={ctx}
+            isLast={part.segs.at(-1) === segs.at(-1)}
+          >
+            {layout([{ ...part, quiet: false }])}
+          </SessionStretch>
+        );
+        if (part.own || (first.type === "single" && first.item.kind === "user_text")) {
+          flushTurn();
+          nodes.push(stretch);
+        } else addToTurn(first, stretch);
+        continue;
+      }
+      for (const seg of part.segs) {
+        const isUserMsg =
+          seg.type === "single" &&
+          (seg.item.kind === "user_text" || seg.item.kind === "user_image");
+        if (seg.type === "single" && seg.item.kind === "user_steering") {
+          // The person's message, but no outline entry: a steer starts no Task (outline-model.ts).
+          flushTurn();
+          nodes.push(renderSeg(seg));
+          continue;
+        }
+        if (isUserMsg) {
+          flushTurn();
+          // Outline jump anchor, top level only (ctx.origin is empty just for the main
+          // conversation): item ids restart per model, so stamping nested renders — subagent
+          // conversations in the panel — would duplicate anchor values; the outline queries
+          // them scoped to the main stream's scroll container. The wrapper stays classless:
+          // margins collapse straight through it, and the outline's transient flash class
+          // lives outside React's managed props (className would wipe it on re-render).
+          nodes.push(
+            ctx.origin.length === 0 ? (
+              <div key={`anchor-${seg.item.id}`} data-outline-anchor={seg.item.id}>
+                {renderSeg(seg)}
+              </div>
+            ) : (
+              renderSeg(seg)
+            ),
+          );
+          continue;
+        }
+        addToTurn(seg, renderSeg(seg));
+        // Stats row = end of this turn; seal the container here. Anything after belongs to the next turn.
+        if (seg.type === "single" && seg.item.kind === "task_stats") flushTurn();
+      }
+    }
+    flushTurn(); // Turn not yet finished (stats row hasn't arrived): container already exists, subsequent content is appended directly
+    return nodes;
   };
 
-  for (let i = 0; i < segs.length; i++) {
-    const seg = segs[i]!;
-    const isUserMsg =
-      seg.type === "single" && (seg.item.kind === "user_text" || seg.item.kind === "user_image");
-    if (seg.type === "single" && seg.item.kind === "user_steering") {
-      // The person's message, but no outline entry: a steer starts no Task (outline-model.ts).
-      flushTurn();
-      nodes.push(renderSeg(seg, i));
-      continue;
-    }
-    if (isUserMsg) {
-      flushTurn();
-      // Outline jump anchor, top level only (ctx.origin is empty just for the main
-      // conversation): item ids restart per model, so stamping nested renders — subagent
-      // conversations in the panel — would duplicate anchor values; the outline queries
-      // them scoped to the main stream's scroll container. The wrapper stays classless:
-      // margins collapse straight through it, and the outline's transient flash class
-      // lives outside React's managed props (className would wipe it on re-render).
-      nodes.push(
-        ctx.origin.length === 0 ? (
-          <div key={`anchor-${seg.item.id}`} data-outline-anchor={seg.item.id}>
-            {renderSeg(seg, i)}
-          </div>
-        ) : (
-          renderSeg(seg, i)
-        ),
-      );
-      continue;
-    }
-    turn.push({ seg, i });
-    // Stats row = end of this turn; seal the container here. Anything after belongs to the next turn.
-    if (seg.type === "single" && seg.item.kind === "task_stats") flushTurn();
-  }
-  flushTurn(); // Turn not yet finished (stats row hasn't arrived): container already exists, subsequent content is appended directly
-
-  return <>{nodes}</>;
+  return <>{layout(blocks)}</>;
 }
 
 /** Scroll-up backfill wiring (windowed history): state + trigger for the top-of-stream affordance. */
@@ -569,6 +618,17 @@ export function MessageStream({
     // syncJump is recreated per render; the effect intentionally keys on stream growth only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version, follow, older?.prependedCount]);
+
+  // A page of history can fold into a line that is already there (background-stretch.ts): the
+  // view then stands within the trigger distance with no scroll left to say so. The next page is
+  // asked for from here too, until there is something to read or the page holds all it loads
+  // unasked.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) maybeLoadOlder(el);
+    // maybeLoadOlder reads refs only; a page's arrival is what can leave the view short.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [older?.prependedCount, older?.loading, older?.hasMore]);
 
   // The container and the content can also resize OUTSIDE stream commits: the app shell's
   // notice banner (initial-password reminder) mounting after /api/me resolves shrinks the

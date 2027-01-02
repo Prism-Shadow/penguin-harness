@@ -5275,6 +5275,18 @@ Example: Optimize the current app's interface so complete beginners with no tech
       if (status === "stopped") return `${what} stopped`;
       return status === "completed" ? `${what} finished` : `${what} failed`;
     },
+    /** The line a stretch of background work folds into: what it got done so far, or, with nothing done yet, what it started. */
+    backgroundStretch: (finished: number, stopped: number, started: number): string => {
+      const steps = (n: number) => `${n} ${n === 1 ? "step" : "steps"}`;
+      const parts = [
+        ...(finished > 0 ? [`${steps(finished)} finished`] : []),
+        ...(stopped > 0 ? [`${steps(stopped)} stopped`] : []),
+      ];
+      if (parts.length === 0 && started > 0) {
+        parts.push(`${started} ${started === 1 ? "task" : "tasks"} started`);
+      }
+      return parts.length === 0 ? "Background work" : `Background work: ${parts.join(", ")}`;
+    },
     emptyGreeting: "Start a new conversation",
     /** Unified step-row titles (same header idiom as workRunning/workDone). */
     mcpConnectTitle: "MCP connect",
@@ -5552,7 +5564,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     goalPluginMissing: "Goal mode needs the goal plugin: install it on this Agent to start a goal.",
     goalPluginInstall: "Install on this Agent",
     /** Label of the collapsed card a harness-injected user message renders as (a stop hook's continue, a goal round's protocol, a user_prompt hook's expansion). */
-    harnessInjected: "Injected by the harness",
+    harnessInjected: "Automatic instructions",
     /** The goal line's fixed phrase; the objective follows it as the line's subject. */
     goalLabel: "Goal",
     goalProgress: (rounds: number, tokens: string): string => `round ${rounds} · tokens ${tokens}`,
