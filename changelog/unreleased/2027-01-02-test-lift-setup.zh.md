@@ -3,6 +3,7 @@
 - **Date:** 2027-01-02
 - **Type:** refactor
 - **Scope:** `packages/testing`, `library/toolchain`, `packages/server`, `packages/web`, `library`
+- **PR:** [#2653](https://github.com/Prism-Shadow/penguin-harness/pull/2653)
 
 [English](2027-01-02-test-lift-setup.md)
 
