@@ -33,7 +33,7 @@ export const downloads: Download[] = [
     origin: GITHUB,
     files: ["packages/landing/src/lib/links.ts"],
     mirror: proof("packages/landing/src/lib/use-download-source.ts", "mirror.base"),
-    fallback: proof("packages/landing/src/sections/quickstart.tsx", "= useDownloadSource()"),
+    fallback: proof("packages/landing/src/sections/install/quickstart.tsx", "useDownloadSource()"),
   },
   {
     id: "desktop-app",

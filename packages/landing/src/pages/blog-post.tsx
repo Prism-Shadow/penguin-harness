@@ -8,11 +8,11 @@
  * This module and each post's body are chunks of their own (see the router and lib/blog.ts),
  * so the Markdown renderer and the post text reach a reader only when a post is opened.
  */
-import { useEffect, useLayoutEffect, useMemo, useReducer } from "react";
+import { useEffect, useMemo, useReducer } from "react";
 import type { ComponentPropsWithoutRef } from "react";
 import type { ExtraProps } from "react-markdown";
 import rehypeRaw from "rehype-raw";
-import { Link, useLocation, useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import {
   extractToc,
   highlightSiteCode,
@@ -35,7 +35,7 @@ import type { Strings } from "../lib/strings";
 import { SITE_HOSTS } from "../lib/links";
 import { blogAssetUrl } from "../lib/community-assets";
 import { classifyPostHref, inPageHash } from "../lib/post-links";
-import { landOnHash } from "../lib/hash-arrival";
+import { useHashLanding } from "../lib/use-hash-landing";
 import imageSizes from "../lib/blog-image-sizes.json";
 import { formatAuthors, formatPostDate, getPost, loadPostBody, loadedPostBody } from "../lib/blog";
 import type { BlogPost } from "../lib/blog";
@@ -292,34 +292,6 @@ function usePostBody(post: BlogPost | undefined): string | undefined {
   return post && loadedPostBody(post);
 }
 
-/**
- * The navigation whose anchor this page last landed on. Module state, like useRouteScroll's, so
- * the remount a language switch causes does not jump again.
- */
-let landedFor = "";
-
-/**
- * Land on the address's anchor (a shared `#fn-3` or `#heading` link) once the body is in the DOM,
- * as the browser would have at load had the body been there (lib/hash-arrival.ts): the target is
- * marked and washed, and scrolled clear of the sticky header once the page has finished rising.
- * The layout's own route scroll runs when the route commits, which for a body still on its way is
- * before the target exists. Jumps made inside the page are the browser's own; the pictures'
- * recorded sizes (MdImage) keep their targets in place while the pictures arrive.
- */
-function useHashTarget(ready: boolean) {
-  const { key } = useLocation();
-  useLayoutEffect(() => {
-    if (!ready || key === landedFor) return;
-    let live = true;
-    void landOnHash(window, () => live).then(() => {
-      if (live) landedFor = key;
-    });
-    return () => {
-      live = false;
-    };
-  }, [ready, key]);
-}
-
 export function BlogPostPage() {
   const { slug = "" } = useParams();
   const { locale } = useSiteLocale();
@@ -328,7 +300,7 @@ export function BlogPostPage() {
   const body = usePostBody(post);
   const toc = useMemo(() => (body === undefined ? [] : extractToc(body)), [body]);
   const { activeId, pinTo } = useActiveTocEntry(toc);
-  useHashTarget(body !== undefined);
+  useHashLanding(body !== undefined);
 
   if (!post) {
     return (

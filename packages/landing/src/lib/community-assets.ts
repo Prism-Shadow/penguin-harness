@@ -33,3 +33,10 @@ export const blogAssetUrl = (name: string): string => `${COMMUNITY_ASSETS}/blog-
  * `assets/plugins/`, which names them by paths relative to that folder (scripts/hub/market.mjs).
  */
 export const pluginAssetUrl = (path: string): string => `${COMMUNITY_ASSETS}/plugins/${path}`;
+
+/**
+ * The films of the app on the home page (home-films.ts), some hundred KB each. A build fetches
+ * them from one commit, so a new take there changes no page before it is pinned here.
+ */
+export const homeFilmUrl = (commit: string, name: string): string =>
+  `${COMMUNITY_ASSETS.replace("/refs/heads/main/", `/${commit}/`)}/videos/home/${name}`;

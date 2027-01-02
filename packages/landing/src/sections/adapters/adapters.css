@@ -1,0 +1,560 @@
+/* The section's two figures, on the page's look (look.css): what they draw is a line at rest or a
+   line that carries something, and the one colour is the light on it. */
+.adapters {
+  --line: var(--look-line);
+  --wire: var(--look-line-strong);
+  --quiet: var(--look-soft);
+  --signal: var(--look-light);
+  --glow: color-mix(in srgb, var(--look-light) 55%, transparent);
+}
+
+/* ---------- The conversation: chat, app, models ---------- */
+.adapt {
+  /* A vendor's row, and so the place of its contact on the rail. */
+  --row: 2.125rem;
+  --list: calc(var(--row) * 9);
+  display: grid;
+  /* The two sides are never narrower than their words, whatever font the page falls back to. */
+  grid-template-columns:
+    minmax(min-content, 16.5rem) minmax(1.5rem, 1fr) minmax(0, 33.75rem)
+    minmax(1.5rem, 1fr) minmax(min-content, 15.75rem);
+  align-items: stretch;
+}
+/* Over the figure's two ends, both on one line of the page; each wraps in its own share of it. */
+.adapt[data-down="false"] > .look-subtitle {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  align-self: end;
+  max-width: 54%;
+  margin-bottom: 1rem;
+  text-wrap: balance;
+}
+.adapt[data-down="false"] > .look-subtitle + .look-subtitle {
+  justify-self: end;
+  max-width: 43%;
+}
+@media (max-width: 74.99rem) {
+  /* A narrow page: the app takes the room there is, and the vendors stand closer, so that the
+     three end on one line. */
+  .adapt[data-down="false"] {
+    --row: 1.75rem;
+    grid-template-columns:
+      minmax(min-content, 13.5rem) 1.5rem minmax(0, 1fr)
+      1.5rem minmax(min-content, 15.25rem);
+  }
+}
+.adapt[data-down="true"] {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 24rem;
+  margin-inline: auto;
+}
+.adapters-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 0.375rem;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(10 14 22 / 0.1);
+  color: #16181d;
+}
+.adapters-tile svg {
+  width: 1rem;
+  height: 1rem;
+}
+.adapters-ink-anthropic {
+  color: #d97757;
+}
+.adapters-ink-deepseek {
+  color: #4d6bfe;
+}
+.adapters-ink-qwen {
+  color: #615ced;
+}
+
+/* The chat. Each app's own colours, on the values below; the page's only for the tabs. */
+.chat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.chat-tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 0.75rem;
+}
+.chat-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.25rem;
+  padding: 0 0.375rem;
+  border-radius: 0.5rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.chat-tabs button[aria-selected="true"] {
+  padding-right: 0.75rem;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.chat-tabs button:not([aria-selected="true"]):hover {
+  background: var(--look-panel);
+}
+.chat-app {
+  --chat: #fff;
+  --bar: #fff;
+  --ink: #1f2329;
+  --mine: #d1e3ff;
+  --mine-ink: var(--ink);
+  --other: #fff;
+  --edge: rgb(31 35 41 / 0.12);
+  --round: 0.5rem;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--chat);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  line-height: 1.375rem;
+}
+.chat-app[data-app="wechat"] {
+  --chat: #ededed;
+  --bar: #ededed;
+  --ink: #111;
+  --mine: #95ec69;
+  --edge: transparent;
+  --round: 0.25rem;
+}
+.chat-app[data-app="telegram"] {
+  --chat: #d5e4c8;
+  --ink: #0f1419;
+  --mine: #effdde;
+  --edge: transparent;
+  --round: 0.875rem;
+}
+.chat-app[data-app="qq"] {
+  --chat: #f2f2f2;
+  --bar: #f2f2f2;
+  --ink: #1a1a1a;
+  --mine: #0099ff;
+  --mine-ink: #fff;
+  --edge: transparent;
+}
+.dark .chat-app {
+  --chat: #1a1a1a;
+  --bar: #1a1a1a;
+  --ink: #ebebeb;
+  --mine: #1f3b6b;
+  --other: #232324;
+  --edge: rgb(255 255 255 / 0.12);
+}
+.dark .chat-app[data-app="wechat"] {
+  --chat: #111;
+  --bar: #191919;
+  --mine: #3eb575;
+  --mine-ink: #0a1f13;
+  --other: #2c2c2c;
+}
+.dark .chat-app[data-app="telegram"] {
+  --chat: #0e1621;
+  --bar: #17212b;
+  --mine: #2b5278;
+  --other: #182533;
+}
+.dark .chat-app[data-app="qq"] {
+  --chat: #111;
+  --bar: #1b1b1b;
+  --mine: #0066cc;
+  --other: #262626;
+}
+.chat-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--bar);
+}
+.chat-head img {
+  border-radius: 999px;
+}
+.chat-app[data-app="wechat"] .chat-head img {
+  border-radius: 0.25rem;
+}
+.chat-head strong {
+  font-weight: 600;
+}
+.chat-head small {
+  padding: 0 0.375rem;
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+/* Neither says so beside a name. */
+.chat-app:is([data-app="wechat"], [data-app="qq"]) .chat-head small {
+  display: none;
+}
+.chat-round {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.875rem 0.75rem 0;
+}
+.chat-round:last-child {
+  padding-bottom: 0.75rem;
+}
+@media (min-width: 64rem) and (max-width: 74.99rem) {
+  /* A narrow column: small text keeps a list's items on one line. */
+  .chat-round {
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+  }
+}
+.chat-mine,
+.chat-reply {
+  max-width: 92%;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--round);
+}
+.chat-mine {
+  justify-self: end;
+  background: var(--mine);
+  color: var(--mine-ink);
+}
+.chat-reply {
+  max-width: 100%;
+  justify-self: start;
+  border: 1px solid var(--edge);
+  background: var(--other);
+}
+.chat-reply :is(ul, ol) {
+  margin: 0.25rem 0 0;
+  padding-left: 1.125rem;
+  list-style: disc;
+}
+.chat-reply ol {
+  list-style: decimal;
+}
+.chat-reply b {
+  font-weight: 600;
+}
+@media (min-width: 64rem) and (max-width: 67.99rem) {
+  /* The chat takes more lines here than the app beside it is high: they stand closer. */
+  .adapt[data-down="false"] .chat {
+    .chat-head {
+      padding-block: 0.5rem;
+    }
+    .chat-round {
+      gap: 0.5rem;
+      padding-top: 0.5rem;
+      line-height: 1.125rem;
+    }
+    .chat-round:last-child {
+      padding-bottom: 0.5rem;
+    }
+    :is(.chat-mine, .chat-reply) {
+      padding-block: 0.3125rem;
+    }
+    .chat-reply :is(ul, ol) {
+      margin-top: 0.125rem;
+    }
+  }
+}
+/* WeChat shows a bot's reply as plain text. */
+.chat-app[data-app="wechat"] .chat-reply b {
+  font-weight: inherit;
+}
+/* Words are there or not: they neither fade nor move. */
+.chat [data-said="false"] {
+  opacity: 0;
+}
+
+/* The app. */
+.adapt-app {
+  position: relative;
+  align-self: start;
+}
+.film {
+  position: relative;
+  overflow: hidden;
+}
+.film :is(img, video) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.adapt-middle {
+  position: absolute;
+  top: 50%;
+  height: 1px;
+}
+
+/* The wires. */
+.wire {
+  position: relative;
+  align-self: start;
+  height: var(--list);
+}
+.wire-chat {
+  min-width: 0;
+}
+.wire i {
+  position: absolute;
+  min-width: 1px;
+  min-height: 1px;
+  background: var(--wire);
+}
+.wire i[data-lit] {
+  min-width: 2px;
+  min-height: 2px;
+  margin: -0.5px;
+  background: var(--signal);
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+.wire i[data-on="true"] {
+  opacity: 1;
+}
+.wire i[data-drawn="true"] {
+  animation: wire-draw 150ms linear backwards;
+}
+@keyframes wire-draw {
+  from {
+    transform: var(--from);
+  }
+}
+/* A contact ends in a small square, as the algorithms' pins below do. */
+.wire i[data-contact]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 50%;
+  width: 5px;
+  height: 5px;
+  margin-bottom: -2.5px;
+  background: inherit;
+}
+.wire-light {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.wire-light::before {
+  content: "";
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  margin: -3px;
+  border-radius: 999px;
+  background: var(--signal);
+  box-shadow: 0 0 12px 3px var(--glow);
+}
+
+/* The models. */
+.adapt-models {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.vendors {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vendors li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  height: var(--row);
+  padding-inline: 0.5rem;
+  font-size: var(--text-sm);
+}
+.vendors li + li {
+  border-top: 1px solid var(--line);
+}
+/* The model in use, lit from the wire's side. */
+.vendors li::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--signal);
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+.vendors li[data-on="true"]::after {
+  opacity: 0.1;
+}
+.dark .vendors li[data-on="true"]::after {
+  opacity: 0.18;
+}
+.vendor-name {
+  flex: 1;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.vendor-api {
+  color: var(--quiet);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.specs {
+  display: grid;
+  flex: 1;
+  margin-top: 1rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.625rem;
+  background: var(--look-panel);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.spec {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+}
+.spec[data-shown="false"] {
+  opacity: 0;
+}
+.spec-model {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.5rem;
+}
+.spec-model small {
+  white-space: nowrap;
+  color: var(--quiet);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+/* The list above says it for every vendor already. */
+.adapt[data-down="false"] .spec-model small span {
+  display: none;
+}
+.spec dl {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+.spec dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+}
+.spec dl > div[data-wide] {
+  display: block;
+}
+.spec dt {
+  color: var(--quiet);
+}
+.spec dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.spec-levels {
+  display: flex;
+  gap: 0.3125rem;
+  margin-top: 0.375rem;
+}
+.spec-levels span {
+  padding: 0 0.25rem;
+  border-radius: 0.25rem;
+  box-shadow: inset 0 0 0 1px var(--line);
+  white-space: nowrap;
+}
+.spec-levels span[data-on="true"] {
+  background: var(--signal);
+  box-shadow: none;
+  color: #fff;
+  font-weight: 600;
+}
+.dark .spec-levels span[data-on="true"] {
+  color: #06070a;
+}
+.spec-prices {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  margin-top: 0.125rem;
+}
+.spec-prices span {
+  display: grid;
+}
+.spec-prices b {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.spec-prices small {
+  color: var(--quiet);
+  font-size: 0.8125rem;
+}
+
+/* ---------- On its end: a phone ---------- */
+.adapt[data-down="true"] .wire {
+  width: 100%;
+  height: 2rem;
+}
+/* The rail is as long as the row of logos below it. */
+.adapt[data-down="true"] .wire i[data-contact]::after {
+  right: auto;
+  bottom: 0;
+  left: 50%;
+  margin: 0 0 0 -2.5px;
+}
+/* One exchange at a time, in one place. */
+.adapt[data-down="true"] .chat-app {
+  display: grid;
+}
+.adapt[data-down="true"] .chat-round {
+  grid-area: 2 / 1;
+  align-content: start;
+  padding-bottom: 0.875rem;
+}
+.adapt[data-down="true"] .chat-round[data-round="0"]:has(+ .chat-round [data-said="true"]) {
+  opacity: 0;
+}
+.adapt[data-down="true"] .vendors {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+}
+.adapt[data-down="true"] .vendors li {
+  justify-content: center;
+  padding: 0;
+  border: 0;
+}
+.adapt[data-down="true"] .vendors li::after {
+  display: none;
+}
+.adapt[data-down="true"] .vendors li > span:not(.adapters-tile) {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+.adapt[data-down="true"] .look-subtitle {
+  margin-block: 0 0.75rem;
+}
+.adapt[data-down="true"] .adapt-models .look-subtitle {
+  margin-top: 1rem;
+}
+.adapt[data-down="true"] .specs {
+  margin-top: 0;
+}
+
+@media print {
+  .adapt * {
+    transition: none !important;
+  }
+}

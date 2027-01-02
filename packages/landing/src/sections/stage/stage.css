@@ -1,0 +1,354 @@
+/* The stage (stage.tsx). */
+.stage {
+  position: relative;
+  /* It begins under the navigation bar, whose glass then lies on the stage and not on the page. */
+  margin-top: -57px;
+  isolation: isolate;
+  background: var(--look-ground);
+  color: var(--look-ink);
+}
+/* As long as the stage, so that the view held in it ends where the stage does. */
+.stage-sky {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+}
+.stage-view {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100lvh;
+  overflow: hidden;
+}
+.stage-view canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* Chromium leaves out what an opaque film covers of the canvas, and takes that part upside down:
+     a black box appears elsewhere. A canvas that is not quite opaque is drawn whole. */
+  opacity: 0.999;
+}
+
+/* In the dark theme the whole home page has the stage's ground. */
+html.dark:has(.look) {
+  background: #06070a;
+}
+html.dark:has(.look) .site-ui-header {
+  --site-canvas: #06070a;
+  --site-line: #1c1f25;
+}
+html.dark:has(.look) .announcement-bar {
+  background: #0d1420;
+}
+
+/* ---------- The first screen ---------- */
+.opening {
+  --opening-figure: #262b34;
+  --button: #0d1017;
+  --button-over: #232a37;
+  --button-ink: #fff;
+  --button-note: #9aa3b2;
+  position: relative;
+  padding: calc(57px + 2.75rem) 1.5rem 7rem;
+}
+.dark .opening {
+  --opening-figure: #d5d9e0;
+  --button: #f4f6f9;
+  --button-over: #fff;
+  --button-ink: #0a0c10;
+  --button-note: #6b7280;
+}
+.opening-words {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+  text-align: center;
+}
+.opening-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  margin-bottom: 1rem;
+}
+.opening-name .site-ui-brand-name {
+  color: var(--look-ink);
+  font-size: 1.375rem;
+  line-height: 2rem;
+}
+.opening-name img {
+  width: 2rem;
+  height: 2rem;
+}
+/* The mark's own white tile, on paper, is the paper. */
+html:not(.dark) .opening-name img {
+  mix-blend-mode: multiply;
+}
+.opening h1 {
+  font-size: clamp(2.375rem, 4vw, 3.75rem);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+  word-break: keep-all;
+}
+.opening-line {
+  margin-top: 0.875rem;
+  color: var(--look-soft);
+  font-size: clamp(1rem, 1.3vw, 1.1875rem);
+  line-height: 1.5;
+  text-wrap: balance;
+  word-break: keep-all;
+}
+.opening-window {
+  /* The column of every section (look.css), a little less where it would leave the ring no room. */
+  max-width: min(82.3vw, var(--look-wide));
+  margin: 1.5rem auto 0;
+}
+
+/* Only the headline is loud. The figures and the vendors step back on the stage. */
+.opening dl {
+  color: var(--opening-figure);
+}
+.opening dl dd {
+  font-size: 1.375rem;
+  line-height: 1.75rem;
+}
+.opening dl dt {
+  margin-top: 0.125rem;
+  color: var(--look-faint);
+  font-size: 0.8125rem;
+}
+/* Lower than the buttons they stand beside: they are white in the dark theme too, and the download
+   comes first. A row of their own on a phone. */
+.opening-badges {
+  width: 20.5rem;
+  max-width: 100%;
+}
+.opening .opening-models {
+  margin-top: 1rem;
+  color: var(--look-soft);
+  font-size: 0.8125rem;
+}
+.opening-models svg {
+  opacity: 0.86;
+}
+
+/* The words are there with the first paint. Only the sky and the window come in, in 0.8 s. */
+@media (prefers-reduced-motion: no-preference) {
+  .stage-sky {
+    animation: stage-appear 800ms ease-out both;
+  }
+  .opening .opening-window > .app-film {
+    animation: stage-rise 760ms var(--look-out) backwards;
+  }
+}
+@keyframes stage-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes stage-rise {
+  from {
+    /* Not a transform: that would cut the glass off from the field behind it. */
+    top: 36px;
+  }
+}
+
+/* The app's window: its own picture, one hairline, and the light that falls on its upper edge in
+   the dark, or the shadow it throws on the paper. */
+.app-film {
+  --film-ground: #fbfbfc;
+  --film-side: rgb(247 250 255 / 0.5);
+  --film-blend: multiply;
+  --film-edge:
+    0 0 0 1px rgb(20 45 95 / 0.13), 0 1px 2px rgb(20 45 95 / 0.07),
+    0 18px 36px -18px rgb(24 60 130 / 0.24), 0 60px 110px -40px rgb(24 60 130 / 0.34);
+  position: relative;
+  aspect-ratio: 8 / 5;
+  overflow: hidden;
+  border-radius: 0.875rem;
+  background: var(--film-ground);
+  box-shadow: var(--film-edge);
+}
+.dark .app-film {
+  --film-ground: #1b1c1e;
+  --film-side: rgb(24 31 47 / 0.86);
+  --film-blend: screen;
+  --film-edge:
+    0 0 0 1px rgb(255 255 255 / 0.1), 0 -1px 0 0 rgb(170 200 255 / 0.28),
+    0 2px 6px rgb(0 0 0 / 0.5), 0 30px 60px -20px rgb(0 0 0 / 0.85),
+    0 70px 140px -40px rgb(0 0 0 / 0.9);
+}
+.app-film > img,
+.app-film > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* Its box has the film's shape: a film whose size is not known yet is not squeezed into another. */
+.app-film > video {
+  object-fit: fill;
+}
+/* Safari starts a film by itself only where it is not `visibility: hidden`, and lays a play button
+   over one it will not start. */
+.app-film[data-playing="false"] > video {
+  opacity: 0;
+}
+@media (min-width: 768px) {
+  .app-film[data-glass] {
+    --frame: 7px;
+    overflow: visible;
+    margin: 0 calc(var(--frame) * -1);
+    padding: var(--frame);
+    border-radius: 1.25rem;
+    background: none;
+    aspect-ratio: auto !important;
+  }
+  .app-film[data-glass] > img,
+  .app-film[data-glass] > video {
+    border-radius: 0.8125rem;
+    mix-blend-mode: var(--film-blend);
+  }
+  .app-film[data-glass] > img {
+    position: relative;
+    display: block;
+    height: auto;
+  }
+  .app-film[data-playing="true"] > img {
+    visibility: hidden;
+  }
+  .app-film[data-glass] > video {
+    inset: var(--frame);
+    width: calc(100% - 2 * var(--frame));
+    height: calc(100% - 2 * var(--frame));
+  }
+}
+.app-film-glass,
+.app-film-calm {
+  position: absolute;
+  inset: 0;
+  display: none;
+  border-radius: inherit;
+}
+.app-film-glass::before {
+  /* Denser behind the side bar, whose smallest labels must be read while the ring passes. */
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(20% + var(--frame) * 0.6);
+  border-radius: 1.25rem 0 0 1.25rem;
+  background: var(--film-side);
+  content: "";
+}
+.app-film-calm {
+  /* The app's own ground, right of its side bar (240 of 1200) and under its header (46 of 750). */
+  inset: calc(6.13% + var(--frame) * 0.877) var(--frame) var(--frame) calc(20% + var(--frame) * 0.6);
+  border-radius: 0 0 0.8125rem;
+  background: var(--film-ground);
+}
+@media (min-width: 768px) {
+  .app-film-glass,
+  .app-film-calm {
+    display: block;
+  }
+}
+/* Positioned, so that the window's shadow lies under the words and not on them. */
+.app-film-note {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.875rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+.app-film-note a {
+  color: var(--look-soft);
+}
+.app-film-note a:hover {
+  color: var(--look-ink);
+}
+
+.stage-button {
+  display: inline-flex;
+  height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0 1.25rem;
+  border-radius: 0.5rem;
+  color: var(--look-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 150ms;
+}
+.stage-button:hover {
+  background: var(--look-lens-over);
+}
+.stage-button[data-main] {
+  background: var(--button);
+  box-shadow: none;
+  color: var(--button-ink);
+}
+.stage-button[data-main]:hover {
+  background: var(--button-over);
+}
+.stage-button-note {
+  color: var(--button-note);
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 1100px) {
+  .opening-window {
+    max-width: 100%;
+  }
+}
+@media (max-width: 767px) {
+  .opening {
+    padding: calc(57px + 0.75rem) var(--look-side) 5rem;
+  }
+  .opening h1:lang(en) {
+    font-size: min(2.125rem, 8.7vw);
+  }
+  .opening-line {
+    margin-top: 0.625rem;
+  }
+  .opening dl {
+    margin-top: 0.875rem;
+    row-gap: 0.375rem;
+  }
+  .opening-badges {
+    width: 100%;
+    margin-top: -0.25rem;
+  }
+  .opening .stage-button svg,
+  .opening .stage-button-note {
+    display: none;
+  }
+  .opening-name {
+    margin-bottom: 0.375rem;
+  }
+  .opening .stage-button {
+    flex: 1 1 auto;
+    padding: 0 0.75rem;
+  }
+  /* The light of the ring stands between the words and the app. */
+  .opening-window {
+    margin-top: 2.25rem;
+  }
+  /* Held sideways, a phone is wide and low: the app keeps the size it has upright. */
+  .opening .app-film,
+  .opening .app-film-note {
+    max-width: 26rem;
+    margin-inline: auto;
+  }
+}
+
+@media (max-width: 379px) {
+  .opening .stage-button {
+    padding: 0 0.5rem;
+  }
+}

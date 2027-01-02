@@ -1,0 +1,5 @@
+{
+  "hosts": ["https://watcha.cn", "https://tos.watcha.cn", "https://api.producthunt.com"],
+  "productHunt": "https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1202577&theme=neutral&t=1784804711946",
+  "watcha": "https://watcha.cn/api/v2/products/penguinharness/badge?style=1&dark=false"
+}

@@ -18,6 +18,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { notFoundShell, shellFor, withDirectoryLinks } from "./route-shell.mjs";
+import { firstScreenTags, stylesAfterBoot } from "./first-screen.mjs";
 import {
   absoluteUrl,
   BASE_PATH,
@@ -42,7 +43,7 @@ const routeEntries = new Map([
 ]);
 function shellForRoute(route) {
   const name = route.startsWith("/map/") ? "map-page" : routeEntries.get(route);
-  if (!name) return shell;
+  if (!name) return stylesAfterBoot(shell);
   const chunk = Object.values(manifest).find((item) => item.isDynamicEntry && item.name === name);
   if (!chunk) throw new Error(`[postbuild] missing ${name} page in the Vite manifest`);
   const files = new Set();
@@ -52,7 +53,11 @@ function shellForRoute(route) {
     for (const imported of item.imports ?? []) preload(manifest[imported]);
   }
   preload(chunk);
-  return shell.replace(
+  const page =
+    route === "/"
+      ? shell.replace("<title>", () => `${firstScreenTags(manifest, chunk, BASE_PATH)}<title>`)
+      : shell;
+  return stylesAfterBoot(page).replace(
     "</head>",
     () =>
       [...files]
@@ -65,7 +70,7 @@ const routes = [...pageRoutes(), ...blogRoutes(), ...rfcRoutes(), ...hubRoutes()
 for (const { route, meta } of routes) {
   // A page's own share card must ship with it: unfurlers fetch it by absolute URL, so a missing
   // file would only show up as a broken preview after the deploy.
-  if (meta !== undefined && !existsSync(join(dist, meta.image))) {
+  if (meta !== undefined && !existsSync(join(dist, meta.image.split("?")[0]))) {
     throw new Error(
       `[postbuild] ${route} names ${meta.image}, which is not in public/ — render it with scripts/capture-og-cover.mjs`,
     );
@@ -86,6 +91,6 @@ for (const { route, meta } of routes) {
   writeFileSync(join(dir, "index.html"), html);
 }
 
-writeFileSync(join(dist, "404.html"), notFoundShell(shell));
+writeFileSync(join(dist, "404.html"), notFoundShell(stylesAfterBoot(shell)));
 writeFileSync(join(dist, ".nojekyll"), "");
 console.log(`[postbuild] wrote ${routes.length} route shells, dist/404.html and dist/.nojekyll`);

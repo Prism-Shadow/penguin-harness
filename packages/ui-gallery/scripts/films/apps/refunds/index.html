@@ -1,0 +1,247 @@
+<!doctype html>
+<!-- The refund support bot of the hero scene, as an agent writes a small app: plain HTML on the
+     app's own theme tokens. `?version=` picks the bot's first version, which has the refund rule
+     wrong, or the second. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="/demo-workbenches/workbench-ui.css" />
+    <style>
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        margin: 0;
+        padding: 0;
+        color: var(--ui-fg);
+        font-size: 14px;
+        line-height: 1.5;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 14px 18px 12px;
+        border-bottom: 1px solid var(--ui-line);
+      }
+      header b {
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .version {
+        padding: 1px 8px;
+        border-radius: 99px;
+        background: var(--ui-fill-neutral);
+        color: var(--ui-fg-muted);
+        font: 500 12px/1.5 var(--wb-mono);
+      }
+      header small {
+        margin-left: auto;
+        color: var(--ui-fg-muted);
+        font-size: 12.5px;
+      }
+      main {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 12px;
+        padding: 18px;
+      }
+      .bot,
+      .me {
+        max-width: 86%;
+        margin: 0;
+        padding: 9px 14px;
+        border-radius: 14px;
+        animation: come 240ms ease both;
+      }
+      .bot {
+        align-self: flex-start;
+        background: var(--ui-fill-neutral);
+      }
+      .me {
+        align-self: flex-end;
+        background: var(--ui-accent);
+        color: var(--ui-accent-fg);
+      }
+      @keyframes come {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+      }
+      .dots {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+        height: 21px;
+      }
+      .dots i {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--ui-fg-muted);
+        animation: dot 1s ease-in-out infinite;
+      }
+      .dots i:nth-child(2) {
+        animation-delay: 140ms;
+      }
+      .dots i:nth-child(3) {
+        animation-delay: 280ms;
+      }
+      @keyframes dot {
+        0%,
+        70%,
+        100% {
+          opacity: 0.3;
+        }
+        35% {
+          opacity: 1;
+        }
+      }
+      .order {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 6px 16px;
+        padding: 14px 16px;
+        border: 1px solid var(--ui-line);
+        border-radius: 14px;
+        background: var(--ui-surface);
+        animation: come 260ms ease 80ms both;
+      }
+      .order dt {
+        color: var(--ui-fg-muted);
+      }
+      .order dd {
+        margin: 0;
+        text-align: right;
+      }
+      .order .fee {
+        font-weight: 600;
+      }
+      .order button {
+        grid-column: 1 / -1;
+        margin-top: 6px;
+      }
+      footer {
+        padding: 0 18px 16px;
+      }
+      .ask {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .ask button {
+        border-radius: 99px;
+        font-size: 13px;
+      }
+      .field {
+        padding: 10px 14px;
+        border: 1px solid var(--ui-line);
+        border-radius: 12px;
+        color: var(--ui-fg-muted);
+        background: var(--ui-surface);
+      }
+      main {
+        overflow: hidden;
+      }
+      .bot,
+      .me,
+      .order {
+        flex: none;
+      }
+      /* Low, as under the conversation on a phone: the conversation keeps the room. */
+      @media (max-height: 420px) {
+        header {
+          padding-block: 9px 8px;
+        }
+        main {
+          gap: 9px;
+          padding: 12px 18px;
+        }
+        .field,
+        body[data-asked] footer {
+          display: none;
+        }
+        .order {
+          padding: 10px 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <b></b>
+      <span class="version"></span>
+      <small></small>
+    </header>
+    <main></main>
+    <footer>
+      <div class="ask"></div>
+      <div class="field"></div>
+    </footer>
+    <script>
+      const query = new URLSearchParams(location.search);
+      const second = query.get("version") !== "v1";
+      const T = {
+        title: "Refund support",
+        on: "Online",
+        hello: "Hi! Do you want a refund or a new date?",
+        ask: ["Can I return tomorrow's ticket?", "Change dates"],
+        reply: second
+          ? "Yes. The day before the show, a refund fee applies."
+          : "Yes, for a full refund.",
+        order: [
+          ["Show", "Tomorrow, 7:30 PM"],
+          ["Refund fee", second ? "Applies" : "None"],
+        ],
+        submit: "Submit refund",
+        done: "Refund requested",
+        field: "Ask a question",
+      };
+      const $ = (selector) => document.querySelector(selector);
+      const add = (tag, name, html) => {
+        const element = document.createElement(tag);
+        element.className = name;
+        element.innerHTML = html;
+        $("main").append(element);
+        $("main").scrollTop = $("main").scrollHeight;
+        return element;
+      };
+      $("header b").textContent = T.title;
+      $(".version").textContent = query.get("version");
+      $("header small").textContent = T.on;
+      $(".field").textContent = T.field;
+      add("p", "bot", T.hello);
+      T.ask.forEach((text, i) => {
+        const button = document.createElement("button");
+        button.textContent = text;
+        button.addEventListener("click", () => i === 0 && ask(text));
+        $(".ask").append(button);
+      });
+      function ask(text) {
+        document.body.dataset.asked = "";
+        add("p", "me", text);
+        const wait = add("p", "bot dots", "<i></i><i></i><i></i>");
+        setTimeout(() => {
+          wait.remove();
+          add("p", "bot", T.reply);
+          const [show, fee] = T.order;
+          add(
+            "dl",
+            "order",
+            `<dt>${show[0]}</dt><dd>${show[1]}</dd><dt>${fee[0]}</dt><dd class="fee">${fee[1]}</dd><button class="wb-primary">${T.submit}</button>`,
+          );
+          $(".order button").addEventListener("click", ({ currentTarget }) => {
+            currentTarget.textContent = T.done;
+            currentTarget.disabled = true;
+          });
+        }, 650);
+      }
+    </script>
+  </body>
+</html>

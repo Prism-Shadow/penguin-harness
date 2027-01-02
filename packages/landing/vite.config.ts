@@ -13,6 +13,16 @@
  * market document and plugin index (`hubData`, scripts/hub-plugin.ts); PENGUIN_BENCHMARK_REPO,
  * PENGUIN_MARKET_DOC and PENGUIN_PLUGIN_INDEX_DOC name local copies instead.
  *
+ * The home page's figures (downloads, plugins, stars) are counted in a build from GitHub Releases,
+ * npm and that plugin list (`figures`, scripts/figures-plugin.ts); the dev server and a build with
+ * PENGUIN_FIGURES_OFFLINE=1 use the committed ones.
+ *
+ * The home page's films are fetched by a build from the community repository at a pinned commit
+ * (`homeFilms`, scripts/home-films-plugin.ts); without them the page shows their stills.
+ *
+ * The home page's apps are also served as files for an Agent to build after, each under
+ * `/recreate/<id>/` (`recreate`, scripts/recreate-plugin.ts).
+ *
  * Under `/map-kit/` lies what an Agent makes a Harness Map of another project with
  * (`mapKit`, scripts/map-kit-plugin.ts).
  *
@@ -23,18 +33,26 @@
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
+import { boot } from "./scripts/boot-plugin";
 import { blogFrontmatter } from "./scripts/frontmatter-plugin";
+import { figures } from "./scripts/figures-plugin";
+import { homeFilms } from "./scripts/home-films-plugin";
 import { hubData } from "./scripts/hub-plugin";
 import { mapKit } from "./scripts/map-kit-plugin";
 import { harnessMap } from "./scripts/map-plugin";
+import { recreate } from "./scripts/recreate-plugin";
 import { rfcPrStatus } from "./scripts/rfc-plugin";
 
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
   plugins: [
+    boot(),
     blogFrontmatter(),
     hubData(),
     harnessMap(),
+    figures(),
+    homeFilms(),
+    recreate(),
     mapKit(),
     rfcPrStatus(),
     react(),

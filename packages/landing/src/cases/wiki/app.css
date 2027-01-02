@@ -1,0 +1,412 @@
+/* The docs site (app.tsx): paper and ink, headings in a serif, one violet. */
+.case-wiki {
+  --wiki-paper: #fffdf8;
+  --wiki-side: #f6f2e9;
+  --wiki-ink: #26221c;
+  --wiki-soft: #6a6254;
+  --wiki-line: #e6dfd0;
+  --wiki-violet: #6a45b8;
+  --wiki-mark: #ece2ff;
+  /* The pages' column is violet in either theme. */
+  --wiki-shelf: #33235a;
+  --wiki-shelf-on: #553d8c;
+  --wiki-shelf-ink: #f3effb;
+  --wiki-shelf-soft: #bdb0da;
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  overflow: hidden;
+  background: var(--wiki-paper);
+  color: var(--wiki-ink);
+  font:
+    400 14px/1.6 "MiSans",
+    "Noto Sans SC",
+    system-ui,
+    sans-serif;
+  text-align: left;
+}
+.case-wiki[data-dark="true"] {
+  --wiki-paper: #1c1a17;
+  --wiki-side: #151311;
+  --wiki-ink: #ede8de;
+  --wiki-soft: #aaa193;
+  --wiki-line: #35312a;
+  --wiki-violet: #b79cf5;
+  --wiki-mark: #43336b;
+  --wiki-shelf: #2a1e47;
+  color-scheme: dark;
+}
+:where(.case-wiki *) {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-weight: inherit;
+}
+.case-wiki button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.case-wiki input {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--wiki-line);
+  border-radius: 6px;
+  outline: none;
+  background: var(--wiki-paper);
+  color: inherit;
+  font: inherit;
+}
+.case-wiki input::placeholder {
+  color: var(--wiki-soft);
+  opacity: 1;
+}
+.case-wiki input:focus-visible,
+.case-wiki button:focus-visible {
+  outline: 2px solid var(--wiki-violet);
+  outline-offset: 1px;
+}
+.wiki-page {
+  display: grid;
+  grid-template: minmax(0, 1fr) / 224px minmax(0, 1fr) 320px;
+  height: 100%;
+}
+.wiki-tree,
+.wiki-ask {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--wiki-side);
+}
+.wiki-tree {
+  background: var(--wiki-shelf);
+  color: var(--wiki-shelf-ink);
+  gap: 16px;
+  overflow-y: auto;
+  padding: 20px 14px;
+}
+.wiki-name,
+.wiki-doc h2,
+.wiki-doc h3,
+.wiki-asked {
+  font-family:
+    "Source Serif 4", "Source Han Serif SC", "Noto Serif SC", "Songti SC", Georgia, serif;
+  font-weight: 700;
+}
+.wiki-name {
+  padding: 0 8px;
+  font-size: 17px;
+}
+.wiki-tree h3 {
+  padding: 0 8px 4px;
+  color: var(--wiki-shelf-soft);
+  font-size: 12px;
+}
+.wiki-tree section button {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 5px;
+}
+.wiki-tree section button:hover,
+.wiki-hits button:hover,
+.wiki-tree section button[aria-current] {
+  background: var(--wiki-shelf-on);
+}
+.wiki-tree section button[aria-current] {
+  font-weight: 600;
+}
+.case-wiki .wiki-tree input {
+  flex: none;
+  border-color: transparent;
+  background: var(--wiki-shelf-on);
+}
+.case-wiki .wiki-tree input::placeholder {
+  color: #d8cdee;
+}
+.case-wiki .wiki-tree :focus-visible {
+  outline-color: var(--wiki-shelf-ink);
+}
+.wiki-hits {
+  display: grid;
+  gap: 4px;
+}
+.wiki-hits p {
+  padding: 0 8px;
+  color: var(--wiki-shelf-soft);
+  font-size: 12px;
+}
+.wiki-hits button {
+  padding: 7px 8px;
+  border-radius: 5px;
+  color: var(--wiki-shelf-soft);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.wiki-hits b {
+  display: block;
+  color: var(--wiki-shelf-ink);
+  font-weight: 600;
+}
+.wiki-bar {
+  display: none;
+}
+.wiki-doc {
+  position: relative;
+  overflow-y: auto;
+  padding: 34px 40px 40px;
+}
+.wiki-doc article {
+  max-width: 560px;
+  margin: 0 auto;
+}
+.wiki-doc h2 {
+  font-size: 30px;
+  line-height: 1.3;
+}
+.wiki-from {
+  margin-top: 6px;
+  color: var(--wiki-soft);
+  font-size: 13px;
+}
+.wiki-from span {
+  margin-left: 4px;
+  color: var(--wiki-ink);
+}
+.wiki-lead {
+  margin-top: 16px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--wiki-line);
+  color: var(--wiki-soft);
+  font-size: 15px;
+}
+.wiki-doc h3 {
+  margin-top: 24px;
+  font-size: 19px;
+}
+.wiki-doc section p,
+.wiki-doc li {
+  margin-top: 8px;
+  font-size: 15px;
+  line-height: 1.75;
+}
+.wiki-doc ol {
+  padding-left: 20px;
+  list-style: decimal;
+}
+.wiki-doc mark {
+  border-radius: 3px;
+  background: var(--wiki-mark);
+  color: inherit;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  padding: 2px 3px;
+  margin-inline: -3px;
+}
+.wiki-doc .wiki-on {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 30px 0 0 auto;
+  color: var(--wiki-violet);
+  font-weight: 600;
+}
+.wiki-on svg {
+  width: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.wiki-ask {
+  gap: 14px;
+  padding: 20px 18px 18px;
+  border-left: 1px solid var(--wiki-line);
+}
+.wiki-talk {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+.wiki-asked {
+  margin-bottom: 12px;
+  font-size: 18px;
+  line-height: 1.45;
+}
+.wiki-answer {
+  line-height: 1.8;
+}
+.wiki-answer button {
+  display: inline-block;
+  min-width: 18px;
+  margin: 0 2px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--wiki-mark);
+  color: var(--wiki-violet);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+.case-wiki[data-dark="true"] .wiki-answer button {
+  color: #d9c9ff;
+}
+.wiki-talk h4 {
+  margin-top: 18px;
+  color: var(--wiki-soft);
+  font-size: 12px;
+}
+.wiki-talk ol {
+  padding-left: 18px;
+  list-style: decimal;
+}
+.wiki-talk li {
+  margin-top: 4px;
+}
+.wiki-talk li button {
+  color: var(--wiki-violet);
+}
+.wiki-talk li button:hover {
+  text-decoration: underline;
+}
+.wiki-next {
+  display: grid;
+  gap: 6px;
+}
+.wiki-next button {
+  padding: 7px 11px;
+  border: 1px solid var(--wiki-line);
+  border-radius: 6px;
+  background: var(--wiki-paper);
+}
+.wiki-next button:hover {
+  border-color: var(--wiki-soft);
+}
+.wiki-ask form {
+  display: flex;
+  gap: 8px;
+}
+.wiki-ask form button {
+  flex: none;
+  padding: 0 14px;
+  border-radius: 6px;
+  background: var(--wiki-violet);
+  color: var(--wiki-paper);
+  font-weight: 600;
+}
+.wiki-ask form button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+@container (max-width: 960px) {
+  .wiki-page {
+    grid-template-columns: 168px minmax(0, 1fr) 244px;
+  }
+  .wiki-tree {
+    padding-inline: 8px;
+  }
+  .wiki-doc {
+    padding: 26px 24px;
+  }
+  .wiki-doc h2 {
+    font-size: 25px;
+  }
+  .wiki-ask {
+    padding-inline: 14px;
+  }
+}
+/* On a phone: the page above, the questions below, and the pages as a sheet over both. */
+@container (max-width: 640px) {
+  .wiki-page {
+    grid-template: 44px minmax(0, 1fr) minmax(0, 272px) / minmax(0, 1fr);
+  }
+  .wiki-bar {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--wiki-line);
+    background: var(--wiki-side);
+  }
+  .wiki-bar button {
+    min-height: 44px;
+    color: var(--wiki-violet);
+    font-weight: 600;
+  }
+  .wiki-bar span {
+    overflow: hidden;
+    color: var(--wiki-soft);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .wiki-tree {
+    position: absolute;
+    z-index: 1;
+    inset: 44px 0 0;
+    visibility: hidden;
+    padding: 14px;
+    border: 0;
+  }
+  .wiki-tree .wiki-name {
+    display: none;
+  }
+  .wiki-page[data-tree="true"] .wiki-tree {
+    visibility: visible;
+  }
+  .wiki-tree section button {
+    padding-block: 9px;
+  }
+  .wiki-doc {
+    padding: 16px 16px 24px;
+  }
+  .wiki-doc h2 {
+    font-size: 22px;
+  }
+  .wiki-lead {
+    margin-top: 8px;
+    padding-bottom: 12px;
+    font-size: 14px;
+  }
+  .wiki-doc h3 {
+    margin-top: 16px;
+    font-size: 17px;
+  }
+  .wiki-ask {
+    gap: 10px;
+    padding: 12px 14px;
+    border-top: 1px solid var(--wiki-line);
+    border-left: 0;
+  }
+  .wiki-asked {
+    margin-bottom: 6px;
+    font-size: 16px;
+  }
+  .wiki-answer {
+    line-height: 1.7;
+  }
+  .wiki-talk h4 {
+    margin-top: 8px;
+  }
+  .wiki-next {
+    display: flex;
+    overflow-x: auto;
+    flex: none;
+    margin-inline: -14px;
+    padding-inline: 14px;
+    scrollbar-width: none;
+  }
+  .wiki-next button {
+    flex: none;
+    white-space: nowrap;
+  }
+  .case-wiki input {
+    /* Smaller, and a phone zooms into the page. */
+    height: 40px;
+    font-size: 16px;
+  }
+}

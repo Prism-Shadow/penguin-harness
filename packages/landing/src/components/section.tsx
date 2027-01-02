@@ -1,5 +1,10 @@
-/** Shared section shell: anchor id + centered header (eyebrow / title / subtitle) + content. */
+/**
+ * Shared section shells: anchor id, header, content. `HomeSection` is a section of the home page's
+ * look (look.css), with its title alone on the left; `Section` is one of the other pages', with a
+ * centred header (eyebrow / title / subtitle).
+ */
 import type { ReactNode } from "react";
+import { Phrases } from "./phrases";
 
 export function Section({
   id,
@@ -10,10 +15,7 @@ export function Section({
   className = "",
 }: {
   id?: string;
-  /**
-   * A short line above the title: on the home page, the visitor's question the section answers,
-   * so the title can be the answer.
-   */
+  /** A short line above the title. */
   eyebrow?: string;
   title?: string;
   /** A list renders one line per entry (deliberate breaks, e.g. the 1×/100× pair); a string wraps naturally. */
@@ -38,7 +40,7 @@ export function Section({
               </h2>
             )}
             {subtitle && (
-              <p className="mx-auto mt-4 max-w-3xl text-base leading-7 text-pretty text-gray-600 dark:text-gray-400">
+              <p className="mx-auto mt-4 max-w-3xl text-base leading-7 text-balance text-gray-600 dark:text-gray-400">
                 {typeof subtitle === "string"
                   ? subtitle
                   : subtitle.map((line) => (
@@ -55,6 +57,33 @@ export function Section({
             )}
           </div>
         )}
+        {children}
+      </div>
+    </section>
+  );
+}
+
+export function HomeSection({
+  id,
+  aliases = [],
+  title,
+  children,
+}: {
+  id: string;
+  /** Older anchors that links elsewhere still name: they land here too. */
+  aliases?: readonly string[];
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="look-section">
+      <div id={id} className="look-wrap section-anchor">
+        {aliases.map((alias) => (
+          <div key={alias} id={alias} className="section-anchor" />
+        ))}
+        <h2 className="look-title">
+          <Phrases>{title}</Phrases>
+        </h2>
         {children}
       </div>
     </section>

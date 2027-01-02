@@ -31,6 +31,7 @@ import { AnnouncementBar } from "./components/announcement-bar";
 import { Footer } from "./components/footer";
 import { NeonBackground } from "./components/neon-bg";
 import { PostPending } from "./components/post-pending";
+import { BootLeaves } from "./lib/boot";
 
 function routeLink({ href, ...props }: SiteLinkProps) {
   return <Link to={href} {...props} />;
@@ -80,6 +81,7 @@ function BlogPostRoute() {
   return (
     <Suspense fallback={<PostPending />}>
       <BlogPostPage />
+      <BootLeaves />
     </Suspense>
   );
 }
@@ -111,7 +113,10 @@ function Layout() {
 
   return (
     <div className="relative flex min-h-full flex-col">
-      {!onMap && !location.pathname.startsWith("/rfcs") && <NeonBackground />}
+      {/* The home page draws scenes of its own; a colour drifting behind them blurs both. */}
+      {!onMap && location.pathname !== "/" && !location.pathname.startsWith("/rfcs") && (
+        <NeonBackground />
+      )}
       <AnnouncementBar />
       <SiteNav
         siteRoot={import.meta.env.BASE_URL}
@@ -163,6 +168,7 @@ export function AppRouter() {
               element={
                 <Suspense fallback={<PostPending />}>
                   <Page />
+                  <BootLeaves />
                 </Suspense>
               }
             />
@@ -173,6 +179,7 @@ export function AppRouter() {
               // A screen of empty space while the chunk loads, as for a post.
               <Suspense fallback={<PostPending />}>
                 <AmspPage />
+                <BootLeaves />
               </Suspense>
             }
           />

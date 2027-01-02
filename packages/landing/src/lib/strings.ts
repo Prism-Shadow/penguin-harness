@@ -53,39 +53,14 @@ export const zh = {
   },
 
   hero: {
-    /** Two clauses keep the emphasized phrases and punctuation in each locale's reading order. */
-    positioning: {
-      growthLead: "从 ",
-      growth: "许愿式编程",
-      separator: " ",
-      reachLead: "到 ",
-      reach: "许愿式调优",
-    },
+    // The headline changes only on the product owner's explicit words.
+    positioning: "开放的 RSI\u00a0自部署平台",
     /** One short line under the positioning, in plain text. */
-    tagline: "Agent 应用的统一自进化底座，成本降低几十倍",
+    tagline: "一句话研发 AI 智能体，数据自主可控，部署成本更低",
     downloadCta: "下载桌面版",
     productHuntBadge: "PenguinHarness Product Hunt 徽章",
-    watcha: "观猹",
     watchaBadge: "PenguinHarness 观猹徽章",
     cliInstall: "命令行安装",
-    stats: [
-      { value: "跨平台部署", label: "Linux、Windows、macOS" },
-      { value: "100% 开源", label: "Apache 2.0 协议" },
-      { value: "首个自进化 Harness", label: "原生 Agent 自进化引擎" },
-    ],
-    supportedModelsLabel: "支持模型",
-    supportedModelsMore: "以及更多",
-    algorithmsLabel: "自进化算法",
-    benchmarksLabel: "评估集",
-    /** The kind each BENCHMARKS entry is shown by, keyed by its `kind`. */
-    benchmarkKinds: {
-      dataAnalysis: "数据分析",
-      softwareEngineering: "软件工程",
-      businessAutomation: "业务自动化",
-      scientificResearch: "科学研究",
-      terminalTasks: "终端任务",
-      agentSelfEvolution: "Agent 自进化",
-    },
     /** The confirmation an outside link in the catalogue rows asks before it opens. */
     externalLink: {
       title: "即将打开外部链接",
@@ -133,8 +108,6 @@ export const zh = {
     altOss: "改用 OSS 镜像下载",
     checksums: "校验和（SHA256SUMS.desktop）",
     allReleases: "打开 GitHub 发布页",
-    cliHint: "只需要命令行或浏览器里的 Web 界面？",
-    cliHintLink: "参见快速开始",
   },
 
   copy: {
@@ -142,115 +115,194 @@ export const zh = {
     copied: "已复制",
   },
 
-  /** A live frame's window bar and its stand-in (components/live-app-frame.tsx). */
-  live: {
-    /** The link to the same screen in the component gallery (Theme Packs), full size. */
-    open: "在主题包中打开",
-    loading: "正在载入实时演示…",
-    playDemo: "播放演示",
-    stopDemo: "停止演示",
-    evolutionFrame: "一轮自进化的对话（实时演示）",
+  /** RSI Loop: its heading; the words in its figure are in sections/trace-loop/strings.ts. */
+  rsiLoop: {
+    title: "RSI\u00a0Loop：让你的\u00a0Agent\u00a0越用越强",
   },
 
-  /** The self-evolution loop and its three recorded numbers (sections/self-improve.tsx). */
-  selfImprove: {
-    workbench: {
-      title: "自进化工作台",
-      agents: "Agent",
-      stages: ["评估", "改进", "复测", "下一轮"],
-      activeStages: ["评估中", "改进中", "复测中", "下一轮"],
-      tasks: [
-        { name: "医保审核", task: "对照医保条款与申报材料" },
-        { name: "服务工单处理", task: "核实并处理待办工单" },
-        { name: "财务管控", task: "核对账目与结账数据" },
-        { name: "法院书记员业务", task: "核对立案材料，整理归档信息" },
-      ],
+  /** What the same tasks cost (sections/results); the figures are lib/benchmark-data.ts. */
+  results: {
+    title: "效果对比：成本为同类产品的\u200b几十分之一，数据全本地存储",
+    product: "产品与模型",
+    cost: "成本",
+    accuracy: "准确率",
+    tokens: "Token 用量",
+    data: {
+      name: "复杂数据分析",
+      tasks: "15 项任务，单次运行",
+      finding: "PenguinHarness 准确率为三者最高。",
     },
-    toolkit:
-      "RSI 工具包改的是 Agent 的 Harness，也就是它的提示词和 Skill，模型保持不动，每一处改动都在 Benchmark 上度量效果。",
-    evaluate: "评估",
-    optimize: "优化",
-    title: "内置多 Agent 自进化工作台",
-    subtitle:
-      "Optimizer 并行派发多个 Evaluator 逐题打分，再改写被测 Agent 的提示词与 Skill，分数更高才保留。",
-    nodeOptimizer: "Optimizer",
-    nodeEvaluator: "Evaluator × N",
-    nodeTarget: "被测 Agent",
-    edgeSpawn: "并行派发",
-    edgeFeedback: "分数与 Trace",
-    edgeBench: "逐题运行并打分",
-    edgeImprove: "修改 AGENTS.md、Skill 或配置",
-    noteOld: "修改前先保存快照",
-    noteNew: "只有分数更高才保留",
-    /** Index-aligned with TRENDS in sections/self-improve.tsx. */
-    sampleTrends: "进化趋势",
-    trends: [
-      { label: "准确率", hint: "满分 100" },
-      { label: "成本", hint: "每次运行" },
-      { label: "耗时", hint: "每次运行" },
-    ],
-    diagramLabel:
-      "一轮自进化：Optimizer 运行 agent-optimization，并派发运行 agent-evaluation 的 Evaluator 子 Agent。它们在每个 Benchmark 题目上运行被测 Agent 并打分。Optimizer 根据分数和 Trace 把版本 N 修改为版本 N+1。只有分数更高，版本 N+1 才会保留。版本 N 在修改前会先保存为快照。",
+    code: {
+      name: "代码任务",
+      tasks: "40 项任务，各运行 2 次",
+      finding: "准确率与 OpenAI Codex 持平，低于 Claude Code。",
+    },
+    method: "成本与 Token 用量为全套任务合计，按官方价格估算；准确率取全部运行结果。",
+    all: "完整测试结果",
+    /** Where the data is kept (sections/results/data-path.tsx). */
+    place: {
+      name: "数据存储位置",
+      finding: "PenguinHarness 只把对话与文件内容发给你选的模型，以及你开启的功能所用的服务。",
+      machine: "你的电脑或服务器",
+      kept: ["对话与 Trace", "Agent 与记忆", "模型密钥", "项目文件"],
+      folder: "你选的文件夹",
+      sent: "对话与文件内容",
+      service: "你选的模型服务",
+      local: "使用本地模型时，发给它的内容不出本机。",
+      others: "你开启的服务",
+      othersSuch: "聊天软件、MCP 服务器、远程机器等。",
+      method:
+        "你填写的密钥只发给它所属的服务和你添加的远程机器。更新检查与插件市场的请求不含你的内容；Agent 执行的命令按各自用途联网。以上依据代码与 v0.2.23 的实测。",
+      report: "网络验证报告",
+    },
   },
 
-  /**
-   * The home page's second question, tuning an Agent (sections/rsi-interface.tsx): the apps on
-   * one side, the toolkits on the other, PenguinHarness the hub both connect to.
-   */
-  rsi: {
-    eyebrow: "Agent 效果不够好？",
-    title: "让 Agent 自我进化，越用越好",
-    subtitle: [
-      "内置数十种开箱即用的 RSI 算法，一句话启动，不到 2 美元。",
-      "延续 LlamaFactory 的思路，所有应用接入同一个底座，一起进化。",
+  scenarios: {
+    title: "行业应用：已在企业生产环境中运行",
+    items: [
+      {
+        title: "体检报告质控",
+        alt: "体检中心的 CT 检查室",
+        body: "一家体检机构的报告质控 Agent 运行在本地 Qwen3 14B 上，数据不出机房。",
+        measures: [
+          { value: "30 份", label: "每分钟完成的报告质控" },
+          { value: "30 分钟", label: "此前人工审核一轮" },
+        ],
+      },
+      {
+        title: "产线设备巡检",
+        alt: "自动化半导体生产线",
+        body: "一家制造商的巡检 Agent 同时运行于多条产线，全天候监测设备，出现异常时优先自动恢复。",
+        measures: [
+          { value: "65%", label: "停机时间下降" },
+          { value: "约 2 倍", label: "产出提升" },
+        ],
+      },
     ],
-    iface: "统一 RSI 接口",
-    pairs: "N 个应用 × N 种算法",
-    toolkit: "RSI 工具包",
   },
 
   quickstart: {
-    title: "一键安装桌面版客户端",
-    subtitle:
-      "桌面版内置本地服务与完整界面，装好即用；服务器上也可以一行命令安装，再用 Web 界面或终端。",
-    stepOne: "第一步",
+    title: "安装方式",
     chooseInstall: "选择安装方式",
-    stepTwo: "第二步",
+    tabs: { desktop: "桌面版", install: "命令行" },
+    desktop: {
+      title: "桌面版",
+      desc: "内置本地服务与完整界面，无需配置运行环境。支持 macOS、Windows 与 Linux。",
+      cta: "下载桌面版",
+      steps: ["下载对应系统的安装包", "打开应用，按引导配置模型", "描述需求，生成第一个 AI 应用"],
+    },
+  },
+
+  /** The arrows under a row of cards (components/slider). */
+  slider: { back: "上一项", on: "下一项" },
+
+  /** Every answer is taken from the page of the docs it links to: change them together. */
+  faq: {
+    title: "常见问题",
+    items: [
+      {
+        question: "PenguinHarness 是什么？",
+        answer:
+          "PenguinHarness 是开源的 Agent 平台，可部署在自己的电脑或服务器上。Agent 应用的开发、运行、评分与优化在同一套系统中完成。",
+        page: { name: "产品介绍", path: "introduction/" },
+      },
+      {
+        question: "是否需要编程基础？",
+        answer:
+          "不需要。桌面版提供完整界面，以对话描述需求即可生成应用，全程无需终端；开发者另有命令行、SDK 与 API 可用。",
+        page: { name: "快速开始", path: "quickstart/" },
+      },
+      {
+        question: "RSI Loop 做什么，需要准备什么？",
+        answer:
+          "RSI Loop 以一组测试题为 Agent 评分，据此修改 AGENTS.md 或 Skill，仅在评分提升时保留新版本，模型保持不变。所需的是一个可用的模型和一组测试题，测试题可由 AI 生成。",
+        page: { name: "自我进化", path: "self-improvement/" },
+      },
+      {
+        question: "支持哪些模型？",
+        answer:
+          "支持 1,000 多个在线与本地模型，使用自己的 API Key 接入。本地模型可通过 vLLM 等兼容 OpenAI 协议的服务连接。",
+        page: { name: "模型与 Provider", path: "models/" },
+      },
+      {
+        question: "数据存放在哪里？",
+        answer:
+          "对话、配置与密钥存放在运行 PenguinHarness 的设备上，默认目录为 ~/.penguin/data。PenguinHarness 只将对话与文件内容发送至所选的模型，以及已开启的功能所用的服务；所用模型全部在本地运行时，无需发送给外部模型厂商。",
+        page: { name: "安全模型", path: "security/" },
+      },
+      {
+        question: "支持哪些系统？",
+        answer:
+          "桌面版支持 macOS 11 及以上、Windows 10 及以上（x64）和 Linux（x64）。服务器可通过一行命令或 Docker 部署。",
+        page: { name: "安装说明", path: "quickstart/" },
+      },
+      {
+        question: "如何收费？",
+        answer:
+          "PenguinHarness 采用 Apache 2.0 协议开源，免费使用。模型费用由模型厂商收取，用量与估算费用可在成本中心查看。",
+        page: { name: "成本中心", path: "usage/" },
+      },
+      {
+        question: "与 Claude Code、Codex 有何不同？",
+        answer:
+          "Claude Code 与 Codex 是编程 Agent；PenguinHarness 是开发、运行并持续优化多个 Agent 应用的平台，模型可自由选择。在两者中配置好的 Agent 可以迁移过来。",
+        page: { name: "迁移 Agent", path: "agents/" },
+      },
+      {
+        question: "是否适合部署在企业服务器上？",
+        answer:
+          "适合。系统支持多用户登录，并按 Project 划分成员权限。服务默认仅监听本机，对外开放时应置于 HTTPS 反向代理之后。",
+        page: { name: "Web App 部署", path: "web-app/" },
+      },
+      {
+        question: "如何添加插件？",
+        answer: "在「插件市场」中选择插件并安装到 Agent。内置插件无需下载，断网时也能安装。",
+        page: { name: "技能与插件", path: "skills/" },
+      },
+    ],
+  },
+
+  updates: {
+    title: "最新动态",
+    all: "全部文章",
+  },
+
+  community: {
+    title: "加入社区",
+    items: {
+      discord: { name: "Discord", desc: "与团队及其他开发者交流" },
+      x: { name: "X（Twitter）", desc: "产品更新与发布消息" },
+      wechat: { name: "微信群", desc: "中文交流群" },
+      github: { name: "GitHub", desc: "源码、Issue 与 PR" },
+    },
+  },
+
+  /** The command line's part of the download page (sections/command-line.tsx). */
+  commandLine: {
+    title: "命令行安装",
     chooseLaunch: "选择启动方式",
     tabs: {
-      desktop: "桌面端",
-      install: "命令行安装",
-      web: "启动 Web UI",
-      cli: "启动 CLI",
-    },
-    desktop: {
-      title: "桌面版：打开就能用",
-      desc: "内置本地服务与完整 Web 界面，无需先配置运行环境，也无需在终端里保持进程。",
-      cta: "选择系统并下载",
-      steps: [
-        "下载适合当前系统的安装包",
-        "打开 PenguinHarness，按引导配置模型",
-        "输入一句话，生成第一个 AI 应用",
-      ],
+      web: "Web 界面",
+      cli: "终端",
     },
     install: {
-      title: "一行命令安装 PenguinHarness",
-      desc: "适合开发机、服务器和私有化环境。安装包自带运行时，不依赖系统里的 Node.js。",
+      title: "一行命令安装",
+      desc: "安装包自带运行时，不依赖系统中的 Node.js。",
       osLabel: "选择操作系统",
       onlineTitle: "在线安装",
       offlineTitle: "离线安装包",
-      offlineDesc: "在有网机器下载目标系统的安装包，再拷贝到离线机器完成安装。",
+      offlineDesc: "在联网设备下载安装包，复制到离线设备后安装。",
       offlineCommand: "展开离线安装命令",
     },
     web: {
-      title: "在浏览器里使用完整界面",
-      desc: "命令会启动本地服务并自动打开 Web UI，适合服务器部署和远程访问。",
+      title: "启动 Web 界面",
+      desc: "启动本地服务并自动打开 Web 界面，适合服务器部署与远程访问。",
       command: "penguin web   # 打开 http://127.0.0.1:7364",
-      steps: ["先完成命令行安装", "运行 penguin web", "按终端提示登录并配置模型"],
+      steps: ["完成命令行安装", "运行 penguin web", "按终端提示登录并配置模型"],
     },
     cli: {
-      title: "直接从终端运行 Agent",
-      desc: "进入交互式对话，或把单次任务接入脚本和自动化工作流。",
+      title: "在终端运行 Agent",
+      desc: "进入交互式对话，或将单次任务接入脚本与自动化流程。",
       command: `penguin chat
 
 # 或执行单次任务
@@ -259,225 +311,12 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     localNote: "桌面端、Web UI 与 CLI 共用 ~/.penguin/data；切换入口不会迁移或复制数据。",
   },
 
-  /** The home page's third question, an Agent app of your own (sections/cases.tsx). */
-  cases: {
-    eyebrow: "想要一个自己的 Agent 应用？",
-    os: "一句话生成 Agent 应用，支持热更新",
-    subtitle: [
-      "描述需求，应用直接装进应用中心；想改哪里接着说，热更新无需重启。",
-      "做好的应用还能分享到应用市场。",
-    ],
-    workspace: {
-      title: "应用中心",
-      project: "Harness OS",
-      builderLabel: "A2APP 一句话生成",
-      generating: "生成应用中…",
-      installing: "已装入 Harness OS",
-      newFolder: "新建分组",
-      createWithAi: "用 AI 创建",
-      prompts: {
-        competitor: "创建竞品监测应用：每天抓取对手官网的更新并汇总成简报",
-        inventory: "做一个库存管理应用：扫码出入库，低于安全库存时提醒",
-        weekly: "生成周报应用：读取本周的提交与工单，写成一页周报",
-        monitor: "创建舆情监控应用：跟踪品牌关键词，出现负面内容立刻提醒",
-        quotes: "做一个报价单应用：选择产品和数量，生成报价单 PDF",
-        audit: "构建安全巡检应用：定期扫描依赖漏洞并生成修复清单",
-        alerts: "生成运维告警应用：聚合监控告警，并给出可能的原因",
-        tutor: "创建错题本应用：根据错题出同类练习，并讲解解题思路",
-        contracts: "做一个合同台账应用：登记每份合同的金额与到期日，到期前提醒续签",
-      },
-      apps: {
-        docs: "文档问答",
-        investment: "投资分析",
-        legal: "法务助手",
-        slides: "AI PPT",
-        images: "图像工作室",
-        support: "客服工作台",
-        expenses: "报销登记",
-        terminal: "命令行终端",
-        browser: "浏览器",
-        meetings: "会议纪要",
-        data: "数据分析",
-        board: "项目看板",
-        review: "代码审查",
-        mail: "邮件助手",
-        sales: "销售看板",
-        hiring: "简历筛选",
-        translate: "文档翻译",
-        planner: "日程规划",
-        competitor: "竞品监测",
-        inventory: "库存管理",
-        weekly: "周报生成",
-        monitor: "舆情监控",
-        quotes: "报价单",
-        audit: "安全巡检",
-        alerts: "运维告警",
-        tutor: "错题本",
-        models: "模型库",
-        plugins: "插件市场",
-        machines: "机器管理",
-        usage: "成本中心",
-        contracts: "合同台账",
-      },
-    },
-  },
-
-  /**
-   * The home page's first question, managing many Agent apps (sections/harness-os.tsx):
-   * standalone Harnesses failing on their own, against the scheduler that runs coding and
-   * operations agents in one framework. `kinds` names each queued app's kind.
-   */
-  harnessOs: {
-    eyebrow: "Agent 应用越装越多，管不过来？",
-    title: "一个 Harness OS，共享 Token 与记忆",
-    subtitle: [
-      "传统 OS 调度 CPU 和内存，Harness OS 调度模型 Token 和 Agent Memory。",
-      "编码 Agent 和运营 Agent 跑在同一套框架里，共享上下文，复用彼此的经验。",
-    ],
-    before: "散装 Harness",
-    beforeNote: "各自为战，互相抢占算力，还白白浪费 Token",
-    rateDetail: "请稍后重试",
-    quota: "Token 额度已耗尽",
-    quotaDetail: "本月模型 Token 余额 0",
-    env: "环境冲突",
-    envDetail: "端口 3000 已被占用，依赖版本不一致",
-    card: "Harness OS 调度器",
-    cardNote: "统一调度模型 Token 与 Agent Memory",
-    classic: "传统 OS 调度",
-    harness: "Harness OS 调度",
-    memory: "内存",
-    tokens: "模型 Token",
-    queue: "任务队列，按优先级",
-    kinds: { coding: "编码 Agent", operations: "运营 Agent" },
-    queued: "排队中",
-    running: "运行中",
-    done: "已完成",
-    dailyCap: "每日限额",
-    shared: "所有应用共享上下文，复用彼此的经验",
-    noFights: "不抢资源",
-    withinBudget: "不爆额度",
-  },
-
-  /**
-   * The radiating diagram and its cards (sections/pillars.tsx): each item's `concept` labels one
-   * branch of the diagram and the card under it. Concept names are product names, the same in
-   * both languages.
-   */
-  pillars: {
-    title: "极其轻量的 Agent 架构设计",
-    subtitle: "一个 Agent 就是一组文件，自进化只改文件，不动模型。",
-    root: "PenguinHarness",
-    diagramLabel: "PenguinHarness 分出 AMSP、Penguin SDK 和 Agent State 三支，各指向下方一张卡片",
-    items: [
-      {
-        concept: "AMSP",
-        title: "Simplest Is the Best",
-        desc: "引擎流式推送 AMSP 记录，Trace 负责存储，Web App 负责渲染，Agent API 对外提供服务。只有一种格式。",
-        link: "AMSP 记录",
-      },
-      {
-        concept: "Penguin SDK",
-        title: "Harness for Building Agents",
-        desc: "Task 运行在 @prismshadow/penguin-core 上，npm 上也能直接安装。有了 penguin-sdk Skill，Agent 就能构建独立应用，例如 RAG 应用。",
-        link: "SDK 快速上手",
-      },
-      {
-        concept: "Agent State",
-        title: "Harness for Recursive Self-Improvement",
-        desc: "提示词、Skill 和设置都是 Agent State 里的文件。自进化会修改这些文件，每个版本都先保存快照。",
-        link: "配置参考",
-      },
-    ],
-  },
-
-  /** Building on an agent library against PenguinHarness (sections/compare.tsx). */
-  compare: {
-    title: "Agent 各个组件快速集成",
-    subtitle: "Agent 开发库只提供调用模型和工具的循环，其余组件 PenguinHarness 已经集成好。",
-    library: {
-      name: "Agent 开发库",
-      mode: "每一块都自己搭",
-      note: "界面、运行记录、评分和 API 都要自己搭建。",
-    },
-    penguin: {
-      name: "PenguinHarness",
-      mode: "已经搭好",
-      note: "Web App、Trace、内置 Benchmark 的自进化工作台、自进化工具包、Agent API、沙箱。",
-    },
-  },
-
-  scenarios: {
-    title: "在真实企业场景已经落地",
-    subtitle: "两家企业用 PenguinHarness 构建的 Agent 已在生产环境中运行。",
-    items: [
-      {
-        title: "体检报告质控",
-        alt: "体检中心的 CT 检查室",
-        body: "一家体检机构的报告质控 Agent 跑在本地 Qwen3 14B 上，数据不出机房。人工审核一轮要 30 分钟，现在每分钟能过 30 份报告。",
-      },
-      {
-        title: "产线设备巡检",
-        alt: "自动化半导体生产线",
-        body: "一家制造商的产线巡检 Agent 同时跑在多条产线上，全天候盯着设备。出了问题先尝试自动恢复。停机时间下降 65%，产出提升约 2 倍。",
-      },
-    ],
-  },
-
-  benchmark: {
-    title: "成本只要几十分之一",
-    subtitle:
-      "准确率比肩 Claude Code 与 OpenAI Codex。每个产品都跑在自己常用的模型上，我们对比准确率、Token 用量和成本。",
-    higherBetter: "越高越好",
-    lowerBetter: "越低越好",
-    dimScore: "准确率",
-    dimTokens: "Token 用量",
-    dimCost: "成本",
-    dataTitle: "复杂数据分析",
-    dataDesc:
-      "PenguinHarness 准确率三者最高，达 66.67%，两款竞品均为 53.33%，成本是 OpenAI Codex 的 1/35、Claude Code 的 1/70。",
-    dataFootnote: "15 道复杂数据分析任务，单次运行；Token 与成本为全套题目合计，按官方计价估算。",
-    codeTitle: "代码任务",
-    codeDesc:
-      "准确率与 OpenAI Codex 持平（71.25%），低于 Claude Code（86.25%），成本分别是 OpenAI Codex 的 1/58、Claude Code 的 1/39。",
-    codeFootnote:
-      "40 道代码任务，每道运行 2 次，准确率取全部 80 次结果；Token 与成本为全套题目合计，按官方计价估算。",
-    colFramework: "实验框架",
-    colModel: "模型名称",
-    colAccuracy: "准确率（%）",
-    colTokens: "Token 用量（M）",
-    colCost: "成本（$）",
-  },
-
-  /** The latest posts on the home page (sections/updates.tsx). */
-  updates: {
-    title: "最新动态",
-    all: "全部文章",
-  },
-
-  community: {
-    title: "加入社区，一起探索自进化的未来",
-    subtitle: "有问题欢迎提问，或提交 Issue 与 PR。",
-    items: {
-      discord: { name: "Discord", desc: "和团队及其他开发者交流。" },
-      x: { name: "X（Twitter）", desc: "产品更新与发布消息。" },
-      wechat: { name: "微信群", desc: "中文交流群。" },
-      github: { name: "GitHub", desc: "源码、Issue 和 PR。" },
-    },
-  },
-
-  cta: {
-    title: "跑通第一轮自进化",
-    subtitle: "每个版本都有评分和快照；变差的版本一步回滚。",
-    download: "下载桌面版",
-    quickstart: "快速开始",
-    docs: "阅读文档",
-  },
-
   footer: {
-    tagline: "开箱即用的 Agent 自进化框架",
+    tagline: "开放的 RSI 自部署平台",
     product: "产品",
     resources: "资源",
-    quickstart: "快速开始",
+    community: "社区",
+    wechat: "微信群",
     cases: "案例",
     blog: "博客",
     repo: "GitHub 仓库",

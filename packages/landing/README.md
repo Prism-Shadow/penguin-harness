@@ -1,6 +1,6 @@
 # @prismshadow/penguin-landing
 
-The PenguinHarness product landing page (React + Vite + Tailwind CSS 4): bilingual (zh/en), light/dark themes, the Web App itself live in frames (the component gallery's demo app), benchmark charts, and a local-Markdown blog (product news / release notes).
+The PenguinHarness product landing page (React + Vite + Tailwind CSS 4): bilingual (zh/en), light/dark themes, the Web App itself live in frames (the component gallery's demo app), and a local-Markdown blog (product news / release notes).
 
 It deploys to GitHub Pages together with the [docs site](../docs) and the [component gallery](../ui-gallery) as one artifact: landing at the site root, docs under `/docs/`, the gallery under `/gallery/` (assembled by `scripts/build-site.mjs` at the repo root; the nav, footer and CTA link into `/docs/`, the nav and footer into `/gallery/`).
 
@@ -28,6 +28,14 @@ pnpm --filter @prismshadow/penguin-landing dev        # frames and the Gallery l
 ```
 
 Without the gallery running, a frame keeps its placeholder. A frame is lazy (it loads about a screen ahead of the reader) and a guest (`embed=1`): it takes no focus and passes the wheel to the page until it is clicked. On phones it shows the gallery's phone window, and without a fine pointer it is a picture only; its window bar links to the same surface in the gallery.
+
+### Figures
+
+The home page's downloads, plugins and stars are counted in every build (`scripts/figures/`): the app's packages on GitHub Releases plus the CLI on npm, the plugins the Plugins page lists, and the repository's stars, which the page refreshes in the browser. A source that does not answer keeps its value in `scripts/figures/committed.json`; the dev server and a build with `PENGUIN_FIGURES_OFFLINE=1` read only that file.
+
+```bash
+node packages/landing/scripts/figures/refresh.mjs    # renew the committed values (GitHub and npm)
+```
 
 ### Plugins, Benchmarks and Leaderboards
 
@@ -62,6 +70,6 @@ excerpt: One-line summary for the list page
 
 ## Screenshots
 
-`pnpm --filter @prismshadow/penguin-landing shots` regenerates `src/assets/shots/`, the Cases section's video posters: the script ships a scripted mock LLM (speaking both Anthropic SSE and OpenAI chat-completions streams), boots the Web service on a temp data root, drives the real "build a RAG app" conversation (tools actually execute in the Workspace), then captures the finished chat page per UI language (zh/en, separate users) and mode (light/dark) in the app's default theme — `chat-<lang>-<mode>.webp`, re-encoded to WebP in Chromium to keep sizes down. Everything else on the home page is the app live, from the gallery. Prereqs: build core/server/web first, and have Playwright Chromium installed; `SHOTS_PORT` and `SHOTS_OUT_DIR` move the server and the output on a shared machine.
+`pnpm --filter @prismshadow/penguin-landing shots` regenerates `src/assets/shots/`, pictures of a finished chat: the script ships a scripted mock LLM (speaking both Anthropic SSE and OpenAI chat-completions streams), boots the Web service on a temp data root, drives the real "build a RAG app" conversation (tools actually execute in the Workspace), then captures the finished chat page per UI language (zh/en, separate users) and mode (light/dark) in the app's default theme — `chat-<lang>-<mode>.webp`, re-encoded to WebP in Chromium to keep sizes down. Everything else on the home page is the app live, from the gallery. Prereqs: build core/server/web first, and have Playwright Chromium installed; `SHOTS_PORT` and `SHOTS_OUT_DIR` move the server and the output on a shared machine.
 
 Part of [PenguinHarness](https://github.com/Prism-Shadow/penguin-harness) · Apache-2.0

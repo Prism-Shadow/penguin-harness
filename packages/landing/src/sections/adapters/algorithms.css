@@ -1,0 +1,303 @@
+/* The circuit board (algorithms-scene.tsx, laid out by board.ts): graphite chips with metal pins
+   on a pale or a near-black board, and one colour, the signal's. A chip lifted out of its socket
+   moves away from the interface and shows the contacts below. */
+.adapters-algorithms-heading {
+  margin: 3rem 0 1rem;
+}
+.board {
+  --body: #23272f;
+  --body-edge: #3a404b;
+  --print: #f4f6f9;
+  --print-quiet: #b4bac5;
+  --pin: #9aa1ad;
+  --copper: rgb(10 14 22 / 0.26);
+  --shade: rgb(10 14 22 / 0.28);
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.875rem;
+  background: var(--look-panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.dark .board {
+  --body: #20242c;
+  --body-edge: #3b424e;
+  --pin: #7b8390;
+  --copper: rgb(255 255 255 / 0.25);
+  --shade: rgb(0 0 0 / 0.7);
+}
+.board ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---------- The traces ---------- */
+.board-traces {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: var(--copper);
+  stroke-width: 1.25;
+}
+.board-traces .board-lit {
+  stroke: var(--signal);
+  stroke-width: 1.5;
+  opacity: 0;
+}
+.board-traces [data-lit="true"] .board-lit {
+  opacity: 1;
+}
+.board-traces [data-out="true"] > path:first-child {
+  opacity: 0.45;
+}
+.board[data-moving="true"] .board-traces path {
+  transition: opacity 240ms ease;
+}
+.board-light {
+  position: absolute;
+  top: -2.5px;
+  left: -2.5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--signal);
+  opacity: 0;
+}
+
+/* ---------- The interface ---------- */
+.board-hub {
+  position: absolute;
+  border-radius: 0.625rem;
+  background: var(--look-ground);
+  box-shadow: 0 0 0 1px var(--look-line-strong);
+}
+.board-interface {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+  white-space: nowrap;
+}
+/* From both ends of the interface to the Agent in its middle; the half that a signal came by is lit. */
+.board-bus {
+  position: absolute;
+}
+.board-bus::before,
+.board-bus::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    var(--over, to bottom),
+    transparent 0 3.5px,
+    var(--copper) 3.5px 4.75px,
+    transparent 4.75px 8px
+  );
+}
+.board-bus::after {
+  --copper: var(--signal);
+  opacity: 0;
+}
+.board-agent {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 9rem;
+  height: 3.5rem;
+  border-radius: 0.375rem;
+  background: var(--body);
+  box-shadow: inset 0 0 0 1px var(--body-edge);
+  color: var(--print);
+  font-size: 1rem;
+  font-weight: 600;
+  translate: -50% -50%;
+}
+.board-agent::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1.5px var(--signal);
+  opacity: 0;
+}
+.board-bus[data-lit="true"]::after,
+.board-bus[data-lit="true"] .board-agent::after {
+  opacity: 1;
+}
+.board[data-moving="true"] .board-bus[data-lit="true"]::after {
+  transition: opacity 240ms ease 560ms;
+}
+.board[data-moving="true"] .board-bus[data-lit="true"] .board-agent::after {
+  transition: opacity 240ms ease 700ms;
+}
+.board-bus[data-from="middle"]::after {
+  clip-path: inset(50%);
+}
+.board[data-across="true"] .board-interface {
+  padding-top: 1rem;
+  text-align: center;
+}
+/* Its lines meet the pins at the ends. */
+.board[data-across="true"] .board-bus {
+  inset: 64px 0 auto;
+  height: 40px;
+}
+.board[data-across="true"] .board-bus[data-from="start"]::after {
+  right: 50%;
+}
+.board[data-across="true"] .board-bus[data-from="end"]::after {
+  left: 50%;
+}
+.board[data-across="false"] .board-bus {
+  --over: to right;
+  inset: 0 auto 0 12px;
+  width: 32px;
+}
+.board[data-across="false"] .board-bus[data-from="start"]::after {
+  bottom: 50%;
+}
+.board[data-across="false"] .board-bus[data-from="end"]::after {
+  top: 50%;
+}
+.board[data-across="false"] .board-agent {
+  width: 3rem;
+  height: 4rem;
+  font-size: 0.875rem;
+}
+.board[data-across="false"] .board-interface {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  margin-bottom: 0.625rem;
+  translate: -50%;
+}
+
+/* ---------- The chips ---------- */
+.board li {
+  position: absolute;
+}
+/* The socket: an outline on the board, seen when its chip is out. */
+.board li::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--look-line-strong);
+  border-radius: 0.375rem;
+}
+.board-chip {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  height: 100%;
+  border-radius: 0.375rem;
+  background: var(--body);
+  box-shadow:
+    inset 0 0 0 1px var(--body-edge),
+    0 1px 2px var(--shade);
+  color: var(--print);
+}
+/* The mark at its first pin. */
+.board-chip::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--body-edge);
+}
+.board-chip strong {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+.board-chip small {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  color: var(--print-quiet);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  white-space: nowrap;
+}
+.board-chip small svg {
+  opacity: 0.7;
+}
+a.board-chip:hover small {
+  color: var(--print);
+}
+.board[data-moving="true"] .board-chip {
+  transition: transform 380ms var(--look-out);
+}
+.board li[data-lit="true"] .board-chip {
+  box-shadow:
+    inset 0 0 0 1.5px var(--signal),
+    0 1px 2px var(--shade);
+}
+/* Lifted out: away from the interface, nearer to the eye. */
+.board li[data-out="true"] .board-chip {
+  box-shadow:
+    inset 0 0 0 1px var(--pin),
+    0 14px 24px -6px var(--shade);
+  transform: translate(var(--away-x, 0), var(--away-y, 0)) scale(1.03);
+}
+.board li[data-facing="down"] {
+  --away-y: -16px;
+}
+.board li[data-facing="up"] {
+  --away-y: 16px;
+}
+.board li[data-facing="right"] {
+  --away-x: -8px;
+}
+.board li[data-facing="left"] {
+  --away-x: 8px;
+}
+
+/* ---------- Pins ---------- */
+/* A pitch apart, on the edges that face each other: of a chip, of the socket's contacts below it
+   and of the interface. Above and below on a wide board, left and right on a narrow one. */
+.board li::before,
+.board-chip::before,
+.board-hub::before,
+.board-hub::after {
+  content: "";
+  position: absolute;
+  background: repeating-linear-gradient(
+    var(--along, to right),
+    transparent 0 2px,
+    var(--metal, var(--pin)) 2px 6px,
+    transparent 6px 8px
+  );
+  mask: linear-gradient(var(--out, to bottom), #000 6px, transparent 0 calc(100% - 6px), #000 0);
+}
+.board li::before {
+  --metal: var(--copper);
+}
+.board[data-across="true"] :is(li, .board-chip, .board-hub)::before {
+  inset: -6px 8px;
+}
+.board[data-across="true"] .board-hub::after,
+.board[data-across="false"] :is(li, .board-chip, .board-hub)::before {
+  --along: to bottom;
+  --out: to right;
+  inset: 8px -6px;
+}
+.board[data-across="false"] .board-hub::after {
+  display: none;
+}
+/* Hardly room for the longest venue. */
+.board[data-tight="true"] .board-chip small svg {
+  display: none;
+}
+
+@media print {
+  .board * {
+    transition: none !important;
+  }
+}

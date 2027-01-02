@@ -1,45 +1,38 @@
-/**
- * Community links, closing the page: Discord / X / WeChat group / GitHub as
- * outbound cards — discuss, follow, and build with us.
- */
+/** The last section: where to talk, follow and contribute. */
 import { S } from "../lib/strings";
-import { REPO_URL } from "../lib/links";
-import { Section } from "../components/section";
-import { ArrowRightIcon } from "../components/icons";
+import { DISCORD_URL, REPO_URL, WECHAT_GROUP_URL, X_URL } from "../lib/links";
+import { ArrowUpRightIcon } from "../components/icons";
+import { HomeSection } from "../components/section";
 
 const HREFS = {
-  discord: "https://discord.gg/eFHKqqcU3D",
-  x: "https://x.com/code_hiyouga",
-  wechat:
-    "https://github.com/Prism-Shadow/penguin-harness-community/blob/main/assets/wechat/penguin.jpg",
+  discord: DISCORD_URL,
+  x: X_URL,
+  wechat: WECHAT_GROUP_URL,
   github: REPO_URL,
 } as const;
 
 export function Community() {
-  const items = (Object.keys(HREFS) as Array<keyof typeof HREFS>).map((key) => ({
-    key,
-    href: HREFS[key],
-    ...S.community.items[key],
-  }));
+  const T = S.community;
   return (
-    <Section id="community" title={S.community.title} subtitle={S.community.subtitle}>
-      <div className="mx-auto grid max-w-4xl gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {items.map((item) => (
-          <a
-            key={item.key}
-            href={item.href}
-            target="_blank"
-            rel="noreferrer"
-            className="group rounded-xl border border-gray-200 bg-white p-5 transition-colors hover:border-gray-300 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-gray-700"
-          >
-            <p className="flex items-center justify-between text-base font-semibold tracking-tight">
-              {item.name}
-              <ArrowRightIcon className="h-4 w-4 text-gray-400 transition-colors group-hover:text-gray-600 dark:group-hover:text-gray-300" />
-            </p>
-            <p className="mt-1.5 text-sm leading-6 text-gray-600 dark:text-gray-400">{item.desc}</p>
-          </a>
+    <HomeSection id="community" title={T.title}>
+      <ul className="grid border-t border-(--look-line) sm:grid-cols-2 lg:grid-cols-4">
+        {(Object.keys(HREFS) as (keyof typeof HREFS)[]).map((key) => (
+          <li key={key} className="border-b border-(--look-line)">
+            <a
+              href={HREFS[key]}
+              target="_blank"
+              rel="noreferrer"
+              className="group flex min-h-11 flex-col gap-1 py-4 pr-6 sm:py-6"
+            >
+              <span className="flex items-center gap-1.5 text-base font-semibold tracking-tight">
+                {T.items[key].name}
+                <ArrowUpRightIcon className="h-4 w-4 text-(--look-faint) transition-colors group-hover:text-(--look-accent)" />
+              </span>
+              <span className="text-sm leading-6 text-(--look-soft)">{T.items[key].desc}</span>
+            </a>
+          </li>
         ))}
-      </div>
-    </Section>
+      </ul>
+    </HomeSection>
   );
 }

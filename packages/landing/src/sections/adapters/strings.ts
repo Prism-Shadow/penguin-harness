@@ -1,0 +1,188 @@
+/**
+ * The section's own copy, both languages side by side (the site's dictionaries, lib/strings*.ts,
+ * hold the rest of the page). Chat apps carry the names readers know them by; model vendors are
+ * named the same in both languages.
+ */
+import type { SiteLocale } from "@prismshadow/penguin-ui/site";
+import type { ModelInUse, ModelVendor, ThinkingLevel } from "./models";
+import type { ChatApp } from "./run";
+
+/** A reply as the agent writes it: a line, then a list whose items may begin with a word in bold. */
+export interface Reply {
+  head: string;
+  /** Whether the first line is the reply's heading. */
+  heading: boolean;
+  ordered: boolean;
+  items: readonly { term?: string; text: string }[];
+}
+
+export interface AdaptersStrings {
+  title: string;
+  /** The two ends of the conversation, each in a line of its own. */
+  chatLine: string;
+  modelLine: string;
+  /** What the figure shows, for a reader who cannot see it. */
+  picture: string;
+  /** The list of chat apps to see the conversation in. */
+  chatIn: string;
+  apps: Readonly<Record<ChatApp, string>>;
+  film: string;
+  models: Readonly<Record<ModelVendor, string>>;
+  spec: {
+    api: string;
+    cache: string;
+    context: string;
+    thinking: string;
+    price: string;
+    caches: Readonly<Record<ModelInUse["cache"], string>>;
+    levels: Readonly<Record<ThinkingLevel, string>>;
+    cacheRead: string;
+    cacheWrite: string;
+    output: string;
+  };
+}
+
+/** The chat itself, as the film has it: in English on both pages. */
+export const CHAT: {
+  /** The bot the agent answers as. */
+  agent: string;
+  bot: string;
+  rounds: readonly [{ ask: string; reply: Reply }, { ask: string; reply: Reply }];
+} = {
+  agent: "Support agent",
+  bot: "Bot",
+  rounds: [
+    {
+      ask: "Sort today's customer feedback by topic",
+      reply: {
+        head: "Three topics:",
+        heading: false,
+        ordered: false,
+        items: [
+          { term: "Delivery", text: ": want a time slot" },
+          { term: "Refunds", text: ": status unclear" },
+          { term: "Setup", text: ": needs pictures" },
+        ],
+      },
+    },
+    {
+      ask: "Draft suggestions for the logistics team",
+      reply: {
+        head: "Delivery suggestions",
+        heading: true,
+        ordered: true,
+        items: [
+          { text: "Offer time slots at checkout" },
+          { text: "Confirm the time at dispatch" },
+          { text: "Notify customers of changes" },
+        ],
+      },
+    },
+  ],
+};
+
+const VENDORS = {
+  anthropic: "Anthropic",
+  deepseek: "DeepSeek",
+  openai: "OpenAI",
+  qwen: "Qwen",
+  google: "Gemini",
+  moonshot: "Moonshot",
+  minimax: "MiniMax",
+  zhipu: "Z.AI",
+} as const;
+
+const STRINGS: Readonly<Record<SiteLocale, AdaptersStrings>> = {
+  zh: {
+    // A phone breaks the title at the mark, not inside a word.
+    title: "深度适配各家模型\u200b和消息软件",
+    chatLine: "Agent 住进你常用的聊天软件",
+    modelLine: "模型随时换，对话不断线",
+    picture:
+      "示意图：消息从聊天软件进入 PenguinHarness 中的同一个对话，由正在使用的模型回答，再发回原聊天。对话中途从 DeepSeek 切换到 Claude，接口、思考等级、Prompt 缓存与价格随之改变。",
+    chatIn: "消息软件",
+    apps: { feishu: "飞书", wechat: "微信", telegram: "Telegram", qq: "QQ" },
+    film: "PenguinHarness 录屏（演示数据），同一个对话：回答第一个问题后切换模型，再由新模型回答第二个问题",
+    models: { ...VENDORS, vllm: "vLLM 本地" },
+    spec: {
+      api: "接口",
+      cache: "Prompt 缓存",
+      context: "上下文长度",
+      thinking: "思考等级",
+      price: "价格，美元 / 百万 Token",
+      caches: { automatic: "自动命中", marked: "请求中标记" },
+      levels: { none: "关闭", low: "低", medium: "中", high: "高", xhigh: "极高", max: "最高" },
+      cacheRead: "缓存命中",
+      cacheWrite: "缓存未命中",
+      output: "输出",
+    },
+  },
+  en: {
+    title: "Deep support for models and chat apps",
+    chatLine: "Your agent lives in the chat apps you already use",
+    modelLine: "Switch the model, keep the conversation",
+    picture:
+      "Diagram: a message from a chat app enters one conversation in PenguinHarness, the model in use answers it, and the reply goes back to the same chat. Mid-conversation the model changes from DeepSeek to Claude, and the API, thinking levels, prompt caching, and price change with it.",
+    chatIn: "Chat apps",
+    apps: { feishu: "Feishu/Lark", wechat: "WeChat", telegram: "Telegram", qq: "QQ" },
+    film: "A film of PenguinHarness with staged data, the same conversation: after the first answer the model is switched, and the new one answers the second question",
+    models: { ...VENDORS, vllm: "vLLM local" },
+    spec: {
+      api: "API",
+      cache: "Prompt cache",
+      context: "Context length",
+      thinking: "Thinking levels",
+      price: "Price, USD per million tokens",
+      caches: { automatic: "Automatic", marked: "Marked in request" },
+      levels: {
+        none: "off",
+        low: "low",
+        medium: "medium",
+        high: "high",
+        xhigh: "xhigh",
+        max: "max",
+      },
+      cacheRead: "Cache read",
+      cacheWrite: "Cache write",
+      output: "Output",
+    },
+  },
+};
+
+export function adaptersStrings(locale: SiteLocale): AdaptersStrings {
+  return STRINGS[locale];
+}
+
+export interface AlgorithmsStrings {
+  title: (count: number) => string;
+  interface: string;
+  /** Under the algorithm that has no paper: the harness's own. */
+  builtIn: string;
+  /** A paper's link, read aloud. */
+  paper: (name: string, venue: string) => string;
+  /** What the picture shows, for assistive technology; its names are read from it. */
+  picture: string;
+}
+
+const ALGORITHMS: Readonly<Record<SiteLocale, AlgorithmsStrings>> = {
+  zh: {
+    title: (count) => `${count} 种自进化算法，一个接口即插即用`,
+    interface: "统一 RSI 接口",
+    builtIn: "内置",
+    paper: (name, venue) => `${name} 论文，${venue}`,
+    picture:
+      "示意图：一块电路板，中央是连接 Agent 的统一 RSI 接口，自进化算法像芯片一样插在它四周，可随时取下或换上，插入即开始工作。",
+  },
+  en: {
+    title: (count) => `${count} self-evolution algorithms plug into one interface`,
+    interface: "One RSI interface",
+    builtIn: "Built in",
+    paper: (name, venue) => `${name} paper, ${venue}`,
+    picture:
+      "Diagram: a circuit board with the one RSI interface to the agent in the middle. Self-evolution algorithms are plugged in around it like chips; each can be taken out or put in at any time and works at once.",
+  },
+};
+
+export function algorithmsStrings(locale: SiteLocale): AlgorithmsStrings {
+  return ALGORITHMS[locale];
+}

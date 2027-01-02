@@ -1,43 +1,46 @@
 /**
- * Home: one live walkthrough, then the three questions a visitor brings — many Agent apps on one
- * computer (the Harness OS), an Agent that isn't good enough (the RSI algorithms), an Agent app of
- * your own (one-sentence apps that hot-reload) — then how a round of self-evolution runs, what
- * PenguinHarness is made of, what is already built around the agent, the cost comparison,
- * customer scenarios, the latest posts, how to install, and the close.
+ * Home, in the order the product owner laid out: the first screen, the RSI Loop, the Harness OS,
+ * deep adaptation, use cases, results, industry, installation, questions, updates,
+ * community. The first two share one dark stage, the rest follows the visitor's theme in the same
+ * look (look.css).
  */
-import { Hero } from "../sections/hero";
-import { SelfImprove } from "../sections/self-improve";
-import { Cases } from "../sections/cases";
+import { Opening } from "../sections/stage/opening";
+import { Stage } from "../sections/stage/stage";
+import { TraceLoop } from "../sections/trace-loop/trace-loop";
 import { HarnessOs } from "../sections/harness-os";
-import { RsiInterface } from "../sections/rsi-interface";
-import { Pillars } from "../sections/pillars";
-import { Compare } from "../sections/compare";
-import { Benchmark } from "../sections/benchmark";
+import { Adapters } from "../sections/adapters/adapters";
+import { Cases } from "../sections/cases";
+import { Results } from "../sections/results/results";
 import { Scenarios } from "../sections/scenarios";
+import { Quickstart } from "../sections/install/quickstart";
+import { Faq } from "../sections/faq/faq";
 import { Updates } from "../sections/updates";
-import { Quickstart } from "../sections/quickstart";
-import { Cta } from "../sections/cta";
 import { Community } from "../sections/community";
 import { SiteScrollTop } from "@prismshadow/penguin-ui/site";
 import { S } from "../lib/strings";
+import { useHashLanding } from "../lib/use-hash-landing";
 
 export function HomePage() {
+  useHashLanding();
   return (
-    <>
-      <Hero />
+    <div className="look">
+      <Stage>
+        <Opening />
+        <TraceLoop />
+      </Stage>
       <HarnessOs />
-      <RsiInterface />
+      <Adapters />
       <Cases />
-      <SelfImprove />
-      <Pillars />
-      <Compare />
-      <Benchmark />
+      <Results />
       <Scenarios />
-      <Updates />
       <Quickstart />
-      <Cta />
+      <Faq />
+      <Updates />
       <Community />
-      <SiteScrollTop label={S.backToTop} targetId="home-top" />
-    </>
+      {/* On a phone it would lie on the page's own buttons and pictures. */}
+      <div className="max-md:hidden">
+        <SiteScrollTop label={S.backToTop} targetId="home-top" />
+      </div>
+    </div>
   );
 }

@@ -1823,14 +1823,16 @@ router
   // In-session model switch. The demo answers the way the server does for a Session that
   // never ran: the row moves inside the request (200 with the Session), so the picker works
   // without a compaction to stream.
-  .post("/api/sessions/:sessionId/switch-model", ({ store, params, body }): SessionResponse => {
+  .post("/api/sessions/:sessionId/switch-model", ({ store, params, body }) => {
+    // A film's conversation has content: the switch compacts it first, which its scene tells.
+    if (store.film) return json({ sessionId: params.sessionId }, 202);
     const to = record(body);
     const session = store.patchSession(params.sessionId!, {
       ...(typeof to.provider === "string" ? { provider: to.provider } : {}),
       ...(typeof to.modelId === "string" ? { modelId: to.modelId } : {}),
     });
     if (!session) notFound("Session");
-    return { session };
+    return { session } satisfies SessionResponse;
   })
   .get("/api/sessions/:sessionId/context", ({ store }): SessionContextResponse => store.f.context);
 

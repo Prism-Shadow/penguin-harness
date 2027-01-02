@@ -1,0 +1,129 @@
+/* The RSI Loop: one screen high; the drawing is picture.ts. */
+.tl {
+  --tl-accent: #2f7bf0;
+  position: relative;
+  display: flex;
+  min-height: calc(100svh - 57px);
+  flex-direction: column;
+  padding: 1.5rem 0 1rem;
+}
+.dark .tl {
+  --tl-accent: #6ea8ff;
+}
+/* On a narrower window the width decides how large the lying loop is: no empty space round it. */
+@media (min-width: 768px) {
+  .tl {
+    min-height: min(100svh - 57px, 62vw + 6rem);
+  }
+}
+/* The field lies far behind the figure. */
+.tl::before {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent, var(--look-ground) 14rem);
+  content: "";
+}
+.tl > * {
+  position: relative;
+}
+.tl .look-title {
+  width: 100%;
+  max-width: calc(74rem + 2 * var(--look-side));
+  margin: 0 auto;
+  padding-inline: var(--look-side);
+}
+.tl-figure {
+  width: 100%;
+  max-width: 110rem;
+  min-height: 36rem;
+  max-height: 60rem;
+  flex: 1;
+  margin: 0 auto;
+}
+.tl-figure canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.tl-version {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--tl-accent);
+  font-weight: 600;
+  line-height: 1;
+  pointer-events: none;
+  will-change: transform;
+}
+.tl-name {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.tl-name h3 {
+  margin: 0;
+  color: var(--look-ink);
+  font-weight: 600;
+  font-size: 1.5rem;
+  line-height: 2rem;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.tl-name button {
+  border-radius: 0.25rem;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  transition: color 300ms;
+}
+.tl-name button:focus-visible {
+  outline: 2px solid var(--tl-accent);
+  outline-offset: 4px;
+}
+.tl-name button[aria-current],
+.tl-name button[aria-pressed="true"] {
+  color: var(--tl-accent);
+}
+.tl-name p {
+  margin: 0.25rem 0 0;
+  color: var(--look-soft);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  white-space: nowrap;
+}
+
+.tl-name .tl-short {
+  display: none;
+}
+
+@media (max-width: 1199px) {
+  .tl-name h3 {
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+  }
+  .tl-name p {
+    margin-top: 0;
+    font-size: 0.875rem;
+  }
+}
+@media (max-width: 719px) {
+  .tl-figure {
+    min-height: 43rem;
+  }
+  .tl-name h3 {
+    font-size: 1.125rem;
+    line-height: 1.5rem;
+  }
+  .tl-name p {
+    margin-top: 0;
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+  }
+  .tl-name .tl-note {
+    display: none;
+  }
+  .tl-name .tl-short {
+    display: block;
+  }
+}

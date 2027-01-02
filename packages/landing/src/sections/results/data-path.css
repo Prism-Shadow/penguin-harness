@@ -1,0 +1,129 @@
+/* Where the data is kept (data-path.tsx): the user's machine, one wire out, the model service.
+   The wire runs across where the longest path and the services fit beside it, else down. */
+.data-path {
+  border-top: 1px solid var(--look-line);
+}
+.data-path-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  padding: 1.5rem 0 1rem;
+  justify-content: space-between;
+}
+.data-path-figure {
+  display: grid;
+}
+.data-path-machine,
+.data-path-service {
+  padding: 1.25rem;
+}
+.data-path-machine dl {
+  margin-top: 0.75rem;
+}
+.data-path-machine dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
+  padding: 0.625rem 0;
+  border-top: 1px solid var(--look-line);
+}
+.data-path-machine dl > div:last-child {
+  padding-bottom: 0;
+}
+.data-path-service {
+  align-self: center;
+}
+.data-path-service ul {
+  display: flex;
+  gap: 1rem;
+  margin: 1rem 0;
+}
+.data-path-others {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--look-line);
+}
+.data-path-service svg {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
+.data-path-way {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  height: 5rem;
+  padding-left: 2rem;
+}
+.data-path-way > .look-note {
+  order: 1;
+}
+.data-path-wire {
+  position: relative;
+  width: 2px;
+  height: 100%;
+  background: var(--look-light);
+  transform-origin: 0 0;
+  transition: transform 700ms var(--look-out);
+}
+.data-path-wire::after {
+  position: absolute;
+  bottom: 0.25rem;
+  left: 50%;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: solid var(--look-light);
+  border-width: 0 2px 2px 0;
+  transform: translateX(-50%) rotate(45deg);
+  content: "";
+}
+.data-path-figure[data-arrived="false"] .data-path-wire {
+  transform: scaleY(0);
+}
+
+@media (min-width: 900px) {
+  .data-path-figure {
+    grid-template-columns: minmax(min-content, 1fr) 11rem minmax(0, 19rem);
+  }
+  .data-path-machine,
+  .data-path-service {
+    padding: 1.5rem;
+  }
+  .data-path-way {
+    position: relative;
+    display: block;
+    align-self: center;
+    height: 2px;
+    padding: 0;
+  }
+  .data-path-way > .look-note {
+    position: absolute;
+    right: 0;
+    bottom: 0.75rem;
+    left: 0;
+    text-align: center;
+  }
+  .data-path-wire {
+    display: block;
+    width: 100%;
+    height: 2px;
+  }
+  .data-path-wire::after {
+    top: 50%;
+    right: 0.25rem;
+    bottom: auto;
+    left: auto;
+    transform: translateY(-50%) rotate(-45deg);
+  }
+  .data-path-figure[data-arrived="false"] .data-path-wire {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .data-path-wire {
+    transition: none;
+  }
+}
