@@ -20,6 +20,9 @@
  *   naming the machine.
  * - Given a Session deleted on its machine (through this server, or there), the next request
  *   asks the machines again instead of trusting the old answer.
+ * - Given the local API token's PATCH to a looser approval mode, here or behind the machine's
+ *   prefix, it is 403 `human_required` and never reaches the machine, which could not tell the
+ *   token from a person; to a stricter one it is forwarded, and so is a person's to a looser one.
  * - Given a stream asked for over the API socket, the machine's frames are relayed over the
  *   socket held to the machine, straight into the caller's answer.
  */
@@ -78,7 +81,8 @@ const json = (res: http.ServerResponse, status: number, body: unknown) => {
 /** The machine's server: its Session routes, answered from `held`. */
 function answer(req: http.IncomingMessage, res: http.ServerResponse): void {
   seen.push({ method: req.method ?? "", url: req.url ?? "", headers: req.headers });
-  const [, id, rest = ""] = /^\/api\/sessions\/([^/?]+)([^?]*)/.exec(req.url ?? "") ?? [];
+  const [, id, rest = ""] =
+    /^\/api\/sessions\/([^/?]+)([^?]*)/.exec(decodeURI(req.url ?? "")) ?? [];
   if (id === undefined || !held.has(id)) {
     json(res, 404, { error: { code: "session_not_found", message: "No such Session." } });
   } else if (rest === "/goal") {
@@ -88,7 +92,9 @@ function answer(req: http.IncomingMessage, res: http.ServerResponse): void {
     res.statusCode = 204;
     res.end();
   } else if (rest === "") {
-    json(res, 200, { session: { sessionId: id, projectId: PROJECT } });
+    json(res, 200, {
+      session: { sessionId: id, projectId: PROJECT, approvalMode: "always-ask" },
+    });
   } else {
     json(res, 200, { on: "machine", path: req.url });
   }
@@ -331,6 +337,31 @@ describe("a Session-level request for a machine's Session", () => {
     expect((await errorOf(gone)).code).toBe("session_not_found");
     expect((await client.get(`/api/sessions/${viaThere}/messages`)).status).toBe(404);
     expect(asks(viaThere)).toHaveLength(2);
+  });
+
+  it("forwards the token's change to a stricter approval mode, and refuses it a looser one", async () => {
+    const agent = tokenClient(t.app, t.deps.authService.localApiToken()!);
+    const patches = () => seen.filter((r) => r.method === "PATCH" && r.url.includes(sid(9))).length;
+    held.add(sid(9));
+    for (const path of [
+      `/api/sessions/${sid(9)}`,
+      `/server/${MACHINE}/api/sessions/${sid(9)}`,
+      `/server/${MACHINE}/api/%73essions/${sid(9)}`,
+    ]) {
+      const before = patches();
+      const refused = await agent.patch(path, { approvalMode: "allow-all" });
+      expect(refused.status, path).toBe(403);
+      expect((await errorOf(refused)).code).toBe("human_required");
+      expect(patches()).toBe(before);
+    }
+    for (const path of [`/api/sessions/${sid(9)}`, `/server/${MACHINE}/api/sessions/${sid(9)}`]) {
+      const before = patches();
+      expect((await agent.patch(path, { approvalMode: "deny-all" })).status).toBe(200);
+      expect((await agent.patch(path, { title: "renamed" })).status).toBe(200);
+      const person = apiClient(t.app, admin);
+      expect((await person.patch(path, { approvalMode: "allow-all" })).status).toBe(200);
+      expect(patches()).toBe(before + 3);
+    }
   });
 
   it("relays a stream asked for over the API socket from the machine's socket into the caller's answer", async () => {

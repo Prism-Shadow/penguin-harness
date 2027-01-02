@@ -61,6 +61,7 @@ import {
   pinThinkingLevel,
   renameSession,
   resolveWorkspace,
+  setApprovalMode,
 } from "../server-session.js";
 import { SessionStream, watchTask } from "../server-task.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
@@ -164,9 +165,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
         const sessionId = await resolveSessionRef(client, projectId, String(opts.session), t);
         session = await getSessionInfo(client, sessionId);
         if (opts.approve !== undefined) {
-          await client.request("PATCH", `/api/sessions/${session.sessionId}`, {
-            approvalMode: mode,
-          });
+          await setApprovalMode(client, session.sessionId, mode, t);
         }
       } else {
         // Inside a harness agent, unspecified fields default to the CALLING session's

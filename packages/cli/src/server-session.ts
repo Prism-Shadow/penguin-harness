@@ -14,6 +14,7 @@ import type {
   Messages,
 } from "@prismshadow/penguin-server/cli";
 import {
+  ApiError,
   getSessionInfo,
   listAgentSessions,
   resolveSessionRef,
@@ -96,6 +97,32 @@ export async function projectModels(
     return await client.request<ModelsResponse>("GET", `/api/projects/${enc(projectId)}/models`);
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * PATCHes the Session's approval mode (`--approve` on a Session that exists). The server takes a
+ * looser mode from a person's sign-in only: outside a Session the client has then sent the
+ * request again as the stored one, and a refusal left after that becomes the line saying what
+ * to run. Inside a Session the command is an Agent's, and the server's sentence is for it.
+ */
+export async function setApprovalMode(
+  client: ServerClient,
+  sessionId: string,
+  approvalMode: string,
+  t: Messages,
+): Promise<void> {
+  try {
+    await client.request("PATCH", `/api/sessions/${enc(sessionId)}`, { approvalMode });
+  } catch (err) {
+    if (
+      err instanceof ApiError &&
+      err.code === "human_required" &&
+      !process.env.PENGUIN_SESSION_ID?.trim()
+    ) {
+      throw new Error(t.approveSignInRequired(approvalMode));
+    }
+    throw err;
   }
 }
 

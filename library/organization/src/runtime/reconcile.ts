@@ -21,6 +21,8 @@ import { agentPrincipal, parsePrincipal, principalAgentId } from "../principal.j
 import { DEFAULT_CHANNEL_ID } from "../paths.js";
 import type { TicketFile } from "../store.js";
 import { zonedDate } from "../zoned.js";
+import { loosensApproval } from "@prismshadow/penguin-library-auth/approval-loosening";
+import type { SessionVia } from "@prismshadow/penguin-library-auth";
 import { latestSlotAt, slotInWindow } from "@prismshadow/penguin-library-session/schedule-file";
 import { budgetLine, computeSpend, pausedEmployees } from "./budget.js";
 import type { OrgSpend, TicketForSpend } from "./budget.js";
@@ -180,17 +182,20 @@ export function syncCaches(deps: OrgDeps, org: LoadedOrg, tickets: readonly Load
  * its approvals read its own row, so without this a changed mode would reach only the sessions
  * opened after the change. A session mid-run applies it from its next approval decision, which
  * re-reads the row; an archived session keeps the mode it had. Run only when the mode actually
- * changed: until then, a session whose own mode was changed from its composer keeps it.
+ * changed: until then, a session whose own mode was changed from its composer keeps it. It also
+ * keeps it when the caller is the local API token and the new mode would loosen that session.
  */
 export function syncApprovalMode(
   deps: OrgDeps,
   org: LoadedOrg,
   tickets: readonly LoadedTicket[],
+  sessionVia: SessionVia,
 ): void {
   const mode = org.config.approvalMode;
   const owned = ownedSessions(deps, org, tickets);
   for (const row of [...owned.desks, ...owned.tickets.map((t) => t.row)]) {
     if ((row.archivedAt ?? null) !== null || row.approvalMode === mode) continue;
+    if (sessionVia === "token" && loosensApproval(row.approvalMode, mode)) continue;
     deps.sessions.updateApprovalMode(row.sessionId, mode);
   }
 }

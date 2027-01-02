@@ -100,6 +100,9 @@ export interface SessionRuntimeText {
   /** Prompt for an invalid --approve mode. */
   approveModeInvalid(value: string): string;
 
+  /** --approve would loosen an existing Session's mode, and no sign-in the server accepts is stored. */
+  approveSignInRequired(mode: string): string;
+
   /** run/chat given only one of --model-id / --provider: a model reference is always an explicit pair, never a lookup. */
   modelRefIncomplete(): string;
 }
@@ -149,6 +152,9 @@ export const sessionruntimeEn: SessionRuntimeText = {
   approveModeInvalid: (value) =>
     `Invalid approval mode "${value}". Use allow-all, deny-all, read-only, or always-ask.`,
 
+  approveSignInRequired: (mode) =>
+    `Sign in first: \`penguin auth login\` (or \`penguin auth token\` on the server's machine), or change the mode in the app. The local API token may not loosen this session's approval mode to ${mode}.`,
+
   modelRefIncomplete: () =>
     "--model-id and --provider must be given together: a model reference is always an explicit (provider, model_id) pair. Omit both to use the Project default model.",
 };
@@ -195,6 +201,9 @@ export const sessionruntimeZh: SessionRuntimeText = {
 
   approveModeInvalid: (value) =>
     `无效的审批模式 "${value}"。请使用 allow-all、deny-all、read-only 或 always-ask。`,
+
+  approveSignInRequired: (mode) =>
+    `请先登录：\`penguin auth login\`（或在服务器本机运行 \`penguin auth token\`），也可以在应用里修改。本机 API token 不能把这个会话的审批模式放宽到 ${mode}。`,
 
   modelRefIncomplete: () =>
     "--model-id 与 --provider 必须成对给出：模型引用始终是显式的 (provider, model_id) 组合。两者都不给则使用 Project 默认模型。",

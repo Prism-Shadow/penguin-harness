@@ -31,6 +31,7 @@ import type { Auth } from "@prismshadow/penguin-library-auth";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { MachineAnswers } from "./answer-cache.js";
+import { guardApprovalLoosening } from "./approval-guard.js";
 import type { MachineEventHub } from "./event-hub.js";
 import type { HistoryCaller, MachineHistory } from "./history-routes.js";
 import type { MachineSockets } from "./machine-sockets.js";
@@ -318,15 +319,13 @@ export function sessionForwardRoutes(deps: {
     const sessionId = c.req.param("sessionId");
     const user = c.var.user;
     if (!user.isAdmin || deps.sessions.findById(sessionId) !== null) return next();
-    const answer = await deps.forward.forward(
-      c.req.raw,
-      sessionId,
-      deps.access.accessibleProjectIds(user.userId),
-      {
+    const forward = (request: Request) =>
+      deps.forward.forward(request, sessionId, deps.access.accessibleProjectIds(user.userId), {
         userId: user.userId,
         ...(deps.revocation !== undefined ? { revocation: () => deps.revocation!(c) } : {}),
-      },
-    );
+      });
+    const answer =
+      (await guardApprovalLoosening(c, c.req.raw, forward)) ?? (await forward(c.req.raw));
     return answer ?? next();
   });
   return app;

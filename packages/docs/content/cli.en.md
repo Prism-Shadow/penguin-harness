@@ -53,7 +53,7 @@ penguin run -m <message> [options]
 | `--workspace <path>` | Workspace directory. A relative path resolves against the CLI's working directory. The directory must exist on the server's machine, which in the default local setup is this machine. | The working directory |
 | `--model-id <id>` | Upstream id of the model to use. Requires `--provider`. | The Project's default model |
 | `--provider <group>` | Provider group of the model. Required with `--model-id`. | — |
-| `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). With `--session`, it PATCHes the Session's sticky mode. | `allow-all` |
+| `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). With `--session`, it PATCHes the Session's sticky mode; a looser one takes your sign-in. | `allow-all` |
 | `--thinking <level>` | Pins the Session's thinking level (`none` / `low` / `medium` / `high` / `xhigh` / `max`) before the Task. It applies from the Session's next LLM request. | The Session's pinned level, else the agent config |
 | `--session <sessionId>` | Reuses an existing Session (full id or unique fragment) instead of creating one. Cannot be combined with `--workspace` or the model pair. | — |
 | `--title <title>` | Names the Session (a manual rename; the auto-generated title never overwrites it). With `--session` it renames the reused Session instead. The title follows the rules of [penguin session rename](#penguin-session-rename). | — |
@@ -94,7 +94,7 @@ When a new chat opens, it reads the Project's models and checks the model the Se
 | `--project-id <id>` / `--agent-id <id>` | Project and agent to use, as on `run`. | See [Global conventions](#global-conventions) |
 | `--workspace <path>` | Workspace directory, as on `run`. | The working directory |
 | `--model-id <id>` / `--provider <group>` | Model pair, as on `run`. | The Project's default model |
-| `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). | `allow-all` |
+| `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). With `--resume`, it PATCHes the Session's sticky mode; a looser one takes your sign-in. | `allow-all` |
 | `--thinking <level>` | Pins the Session's thinking level, as on `run`. | The Session's pinned level, else the agent config |
 | `--resume [sessionId]` | Resumes a Session (full id or unique fragment). Without an id, resumes the agent's latest Session. | — |
 | `--verbose` | Shows full tool output instead of collapsing long outputs; see [Tool output collapsing](#tool-output-collapsing). | Long outputs collapsed |
@@ -804,6 +804,8 @@ penguin backup restore <part>|all <file> [--replace] [--yes]                    
 | `deny-all` | Rejects every tool call automatically |
 | `read-only` | Approves read-only tools automatically and asks about the rest |
 | `always-ask` | Asks about every tool call |
+
+Loosening the mode of a Session that exists (`run --session`, `chat --resume`) takes a person's sign-in. From strict to loose the modes are `deny-all`, `always-ask`, `read-only`, `allow-all`. The CLI uses the sign-in from [`penguin auth login`](#penguin-auth-login) or [`penguin auth token`](#penguin-auth-token) for it; without one, the command says so, exits 1 and sends no message. A command inside a Session is an agent's and is always refused: change the mode in the app. Tightening the mode, repeating it and choosing one for a new Session need no sign-in.
 
 At an approval prompt, `n` or `no` denies the call. `y`, `yes` or any other answer, including a bare Enter, approves it.
 
