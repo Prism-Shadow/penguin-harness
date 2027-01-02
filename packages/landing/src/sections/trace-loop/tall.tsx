@@ -195,10 +195,10 @@ export function TallFigure() {
                 font={15}
                 run={seen}
               >
-                {sources.map(({ name, lines, brief }, i) => (
+                {sources.map(({ name, brief }, i) => (
                   <div key={name} className="tlt-lens" style={{ "--i": i } as CSSProperties}>
-                    <span>{sources.length > 2 ? brief[0] : name}</span>
-                    <strong>{sources.length > 2 ? brief[1] : lines.at(-1)!.text}</strong>
+                    <span>{brief[0]}</span>
+                    <strong>{brief[1]}</strong>
                   </div>
                 ))}
               </Floor>

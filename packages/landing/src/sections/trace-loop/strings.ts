@@ -1,8 +1,3 @@
-import { DUG } from "./records";
-
-/** Whether the picture shows more than the conversation and the web: this machine as well. */
-const here = DUG.length > 2;
-
 /** The words of the RSI Loop's figure and its steps, in both languages. */
 const zh = {
   figure:
@@ -10,7 +5,7 @@ const zh = {
   steps: {
     dig: {
       name: "自己挖掘",
-      note: `探索模式：后台 Agent 自己挖掘${here ? "对话历史、本机项目、Claude Code 与 Codex 历史和互联网" : "对话历史与互联网"}`,
+      note: "探索模式：后台 Agent 挖掘对话与互联网，以及本机项目、Claude Code 与 Codex 历史",
     },
     review: {
       name: "多 Agent 审阅 Trace",
@@ -19,7 +14,7 @@ const zh = {
     evolve: { name: "自己进化", note: "改自己一处，重跑全部案例，分数严格提高才升级，否则回退" },
   },
   again: "同一个 Agent，以 v2 进入下一轮",
-  found: here ? "已记住：习惯、约定与最新信息" : "已记住：习惯与最新信息",
+  found: "已补足：习惯、约定与最新信息",
   lostCount: (n: number) => `${n} 份 Trace 失分`,
   evaluator: (n: number) => `评估 Agent ${n}`,
   evaluatorShort: (n: number) => `评估 ${n}`,
@@ -38,9 +33,7 @@ const en: typeof zh = {
   steps: {
     dig: {
       name: "Explores",
-      note: here
-        ? "Exploration Mode: background agents dig in the conversation, this machine and the web"
-        : "Exploration Mode: a background agent digs in the long conversation and on the web",
+      note: "Exploration Mode: background agents dig in the conversation, your projects, Claude Code, Codex and the web",
     },
     review: {
       name: "Many agents review Traces",
@@ -52,9 +45,7 @@ const en: typeof zh = {
     },
   },
   again: "The same Agent goes round again, as v2",
-  found: here
-    ? "Remembered: habits, conventions, latest facts"
-    : "Remembered: habits and the latest facts",
+  found: "Now known: habits, conventions, latest facts",
   lostCount: (n) => `${n} Traces lost points`,
   evaluator: (n) => `Evaluator ${n}`,
   evaluatorShort: (n) => `Eval ${n}`,
