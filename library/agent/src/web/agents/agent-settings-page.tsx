@@ -38,7 +38,7 @@ import type {
   AgentConfigUpdateRequest,
   AgentKernelUpdateResponse,
 } from "@prismshadow/penguin-library-agent/types";
-import type { AgentAuthor } from "@prismshadow/penguin-library-plugin/types";
+import type { AgentAuthor } from "../../types";
 import type { ToolPermission } from "@prismshadow/penguin-core/interfaces";
 import {
   AgentAvatar,

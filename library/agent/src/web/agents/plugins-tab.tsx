@@ -36,11 +36,11 @@ import { SystemAgentApps } from "./system-agent-settings";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import type { WorkbenchesResponse } from "@prismshadow/penguin-server/api";
 import type {
   AgentPluginsInstallResponse,
   PluginGroupItem,
-} from "@prismshadow/penguin-library-plugin/types";
+  WorkbenchesResponse,
+} from "@prismshadow/penguin-server/api";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import {
   Button,

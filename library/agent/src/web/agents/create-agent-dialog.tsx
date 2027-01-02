@@ -32,12 +32,8 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 
-import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import type {
-  AgentCreateRequest,
-  PluginItem,
-  SkillMetadataItem,
-} from "@prismshadow/penguin-library-plugin/types";
+import type { AgentSummary, PluginItem, SkillMetadataItem } from "@prismshadow/penguin-server/api";
+import type { AgentCreateRequest } from "../../types";
 import {
   Button,
   ConfirmModal,

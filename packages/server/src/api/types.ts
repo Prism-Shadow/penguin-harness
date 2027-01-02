@@ -266,7 +266,6 @@ export { TICKET_SLUG_PATTERN } from "@prismshadow/penguin-library-organization/t
 
 export type * from "@prismshadow/penguin-library-plugin/types";
 export type {
-  AgentAuthor,
   PluginModuleRequestView,
   PluginModuleState,
   PluginModuleStatus,
