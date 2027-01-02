@@ -137,12 +137,11 @@ import { AgentStateRepo, agentStateRepoDir } from "./repo.js";
 import type { AgentStateEngines } from "./engines.js";
 import { WorkbenchNotFound } from "./errors.js";
 import {
-  createWorkbenchPage,
   EMPTY_WORKBENCH_TREE,
   hostDecl,
   loadWorkbenchDefs,
   readWorkbenchPackage,
-  resolveWorkbenchKind,
+  resolveWorkbench,
   webSlotsDecl,
   type WorkbenchPage,
 } from "./page.js";
@@ -681,13 +680,11 @@ export class WorkbenchService implements Workbenches {
         throw err;
       }
     }
-    return createWorkbenchPage({
-      kind: loaded.uiBuild ? "tsx" : resolveWorkbenchKind(loaded.folder.files, loaded.main !== null),
-      dir,
+    return resolveWorkbench(loaded.folder, loaded.manifests, {
+      hasMain: loaded.main !== null,
       uiSubdir: loaded.uiBuild ?? UI_DIR,
+    }).createPage({
       pageId: this.pageIds.get(k) ?? ("" as PageSource),
-      revision: loaded.folder.revision,
-      manifests: loaded.manifests,
       tree: loaded.tree ?? EMPTY_WORKBENCH_TREE,
       main: loaded.main,
       siteBuilder: loaded.siteBuilder,

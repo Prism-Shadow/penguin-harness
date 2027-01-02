@@ -43,7 +43,7 @@ import { WorkbenchNotFound } from "./errors.js";
 import type { WorkbenchHost, WorkbenchMain, WorkbenchSiteBuilder } from "./mechanism.js";
 import type { WorkbenchPlatformTable } from "./ports.js";
 import { hasTsxPages } from "./compile-ui.js";
-import { readFolder, readState, UI_DIR, writeState } from "./store.js";
+import { readFolder, readState, UI_DIR, writeState, type WorkbenchFolder } from "./store.js";
 import { normalizeLegacyWorkbenchManifest } from "./workbench-compat.js";
 
 const HOST_MODULE = "Host";
@@ -329,48 +329,65 @@ export function resolveWorkbenchKind(
   return hasMain ? "plain" : "static";
 }
 
-/** Constructs one `WorkbenchPage` instance (shared by `DirectoryWorkbench` and `WorkbenchService`). */
-function declaresMain(mainField: string | null, manifests: readonly Manifest[]): boolean {
-  return (
-    mainField !== null || manifests.some((m) => Object.values(m.provides).includes(MAIN_IFACE))
-  );
-}
-
-export function createWorkbenchPage(params: {
-  kind: WorkbenchKind;
-  dir: string;
-  uiSubdir: string;
-  pageId: PageSource;
-  revision: string;
-  manifests: readonly Manifest[];
-  tree: ModuleTree;
-  main: WorkbenchMain | null;
-  siteBuilder?: WorkbenchSiteBuilder | null;
-  onDispose?: () => void;
-}): WorkbenchPage {
-  let disposed = false;
-  const siteBuilder = params.siteBuilder ?? null;
+/**
+ * Shared workbench factory used by both `DirectoryWorkbench` (describe/resolve/open) and
+ * `WorkbenchService.open`: resolves kind, description, entry, and `uiSubdir` once and binds
+ * `createPage` to construct the live `WorkbenchPage`.
+ */
+export function resolveWorkbench(
+  folder: WorkbenchFolder,
+  manifests: readonly Manifest[],
+  opts: { hasMain?: boolean; uiSubdir?: string } = {},
+) {
+  const hasMain =
+    opts.hasMain ?? manifests.some((m) => Object.values(m.provides).includes(MAIN_IFACE));
+  const kind = resolveWorkbenchKind(folder.files, hasMain);
+  const uiSubdir = opts.uiSubdir ?? UI_DIR;
+  const description: WorkbenchDescription = {
+    id: folder.id,
+    name: folder.pkg.name,
+    version: folder.pkg.version,
+    revision: folder.revision,
+    manifests,
+  };
   return {
-    kind: params.kind,
-    dir: params.dir,
-    uiSubdir: params.uiSubdir,
-    pageId: params.pageId,
-    revision: params.revision,
-    manifests: params.manifests,
-    tree: params.tree,
-    get main() {
-      return disposed ? null : params.main;
-    },
-    get siteBuilder() {
-      return disposed ? null : siteBuilder;
-    },
-    get disposed() {
-      return disposed;
-    },
-    dispose() {
-      if (disposed) return;
-      disposed = true;
-      params.onDispose?.();
+    kind,
+    dir: folder.dir,
+    uiSubdir,
+    entry: workbenchUiEntryPath({ manifests }),
+    description,
+    createPage(runtime: {
+      pageId: PageSource;
+      tree: ModuleTree;
+      main: WorkbenchMain | null;
+      siteBuilder?: WorkbenchSiteBuilder | null;
+      onDispose?: () => void;
+    }): WorkbenchPage {
+      let disposed = false;
+      const siteBuilder = runtime.siteBuilder ?? null;
+      return {
+        kind,
+        dir: folder.dir,
+        uiSubdir,
+        pageId: runtime.pageId,
+        revision: folder.revision,
+        manifests,
+        tree: runtime.tree,
+        get main() {
+          return disposed ? null : runtime.main;
+        },
+        get siteBuilder() {
+          return disposed ? null : siteBuilder;
+        },
+        get disposed() {
+          return disposed;
+        },
+        dispose() {
+          if (disposed) return;
+          disposed = true;
+          runtime.onDispose?.();
+        },
+      };
     },
   };
 }
@@ -421,64 +438,50 @@ export class DirectoryWorkbench implements Workbench {
     });
   }
 
-  async describe(dir: string): Promise<WorkbenchDescription> {
+  private async inspect(dir: string, opts: WorkbenchResolveOptions = {}) {
     const resolved = this.resolveDir(dir);
-    const id = path.basename(resolved);
-    const folder = await readFolder(resolved, id);
+    const folder = await readFolder(resolved, path.basename(resolved));
     if (folder === null) throw new WorkbenchNotFound(`no workbench at ${resolved}`);
-    const { manifests } = await readWorkbenchPackage(resolved);
-    return {
-      id: folder.id,
-      name: folder.pkg.name,
-      version: folder.pkg.version,
-      revision: folder.revision,
-      manifests,
-    };
+    const { main: mainField, manifests } = await readWorkbenchPackage(resolved);
+    const hasMain =
+      mainField !== null || manifests.some((m) => Object.values(m.provides).includes(MAIN_IFACE));
+    const factory = resolveWorkbench(folder, manifests, { hasMain, uiSubdir: opts.uiSubdir });
+    return { factory, mainField };
+  }
+
+  async describe(dir: string): Promise<WorkbenchDescription> {
+    return (await this.inspect(dir)).factory.description;
   }
 
   async resolve(dir: string, opts: WorkbenchResolveOptions = {}): Promise<ResolvedWorkbench> {
-    const resolved = this.resolveDir(dir);
-    const id = path.basename(resolved);
-    const folder = await readFolder(resolved, id);
-    if (folder === null) throw new WorkbenchNotFound(`no workbench at ${resolved}`);
-    const { main: mainField, manifests } = await readWorkbenchPackage(resolved);
-    const kind = resolveWorkbenchKind(folder.files, declaresMain(mainField, manifests));
-    const uiSubdir = opts.uiSubdir ?? UI_DIR;
-    const description: WorkbenchDescription = {
-      id: folder.id,
-      name: folder.pkg.name,
-      version: folder.pkg.version,
-      revision: folder.revision,
-      manifests,
-    };
+    const { factory, mainField } = await this.inspect(dir, opts);
     return {
-      kind,
-      dir: resolved,
-      uiSubdir,
-      entry: workbenchUiEntryPath({ manifests }),
-      description,
-      open: (openOpts?: WorkbenchOpenOptions) => this.open(resolved, { uiSubdir, ...openOpts }),
+      kind: factory.kind,
+      dir: factory.dir,
+      uiSubdir: factory.uiSubdir,
+      entry: factory.entry,
+      description: factory.description,
+      open: (openOpts?: WorkbenchOpenOptions) => this.bootResolved(factory, mainField, openOpts),
     };
   }
 
   async open(dir: string, opts: WorkbenchOpenOptions = {}): Promise<WorkbenchPage> {
+    const { factory, mainField } = await this.inspect(dir, opts);
+    return this.bootResolved(factory, mainField, opts);
+  }
+
+  private async bootResolved(
+    factory: ReturnType<typeof resolveWorkbench>,
+    mainField: string | null,
+    opts: WorkbenchOpenOptions = {},
+  ): Promise<WorkbenchPage> {
     if (this.disposed) throw new Error("workbench service disposed");
-    const resolved = this.resolveDir(dir);
-    const id = path.basename(resolved);
-    const folder = await readFolder(resolved, id);
-    if (folder === null) throw new WorkbenchNotFound(`no workbench at ${resolved}`);
-    const { main: mainField, manifests } = await readWorkbenchPackage(resolved);
-    const kind = resolveWorkbenchKind(folder.files, declaresMain(mainField, manifests));
-    const uiSubdir = opts.uiSubdir ?? UI_DIR;
+    const { dir: resolved, kind, description } = factory;
+    const { id, manifests } = description;
     if (kind === "static") {
       const pageId = opts.pageId ?? this.allocatePageId();
-      const page = createWorkbenchPage({
-        kind,
-        dir: resolved,
-        uiSubdir,
+      const page = factory.createPage({
         pageId,
-        revision: folder.revision,
-        manifests,
         tree: EMPTY_WORKBENCH_TREE,
         main: null,
         onDispose: () => this.live.delete(page),
@@ -559,13 +562,8 @@ export class DirectoryWorkbench implements Workbench {
       throw err;
     }
 
-    const page = createWorkbenchPage({
-      kind,
-      dir: resolved,
-      uiSubdir,
+    const page = factory.createPage({
       pageId,
-      revision: folder.revision,
-      manifests,
       tree,
       main,
       siteBuilder,
