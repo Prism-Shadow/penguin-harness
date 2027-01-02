@@ -37,6 +37,7 @@
  * An edited workbench:
  * - A file that disappears mid-read is a change, not a failed request.
  * - Concurrent first reads share the same loaded instance rather than replacing it for each reader.
+ * - Describing a replacement neither exposes the old Page nor cancels the watcher's reload.
  * - Listed by id, one workbench loads alone and the Agent's others are not compiled; an unknown
  *   id lists none.
  * - An edited folder is re-imported and committed once per loaded revision to the Agent State
@@ -1012,6 +1013,29 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     expect(results.every(([w]) => w?.error === null)).toBe(true);
     expect(new Set(results.map(([w]) => w!.loadedAt)).size).toBe(1);
     expect((await list())[0]?.loadedAt).toBe(results[0]![0]!.loadedAt);
+  });
+
+  it("reloads a restored folder even if its Page is queried before the watcher runs", async () => {
+    const wb = t.deps.tree.api<Workbenches>("WorkbenchesModule", "Workbenches");
+    const first = (await list())[0]!;
+    expect(first.pageId).toBeDefined();
+    const backup = path.join(t.root, "demo-backup");
+    await fs.cp(dir, backup, { recursive: true });
+    await fs.rm(dir, { recursive: true });
+    await fs.rename(backup, dir);
+    // No second list or explicit reload: only the watcher can start the new Page.
+    const describe = () => wb.describe(PROJECT, agentId, "demo");
+    expect((await describe()).pageId).not.toBe(first.pageId);
+    const next = await vi.waitFor(
+      async () => {
+        const view = await describe();
+        expect(view.pageId).toBeDefined();
+        return view;
+      },
+      { interval: 500, timeout: 20_000 },
+    );
+    expect(next.revision).toBe(first.revision);
+    expect(next.pageId).not.toBe(first.pageId);
   });
 
   it("lists one workbench by id and loads that one alone", async () => {
