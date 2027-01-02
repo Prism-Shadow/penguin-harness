@@ -60,6 +60,7 @@ import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/session
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { SETTINGS_SCHEMA } from "@prismshadow/penguin-library-setting";
 import { TRACE_SCHEMA } from "@prismshadow/penguin-library-trace";
+import { WORKSPACE_SCHEMA } from "@prismshadow/penguin-library-workspace";
 import { parseManifest, wire } from "@prismshadow/penguin-core/kernel";
 import { runPostBootDbCompat, runPreBootDbCompat } from "../../src/hmr/compat.js";
 import { createTestApp, restartTestApp } from "../helpers.js";
@@ -78,6 +79,7 @@ const ALL_PLATFORM_SCHEMAS: readonly DbSchema[] = [
   MACHINE_SCHEMA,
   ORGANIZATION_SCHEMA,
   SCOPE_SCHEMA,
+  WORKSPACE_SCHEMA,
 ];
 
 function openDatabase(dbPath: string): DatabaseSync {

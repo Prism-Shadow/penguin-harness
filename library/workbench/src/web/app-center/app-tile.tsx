@@ -33,6 +33,7 @@
  * into the page, which is its mark only when it is a monochrome SVG; otherwise, or when it fails
  * to load, the default app icon is.
  */
+import { appArtOfEntry, appIdOf } from "./app-marks";
 import type { DragEvent as ReactDragEvent, ReactNode } from "react";
 import {
   APP_ICON_PX,
@@ -47,7 +48,7 @@ import {
   LaunchTile,
   UpdateDot,
 } from "@prismshadow/penguin-ui";
-import { S, appArtOfEntry, appIdOf, toneInk } from "@prismshadow/penguin-web/internal";
+import { S, toneInk } from "@prismshadow/penguin-web/internal";
 
 import type { GridApp, GridFolder, LocatedShortcut, Side } from "./arrangement";
 

@@ -8,8 +8,9 @@
  * reloaded, so leaving the window replaces it with the grid rather than stepping back
  * (lib/app-window-address.ts).
  */
+import { windowAddress } from "@prismshadow/penguin-library-workbench/web/lib/app-window-address";
 import { Navigate, useLocation } from "react-router";
-import { windowAddress } from "../lib/app-window-address";
+
 import { systemAppKey } from "../lib/system-apps";
 import { routeSegmentsOf } from "./route-under";
 

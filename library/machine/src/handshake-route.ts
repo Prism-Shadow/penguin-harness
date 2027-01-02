@@ -12,7 +12,7 @@
 import type { Resources } from "@prismshadow/penguin-core/kernel";
 import type { VersionReport } from "@prismshadow/penguin-core";
 import { Hono } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { HandshakeAnswer } from "./handshake.js";
 
 /** The registry slot this process's boot identity lives in (see bootIdentity). */

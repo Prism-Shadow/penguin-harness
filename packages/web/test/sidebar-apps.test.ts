@@ -12,6 +12,11 @@
  * the page at once; a report from anything but the app's own frame, or from another origin,
  * shows nothing.
  */
+import { useRestoreApp } from "@prismshadow/penguin-library-workbench/web/lib/running-apps";
+import { shortcutOfWorkbench } from "@prismshadow/penguin-library-workbench/web/lib/workbench-shortcut";
+import { locatedAppKey } from "@prismshadow/penguin-library-workbench/web/lib/app-center-path";
+import { WORKBENCH_UPDATED_EVENT } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-tabs";
+import { removeWorkbench } from "@prismshadow/penguin-library-workbench/web/api";
 import { createElement as h, useEffect } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { DEFAULT_APP_ART, appArtLayers } from "@prismshadow/penguin-ui";
@@ -24,13 +29,11 @@ import { useAppDockDrop } from "@prismshadow/penguin-library-workspace/web/page-
 import { PAGE_DRAG_TYPE } from "../src/lib/page-layout";
 import { usePageWorkspace } from "../src/lib/page-workspace-context";
 import { dockPageKey, sessionAppPair } from "../src/lib/session-app-dock";
-import { useRestoreApp } from "../src/lib/running-apps";
-import { shortcutOfWorkbench } from "../src/lib/workbench-shortcut";
-import { locatedAppKey } from "../src/lib/app-center-path";
+
 import { publishPageAgent } from "../src/lib/page-agent";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import { WORKBENCH_UPDATED_EVENT } from "../src/lib/workbench-tabs";
+
 import { AUDIO_MUTE_MESSAGE, AUDIO_REPORT_MESSAGE } from "../src/lib/frame-audio";
 import { useProject } from "../src/state/project";
 import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
@@ -559,7 +562,7 @@ it("keeps an app hidden from the App Center running through a visit there, and e
   expect(desk.isConnected).toBe(true);
 
   await run(() => router.navigate(HERE));
-  await run(() => api.removeWorkbench(PROJECT_ID, AGENT_ID, "board", null));
+  await run(() => removeWorkbench(PROJECT_ID, AGENT_ID, "board", null));
   await news();
   await until(() => frameOf("Board") === null);
   expect(desk.isConnected).toBe(true);

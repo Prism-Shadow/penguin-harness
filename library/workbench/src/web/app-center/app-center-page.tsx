@@ -1,3 +1,4 @@
+import { WorkbenchDirectory } from "./workbench-directory";
 /**
  * The App Center (/apps): the Project's home screen. The system Agent's system apps come first
  * (system-tiles.ts: Models, Plugins, Machines for an administrator, and the Cost Center), then one tile per workbench of the Project's Agents whose manifest asks to
@@ -52,9 +53,12 @@
  * one, that button moves to the header. The system apps show even when the server's list cannot
  * be read, since the App Center is the way to their pages.
  */
+import { APP_CENTER_PATH, appWindowPath } from "../lib/app-center-path";
+import { windowEntryState, WINDOW_PARAM } from "../lib/app-window-address";
+import { launchApp, takeListedShortcuts, useRunningApps } from "../lib/running-apps";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import {
   AppIconShape,
@@ -76,20 +80,13 @@ import {
   Skeleton,
   WindowStack,
 } from "@prismshadow/penguin-ui";
+import { setWorkbenchAppCenter } from "../api";
 import {
-  api,
   agentSettingsPath,
   sessionAppPair,
   usePageWorkspace,
-  APP_CENTER_PATH,
-  appWindowPath,
-  windowEntryState,
-  WINDOW_PARAM,
   openFullPage,
   returnToHostEntry,
-  launchApp,
-  takeListedShortcuts,
-  useRunningApps,
   localizedText,
   S,
   useSystemApps,
@@ -198,6 +195,14 @@ function AllAppsSection({ titled, children }: { titled: boolean; children: React
 }
 
 export function AppCenterPage() {
+  const { pathname, search, hash } = useLocation();
+  return new URLSearchParams(search).get("workbenches") ? (
+    <WorkbenchDirectory path={pathname + search + hash} />
+  ) : (
+    <AppGrid />
+  );
+}
+function AppGrid() {
   const { currentProject, agents } = useProject();
   const projectId = currentProject?.projectId ?? null;
   const { locale } = useLocale();
@@ -475,15 +480,13 @@ export function AppCenterPage() {
               ),
             ),
           removeFromAppCenter: (app) =>
-            void api
-              .setWorkbenchAppCenter(
-                projectId,
-                app.shortcut.agentId,
-                app.shortcut.workbenchId,
-                false,
-                app.shortcut.machineId ?? null,
-              )
-              .then(() => refreshMachine(app.shortcut.machineId), toastApiError),
+            void setWorkbenchAppCenter(
+              projectId,
+              app.shortcut.agentId,
+              app.shortcut.workbenchId,
+              false,
+              app.shortcut.machineId ?? null,
+            ).then(() => refreshMachine(app.shortcut.machineId), toastApiError),
           openFolder: (folder) => setOpenFolderId(folder.id),
           newFolder: (app) => setNewFolderPicked(app === null ? [] : [app.id]),
           renameFolder: setRenaming,

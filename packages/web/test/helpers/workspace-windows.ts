@@ -1,3 +1,4 @@
+import { AppNavigation } from "@prismshadow/penguin-library-workbench/web/app-center/app-pages";
 import { createElement as h, type ReactNode } from "react";
 import * as dock from "@prismshadow/penguin-library-session/web/dock";
 import { PageWorkspace } from "../../src/lib/page-workspace";
@@ -6,7 +7,9 @@ import { AppCenterWindows } from "@prismshadow/penguin-library-workbench/web/app
 import { click } from "./dom";
 
 export function WorkspaceWindows({ children }: { children?: ReactNode }): ReactNode {
-  return h(PageWorkspace, { dock }, h(MainSidebarApps), h(AppCenterWindows), children);
+  return h(AppNavigation, {
+    children: h(PageWorkspace, { dock }, h(MainSidebarApps), h(AppCenterWindows), children),
+  });
 }
 
 /**

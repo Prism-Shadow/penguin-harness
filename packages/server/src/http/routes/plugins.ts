@@ -14,11 +14,11 @@ import type { Clock, Config, Hmr } from "../../hmr/capabilities.js";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
-import type { AgentStateEngines } from "@prismshadow/penguin-library-workbench/engines";
 import {
   migrateWorkbenches,
   serializeAgentWorkbenches,
 } from "@prismshadow/penguin-library-workbench/migrate";
+import type { AgentStateHistory } from "@prismshadow/penguin-library-agent-state";
 import { pluginUninstallWorkbenches } from "../../plugin/platform-ports.js";
 import type { Sessions as ManagerIface } from "@prismshadow/penguin-library-platform/session-manager";
 import { refuseSystemAgentInstall } from "@prismshadow/penguin-library-agent/system-agent";
@@ -81,7 +81,7 @@ export class PluginRoutes {
   @Use() private readonly agentConfig!: AgentConfig;
   @Use() private readonly manager!: ManagerIface;
   @Use() private readonly library!: PluginLibrary;
-  @Use() private readonly engines!: AgentStateEngines;
+  @Use() private readonly historyStore!: AgentStateHistory;
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly pluginModules!: PluginModules;
   @Use() private readonly docsSync!: DocsSync;
@@ -99,8 +99,9 @@ export class PluginRoutes {
       workbenches: {
         ...pluginUninstallWorkbenches(this.workbenches),
         serialize: serializeAgentWorkbenches,
-        migrate: (dir: string) => migrateWorkbenches(dir, () => this.engines.current()),
+        migrate: (dir: string) => migrateWorkbenches(dir, this.historyStore),
       },
+      reloadIfLive: this.workbenches.reloadIfLive.bind(this.workbenches),
       modules: this.pluginModules,
       docsSync: this.docsSync,
       refuseSystemAgentInstall: (projectId: string, agentId: string) =>

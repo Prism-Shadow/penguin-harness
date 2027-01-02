@@ -1,0 +1,89 @@
+/** @vitest-environment jsdom */
+import {
+  appPageTab,
+  workbenchTabsOf,
+  workbenchUiUrl,
+} from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-tabs";
+import { workbenchAppBase } from "../../manifest";
+import { describe, expect, it } from "vitest";
+import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
+
+const UI = "/api/projects/p/agents/a/workbenches/demo/ui";
+const tab = (key: string, file: string) => ({
+  id: `demo.${key}`,
+  key,
+  title: key,
+  renderer: { iframe: { src: `${UI}/${file}` } },
+});
+
+const info = (over: Partial<WorkbenchInfo>): WorkbenchInfo => ({
+  id: "demo",
+  name: "Demo",
+  version: "1.0.0",
+  revision: "abcdef012345",
+  uiRev: "0123456789ab",
+  tabs: [tab("board", "index.html")],
+  loadedAt: "2026-08-30T00:00:00Z",
+  error: null,
+  hints: [],
+  ...over,
+});
+
+describe("workbench pages", () => {
+  it("shows one page per contribution, keeping the workbench's load error", () => {
+    const tabs = workbenchTabsOf([
+      info({
+        tabs: [tab("board", "index.html"), { ...tab("stats", "stats.html"), titleZh: "统计" }],
+      }),
+      info({ id: "headless", tabs: [] }),
+      info({ id: "broken", error: "module tree rejected" }),
+    ]);
+    expect(tabs.map((t) => t.tabId)).toEqual(["demo/board", "demo/stats", "broken/board"]);
+    expect(tabs[1]).toMatchObject({ key: "stats", titleZh: "统计", src: `${UI}/stats.html` });
+    expect(tabs[2]!.error).toBe("module tree rejected");
+  });
+
+  it("shows no page for a tab an older machine lists without an iframe, and keeps the others", () => {
+    // A 0.2.19 or 0.2.20 machine lists its in-repo Self-Evolution Workbench with the retired
+    // `builtin` renderer: nothing here can draw it, so it is left out.
+    const retired = {
+      id: "benchmark.main",
+      key: "main",
+      title: "Self-Evolution Workbench",
+      renderer: { builtin: "SelfEvolutionWorkbench" },
+    } as unknown as WorkbenchInfo["tabs"][number];
+    const tabs = workbenchTabsOf([info({ id: "benchmark", tabs: [retired] }), info({})], "m-1");
+    expect(tabs.map((t) => t.tabId)).toEqual(["demo/board"]);
+  });
+
+  it("serves the page of a machine's workbench through that machine, and says which", () => {
+    // A Session on a machine runs a copy of the Agent there, and the workbenches it built live in
+    // that copy: the page is fetched through the machine's connection, and every later call
+    // about it has to go the same way.
+    const [local] = workbenchTabsOf([info({})]);
+    expect(local).toMatchObject({ machineId: null, src: `${UI}/index.html` });
+    const [remote] = workbenchTabsOf([info({})], "m-1");
+    expect(remote).toMatchObject({ machineId: "m-1", src: `/server/m-1${UI}/index.html` });
+    expect(workbenchAppBase("p", "a", "demo", "board", "m-1")).toBe(
+      "/app/p/a/demo/board?machine=m-1",
+    );
+  });
+
+  it("keys the page URL on the UI revision so a changed UI reloads", () => {
+    expect(workbenchUiUrl({ src: `${UI}/index.html`, uiRev: "0123456789ab" })).toBe(
+      `${UI}/index.html?rev=0123456789ab`,
+    );
+  });
+
+  it("names a full page by workbench and, optionally, tab", () => {
+    expect(workbenchAppBase("p 1", "a", "demo")).toBe("/app/p%201/a/demo");
+    expect(workbenchAppBase("p 1", "a", "demo", "stats")).toBe("/app/p%201/a/demo/stats");
+    const tabs = workbenchTabsOf([
+      info({ tabs: [tab("board", "index.html"), tab("stats", "stats.html")] }),
+    ]);
+    expect(appPageTab(tabs, "demo", undefined)?.key).toBe("board");
+    expect(appPageTab(tabs, "demo", "stats")?.key).toBe("stats");
+    expect(appPageTab(tabs, "demo", "nope")).toBeNull();
+    expect(appPageTab(tabs, "gone", undefined)).toBeNull();
+  });
+});

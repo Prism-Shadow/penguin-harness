@@ -5,7 +5,7 @@
  * Served on every server, the desktop app's included: there is no single-user mode.
  */
 import { Hono } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import {
   pathParam,
   readJson,

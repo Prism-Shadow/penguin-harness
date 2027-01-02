@@ -24,7 +24,7 @@ export abstract class AuthSessions {
   abstract deleteByUserAndAmr(userId: string, factor: string): void;
 }
 
-/** From packages/server: SessionVia (was auth/service.ts). The contract names it, so the type lives with the contract. */
+/** How an authenticated session was established (wire projection from AuthContext.amr for /api/me). */
 export type SessionVia = "password" | "desktop" | "setup" | "remote" | "token";
 
 /** Auth: the mechanism AuthService implements. */

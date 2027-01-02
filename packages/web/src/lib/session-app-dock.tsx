@@ -26,9 +26,8 @@ export function sessionAppPair(layout: PageLayout) {
   const app = session === a ? b : a;
   return session &&
     app &&
-    ((app.catalogDock && app.kind === "catalog") ||
-      ((app.catalogDock || sessionToolTarget(app.path) !== null) &&
-        (app.kind === "window" || app.kind === "system" || app.kind === "workbenches")))
+    app.kind !== "session" &&
+    (app.catalogDock || (app.kind !== "catalog" && sessionToolTarget(app.path) !== null))
     ? { session, app }
     : null;
 }
@@ -39,6 +38,9 @@ export const dockPageId = (key: string) => (key.startsWith(":") ? key.slice(1) :
 
 interface ContextualPage {
   resolve(path: string): OpenPage | null;
+  address?(
+    page: OpenPage,
+  ): { sessionId: string; projectId: string; machineId: string | null } | null;
   existingPanelId?(page: OpenPage): string | null;
   Body: ComponentType<{ page: OpenPage; sessionId: string; active: boolean }>;
 }
@@ -52,6 +54,9 @@ export function registerSessionAppDockAdapter(adapter: ContextualPage) {
 }
 export function existingDockPanel(page: OpenPage) {
   return page.resourceHost ? null : (contextual?.existingPanelId?.(page) ?? null);
+}
+export function contextualDockAddress(page: OpenPage) {
+  return contextual?.address?.(page);
 }
 export function contextualDockPage(path: string) {
   return contextual?.resolve(path) ?? null;

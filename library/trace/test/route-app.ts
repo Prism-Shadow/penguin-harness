@@ -10,7 +10,7 @@
  */
 import { Hono } from "hono";
 import type { Context } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http";
+import { Amr, type AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { readableSession } from "@prismshadow/penguin-library-session/access";
@@ -178,7 +178,12 @@ export async function makeTraceApp(opts: {
       return c.json({ error: { code: "unauthorized", message: "Sign in first." } }, 401);
     }
     c.set("user", user);
-    c.set("sessionVia", "password");
+    c.set("authContext", {
+      principalId: user.userId,
+      isAdmin: user.isAdmin,
+      amr: Amr.PASSWORD.values,
+    });
+    c.set("amr", Amr.PASSWORD);
     await next();
   });
 

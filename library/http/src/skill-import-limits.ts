@@ -5,8 +5,8 @@
  * wherever the user hit it. `unzipBounded` is where they are enforced on the way in, since an
  * archive can only be bounded before it is inflated.
  */
-import { unzipSync } from "fflate";
 import { HttpError, badRequest } from "./errors.js";
+import { readZipEntries } from "./zip-entries.js";
 
 /** Decoded zip cap: aligned with the Agent snapshot import (stays within the 20MB body limit after base64). Shared with the hooks archive routes. */
 export const MAX_ARCHIVE_BYTES = 14 * 1024 * 1024;
@@ -35,53 +35,27 @@ export interface UnzipLimits {
   maxFiles?: number;
   /** The error a broken cap throws, given its message; a 400 when absent. */
   tooLarge?: (message: string) => HttpError;
+  /** Reject Unix special files (symlinks, devices, FIFOs) in the same pass when provided. */
+  rejectSpecial?: (entryName: string) => HttpError;
 }
 
 /**
- * `unzipSync` with the caps above enforced from the central directory, before a byte is inflated.
- *
- * They have to be read there, because `unzipSync` allocates a buffer of each entry's declared
- * uncompressed size and inflates into it — so caps measured on what comes back bound nothing.
- * Zeros deflate at roughly 1000:1, which turns the largest archive the route accepts into
- * gigabytes of allocation; and an entry whose header overstates its size hands back a short view
- * onto a buffer of the declared length, passing every after-the-fact byte check outright.
- *
- * Bounding against the declared sizes is sound in the other direction too: the buffer is exactly
- * the declared size and fflate never grows it, so an entry can only ever yield fewer bytes than
- * it claimed.
- *
- * A directory entry is turned away before every cap: it is never inflated, never returned and
- * counts towards nothing. It carries no content (the files' paths recreate the directories), yet
- * fflate inflates whatever bytes an accepted entry holds, whatever its name says.
- *
- * Throws the caps as 400s unless `limits.tooLarge` says otherwise, matching the archive route this
- * was factored out of; a corrupt archive still throws whatever fflate throws, for the caller to
- * translate.
+ * Bounded async zip extraction backed by `yauzl` (`readZipEntries`): enforces entry-count,
+ * file-count, per-file, and total uncompressed caps before and during streaming, skips trailing-`/`
+ * directory entries without inflating them, rejects backslash paths, and checks central CRC-32.
  */
-export function unzipBounded(
+export async function unzipBounded(
   archive: Uint8Array,
   limits: UnzipLimits = {},
-): Record<string, Uint8Array> {
+): Promise<Record<string, Uint8Array>> {
   const maxFiles = limits.maxFiles ?? MAX_ARCHIVE_FILES;
   const tooLarge = limits.tooLarge ?? badRequest;
-  let files = 0;
-  let declared = 0;
-  return unzipSync(archive, {
-    filter: ({ name, originalSize }) => {
-      if (name.endsWith("/")) return false;
-      files += 1;
-      if (files > maxFiles) {
-        throw tooLarge(`The zip archive exceeds the ${maxFiles}-file limit.`);
-      }
-      if (originalSize > MAX_FILE_BYTES) {
-        throw tooLarge(`Zip entry exceeds the 5MB uncompressed limit: ${name}`);
-      }
-      declared += originalSize;
-      if (declared > MAX_TOTAL_BYTES) {
-        throw tooLarge("The zip archive exceeds the 20MB uncompressed limit.");
-      }
-      return true;
-    },
+  return readZipEntries(archive, {
+    maxFiles,
+    maxFileBytes: MAX_FILE_BYTES,
+    maxTotalBytes: MAX_TOTAL_BYTES,
+    tooLarge,
+    ...(limits.rejectSpecial ? { rejectSpecial: limits.rejectSpecial } : {}),
   });
 }
 

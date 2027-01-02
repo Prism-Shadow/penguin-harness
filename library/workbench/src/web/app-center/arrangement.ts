@@ -15,17 +15,15 @@
  * may share an id, and so may their workbenches. A system app is keyed `system_agent/<page key>`
  * and arranged like any other app.
  */
+import { locatedAppKey } from "../lib/app-center-path";
 import type {
   AppCenterLayout,
   AppCenterLayoutItem,
   AppCenterShortcut,
 } from "@prismshadow/penguin-library-workbench";
 
-import {
-  sessionWorkbenchAppKey,
-  SYSTEM_AGENT_ID,
-  locatedAppKey,
-} from "@prismshadow/penguin-web/internal";
+import { sessionWorkbenchAppKey } from "@prismshadow/penguin-library-session/web/dock/session-workbenches";
+import { SYSTEM_AGENT_ID } from "@prismshadow/penguin-web/internal";
 import type { SystemShortcut } from "@prismshadow/penguin-web/internal";
 
 /** A shortcut with the server it came from: absent `machineId` is this server. */

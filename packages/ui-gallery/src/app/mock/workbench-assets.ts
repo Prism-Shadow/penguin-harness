@@ -54,7 +54,7 @@ function addPages(
           return " " + key + '="' + base + posix.join(assetDir, path) + '"';
         });
       // A page that links the shared components' stylesheet gets no base stylesheet, as in the
-      // app (lib/workbench-theme.ts): its unlayered rules would beat the components' layered ones.
+      // app (lib/frame-theme.ts): its unlayered rules would beat the components' layered ones.
       const baseSheet = /<link\b[^>]*\bdata-penguin-ui\b/.test(document)
         ? ""
         : '<link rel="stylesheet" data-workbench-base href="' +
