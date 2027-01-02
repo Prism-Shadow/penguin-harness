@@ -15,7 +15,7 @@ The package is the source and the Agent's copy is its installation: you edit the
 When asked to publish an installed Workbench, use the session's normal authenticated API:
 `POST /api/projects/<projectId>/agents/<agentId>/workbenches/<id>/publish`.
 Any Workbench with a `ui/*.html` entry publishes directly to a `SiteHost` as a static directory. Apps that build or prerender a view into a static directory (using Astro, Vite, esbuild, or custom HTML generation) optionally provide `penguin#WorkbenchSiteBuilder` (`buildSite({ outDir, uiDir, path, query })`). `WorkbenchMain.handle` receives non-blocking `POST /_site/published` and `POST /_site/withdrawn` notifications.
-Send `{}` for a static page or `{"at":"<saved page location>"}` for an app that selects data (for Slides, `"/<deckId>"` publishes the current saved file, or `"/<deckId>?rev=<rev>"` pins an exact revision). If the selection is
+Send `{}` for a static page or `{"path":"/<saved page>", "query":{...}}` for an app that selects data (for Slides, `{"path":"/<deckId>"}` publishes the current saved file, or add `"query":{"rev":"<rev>"}` to pin an exact revision). If the selection is
 missing or stale, ask for the intended saved page. Return the response's `url`; a local
 link works on the host computer only. The entire static `ui/` is public. Do not publish
 an app containing private files there or one that requires a private backend.

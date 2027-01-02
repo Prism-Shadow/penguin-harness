@@ -27,7 +27,6 @@
  *   GET    /export/:token
  */
 import { cp, lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { publicDeck } from "./public-deck.js";
 import path from "node:path";
 import type { WorkbenchPackage, WorkbenchResponse } from "@prismshadow/penguin-server/plugin";
 
@@ -406,19 +405,33 @@ export default {
                 if (text === null) throw new Error("Presentation not found.");
                 if (query.rev !== undefined && query.rev !== (await revisionOf(text)))
                   throw new Error("The presentation changed. Review the saved version first.");
-                const deck = publicDeck(text);
-                const title = deck.title || "slides";
+                let parsed: unknown;
+                try {
+                  parsed = JSON.parse(text.replace(/^\uFEFF/, ""));
+                } catch {
+                  throw new Error("Open a Bento Slides document.");
+                }
+                if (
+                  !parsed ||
+                  typeof parsed !== "object" ||
+                  Array.isArray(parsed) ||
+                  (parsed as { format?: unknown }).format !== "bento/slides" ||
+                  !Array.isArray((parsed as { slides?: unknown }).slides) ||
+                  (parsed as { slides: unknown[] }).slides.length === 0
+                ) {
+                  throw new Error("This presentation has no slides.");
+                }
+                const { collab: _collab, ...deck } = parsed as Record<string, unknown>;
+                const title =
+                  typeof deck.title === "string" && deck.title.trim() ? deck.title : "slides";
                 const outUi = path.join(outDir, "ui");
                 await cp(uiDir, outUi, { recursive: true });
-                const indexPath = path.join(outUi, "index.html");
-                const html = await readFile(indexPath, "utf8");
-                const safeJson = JSON.stringify(deck).replace(/</g, "\u003c");
-                const embedded = html.replace(
-                  /<head(?=[\s>])[^>]*>/i,
-                  (tag) =>
-                    `${tag}<script type="application/bento+json" id="bento-doc">${safeJson}</script>`,
+                await writeFile(path.join(outUi, "deck.json"), JSON.stringify(deck), "utf8");
+                await writeFile(
+                  path.join(outUi, "boot.js"),
+                  'import { openPublished } from "./app.js";\nvoid openPublished("./deck.json");\n',
+                  "utf8",
                 );
-                await writeFile(indexPath, embedded, "utf8");
                 return { title, entry: "ui/index.html" };
               },
             },

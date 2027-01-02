@@ -103,7 +103,7 @@ import { etagMatches, isPageSdkName, PAGE_SDK_CONTENT_TYPE, pageSdkFile } from "
 import { contributedAppIcon, WorkbenchNotFound } from "./service.js";
 import { workbenchManifest } from "./manifest.js";
 import { workbenchUiEntryPath, type WorkbenchPage } from "./page.js";
-import { notifySiteLifecycle, stagePublishedSite, type SiteHost } from "./published-sites.js";
+import { notifySiteLifecycle, stagePublishedSite, type SiteHost } from "./sites.js";
 import type { WebFiles } from "./ui-runtime.js";
 import { isWorkbenchId, readFolder, workbenchesDir } from "./store.js";
 

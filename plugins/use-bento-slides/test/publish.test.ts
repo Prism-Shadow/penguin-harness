@@ -1,106 +1,105 @@
-import { expect, it } from "vitest";
-import { publicDeck } from "../workbenches/slides/public-deck.js";
+import { mkdirSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, expect, it } from "vitest";
+import slides from "../workbenches/slides/index.ts";
 import { templateDeck } from "../workbenches/slides/ui/templates.js";
 
-it("shares the visible deck and linked states without private fields or unused assets", () => {
-  const doc = templateDeck("en", "brief", "The pilot");
-  const cover = doc.slides[0];
-  const link = (id: string) => ({ id: "next", type: "text", html: "Next", link: id });
-  Object.assign(doc, {
-    collab: { room: "PRIVATE" },
-    meta: { keywords: "PRIVATE_META" },
-    assets: { logo: "data:image/png;base64,AAA", unused: "PRIVATE_ASSET" },
-  });
-  Object.assign(cover, { notes: "PRIVATE", comments: ["PRIVATE"], internalFlag: "PRIVATE" });
-  Object.assign(cover.elements[0], {
-    themeRefs: { fill: "accent" },
-    metadata: "PRIVATE",
-    link: "draft",
-  });
-  cover.elements.push(
-    link("more"),
-    { id: "hero", type: "image", src: "asset:logo", x: 0, y: 0, w: 100, h: 100 },
-    { id: "ext", type: "text", html: "Site", link: "https://example.com" },
-  );
-  doc.slides.push(
-    { id: "draft", hidden: true, elements: [link("more"), { id: "himg", type: "image", src: "asset:unused" }] },
-    { id: "orphan", stateOf: cover.id, elements: [link("draft")] },
-    { id: "more", stateOf: cover.id, elements: [link(cover.id)] },
-  );
-  const copy = publicDeck(JSON.stringify(doc));
-  expect(copy.slides.map((s) => s.id)).toEqual(["cover", "scope", "stages", "decision", "more"]);
-  expect(copy.slides[0].elements.find((e) => e.id === "next")?.link).toBe("more");
-  expect(copy.slides[0].elements.find((e) => e.id === "ext")?.link).toBe("https://example.com");
-  expect(copy.slides.at(-1)!.elements![0].link).toBe("cover");
-  expect(copy.slides[0].elements![0]).not.toHaveProperty("link");
-  expect(copy.slides[0].elements![0]).not.toHaveProperty("metadata");
-  expect(copy.slides[0].elements![0].themeRefs).toEqual({ fill: "accent" });
-  expect(copy.assets).toEqual({ logo: "data:image/png;base64,AAA" });
-  expect(JSON.stringify(copy)).not.toContain("PRIVATE");
+const uiDir = path.resolve(import.meta.dirname, "../workbenches/slides/ui");
+const roots: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
 
-it("keeps gradient shapes, arrows, and standard ECharts options while scoping chart.source", () => {
-  const doc = templateDeck("en", "brief", "Flow");
-  const items = doc.slides[0].elements;
-  const stops = [
-    { at: 0, color: "#487eca" },
-    { at: 1, color: "#2b595b" },
-  ];
-  Object.assign(items[0], {
-    fill: "transparent",
-    fillGradient: { angle: 80, stops },
-    blur: 2,
-    blend: "multiply",
-  });
-  const option = {
-    legend: { left: "center" },
-    dataZoom: [{ type: "inside", start: 1, end: 60 }],
-    series: [{ type: "bar", data: [42, 55], label: { formatter: "{c}%" } }],
+async function makeInstance() {
+  const root = await mkdtemp(path.join(os.tmpdir(), "bento-publish-"));
+  roots.push(root);
+  const folders = {
+    dataDir: path.join(root, "data"),
+    cacheDir: path.join(root, "cache"),
+    stateDir: path.join(root, "state"),
   };
-  doc.slides[0].elements.push(
-    {
-      id: "arrow",
-      type: "shape",
-      shape: "line",
-      fill: "transparent",
-      from: { el: items[1].id, side: "right" },
-      to: { el: items[2].id, side: "left" },
-      lineEnd: "arrow",
+  const host = {
+    dataPaths() {
+      for (const dir of Object.values(folders)) mkdirSync(dir, { recursive: true });
+      return { ...folders };
     },
-    {
-      id: "chart-local",
-      type: "chart",
-      option,
-      source: { tableId: "local", path: "PRIVATE_PATH" },
-    },
-    {
-      id: "chart-other",
-      type: "chart",
-      option,
-      source: { tableId: "other" },
-    },
-    { id: "local", type: "table", columns: [], rows: [] },
-  );
-  doc.slides[1].elements = [{ id: "other", type: "table", columns: [], rows: [] }];
+    log: () => undefined,
+  };
+  const { api } = slides.modules.Workbench.create({
+    use: { host } as never,
+    effect: () => undefined,
+  });
+  return { root, api };
+}
 
-  const published = publicDeck(JSON.stringify(doc)).slides[0].elements!;
-  expect(published[0]).toEqual(items[0]);
-  const chartLocal = published.find((e) => e.id === "chart-local");
-  const chartOther = published.find((e) => e.id === "chart-other");
-  expect(chartLocal?.option).toEqual(option);
-  expect(chartLocal?.source).toEqual({ tableId: "local" });
-  expect(chartOther?.source).toBeUndefined();
-  expect(JSON.stringify(published)).not.toContain("PRIVATE_PATH");
+it("builds a static site with ui/deck.json and ui/boot.js without rewriting index.html", async () => {
+  const { root, api } = await makeInstance();
+  const doc = templateDeck("en", "brief", "The pilot");
+  doc.slides[0].elements[0].html = "<b>keep </script> verbatim</b>";
+  const created = await api.main.handle({
+    method: "POST",
+    path: "/decks",
+    query: {},
+    headers: {},
+    body: { id: "pilot", text: JSON.stringify({ ...doc, collab: { room: "secret" } }) },
+  });
+  expect(created.status).toBe(201);
+  const { id, rev } = created.body as { id: string; rev: string };
+
+  const outDir = path.join(root, "site");
+  const built = await api.siteBuilder.buildSite({
+    outDir,
+    uiDir,
+    path: `/${id}`,
+    query: { rev },
+  });
+  expect(built).toEqual({ title: "The pilot", entry: "ui/index.html" });
+
+  const publishedDeck = JSON.parse(await readFile(path.join(outDir, "ui", "deck.json"), "utf8"));
+  expect(publishedDeck.title).toBe("The pilot");
+  expect(publishedDeck.slides[0].elements[0].html).toBe("<b>keep </script> verbatim</b>");
+  expect(publishedDeck).not.toHaveProperty("collab");
+
+  expect(await readFile(path.join(outDir, "ui", "boot.js"), "utf8")).toBe(
+    'import { openPublished } from "./app.js";\nvoid openPublished("./deck.json");\n',
+  );
+  expect(await readFile(path.join(outDir, "ui", "index.html"), "utf8")).toBe(
+    await readFile(path.join(uiDir, "index.html"), "utf8"),
+  );
 });
 
-it("rejects empty visible decks and unexpanded template fields when doc.meta exists", () => {
-  const doc = templateDeck("en", "brief", "New project");
-  expect(() => publicDeck(JSON.stringify({ ...doc, slides: [] }))).toThrow(
-    "This presentation has no visible slides.",
-  );
-  doc.meta = { event: "Spring Meeting" };
-  doc.slides[0].elements.find((el) => el.type === "text").html = "{{event}}";
-  expect(() => publicDeck(JSON.stringify(doc))).toThrow(
-    "Replace the fields with plain text before publishing.",
-  );
+it("rejects missing decks, stale revisions, and empty decks", async () => {
+  const { root, api } = await makeInstance();
+  const outDir = path.join(root, "site");
+
+  await expect(
+    api.siteBuilder.buildSite({ outDir, uiDir, path: "/", query: {} }),
+  ).rejects.toThrow("Open a saved presentation first.");
+
+  await expect(
+    api.siteBuilder.buildSite({ outDir, uiDir, path: "/missing", query: {} }),
+  ).rejects.toThrow("Presentation not found.");
+
+  const created = await api.main.handle({
+    method: "POST",
+    path: "/decks",
+    query: {},
+    headers: {},
+    body: {
+      id: "empty",
+      text: JSON.stringify({ format: "bento/slides", version: 1, title: "Empty", slides: [] }),
+    },
+  });
+  const { id, rev } = created.body as { id: string; rev: string };
+
+  await expect(
+    api.siteBuilder.buildSite({ outDir, uiDir, path: `/${id}`, query: { rev: "wrong" } }),
+  ).rejects.toThrow("The presentation changed. Review the saved version first.");
+
+  await expect(
+    api.siteBuilder.buildSite({ outDir, uiDir, path: `/${id}`, query: { rev } }),
+  ).rejects.toThrow("This presentation has no slides.");
 });

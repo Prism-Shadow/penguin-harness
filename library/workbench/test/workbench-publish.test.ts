@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { EMPTY_WORKBENCH_TREE, resolveWorkbench, type WorkbenchPage } from "../src/page.js";
-import { stagePublishedSite, type SiteHost, type WorkbenchPublication } from "../src/published-sites.js";
+import { stagePublishedSite, type SiteHost, type WorkbenchPublication } from "../src/sites.js";
 import { workbenchRoutes } from "../src/routes.js";
 import { readFolder } from "../src/store.js";
 import { openUiRuntime } from "../src/ui-runtime.js";

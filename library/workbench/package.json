@@ -109,10 +109,6 @@
       "types": "./dist/ports.d.ts",
       "import": "./dist/ports.js"
     },
-    "./published-sites": {
-      "types": "./dist/published-sites.d.ts",
-      "import": "./dist/published-sites.js"
-    },
     "./repo": {
       "types": "./dist/repo.d.ts",
       "import": "./dist/repo.js"
@@ -132,6 +128,10 @@
     "./service": {
       "types": "./dist/service.d.ts",
       "import": "./dist/service.js"
+    },
+    "./sites": {
+      "types": "./dist/sites.d.ts",
+      "import": "./dist/sites.js"
     },
     "./store": {
       "types": "./dist/store.d.ts",

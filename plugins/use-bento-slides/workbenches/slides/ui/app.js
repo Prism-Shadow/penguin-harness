@@ -64,10 +64,7 @@ $("rail-toggle").setAttribute("aria-pressed", String(app.dataset.rail === "on"))
 $("prompt").placeholder = S.promptPlaceholder;
 $("start-prompt").placeholder = S.startPlaceholder;
 
-// A published static deck embeds its document in Slides' native `#bento-doc` script block.
-const embeddedDeckEl = document.getElementById("bento-doc");
-const embeddedDeckText = embeddedDeckEl?.textContent?.trim() || null;
-const published = embeddedDeckText !== null;
+let published = false;
 let copy;
 const api = async (path, init) => {
   if (published) throw new Error(S.unsupportedTitle);
@@ -741,17 +738,7 @@ let approvalRead = 0;
 let renderFrame = null;
 let talk = { sessionId: null, status: null, messages: [] };
 
-const models =
-  !published &&
-  setupModelChoice({
-    $,
-    notice,
-    send,
-    loadSdk,
-    currentDeck: () => open,
-    currentTalk: () => talk,
-    refreshTalk,
-  });
+let models = null;
 
 async function loadSdk() {
   if (sdk !== undefined) return sdk;
@@ -974,7 +961,6 @@ async function ask(text, firstModel = null) {
 // ---- wiring -------------------------------------------------------------------------------
 
 $("history").onclick = () => void showHistory();
-if (!published) setupTemplatePicker({ blankDeck, createDeck });
 $("present").onclick = async () => {
   if (!open) return;
   try {
@@ -1138,7 +1124,17 @@ function listen() {
   });
 }
 
-async function start() {
+export async function start() {
+  models = setupModelChoice({
+    $,
+    notice,
+    send,
+    loadSdk,
+    currentDeck: () => open,
+    currentTalk: () => talk,
+    refreshTalk,
+  });
+  setupTemplatePicker({ blankDeck, createDeck });
   setView("start");
   filesPage.render(decks, "loading");
   try {
@@ -1155,16 +1151,20 @@ async function start() {
   }
 }
 
-async function openPublished(rawText) {
-  app.dataset.rail = "off";
-  for (const id of ["show-decks", "new", "import", "history", "rail-toggle"]) $(id).remove();
-  $("export").textContent = S.downloadEditor;
-  $("file-menu").querySelector("hr").remove();
-  $("save").querySelector("span").textContent = S.saveCopy;
-  const { browserCopy } = await import("./browser-copy.js");
-  copy = browserCopy(location.pathname);
-  await openDeck(location.pathname, (await copy.read()) ?? parseDeck(rawText));
+export async function openPublished(url) {
+  published = true;
+  try {
+    app.dataset.rail = "off";
+    for (const id of ["show-decks", "new", "import", "history", "rail-toggle"]) $(id).remove();
+    $("export").textContent = S.downloadEditor;
+    $("file-menu").querySelector("hr").remove();
+    $("save").querySelector("span").textContent = S.saveCopy;
+    const { browserCopy } = await import("./browser-copy.js");
+    copy = browserCopy(location.pathname);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${res.status}`);
+    await openDeck(location.pathname, (await copy.read()) ?? parseDeck(await res.text()));
+  } catch {
+    notice(filesPage.openFailed, 0);
+  }
 }
-
-if (!published) void start();
-else void openPublished(embeddedDeckText).catch(() => notice(filesPage.openFailed, 0));

@@ -7,4 +7,4 @@
 
 [中文版](2026-12-27-slides-publish-site.zh.md)
 
-Choose **Publish site** in the Workbench. You or your agent can publish a saved presentation and get a link. By default, it opens on this computer only. The site includes visible slides and their linked states. It leaves out speaker notes, hidden slides, other presentations, version history and agent conversations.
+Publish a saved presentation from AI Slides via `WorkbenchSiteBuilder`. The static site bundles the selected saved deck as `ui/deck.json` with visitor browser-copy support, while leaving out other presentations, version history and agent conversations.
