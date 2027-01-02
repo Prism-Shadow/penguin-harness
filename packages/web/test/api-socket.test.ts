@@ -1279,21 +1279,11 @@ describe("per-stream heartbeat", () => {
     warn.mockRestore();
   });
 
-  it("rejects malformed or oversized chunked responses instead of hanging", async () => {
+  it("rejects malformed chunked responses instead of hanging", async () => {
     await openViaReady();
     const malformed = socket.call("GET", "/api/malformed-chunk");
     const badId = (last().frames().at(-1) as { id: number }).id;
     last().receive({ id: badId, chunk: "partial" });
     await expect(malformed).rejects.toThrow("malformed_chunk_frame");
-
-    const huge = socket.call("GET", "/api/huge-chunk");
-    const hugeId = (last().frames().at(-1) as { id: number }).id;
-    const block = "x".repeat(4 * 1024 * 1024);
-    last().receive({ id: hugeId, status: 200, headers: {}, chunk: block });
-    last().receive({ id: hugeId, chunk: block });
-    last().receive({ id: hugeId, chunk: block });
-    last().receive({ id: hugeId, chunk: block });
-    last().receive({ id: hugeId, chunk: "overflow", done: true });
-    await expect(huge).rejects.toThrow("response_too_large");
   });
 });

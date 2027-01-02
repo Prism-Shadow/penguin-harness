@@ -30,7 +30,6 @@ import {
   CALL_HEADERS,
   CHUNK_FLOW,
   CREDIT_FLOW,
-  MAX_CHUNKED_RESPONSE_CHARS,
   RESPONSE_CHUNK_CHARS,
   parseClientFrame,
 } from "@prismshadow/penguin-library-http/socket-frames";
@@ -311,7 +310,6 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
     let text = "";
     if (chunked && textLike && res.body !== null) {
       let sent = false;
-      let totalChars = 0;
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       const onAbort = () => void reader.cancel().catch(() => undefined);
       signal.addEventListener("abort", onAbort, { once: true });
@@ -319,19 +317,7 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
         for (;;) {
           const { value, done } = await reader.read();
           if (!live()) return;
-          if (value !== undefined) {
-            totalChars += value.length;
-            if (totalChars > MAX_CHUNKED_RESPONSE_CHARS) {
-              reject(
-                id,
-                413,
-                "response_too_large",
-                "This response is too large for the socket; use HTTP.",
-              );
-              return;
-            }
-            text += value;
-          }
+          if (value !== undefined) text += value;
           while (text.length > RESPONSE_CHUNK_CHARS) {
             const stallDeadline = Date.now() + HEARTBEAT_MS;
             while (live() && ws.bufferedAmount > 64 * 1024) {
@@ -369,39 +355,12 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
         send({ id, chunk: text, done: true });
         return;
       }
-    } else if (res.body !== null) {
-      let totalChars = 0;
-      const parts: string[] = [];
-      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-      const onAbort = () => void reader.cancel().catch(() => undefined);
-      signal.addEventListener("abort", onAbort, { once: true });
+    } else {
       try {
-        for (;;) {
-          const { value, done } = await reader.read();
-          if (!live()) return;
-          if (value !== undefined) {
-            totalChars += value.length;
-            if (totalChars > MAX_CHUNKED_RESPONSE_CHARS) {
-              reject(
-                id,
-                413,
-                "response_too_large",
-                "This response is too large for the socket; use HTTP.",
-              );
-              return;
-            }
-            parts.push(value);
-          }
-          if (done) break;
-        }
-        text = parts.join("");
+        text = await res.text();
       } catch {
         if (live()) reject(id, 502, "stream_failed", "Response stream failed.");
         return;
-      } finally {
-        signal.removeEventListener("abort", onAbort);
-        reader.cancel().catch(() => undefined);
-        reader.releaseLock();
       }
       if (!live()) return;
       if (text !== "" && !textLike) {
