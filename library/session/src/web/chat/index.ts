@@ -44,6 +44,7 @@ export type { DraftSessionEntry } from "./draft-sessions";
 export { useDraftSessions } from "./draft-sessions";
 
 export { sessionDraftKey } from "./draft-cache";
+export { forgetSessionUploads } from "./session-uploads";
 
 export { removeDraftSession } from "./draft-sessions";
 

@@ -1,23 +1,15 @@
 /**
  * LLM request-failure recovery:
  *
- * 1. Provider quota exhaustion (403 insufficient_user_quota) is retryable: the mock rejects
- *    the first five requests, GenerativeModel classifies them as timeout, the engine
- *    reconnects with exponential backoff (250/500/1000/2000/4000ms — engine deps are not
- *    env-configurable, so the mock's failure count is chosen to open a ≥2s countdown
- *    window instead of injecting knobs; five failures + five retries sits exactly at the
- *    default cap of 5, so attempt 6 is the last allowed and succeeds). The 4s wait before
- *    retry #5 shows a live countdown whose seconds tick DOWN; clicking "retry now"
- *    (立即重试) skips the rest of the wait and the turn completes normally — no abort.
- * 2. Give-up: a conversation whose quota rejections never stop — clicking 放弃 on the
- *    countdown fires the ordinary abort; the engine's abort-during-backoff path ends the
- *    turn and the composer is immediately usable again.
- * 3. An authentication failure (401 invalid_api_key) marks the Session auth-dead but
- *    RECOVERABLE: only the model reference is fixed at creation — credentials come from the
- *    current Project config — so the notice points at the Models page, updating the key
- *    auto-unlocks the composer (live via the credentials_updated event; across reloads via
- *    the credentials-updated-vs-abort time gate), Retry is the manual escape hatch (and the
- *    dead state re-arms if the key is still bad), and New Session stays as the way out.
+ * - Given a provider that rate-limits (429, retryable) twice and then answers, the conversation
+ *   keeps one retry line that moves through the attempts; the wait before the third attempt
+ *   counts down live, and "retry now" skips the rest of it: the turn completes without an abort.
+ * - Given a provider that never stops rate-limiting, "stop retrying" during a wait ends the turn
+ *   and leaves the composer usable.
+ * - Given a provider that refuses the credentials (401, fatal), the run ends at once on a line
+ *   that names the cause, without a retry; the composer stays usable. Retry with the same key
+ *   fails the same way; once the Project's model has a good key, Retry in the same conversation
+ *   completes, and a reload shows the finished conversation.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -52,160 +44,111 @@ async function makeSession(page, userId, apiKey = "sk-mock") {
   return { sessionId: sess.session.sessionId, projectId };
 }
 
-test("a quota-403 retries with a live countdown; 'retry now' skips the wait and the turn completes", async ({
+const retryLine = (page) => page.locator("[data-retry-phase]");
+const composer = (page) => page.getByPlaceholder(/输入消息/);
+
+async function send(page, text) {
+  await composer(page).fill(text);
+  await page.getByRole("button", { name: "发送", exact: true }).click();
+}
+
+/** The Session's model requests that ended, as the Trace has them. */
+async function requestEnds(page, sessionId) {
+  const { messages } = await (
+    await page.request.get(`${BASE}/api/sessions/${sessionId}/messages`)
+  ).json();
+  return messages.filter((m) => m.payload.type === "request_end").map((m) => m.payload);
+}
+
+test("a rate-limited request retries with a live countdown; 'retry now' skips the wait and the turn completes", async ({
   page,
 }) => {
-  const { sessionId } = await makeSession(page, "quotauser");
-
+  const { sessionId } = await makeSession(page, "ratelimituser");
   await page.goto(`${BASE}/chat/${sessionId}`);
-  await page.getByPlaceholder(/输入消息/).fill("quota retry test");
-  await page.getByRole("button", { name: "发送" }).click();
+  await send(page, "rate limit retry test");
 
-  // One line for the whole ladder, advancing through the ordinals rather than stacking: the
-  // early retries flip fast (250/500ms waits — below the 2s countdown floor they keep the plain
-  // waiting/retried text), so asserting any single early ordinal is a race against the stream
-  // model's commit throttle. What is stable is that there is exactly ONE retry line, and that it
-  // has reached at least attempt 2 by the time the countdown below appears.
-  const ladder = page.locator("p.text-amber-600", { hasText: "[重试]" });
-  await expect(ladder).toHaveCount(1, { timeout: 20000 });
-  await expect(ladder).toHaveText(/第 [2-9] 次重试/, { timeout: 20000 });
-
-  // The 4s wait before retry #5: a live countdown (whole seconds, ticking down).
-  const countdown = page.locator("p.text-amber-600", { hasText: /第 5 次重试，\d+ 秒后发起/ });
+  // The 4s wait before the third attempt: whole seconds, ticking down, on the one line the
+  // ladder keeps.
+  const countdown = retryLine(page).getByText(/\d+ 秒后发起第 3\/10 次请求.*HTTP 429/);
   await expect(countdown).toBeVisible({ timeout: 20000 });
-  const readSecs = async () => {
-    const txt = await countdown.textContent({ timeout: 500 }).catch(() => null);
-    const m = txt === null ? null : /第 5 次重试，(\d+) 秒后发起/.exec(txt);
-    return m ? parseInt(m[1], 10) : null;
-  };
-  const first = await readSecs();
-  expect(first).not.toBeNull();
-  // Poll until the displayed seconds DECREASE (a live ticker, not a static label).
-  let second = first;
-  for (let i = 0; i < 12 && second !== null && second >= first; i++) {
-    await page.waitForTimeout(300);
-    second = await readSecs();
-  }
-  expect(second).not.toBeNull();
-  expect(second).toBeLessThan(first);
+  await expect(retryLine(page)).toHaveCount(1);
+  const seconds = async () =>
+    Number(/(\d+) 秒后/.exec(await countdown.textContent({ timeout: 500 }))[1]);
+  const first = await seconds();
+  await expect.poll(seconds, { intervals: [200] }).toBeLessThan(first);
 
-  // "Retry now" skips the remaining wait: the retry fires promptly — well before the
-  // scheduled 4s would have elapsed (the 1.5s expectation window is the proof: without
-  // the skip, the natural timer still had >2s to go).
   await page.getByRole("button", { name: "立即重试" }).click();
-  await expect(page.locator("p.text-amber-600", { hasText: "已发起第 5 次重试" })).toBeVisible({
-    timeout: 1500,
-  });
+  await expect(page.getByText("The limit has passed; the answer is 42.")).toBeVisible();
 
-  // Attempt 6 succeeds: the final answer streams in.
-  await expect(page.getByText("Quota recovered; the answer is 42.")).toBeVisible({
-    timeout: 20000,
-  });
-
-  // No abort: the run recovered, the composer stays usable.
+  // The run recovered: no abort, and the composer stays usable.
   await expect(page.getByText(/已中断/)).toHaveCount(0);
-  await expect(page.getByPlaceholder(/输入消息/)).toBeEnabled();
+  await expect(composer(page)).toBeEnabled();
 
-  // Trace: all five quota rejections recorded as request_end(timeout) — the reconnect
-  // path — carrying the real failure detail (the Cost center's errors panel reads it from
-  // here) and the announced backoff ladder; no abort event.
-  const msgs = await (await page.request.get(`${BASE}/api/sessions/${sessionId}/messages`)).json();
-  const timeouts = msgs.messages.filter(
-    (m) => m.payload.type === "request_end" && m.payload.status === "timeout",
-  );
-  expect(timeouts.length).toBe(5);
-  for (const t of timeouts) expect(t.payload.message).toContain("insufficient_user_quota");
-  expect(timeouts.map((t) => t.payload.retry_in_ms)).toEqual([250, 500, 1000, 2000, 4000]);
-  expect(msgs.messages.some((m) => m.payload.type === "abort")).toBe(false);
+  // The Trace has both rejections with the provider's words and the wait each announced, and the
+  // third request started before the announced 4s had passed: "retry now" skipped the rest.
+  const ends = await requestEnds(page, sessionId);
+  const rejected = ends.filter((e) => e.status === "retryable");
+  expect(rejected.map((e) => e.retry_in_ms)).toEqual([2000, 4000]);
+  for (const e of rejected) expect(e.error_message).toContain("slow down, please");
+  expect(ends.at(-1).status).toBe("completed");
+  const { messages } = await (
+    await page.request.get(`${BASE}/api/sessions/${sessionId}/messages`)
+  ).json();
+  const at = (m) => Date.parse(m.timestamp);
+  const lastRejection = messages.findLast((m) => m.payload.status === "retryable");
+  const nextRequest = messages
+    .slice(messages.indexOf(lastRejection))
+    .find((m) => m.payload.type === "request_begin");
+  expect(at(nextRequest) - at(lastRejection)).toBeLessThan(4000);
 });
 
-test("'give up' on the countdown aborts the backoff: the turn ends and the composer is usable again", async ({
+test("'stop retrying' on the countdown ends the turn and the composer is usable again", async ({
   page,
 }) => {
   const { sessionId } = await makeSession(page, "giveupuser");
-
   await page.goto(`${BASE}/chat/${sessionId}`);
-  await page.getByPlaceholder(/输入消息/).fill("quota giveup test");
-  await page.getByRole("button", { name: "发送" }).click();
+  await send(page, "rate limit giveup test");
 
-  // The mock rejects every request: by the 2s wait before retry #4 the countdown (and its
-  // inline controls) are on screen.
-  await expect(page.getByRole("button", { name: "放弃" })).toBeVisible({ timeout: 20000 });
-  await page.getByRole("button", { name: "放弃" }).click();
+  await page.getByRole("button", { name: "放弃重试" }).click({ timeout: 20000 });
 
-  // The ordinary abort lands mid-backoff: the engine's abort-during-backoff path ends the
-  // turn (abort line + the waiting notice flips to "stopped"), and the composer is
-  // immediately usable again.
-  await expect(page.getByText(/已中断/)).toBeVisible({ timeout: 10000 });
-  await expect(page.locator("p.text-amber-600", { hasText: "已停止重试" })).toBeVisible();
-  await expect(page.getByPlaceholder(/输入消息/)).toBeEnabled();
+  // The stop lands mid-wait: the ladder's line becomes the run's failure, nothing waits or
+  // retries any more, and the composer is usable again.
+  await expect(retryLine(page)).toHaveAttribute("data-retry-phase", "gaveUp");
+  await expect(retryLine(page)).toContainText("[请求失败]");
+  await expect(page.getByRole("button", { name: "放弃重试" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
+  await expect(composer(page)).toBeEnabled();
 });
 
-test("an auth-401 marks the Session dead but recoverable: Models CTA, key update auto-unlocks, Retry re-arms", async ({
+test("a 401 ends the run on a line that names the cause; a new key and Retry finish the conversation", async ({
   page,
 }) => {
   // The mock rejects the provisioned key (`sk-auth-bad`) with a 401 and accepts any other.
   const { sessionId, projectId } = await makeSession(page, "authuser", "sk-auth-bad");
-
   await page.goto(`${BASE}/chat/${sessionId}`);
-  await page.getByPlaceholder(/输入消息/).fill("auth dead test");
-  await page.getByRole("button", { name: "发送" }).click();
+  await send(page, "auth dead test");
 
-  // The existing abort line renders unchanged (the notice is additional).
-  await expect(page.getByText(/已中断/)).toBeVisible({ timeout: 20000 });
-  await expect(page.getByText(/llm request error/)).toBeVisible();
+  const refused = page.getByText(/\[错误\]：模型请求错误（.*HTTP 401）/);
+  await expect(refused).toBeVisible();
+  await expect(retryLine(page)).toHaveCount(0);
+  await expect(composer(page)).toBeEnabled();
+  const ends = await requestEnds(page, sessionId);
+  expect(ends).toHaveLength(1);
+  expect(ends[0]).toMatchObject({ status: "fatal", error_code: "auth" });
+  expect(ends[0].error_message).toContain("invalid x-api-key");
 
-  // Action-only notice (per review: tell the user what to do, no explanations) and the
-  // composer disabled with the matching placeholder.
-  await expect(page.getByText(/请在模型配置页更新该模型的 API key/)).toBeVisible();
-  await expect(page.getByPlaceholder(/模型认证失败/)).toBeDisabled();
-
-  // Trace: the credentials failure is the request's own terminal status (no abort code —
-  // "auth" is a stop reason now); the abort event only carries the prose reason.
-  const msgs = await (await page.request.get(`${BASE}/api/sessions/${sessionId}/messages`)).json();
-  const authEnd = msgs.messages.find(
-    (m) => m.payload.type === "request_end" && m.payload.status === "auth",
-  );
-  expect(authEnd).toBeTruthy();
-  expect(authEnd.payload.message).toContain("invalid x-api-key");
-  const abort = msgs.messages.find((m) => m.payload.type === "abort");
-  expect(abort.payload.code).toBeUndefined();
-
-  // Reload: the state is rebuilt from Trace replay (the abort event is persisted) and the
-  // key has not changed, so the session stays dead.
+  // Reload: the failure and its way out are still there. Retrying with the key unchanged is
+  // refused again.
   await page.reload();
-  await expect(page.getByText(/模型 API 认证失败/)).toBeVisible({ timeout: 15000 });
-  await expect(page.getByPlaceholder(/模型认证失败/)).toBeDisabled();
+  await expect(refused).toBeVisible();
+  const retry = page.getByRole("button", { name: "重试", exact: true });
+  await retry.click();
+  await expect.poll(async () => (await requestEnds(page, sessionId)).length).toBe(2);
+  await expect(refused.last()).toBeVisible();
+  await expect(retry).toBeVisible();
 
-  // Primary CTA targets the Models page — where the credential is actually fixed.
-  await page.getByRole("button", { name: "打开模型配置" }).click();
-  await expect(page).toHaveURL(/\/models$/);
-  await page.goBack();
-  await expect(page.getByText(/模型 API 认证失败/)).toBeVisible({ timeout: 15000 });
-
-  // Secondary escape: New Session still jumps to a usable fresh draft.
-  await page.getByRole("button", { name: "新建会话" }).click();
-  await expect(page).toHaveURL(/\/chat\/new$/);
-  const draftInput = page.getByPlaceholder(/输入消息/);
-  await expect(draftInput).toBeVisible();
-  await expect(draftInput).toBeEnabled();
-  await page.goBack();
-  await expect(page.getByText(/模型 API 认证失败/)).toBeVisible({ timeout: 15000 });
-
-  // Retry (escape hatch) WITHOUT fixing the key: the composer re-enables for one more
-  // attempt, the mock rejects again, and the dead state re-arms.
-  await page.getByRole("button", { name: "重试", exact: true }).click();
-  await expect(page.getByText(/模型 API 认证失败/)).toHaveCount(0);
-  const input = page.getByPlaceholder(/输入消息/);
-  await expect(input).toBeEnabled();
-  await input.fill("auth dead test again");
-  await page.getByRole("button", { name: "发送" }).click();
-  await expect(page.getByText(/模型 API 认证失败/)).toBeVisible({ timeout: 20000 });
-  await expect(page.getByPlaceholder(/模型认证失败/)).toBeDisabled();
-
-  // PRIMARY PATH: update the model's key (as the Models page would). The server
-  // invalidates the Project's cached runtimes and publishes credentials_updated to this
-  // open tab — the composer unlocks WITHOUT a reload and WITHOUT clicking Retry.
+  // The Project's model gets a good key (as the Models page saves it): Retry continues the same
+  // conversation on it, without a reload.
   const put = await page.request.put(`${BASE}/api/projects/${projectId}/models`, {
     data: {
       defaultModel: { provider: "custom", modelId: "claude-4-8" },
@@ -221,21 +164,13 @@ test("an auth-401 marks the Session dead but recoverable: Models CTA, key update
     },
   });
   expect(put.status()).toBe(200);
-  await expect(page.getByText(/模型 API 认证失败/)).toHaveCount(0, { timeout: 15000 });
-  await expect(page.getByPlaceholder(/输入消息/)).toBeEnabled();
+  await retry.click();
+  const answer = page.getByText("Auth restored; hello again.");
+  await expect(answer).toBeVisible();
+  await expect(retry).toHaveCount(0);
 
-  // The SAME conversation continues on the new key (the rebuilt runtime re-reads the
-  // Project config): the send completes and the notice stays gone.
-  await page.getByPlaceholder(/输入消息/).fill("auth dead test after fix");
-  await page.getByRole("button", { name: "发送" }).click();
-  await expect(page.getByText("Auth restored; hello again.")).toBeVisible({ timeout: 20000 });
-  await expect(page.getByText(/模型 API 认证失败/)).toHaveCount(0);
-
-  // Reload AFTER the success: replay still contains the auth aborts, but they are followed
-  // by a completed request AND predate the credential update (the time gate) — the dead
-  // state must not resurrect.
   await page.reload();
-  await expect(page.getByText("Auth restored; hello again.")).toBeVisible({ timeout: 15000 });
-  await expect(page.getByText(/模型 API 认证失败/)).toHaveCount(0);
-  await expect(page.getByPlaceholder(/输入消息/)).toBeEnabled();
+  await expect(answer).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  await expect(composer(page)).toBeEnabled();
 });

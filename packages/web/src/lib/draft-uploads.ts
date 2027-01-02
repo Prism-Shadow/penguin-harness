@@ -1,8 +1,9 @@
 import { AttachmentTray } from "./attachment-tray/tray";
 
 /**
- * Files and pasted images stay in this window: each draft keeps its composer's tray, uploads in
- * flight included, while the draft is parked. Only the text/options of a parked draft go to disk.
+ * Files and pasted images stay in this window: each draft, a new conversation's or an existing
+ * Session's, keeps its composer's tray, uploads in flight included, while its page is out of
+ * sight or the draft is parked. Only a draft's text and options go to disk.
  */
 export interface DraftUploads {
   tray: AttachmentTray;

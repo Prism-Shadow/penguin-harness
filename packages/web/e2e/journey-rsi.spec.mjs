@@ -37,10 +37,15 @@ for (const lang of ["en", "zh"])
           async cleanUp(ctx) {
             const workbench = await openWorkbench(ctx);
             await openBenchmark(ctx, workbench, walk.WORDS[lang].benchmark);
+            const frame = page.frames().find((f) => f.url().includes("/workbenches/benchmark/ui/"));
             await task(ctx, workbench, "optimize")
               .getByRole("button", { name: SPEC[lang].openChat })
               .click();
             await expect(page.getByText(SPEC[lang].said)).toBeVisible();
+            // The Workbench looks again 800 ms after asking to leave, and takes a page that is in
+            // front by then for one that was never left: it loads the conversation in its own
+            // frame. A person is not back that soon; this timer, set after its own, ends after it.
+            await frame.evaluate(() => new Promise((resolve) => setTimeout(resolve, 800)));
             await walk.cleanUp(ctx);
           },
         },

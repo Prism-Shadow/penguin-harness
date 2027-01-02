@@ -213,6 +213,17 @@ test("minimap ticks + hover preview + jump, five-turn gate, sticky group header,
   await header.click();
   await page.locator("button[aria-expanded]").filter({ hasText: "执行命令" }).first().click();
   await expect(page.getByText("line 40")).toBeVisible();
+  // The card unfolds over a moment, its output in a box of bounded height: wait until there is
+  // room to scroll into the middle of it.
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const c = document.querySelector("[data-outline-anchor]").closest(".overflow-y-auto");
+        const card = document.querySelector("[data-group-header]").parentElement;
+        return c.scrollHeight - c.clientHeight - card.offsetTop;
+      }),
+    )
+    .toBeGreaterThan(200);
 
   // Scrolled into the middle of the tool output, the two sticky levels stack: the group
   // header flush at the scrollport top (-top-4 cancels the container's own py-4), and the
@@ -222,14 +233,15 @@ test("minimap ticks + hover preview + jump, five-turn gate, sticky group header,
     const container = document.querySelector("[data-outline-anchor]").closest(".overflow-y-auto");
     const head = document.querySelector("[data-group-header]");
     const card = head.parentElement;
-    container.scrollTop = card.offsetTop + 400;
+    container.scrollTop = card.offsetTop + 150;
     const ct = container.getBoundingClientRect().top;
     const row = [...document.querySelectorAll("button[aria-expanded]")].find((b) =>
-      b.textContent.includes("exec_command"),
+      b.textContent.includes("执行命令"),
     );
+    const bar = row.closest(".sticky"); // the toggle stands inside the row that pins
     return {
       delta: Math.abs(head.getBoundingClientRect().top - ct),
-      rowDelta: row.getBoundingClientRect().top - ct,
+      rowDelta: bar.getBoundingClientRect().top - ct,
       headerHeight: head.getBoundingClientRect().height,
       cardAboveFold: card.getBoundingClientRect().top < ct,
     };
@@ -238,15 +250,17 @@ test("minimap ticks + hover preview + jump, five-turn gate, sticky group header,
   expect(Math.abs(stuck.rowDelta - stuck.headerHeight)).toBeLessThan(2); // stacked right below
   expect(stuck.cardAboveFold).toBeTruthy();
 
-  // Collapsing from the stuck header lands the view back on the group, not on unrelated content.
+  // Collapsing from the stuck header lands the view back on the group, not on unrelated content,
+  // once the body has folded away.
   await header.click();
-  const landed = await page.evaluate(() => {
-    const container = document.querySelector("[data-outline-anchor]").closest(".overflow-y-auto");
-    const card = document.querySelector("[data-group-header]").parentElement;
-    return card.getBoundingClientRect().top - container.getBoundingClientRect().top;
-  });
-  expect(landed).toBeGreaterThan(-5);
-  expect(landed).toBeLessThan(300);
+  const landed = () =>
+    page.evaluate(() => {
+      const container = document.querySelector("[data-outline-anchor]").closest(".overflow-y-auto");
+      const card = document.querySelector("[data-group-header]").parentElement;
+      return card.getBoundingClientRect().top - container.getBoundingClientRect().top;
+    });
+  await expect.poll(landed).toBeGreaterThan(-5);
+  expect(await landed()).toBeLessThan(300);
 });
 
 test("the tick rail windows to the turns around the reading position on long conversations", async ({

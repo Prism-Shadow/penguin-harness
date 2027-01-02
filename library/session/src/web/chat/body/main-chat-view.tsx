@@ -21,6 +21,7 @@ import { agentPagePath } from "../session/main-chat-dock";
 import { handoffFailure } from "../request-notice";
 import { MachineCover } from "../machine-cover";
 import { offlineCover } from "../offline-session-history";
+import { sessionUploads } from "../session-uploads";
 
 export function createMainChatView(
   scope: ReturnType<typeof useChatController> & {
@@ -29,6 +30,7 @@ export function createMainChatView(
   },
 ) {
   const {
+    user,
     navigate,
     currency,
     agents,
@@ -138,6 +140,16 @@ export function createMainChatView(
   // another model and leaves this one as it is.
   const input = selected && (
     <ChatInput
+      {...(user
+        ? {
+            draftUploads: sessionUploads(
+              user.userId,
+              projectId,
+              selected.sessionId,
+              machineForSession(selected.sessionId),
+            ),
+          }
+        : {})}
       controlRef={composerRef}
       status={stream.taskState}
       onSend={onSend}

@@ -11,6 +11,7 @@ import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
 const BASE = process.env.BASE_URL;
+const MOCK = process.env.MOCK_URL;
 
 async function openImage(page, name, dataBase64, theme = null) {
   await provisionAndLogin(page.request, "imagepreview", "password123");
@@ -18,11 +19,17 @@ async function openImage(page, name, dataBase64, theme = null) {
   // null being the default (account-prefs.mjs).
   await setAccountPrefs(page.request, { themeId: theme });
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
-  const created = await page.request.post(
-    `${BASE}/api/projects/${projects[0].projectId}/agents/default_agent/sessions`,
-    { data: {} },
-  );
-  expect(created.ok()).toBeTruthy();
+  const project = `${BASE}/api/projects/${projects[0].projectId}`;
+  const model = { provider: "custom", modelId: "claude-4-8" };
+  const models = await page.request.put(`${project}/models`, {
+    data: {
+      defaultModel: model,
+      models: [{ ...model, apiKey: "sk-mock", baseUrl: MOCK, contextWindow: 200000 }],
+    },
+  });
+  expect(models.ok(), await models.text()).toBeTruthy();
+  const created = await page.request.post(`${project}/agents/default_agent/sessions`, { data: {} });
+  expect(created.ok(), await created.text()).toBeTruthy();
   const { session } = await created.json();
   const uploaded = await page.request.put(
     `${BASE}/api/sessions/${session.sessionId}/files/content?path=${name}`,

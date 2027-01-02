@@ -36,6 +36,20 @@ const shortcut = {
   path: "/app/default_project/default_agent/desk",
 };
 
+/** The workbench behind the shortcut, as its machine lists it. */
+const desk = {
+  id: "desk",
+  name: "desk",
+  version: null,
+  revision: "1",
+  uiRev: null,
+  tabs: [],
+  loadedAt: null,
+  error: null,
+  hints: [],
+  enabled: true,
+};
+
 /** Opens the App Center's remote folder, where the machines' apps are, unless it is open. */
 async function openRemoteFolder(page) {
   const folder = page.locator('li[data-folder="~remote"] > button');
@@ -91,7 +105,12 @@ test("a slow, offline or returning machine only affects its own App Center tiles
       return ok({ shortcuts: [shortcut], layout: null });
     });
     frame.answer("GET", remote(agents), ok(agentList));
-    frame.answer("GET", remote(agents + "/default_agent/workbenches"), ok({ workbenches: [] }));
+    frame.answer(
+      "GET",
+      remote(agents + "/default_agent/workbenches?id=desk"),
+      // An app whose workbench is gone closes its own window, a step back of its own.
+      ok({ enabled: true, workbenches: [desk] }),
+    );
   }
   const tile = (id) => page.locator('[data-app="' + id + 'default_agent/desk"] button').first();
   await page.goto("/apps");
@@ -110,10 +129,13 @@ test("a slow, offline or returning machine only affects its own App Center tiles
   await expect(page).toHaveURL(/app=fast%3Adefault_agent%2Fdesk/);
   await expect
     .poll(() =>
-      frame.calls.some((c) => c.path === "/server/fast" + agents + "/default_agent/workbenches"),
+      frame.calls.some(
+        (c) => c.path === "/server/fast" + agents + "/default_agent/workbenches?id=desk",
+      ),
     )
     .toBe(true);
   await page.goBack();
+  await expect(page).toHaveURL(/\?folder=(%7E|~)remote$/);
 
   // A machine out of reach keeps its tiles through a hard reload, and is not asked meanwhile.
   slow.connection = null;
@@ -252,6 +274,20 @@ test("the market writes a machine's server modules into this server's Project ta
       ok({ skills: [], hooks: [], workbenches: [], mcpServers: [] }),
     );
 
+  // An uninstall asks the machine who carries the package, and ends by taking it off the machine.
+  const uninstalled = [];
+  const packageQuery = "package=" + encodeURIComponent("@example/office-only");
+  const holding = { package: "@example/office-only", plugin: null, agents: [] };
+  frame.answer(
+    "GET",
+    remote("/api/admin/plugins/holders?" + packageQuery),
+    ok({ ...holding, onServer: true, shipped: false, shared: [] }),
+  );
+  frame.answer("DELETE", remote("/api/admin/plugins?" + packageQuery), () => {
+    uninstalled.push(office);
+    return ok(holding);
+  });
+
   // Every write to a plugin list, whichever way it went: the page's socket, or plain HTTP (an
   // install's progress stream). A write sent to the machine would read /server/<machineId>/….
   const sent = [];
@@ -269,17 +305,26 @@ test("the market writes a machine's server modules into this server's Project ta
 
   await page.goto("/plugins");
 
-  // Remove: the machine's plugin's detail offers it, and the removal is this server's.
+  // Uninstall: the machine's plugin's detail offers it. It leaves this server's list first, then
+  // the machine.
   const only = page.locator('[data-plugin="office-only"]');
   await expect(only).toContainText("Office");
   await only.locator("[data-store-open]").click();
-  const remove = page.getByRole("button", { name: "Remove office-only" }).first();
-  await expect(remove).toBeEnabled();
-  await remove.click();
-  await page.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
+  await page.getByRole("button", { name: "Uninstall from server · office-only" }).click();
+  await page
+    .getByRole("dialog", { name: "Uninstall office-only from server" })
+    .getByRole("button", { name: "Uninstall from server", exact: true })
+    .click();
   await expect.poll(() => listedFor("@example/office-only")).toBe(null);
   expect(writes()).toEqual(["DELETE " + tables]);
-  await page.keyboard.press("Escape");
+  await expect.poll(() => uninstalled).toEqual([office]);
+  await expect(
+    page.getByRole("heading", { name: "Uninstalled office-only from the server" }),
+  ).toBeVisible();
+  await page
+    .getByRole("dialog", { name: "Uninstall office-only from server" })
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
 
   // Install: a package only the machine's index offers is listed for it, here.
   const tool = page.locator('[data-plugin="office-tool"]');
@@ -290,7 +335,12 @@ test("the market writes a machine's server modules into this server's Project ta
   await guide.locator("[data-guide-install]").click();
   await expect.poll(() => listedFor("@example/office-tool")).toEqual([office]);
   expect(writes()).toEqual(["DELETE " + tables, "POST " + tables]);
-  expect(sent[1]?.body).toEqual({ specifier: "@example/office-tool@1.0.0", machineId: office });
+  // `run` names the install, so its progress can be stopped.
+  expect(sent[1]?.body).toEqual({
+    specifier: "@example/office-tool@1.0.0",
+    machineId: office,
+    run: expect.any(String),
+  });
 });
 
 test("two machines can open and close the same workbench independently in Apps", async ({

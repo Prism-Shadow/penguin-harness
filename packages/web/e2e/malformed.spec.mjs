@@ -82,6 +82,7 @@ test("a malformed tool_call settles unpaired; the retry line shows and the retry
     group.locator('[role="img"][aria-label="aborted"]'),
     "the broken tool card is settled as aborted",
   ).toHaveCount(1);
-  // A running spinner has role=status; none should remain after the turn ends.
-  await expect(page.locator('[role="status"]:not([data-retry-phase])')).toHaveCount(0);
+  // A running spinner is a status that says what runs; none should remain after the turn ends. The
+  // composer keeps an empty status for its own announcements.
+  await expect(page.locator('[role="status"][aria-label]')).toHaveCount(0);
 });

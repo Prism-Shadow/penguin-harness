@@ -21,3 +21,19 @@ export async function setAccountBackgroundImage(ctx, image) {
   const res = await ctx.put(`${BASE}/api/me/background-image`, { data: { image } });
   expect(res.ok(), await res.text()).toBeTruthy();
 }
+
+/**
+ * Forgets what the account has in its new-chat drafts. A draft keeps its text and the model it was
+ * opened with, and is saved a moment after it changes, so a test that opens a new chat as a shared
+ * account would start with what the test before it left, or not, as the timing had it.
+ */
+export async function clearAccountDrafts(ctx) {
+  const stored = await ctx.get(`${BASE}/api/me/drafts`);
+  expect(stored.ok(), await stored.text()).toBeTruthy();
+  const names = Object.keys((await stored.json()).drafts);
+  if (names.length === 0) return;
+  const res = await ctx.patch(`${BASE}/api/me/drafts`, {
+    data: { drafts: Object.fromEntries(names.map((name) => [name, null])) },
+  });
+  expect(res.ok(), await res.text()).toBeTruthy();
+}

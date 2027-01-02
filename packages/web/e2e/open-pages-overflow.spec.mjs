@@ -249,11 +249,14 @@ test.describe("touch app controls", () => {
     const more = row.getByRole("button", { name: "More actions", exact: true });
     const close = row.getByRole("button", { name: "Close", exact: true });
     await more.tap({ trial: true });
+    // Each control is a square as tall as the row, so a finger aimed at the row's end hits it.
+    const rowHeight = (await row.locator("> *").first().boundingBox()).height;
     let right = 0;
     for (const control of [more, close]) {
       const box = await control.boundingBox();
-      expect(box.width).toBeGreaterThanOrEqual(40);
-      expect(box.height).toBeGreaterThanOrEqual(40);
+      expect(box.width).toBeGreaterThanOrEqual(32);
+      expect(box.width).toBeGreaterThanOrEqual(rowHeight - 1);
+      expect(box.height).toBeGreaterThanOrEqual(rowHeight - 1);
       expect(box.x).toBeGreaterThanOrEqual(right);
       right = box.x + box.width;
     }

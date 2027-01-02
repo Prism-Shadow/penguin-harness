@@ -41,7 +41,7 @@ const notAcquired = [
 ];
 
 it("reports failed and timed-out jobs as failures with the OS they ran on", () => {
-  const e2e = job("e2e-full (1of4, 1/4)", "failure");
+  const e2e = job("e2e-full (1of6, 1/6)", "failure");
   const win = job("full-ci / test-windows (core)", "cancelled", { os: "windows-latest" });
   const result = classify(
     [job("resolve", "success"), e2e, win, job("summary", "failure"), job("report", "failure")],
@@ -97,7 +97,7 @@ it("falls back to the aggregate job when it is the only red job, so a red run ne
 
 it("closes the open issue on a fully green run and does nothing without one", () => {
   const result = classify(
-    [job("resolve", "success"), job("e2e-full (1of4, 1/4)", "success"), job("report", "failure")],
+    [job("resolve", "success"), job("e2e-full (1of6, 1/6)", "success"), job("report", "failure")],
     {},
     options,
   );
@@ -144,7 +144,7 @@ it("keeps a log excerpt short however many tests failed", () => {
 });
 
 it("renders the run, the commit, the failed jobs with OS, capacity misses and excerpts", () => {
-  const failed = job("e2e-full (2of4, 2/4)", "failure");
+  const failed = job("e2e-full (2of6, 2/6)", "failure");
   const missed = job("full-ci / test-macos (rest)", "failure", { os: "macos-latest", ran: false });
   const run = {
     name: "Nightly",
@@ -173,7 +173,7 @@ it("renders the run, the commit, the failed jobs with OS, capacity misses and ex
   assert.match(
     body,
     new RegExp(
-      `\\| \\[e2e-full \\(2of4, 2/4\\)\\]\\(${failed.html_url}\\) \\| Linux \\| \`failure\` \\|`,
+      `\\| \\[e2e-full \\(2of6, 2/6\\)\\]\\(${failed.html_url}\\) \\| Linux \\| \`failure\` \\|`,
     ),
   );
   assert.match(body, /### Not run: runner capacity[\s\S]*test-macos \(rest\)[\s\S]*\(macOS\)/);
