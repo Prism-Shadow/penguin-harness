@@ -59,15 +59,14 @@ export function workbenchAppBase(
   agentId: string,
   workbenchId: string,
   tabKey?: string,
-  machineId?: string,
+  machineId?: string | null,
 ): string {
   const segments = [projectId, agentId, workbenchId, ...(tabKey === undefined ? [] : [tabKey])].map(
     encodeURIComponent,
   );
   const path = `/app/${segments.join("/")}`;
-  // The machine is not part of the workbench's name, only of where to ask for it — the same
-  // shape `workbenchAppPath` gives the in-app route.
-  return machineId === undefined ? path : `${path}?machine=${encodeURIComponent(machineId)}`;
+  // A remote machine selects the server, not a different application.
+  return machineId == null ? path : `${path}?machine=${encodeURIComponent(machineId)}`;
 }
 
 /**

@@ -704,6 +704,12 @@ jobs:
           OSS_PUBLIC_BASE_URL: ${{ vars.OSS_PUBLIC_BASE_URL }}
         run: sh scripts/publish-release-to-oss.sh release-assets "$TAG" "${{ steps.latest.outputs.update }}"
 
+      # The desktop app's spell checker reads from the same bucket, from files of its own per
+      # Electron release. Missing ones cost spell check in the app, never the release: a warning.
+      - name: Check that this Electron's spell-check dictionaries are published
+        continue-on-error: true
+        run: node scripts/spellcheck-dictionaries.mjs check
+
   publish-npm:
     needs: [check-release, validate, linux-pty, agent-state-gix]
     if: >-

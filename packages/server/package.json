@@ -115,7 +115,7 @@
     "@penguinharness/use-bento-slides": "workspace:*",
     "@prismshadow/a2ui": "workspace:*",
     "@prismshadow/amsp": "workspace:*",
-    "@prismshadow/mmsp": "^0.6.1",
+    "@prismshadow/mmsp": "^0.6.3",
     "@prismshadow/penguin-core": "workspace:*",
     "@types/node": "^24.0.0",
     "@xterm/headless": "^5.5.0",
@@ -141,12 +141,14 @@
     "safe-regex": "^2.1.1",
     "smol-toml": "^1.9.1",
     "tar": "^8.1.6",
+    "tldts": "7.4.18",
     "typescript": "^5.6.0",
     "undici": "^7.29.1",
     "unified": "^11.0.5",
     "which": "^5.0.0",
     "ws": "^8.23.1",
-    "yaml": "^2.5.0"
+    "yaml": "^2.5.0",
+    "yauzl": "^3.4.0"
   },
   "devDependencies": {
     "@penguinharness/a2ui": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/a2ui-0.2.19.tgz",
@@ -158,6 +160,7 @@
     "@penguinharness/use-firecrawl": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.28/use-firecrawl-0.2.20.tgz",
     "@prismshadow/penguin-hmr": "workspace:*",
     "@prismshadow/penguin-library-agent": "workspace:*",
+    "@prismshadow/penguin-library-agent-state": "workspace:*",
     "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-cli": "workspace:*",

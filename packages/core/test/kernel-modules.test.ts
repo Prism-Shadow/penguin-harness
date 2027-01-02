@@ -777,9 +777,12 @@ describe("class form: @Module / @Use / @Provide / @Bind", () => {
       },
     };
     const calls: string[] = [];
+    const seen: SessionRunner[] = [];
     @Component()
     class SessionRunner {
       statusOf(id: string): string {
+        seen.push(this);
+        if (seen.length === 2) throw new Error("boot failed");
         calls.push(id);
         return "idle";
       }
@@ -797,8 +800,16 @@ describe("class form: @Module / @Use / @Provide / @Bind", () => {
     const def = moduleDefOf(PlatformModule, { manifests: withComponent });
     const tree = await bootModules(def, { ifaces: table, resources });
     expect(calls).toEqual(["s"]);
-    expect(tree.api<SessionRunner>("SessionRunner", "SessionRunner")).toBeInstanceOf(SessionRunner);
+    const runner = tree.api<SessionRunner>("SessionRunner", "SessionRunner");
+    expect(runner).toBeInstanceOf(SessionRunner);
     tree.dispose();
+
+    // A retained plugin definition is booted again after its previous tree was disposed.
+    await expect(bootModules(def, { ifaces: table, resources })).rejects.toThrow(/boot failed/);
+    const next = await bootModules(def, { ifaces: table, resources });
+    expect(new Set(seen).size).toBe(3);
+    expect(next.api<SessionRunner>("SessionRunner", "SessionRunner")).not.toBe(runner);
+    next.dispose();
   });
 
   it("a @Component the table does not list as providing itself is a stale-table error", () => {

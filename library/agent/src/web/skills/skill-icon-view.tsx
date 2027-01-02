@@ -19,7 +19,7 @@
  * Nothing of the icon ever enters the page as markup.
  */
 import { AppTileIcon, GlyphIcon, ICONS, ImageIcon, pluginArtOf } from "@prismshadow/penguin-ui";
-import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
+import type { IconRef } from "@prismshadow/penguin-library-http/types";
 import { BOOK_ICON } from "@prismshadow/penguin-web/internal";
 
 /**

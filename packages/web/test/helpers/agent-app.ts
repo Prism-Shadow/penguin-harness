@@ -91,6 +91,7 @@
 import { vi } from "vitest";
 import { createElement as h, type ReactElement } from "react";
 
+import { AgentWorkbenchProvider } from "@prismshadow/penguin-library-workbench/web/workbenches/agent-section";
 import { Link, Outlet, RouterProvider, createMemoryRouter } from "react-router";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
 import type {
@@ -1617,6 +1618,7 @@ export async function mountAgentApp(
     extra = [],
     pages = [],
     layers = [],
+    withWorkbenches = true,
   }: {
     route?: string;
     at: string;
@@ -1629,6 +1631,7 @@ export async function mountAgentApp(
     pages?: readonly WebAppPage[];
     /** What the shell mounts beside every page, as its layers are: kept across navigation. */
     layers?: ReactElement[];
+    withWorkbenches?: boolean;
   },
 ) {
   const router = createMemoryRouter(
@@ -1645,7 +1648,16 @@ export async function mountAgentApp(
             h(
               ProjectProvider,
               null,
-              h(MachinesProvider, null, h(SessionsProvider, null, h(Outlet), ...layers)),
+              h(
+                MachinesProvider,
+                null,
+                h(
+                  SessionsProvider,
+                  null,
+                  withWorkbenches ? h(AgentWorkbenchProvider, null, h(Outlet)) : h(Outlet),
+                  ...layers,
+                ),
+              ),
             ),
           ),
         ),

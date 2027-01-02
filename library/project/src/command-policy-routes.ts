@@ -9,7 +9,7 @@
  * into the file model-presets style.
  */
 import { Hono } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { commandPolicyPatternError } from "@prismshadow/penguin-core";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { readJson, requireValidId } from "@prismshadow/penguin-library-http/validate";

@@ -12,7 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { Hono } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import { Amr, type AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { UserRow } from "@prismshadow/penguin-library-principal";
 import type { SessionVia } from "@prismshadow/penguin-library-auth";
@@ -348,8 +348,12 @@ export class AgentWorld {
     app.onError(handleError);
     app.use("*", async (c, next) => {
       const who = c.req.header("x-test-user");
-      c.set("user", userRow(who ?? "u1"));
-      c.set("sessionVia", (c.req.header("x-test-via") as SessionVia | undefined) ?? "password");
+      const user = userRow(who ?? "u1");
+      const via = (c.req.header("x-test-via") as SessionVia | undefined) ?? "password";
+      c.set("user", user);
+      const amr = Amr.of(via);
+      c.set("authContext", { principalId: user.userId, isAdmin: user.isAdmin, amr: amr.values });
+      c.set("amr", amr);
       await next();
     });
 
@@ -391,7 +395,7 @@ export class AgentWorld {
       sessionsRepo: this.sessionsRepo,
       traceIndex: this.traceIndex,
       workbenches,
-      drafts: rows,
+      drafts: { deleteBySessions: () => {} },
     };
     const archiveDeps: AgentArchiveRouteDeps = {
       root: this.root,

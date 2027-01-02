@@ -6,7 +6,7 @@
  * removal.
  *
  * The page is a separate document, so the app's theme, accent, fonts and text size are copied
- * into it (lib/workbench-theme.ts) on load and on every change, and it stays invisible until they
+ * into it (lib/frame-theme.ts) on load and on every change, and it stays invisible until they
  * are on it: no white flash in a dark app. Its keys reach the app too, so the palette still
  * answers from inside it. A page may ask to fill the app (`parent.postMessage({ type:
  * "penguin:fill-app" }, "*")`, only from this frame): the host that can do that passes
@@ -21,24 +21,23 @@
  * as it always was. Its sound counts for its app, and its app's mute reaches it
  * (lib/frame-audio.ts).
  */
+import { FILL_APP_MESSAGE, workbenchUiUrl, type WorkbenchTab } from "./workbench-tabs";
+import { locatedAppKey } from "../lib/app-center-path";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   forwardFrameKeys,
   PAGE_FRAME_SANDBOX,
   readDocumentTheme,
   themeWorkbenchFrame,
-  FILL_APP_MESSAGE,
-  workbenchUiUrl,
-  type WorkbenchTab,
   documentLangFor,
   useLocale,
   useTheme,
   stampFrameContext,
   useFrameLocation,
   type FrameLocation,
-  locatedAppKey,
   useFrameAudio,
 } from "@prismshadow/penguin-web/internal";
+import { IsolatedFrame, type Selection } from "./isolated-frame";
 import { WorkbenchModelPicker } from "./workbench-model-picker";
 
 /** How long a page that never finishes loading stays hidden before it is shown as it is. */
@@ -52,7 +51,13 @@ interface FrameProps extends FrameLocation {
   onFillApp?: () => void;
 }
 
-export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location }: FrameProps) {
+export function WorkbenchFrame(props: FrameProps & { selection?: Selection }) {
+  // A file always opens off the signed-in site, even if the app normally runs there.
+  if (props.selection || props.tab.isolated) return <IsolatedFrame {...props} />;
+  return <AppFrame {...props} />;
+}
+
+function AppFrame({ projectId, agentId, tab, onFillApp, ...location }: FrameProps) {
   const { dark, appliedTheme, accent, textSize, fontLatin, fontCjk } = useTheme();
   const lang = documentLangFor(useLocale().locale);
   const frameRef = useRef<HTMLIFrameElement | null>(null);

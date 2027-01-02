@@ -872,6 +872,40 @@ export abstract class Forged { abstract ping(): void; }
   );
 });
 
+it(
+  "builds the declared Workbench module graph and checks it without writing",
+  () => {
+    const dir = plugin({
+      [SOURCE]: `${HEADER}
+@Component({ contributes: {
+  "PluginLibraryModule.workbenches": [{ id: "demo.board", name: "board", path: "apps/board" }],
+} })
+export class BoardPlugin {}
+export default { modules: [BoardPlugin] } satisfies Plugin;`,
+      "apps/board/package.json": JSON.stringify({ type: "module", main: "./dist/index.js" }),
+      "apps/board/index.ts": 'export { default } from "./handler.js";',
+      "apps/board/handler.ts": 'export { default } from "./value.js";',
+      "apps/board/value.js": "export default 42;",
+    });
+    const shared = plugin({ "src/shared.ts": "export {};" });
+    const result = spawnSync(
+      process.execPath,
+      [BIN, "-p", path.join(shared, "tsconfig.json"), "-p", "tsconfig.json"],
+      { cwd: dir, encoding: "utf8" },
+    );
+    expect(result.status, result.stderr).toBe(0);
+    const output = path.join(dir, "apps/board/dist/handler.js");
+    const before = fs.readFileSync(output, "utf8");
+    fs.writeFileSync(path.join(dir, "apps/board/handler.ts"), "export default 43;");
+    const check = spawnSync(process.execPath, [BIN, "--check"], { cwd: dir, encoding: "utf8" });
+    expect(check.status).toBe(1);
+    expect(check.stderr).toContain("handler.js is stale");
+    expect(fs.readFileSync(output, "utf8")).toBe(before);
+    expect(createRequire(path.join(dir, "package.json"))("./apps/board").default).toBe(42);
+  },
+  SPAWN_BUDGET,
+);
+
 describe("explicit @Component name warning", () => {
   it(
     "warns only when an explicit @Component name repeats its class name",

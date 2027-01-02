@@ -66,4 +66,22 @@ describe("sessionIsLive", () => {
       await t.cleanup();
     }
   });
+
+  it.each([
+    ["empty JSON array", "[]"],
+    ["conflicting origins", '["remote","setup"]'],
+    ["Bearer-only token origin", "token"],
+  ])("is false when a session row has invalid AMR evidence (%s)", async (_label, via) => {
+    const t = await createAuthTestApp({});
+    try {
+      const { cookie } = await loginAdmin(t.app);
+      const token = cookie.slice(`${SESSION_COOKIE}=`.length);
+      expect(t.authService.sessionIsLive(token)).toBe(true);
+
+      t.db.prepare("UPDATE auth_sessions SET via = ?").run(via);
+      expect(t.authService.sessionIsLive(token)).toBe(false);
+    } finally {
+      await t.cleanup();
+    }
+  });
 });

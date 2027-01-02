@@ -2,6 +2,7 @@
   "name": "slides-workbench",
   "version": "1.0.0",
   "type": "module",
+  "main": "./dist/index.js",
   "penguin": {
     "version": "2026.12.22.1",
     "appCenter": {

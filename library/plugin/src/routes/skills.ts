@@ -29,7 +29,7 @@ import {
   WINDOWS_RESERVED_RULE,
 } from "@prismshadow/penguin-core";
 import type { AgentSkillsResponse } from "../types.js";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 
 /** What this route group reaches — bound by its module (src/modules). */
 export interface SkillsRouteDeps {
@@ -74,10 +74,15 @@ interface ArchiveSkill {
  * zip-slip-checked. Frontmatter must parse to a non-null name, and the resolved Skill name must
  * match PLUGIN_NAME_PATTERN.
  */
-function parseSkillArchive(archive: Buffer): ArchiveSkill {
+async function parseSkillArchive(archive: Buffer): Promise<ArchiveSkill> {
   let entries: Record<string, Uint8Array>;
   try {
-    entries = unzipBounded(new Uint8Array(archive));
+    entries = await unzipBounded(new Uint8Array(archive), {
+      rejectSpecial: (name) =>
+        badRequest(
+          `A skill holds regular files only; this entry is a link or a special file: ${name}`,
+        ),
+    });
   } catch (err) {
     if (err instanceof HttpError) throw err;
     throw badRequest("dataBase64 is not a valid zip archive.");
@@ -228,7 +233,7 @@ export function agentSkillsRoutes(deps: SkillsRouteDeps): Hono<AppEnv> {
     if (archive.byteLength > MAX_ARCHIVE_BYTES) {
       throw badRequest("The zip archive exceeds the 14MB limit.");
     }
-    const skill = parseSkillArchive(archive);
+    const skill = await parseSkillArchive(archive);
     const dir = path.join(skillsDir(deps.config.root, projectId, agentId), skill.name);
     // Installed-check uses the same criterion as listInstalledSkills: skills/<name>/SKILL.md exists.
     if (!overwrite) {

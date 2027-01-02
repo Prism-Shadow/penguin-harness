@@ -92,7 +92,7 @@ import type {
   SessionSandbox,
 } from "@prismshadow/penguin-server/api";
 import type { AgentModelConfigDto } from "@prismshadow/penguin-library-agent/types";
-import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
+import type { TaskInputPart } from "../../../contract";
 
 import { ChatInput } from "../chat-input";
 import type { ComposerControl } from "../chat-input";

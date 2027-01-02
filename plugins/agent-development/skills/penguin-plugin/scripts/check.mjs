@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Activate the target Agent's watcher and report this server's actual load result; with --sync,
+// Reload the requested workbench and report this server's actual load result; with --sync,
 // bring a plugin package onto the server and the Agent first; or, with --follow, print a Session's
 // records as a workbench page would receive them.
 import { spawnSync } from "node:child_process";
@@ -187,15 +187,14 @@ async function requireAgent() {
 /** A workbench passes when it loaded, contributes a tab and its manifest needs no fix. */
 const loaded = (workbench) =>
   !workbench.error && workbench.tabs?.length && !workbench.hints?.length;
-/** Lists the target's workbenches, which loads them, and prints this one's load result. */
+/** Apply a finished edit without loading the Agent's other workbenches. */
 async function check() {
   await requireAgent();
-  const body = await readJson(`${agentsRoute()}/${encodeURIComponent(agentId)}/workbenches`);
-  const workbench = body.workbenches?.find((item) => item.id === workbenchId);
-  if (!workbench)
-    throw new Error(
-      `No workbench ${workbenchId} under Agent ${agentId}. Check the target folder and package.json.`,
-    );
+  const { workbench } = await request(
+    "POST",
+    `${agentsRoute()}/${encodeURIComponent(agentId)}/workbenches/${encodeURIComponent(workbenchId)}/reload`,
+    {},
+  );
   console.log(JSON.stringify(workbench, null, 2));
   return loaded(workbench) ? 0 : 1;
 }

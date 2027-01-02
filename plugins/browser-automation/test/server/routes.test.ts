@@ -32,6 +32,7 @@ import type {
   BuiltinBrowserTab,
   BuiltinBrowserWaitResult,
 } from "@prismshadow/penguin-server/api";
+import { Amr } from "@prismshadow/penguin-server/plugin";
 import type { AppEnv } from "@prismshadow/penguin-server/plugin";
 import type { UserRow } from "@prismshadow/penguin-library-principal";
 import { handleError } from "./host.js";
@@ -146,8 +147,15 @@ function mount(
   app.onError((err, c) => handleError(err, c));
   app.use("*", async (c, next) => {
     const isAdmin = opts.admin !== false;
-    c.set("user", { userId: isAdmin ? "admin" : "bob", isAdmin } as UserRow);
-    c.set("sessionVia", opts.human ? "desktop" : "token");
+    const userId = isAdmin ? "admin" : "bob";
+    c.set("user", { userId, isAdmin } as UserRow);
+    const amr = opts.human ? Amr.DESKTOP : Amr.TOKEN;
+    c.set("authContext", {
+      principalId: userId,
+      isAdmin,
+      amr: amr.values,
+    });
+    c.set("amr", amr);
     await next();
   });
   app.route(
@@ -2029,7 +2037,9 @@ function asAgent(browser: BuiltinBrowser) {
   app.onError((err, c) => handleError(err, c));
   app.use("*", async (c, next) => {
     c.set("user", { userId: "admin", isAdmin: true } as UserRow);
-    c.set("sessionVia", "token");
+    const amr = Amr.TOKEN;
+    c.set("authContext", { principalId: "admin", isAdmin: true, amr: amr.values });
+    c.set("amr", amr);
     await next();
   });
   app.route("/api/builtin-browser", builtinBrowserRoutes(browser, {}));
@@ -2140,5 +2150,41 @@ describe("where link clicks open", () => {
     expect(refused.status).toBe(403);
     expect((await errorOf(refused)).error.code).toBe("human_required");
     expect(prefs.size).toBe(0);
+  });
+
+  it("classifies token calls via authContext.amr on an older host without c.var.amr and rejects missing auth context", async () => {
+    const h = mount({ human: true });
+    // Build a route mount simulating an older host that populates authContext.amr but not c.var.amr.
+    const legacyApp = new Hono<AppEnv>();
+    legacyApp.onError((err, c) => handleError(err, c));
+    legacyApp.use("*", async (c, next) => {
+      c.set("user", { userId: "admin", isAdmin: true } as UserRow);
+      c.set("authContext", { principalId: "admin", isAdmin: true, amr: ["token"] });
+      await next();
+    });
+    legacyApp.route("/api/builtin-browser", builtinBrowserRoutes(h.browser));
+    const legacyPut = await legacyApp.request("/api/builtin-browser/links", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ links: "system" }),
+    });
+    expect(legacyPut.status).toBe(403);
+    expect((await errorOf(legacyPut)).error.code).toBe("human_required");
+
+    // When neither amr nor authContext is set (with or without user), fail closed with 401.
+    const userOnlyApp = new Hono<AppEnv>();
+    userOnlyApp.onError((err, c) => handleError(err, c));
+    userOnlyApp.use("*", async (c, next) => {
+      c.set("user", { userId: "admin", isAdmin: true } as UserRow);
+      await next();
+    });
+    userOnlyApp.route("/api/builtin-browser", builtinBrowserRoutes(h.browser));
+    expect((await userOnlyApp.request("/api/builtin-browser/tabs")).status).toBe(401);
+
+    const emptyApp = new Hono<AppEnv>();
+    emptyApp.onError((err, c) => handleError(err, c));
+    emptyApp.route("/api/builtin-browser", builtinBrowserRoutes(h.browser));
+    expect((await emptyApp.request("/api/builtin-browser/tabs")).status).toBe(401);
+    expect((await emptyApp.request("/api/builtin-browser/settings")).status).toBe(401);
   });
 });

@@ -17,7 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http";
+import { Amr, type AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { Channels, Config, Paths } from "@prismshadow/penguin-library-http/host-ports";
 import { sinkLog, type Log } from "@prismshadow/penguin-library-log";
@@ -44,7 +44,7 @@ import type {
   WorkbenchProjects,
   WorkbenchTaskRunner,
 } from "../src/ports.js";
-import { EngineChoice, type AgentStateEngines } from "../src/engines.js";
+import type { AgentStateHistory } from "@prismshadow/penguin-library-agent-state";
 
 /** A fresh temp directory root; remove it with {@link removeRoot} when the test is done. */
 async function makeTempRoot(): Promise<string> {
@@ -233,7 +233,7 @@ export async function makeWorkbenchApp(opts: {
   dbPath?: string;
   scopeIds?: ScopeIds;
   serverId?: string;
-  engines?: AgentStateEngines;
+  historyStore?: AgentStateHistory;
 }): Promise<WorkbenchApp> {
   const users = new Map(opts.users.map((u) => [u.userId, u]));
   const projects = new StubProjects();
@@ -325,8 +325,11 @@ export async function makeWorkbenchApp(opts: {
     isQuiescent: () => true,
     startTask: () => Promise.resolve({ sessionId: "", queued: false }),
   };
-  const engines: AgentStateEngines =
-    opts.engines ?? new EngineChoice([], { root, log: () => undefined });
+  const historyStore = opts.historyStore ?? {
+    open() {
+      throw new Error("no Agent State engine is ready");
+    },
+  };
 
   const service = wire(WorkbenchService, {
     platformTable: { table: () => ({ ifaces: {}, types: {} }) },
@@ -343,7 +346,7 @@ export async function makeWorkbenchApp(opts: {
     sessionIndex,
     traces,
     runner,
-    engines,
+    historyStore,
     scopeIds,
   } as never);
 
@@ -355,12 +358,17 @@ export async function makeWorkbenchApp(opts: {
       return c.json({ error: { code: "unauthorized", message: "Sign in first." } }, 401);
     }
     c.set("user", user);
-    c.set("sessionVia", "password");
+    c.set("authContext", {
+      principalId: user.userId,
+      isAdmin: user.isAdmin,
+      amr: Amr.PASSWORD.values,
+    });
+    c.set("amr", Amr.PASSWORD);
     await next();
   });
   app.route(
     "/api/projects/:projectId/agents/:agentId/workbenches",
-    workbenchRoutes({ access, workbenches: service, root, agentConfig, engines }),
+    workbenchRoutes({ access, workbenches: service, root, agentConfig, historyStore }),
   );
   app.onError(handleError);
   return {
