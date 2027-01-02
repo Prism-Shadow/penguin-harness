@@ -12,5 +12,6 @@ export type { AppPageTabQuery } from "./use-app-page-tab";
 
 export { WorkbenchPageStatus } from "./workbench-page-status";
 export * from "./workbench-tabs";
+export { useAgentWorkbenches } from "./use-agent-workbenches";
 export { useFilePreview } from "./file-preview";
 export { WorkbenchRepairButton, useWorkbenchRepair } from "./workbench-repair";

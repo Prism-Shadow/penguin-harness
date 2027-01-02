@@ -1,4 +1,4 @@
-import { useAgentWorkbenches } from "../workbenches/use-agent-workbenches";
+import { useAgentWorkbenches } from "../workbenches";
 import { appGlyphOf, appIdOf } from "./app-marks";
 import { locatedAppKey, appWindowPath } from "../lib/app-center-path";
 import { launchApp, useRestoreApp } from "../lib/running-apps";
