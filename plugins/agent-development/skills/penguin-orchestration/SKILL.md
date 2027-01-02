@@ -1,7 +1,7 @@
 ---
 name: penguin-orchestration
 description: "Look up or change anything in PenguinHarness with the penguin CLI: chats, agents, plugins, schedules, costs, apps, machines, WeChat and other chat apps. Read before the first penguin command."
-version: 2026.12.31.1
+version: 2026.12.31.2
 ---
 
 # Penguin Orchestration

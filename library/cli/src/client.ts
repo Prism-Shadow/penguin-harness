@@ -155,6 +155,15 @@ export class ServerClient {
     }
   }
 
+  /**
+   * Whether a terminal without this one's environment could not sign in: the token comes from
+   * PENGUIN_API_TOKEN, and the data root does not hold it.
+   */
+  get tokenOnlyInEnv(): boolean {
+    if (this.tokenSource !== "env") return false;
+    return !this.conn.loopback || readTokenFile(this.conn.root) !== this.token;
+  }
+
   private headers(extra: Record<string, string> = {}): Record<string, string> {
     return {
       ...(this.token !== null ? { authorization: `Bearer ${this.token}` } : {}),

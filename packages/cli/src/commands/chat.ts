@@ -40,6 +40,9 @@
  * its first prompt, as it follows any run.
  * Ctrl-C behavior (state-dependent): buffer has content -> clear it; awaiting approval
  * -> deny; running -> abort the current turn; empty buffer -> y/N exit confirmation.
+ *
+ * Without a terminal and without `--approve`, a new chat whose mode asks (the Project's default,
+ * for one) stops at the first call that needs an approval and exits 1, as `penguin run` does.
  * Docs: /docs/cli § "penguin chat".
  */
 import { clearLine, createInterface, cursorTo, type Interface, type Key } from "node:readline";
@@ -96,6 +99,7 @@ import {
 } from "../server-session.js";
 import { modelReadiness, modelReadinessNotice } from "../model-readiness.js";
 import { SessionView, type SessionViewOptions } from "../session-view.js";
+import { modeAsks, UnaskedApproval } from "../unasked-approval.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
@@ -768,10 +772,34 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           }
         });
 
+      /**
+       * The Session this chat created asks, nobody here chose that, and the input is no terminal:
+       * the next line of a pipe is a message, not an answer. A resumed Session still asks here, as
+       * the run under way in it may be somebody else's.
+       */
+      const cannotAsk = (): boolean =>
+        opts.approve === undefined &&
+        opts.resume === undefined &&
+        !isTTY &&
+        session !== null &&
+        modeAsks(session.approvalMode);
+
+      /** Stops the run at the first call that needs an approval, and ends the chat with exit 1. */
+      let unasked: UnaskedApproval | null = null;
+      const stopUnasked = async (tool: string): Promise<ApprovalDecision> => {
+        const { sessionId, approvalMode } = live();
+        unasked ??= new UnaskedApproval(client, sessionId, t);
+        const decision = await unasked.stop(t.run.approvalNoTerminal(tool, approvalMode));
+        process.exitCode = 1;
+        rl.close();
+        return decision;
+      };
+
       // Interactive approval prompt: reuses the persistent readline; the tool call is
       // already rendered above via streaming, so it is not re-rendered here.
-      const interactivePrompt = (_tc: AmspRecord<ToolCallPayload>): Promise<ApprovalDecision> =>
-        new Promise((resolve) => {
+      const interactivePrompt = (tc: AmspRecord<ToolCallPayload>): Promise<ApprovalDecision> => {
+        if (cannotAsk()) return stopUnasked(tc.payload.name);
+        return new Promise((resolve) => {
           const { line, cursor } = rli;
           rli.line = "";
           rli.cursor = 0;
@@ -789,6 +817,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           rl.setPrompt(t.approvePrompt());
           rl.prompt();
         });
+      };
 
       /** The view of `current`, joined now when the chat has none on it (a Session just created or switched to). */
       const viewOn = async (current: SessionInfo): Promise<SessionView> => {
@@ -820,10 +849,11 @@ export function registerChatCommand(chat: Command, t: Messages): void {
 
       /**
        * Until a run ends after `after` runs had (SessionView.untilIdle) — or the chat closes:
-       * `/exit` stops following and leaves the run going.
+       * `/exit` stops following and leaves the run going. A run that may still ask where nobody can
+       * answer is followed to its end, or to that call (stopUnasked), though the input is over.
        */
       const runEnds = (current: SessionView, after: number): Promise<void> =>
-        Promise.race([current.untilIdle(after), closing]);
+        cannotAsk() ? current.untilIdle(after) : Promise.race([current.untilIdle(after), closing]);
 
       /**
        * One request that may start a run — a message, /goal, /compact, /switch-model — then the

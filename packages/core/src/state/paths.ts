@@ -26,7 +26,11 @@ export const DEFAULT_AGENT_ID = "default_agent";
  * `data/` subdir kept separate from the installer's binaries under `~/.penguin`).
  */
 export function resolveRoot(): string {
-  if (process.env.PENGUIN_HOME !== undefined) return process.env.PENGUIN_HOME;
+  return process.env.PENGUIN_HOME ?? defaultRoot();
+}
+
+/** The data root where `PENGUIN_HOME` is not set. */
+export function defaultRoot(): string {
   const base = installedWindowsDataLocation();
   return base ? path.join(base, "data") : path.join(os.homedir(), ".penguin", "data");
 }
