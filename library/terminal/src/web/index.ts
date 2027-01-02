@@ -40,5 +40,14 @@ export {
   type TerminalInfo,
   type TerminalStatus,
 } from "./terminal-view";
+export {
+  forgetTerminalMachines,
+  machineForTerminal,
+  rememberTerminalMachine,
+  setTerminalMachines,
+  terminalIdInPath,
+  terminalSources,
+  terminalUrl,
+} from "./terminal-machines";
 export { useTerminalChrome } from "./terminal-appearance";
 export { TerminalModule } from "./module";

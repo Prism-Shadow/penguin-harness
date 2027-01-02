@@ -12,8 +12,7 @@
  * week or month by its length.
  */
 import type { UsageGranularity, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
-import { cacheHitRate } from "./format";
-import { SERIES_COLORS } from "./category-colors";
+import { SERIES_COLORS, cacheHitRate } from "@prismshadow/penguin-web/internal";
 
 /** Quick range choices; `1h`/`1d` are trailing timestamp windows, the rest calendar ranges (`custom` reveals the range picker its pair is picked in). */
 export type RangePreset = "1h" | "1d" | "7d" | "30d" | "90d" | "custom";

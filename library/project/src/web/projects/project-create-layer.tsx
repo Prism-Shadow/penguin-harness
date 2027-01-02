@@ -4,7 +4,8 @@
  * Project. The switcher opens the same dialog itself; both switch to the new Project once made.
  */
 import { useLocation, useNavigate } from "react-router";
-import { PROJECT_CREATE_PARAM, useProject } from "@prismshadow/penguin-web/internal";
+import { useProject } from "@prismshadow/penguin-web/internal";
+import { PROJECT_CREATE_PARAM } from "../lib/project-create-location";
 import { CreateProjectDialog } from "./project-dialogs/create-project-dialog";
 
 export function ProjectCreateLayer() {

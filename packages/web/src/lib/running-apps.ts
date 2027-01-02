@@ -25,8 +25,8 @@ import { useLocation, useNavigate } from "react-router";
 import type { AppCenterShortcut, IconRef } from "@prismshadow/penguin-server/api";
 import { useLocale } from "../state/locale";
 import { useProject } from "../state/project";
-import { windowEntryState, windowInFront, windowSearch } from "./app-window-address";
-import { APP_CENTER_PATH } from "./app-center-path";
+import { windowEntryState, windowInFront, windowSearch } from "@prismshadow/penguin-library-workbench/web/lib/app-window-address";
+import { APP_CENTER_PATH } from "@prismshadow/penguin-library-workbench/web/lib/app-center-path";
 import { localizedText } from "./skill-use";
 import type { SystemShortcut } from "./system-apps";
 

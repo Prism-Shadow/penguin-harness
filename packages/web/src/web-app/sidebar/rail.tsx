@@ -17,7 +17,7 @@ import { S } from "../../lib/strings";
 import { useShortcutTitle } from "../../lib/shortcuts/use-keymap";
 import { latestConversation, withoutOrgSessions } from "../../lib/session-grouping";
 import { NEW_CHAT_ICON, glyphOf } from "../../lib/nav-icons";
-import { APP_CENTER_PATH } from "../../lib/app-center-path";
+import { APP_CENTER_PATH } from "@prismshadow/penguin-library-workbench/web/lib/app-center-path";
 import { useOnSystemApp } from "../../lib/system-apps";
 import { navChildKeysFor, navKeysFor } from "../../lib/nav-pages";
 import { navPagesOf, pageTitle, useWebAppPages } from "../index";

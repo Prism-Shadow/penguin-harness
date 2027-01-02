@@ -65,7 +65,7 @@ export {
   hasConfiguredKey,
   sameModelRef,
   turnPricing,
-} from "./lib/model-grouping";
+} from "@prismshadow/penguin-library-model/web/lib/model-grouping";
 export type {
   StagedThinkingSwitch,
   ThinkingRow,

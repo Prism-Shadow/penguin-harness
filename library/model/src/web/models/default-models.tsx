@@ -24,18 +24,10 @@ import type { ModelInfo, ModelRefDto, ModelsResponse } from "@prismshadow/pengui
 import { DefaultModelsDialog, toastError } from "@prismshadow/penguin-ui";
 import type { DefaultModelRow, DefaultModelSection } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import {
-  MULTIMODAL_TOOLS_PACKAGE,
-  type ToolBinding,
-  apiErrorText,
-  notifyModelsChanged,
-  sameModelRef,
-  S,
-  useLocale,
-  useToolBindings,
-  ModelCatalogSelect,
-  modelLabel,
-} from "@prismshadow/penguin-web/internal";
+import { apiErrorText, S, useLocale, useToolBindings, ModelCatalogSelect, modelLabel } from "@prismshadow/penguin-web/internal";
+import { MULTIMODAL_TOOLS_PACKAGE, type ToolBinding } from "../lib/tool-types";
+import { notifyModelsChanged } from "../lib/default-models-request";
+import { sameModelRef } from "../lib/model-grouping";
 import {
   clearDraftModelRef,
   dispatchChatDefaultsChanged,

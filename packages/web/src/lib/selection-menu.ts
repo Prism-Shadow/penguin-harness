@@ -7,7 +7,7 @@
  */
 import { isLongPressPointer, type AnchorRect } from "@prismshadow/penguin-ui";
 
-import type { ExcerptReference } from "./workspace-tree";
+import type { ExcerptReference } from "@prismshadow/penguin-library-workspace/web/workspace-tree";
 import { takesSelectionCopy } from "./selection-copy";
 import type { SelectionCopyRequest } from "./selection-copy";
 

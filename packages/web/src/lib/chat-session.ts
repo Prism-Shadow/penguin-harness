@@ -6,7 +6,7 @@
  */
 import { createContext, useContext } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import type { ComposerReference } from "./workspace-tree";
+import type { ComposerReference } from "@prismshadow/penguin-library-workspace/web/workspace-tree";
 
 export interface ChatSession {
   projectId: string | null;

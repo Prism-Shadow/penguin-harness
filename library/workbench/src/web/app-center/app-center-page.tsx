@@ -76,30 +76,10 @@ import {
   Skeleton,
   WindowStack,
 } from "@prismshadow/penguin-ui";
-import {
-  api,
-  agentSettingsPath,
-  sessionAppPair,
-  usePageWorkspace,
-  APP_CENTER_PATH,
-  appWindowPath,
-  windowEntryState,
-  WINDOW_PARAM,
-  openFullPage,
-  returnToHostEntry,
-  launchApp,
-  takeListedShortcuts,
-  useRunningApps,
-  localizedText,
-  S,
-  useSystemApps,
-  useSystemAppNotes,
-  toastApiError,
-  useLocale,
-  useProject,
-  useAgentAvatarSrc,
-  useAuth,
-} from "@prismshadow/penguin-web/internal";
+import { api, agentSettingsPath, sessionAppPair, usePageWorkspace, launchApp, takeListedShortcuts, useRunningApps, localizedText, S, useSystemApps, useSystemAppNotes, toastApiError, useLocale, useProject, useAgentAvatarSrc, useAuth } from "@prismshadow/penguin-web/internal";
+import { APP_CENTER_PATH, appWindowPath } from "../lib/app-center-path";
+import { windowEntryState, WINDOW_PARAM } from "../lib/app-window-address";
+import { openFullPage, returnToHostEntry } from "../lib/host-history";
 
 import { AiCreateButtons, AiCreateModal } from "@prismshadow/penguin-library-agent/web/ai-create";
 import type { AiExample } from "@prismshadow/penguin-library-agent/web/ai-create";

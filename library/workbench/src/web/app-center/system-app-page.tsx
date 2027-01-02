@@ -15,21 +15,9 @@
 import { useMemo } from "react";
 import { useNavigate, useParams } from "react-router";
 import type { PaletteAction } from "@prismshadow/penguin-ui";
-import {
-  windowAddress,
-  useFullPageFrameAddress,
-  PageFrame,
-  usePaletteActions,
-  useShortcutLabel,
-  localizedText,
-  S,
-  systemAppKey,
-  useSystemApps,
-  useDocumentTitle,
-  useWebAppPagesPending,
-  useLocale,
-  rememberProject,
-} from "@prismshadow/penguin-web/internal";
+import { PageFrame, usePaletteActions, useShortcutLabel, localizedText, S, systemAppKey, useSystemApps, useDocumentTitle, useWebAppPagesPending, useLocale, rememberProject } from "@prismshadow/penguin-web/internal";
+import { windowAddress } from "../lib/app-window-address";
+import { useFullPageFrameAddress } from "../lib/frame-address";
 import { WorkbenchExitBall } from "../workbenches";
 
 export function SystemAppPage() {

@@ -32,7 +32,7 @@ import {
   rateRuns,
   rateSeries,
   sumCounts,
-} from "../src/lib/usage-controls";
+} from "@prismshadow/penguin-library-observability/web/lib/usage-controls";
 import { SERIES_COLORS } from "../src/lib/category-colors";
 
 const point = (over: Partial<UsageSeriesPoint>): UsageSeriesPoint => ({

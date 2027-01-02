@@ -22,23 +22,12 @@
  * (lib/frame-audio.ts).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  forwardFrameKeys,
-  PAGE_FRAME_SANDBOX,
-  readDocumentTheme,
-  themeWorkbenchFrame,
-  FILL_APP_MESSAGE,
-  workbenchUiUrl,
-  type WorkbenchTab,
-  documentLangFor,
-  useLocale,
-  useTheme,
-  stampFrameContext,
-  useFrameLocation,
-  type FrameLocation,
-  locatedAppKey,
-  useFrameAudio,
-} from "@prismshadow/penguin-web/internal";
+import { documentLangFor, useLocale, useTheme, useFrameAudio } from "@prismshadow/penguin-web/internal";
+import { forwardFrameKeys, PAGE_FRAME_SANDBOX, readDocumentTheme, themeWorkbenchFrame } from "../lib/workbench-theme";
+import { FILL_APP_MESSAGE, workbenchUiUrl, type WorkbenchTab } from "../lib/workbench-tabs";
+import { stampFrameContext } from "../lib/frame-context";
+import { useFrameLocation, type FrameLocation } from "../lib/frame-location";
+import { locatedAppKey } from "../lib/app-center-path";
 import { WorkbenchModelPicker } from "./workbench-model-picker";
 
 /** How long a page that never finishes loading stays hidden before it is shown as it is. */

@@ -2,18 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import { Segmented } from "@prismshadow/penguin-ui";
 import type { LocatedShortcut } from "./arrangement";
-import {
-  S,
-  localizedText,
-  useInstallManifest,
-  workbenchAppPath,
-  useDocumentTitle,
-  usePaletteActions,
-  useLocale,
-  setSelectedAppPath,
-  pathWithAt,
-  useWindowFrameAddress,
-} from "@prismshadow/penguin-web/internal";
+import { S, localizedText, useDocumentTitle, usePaletteActions, useLocale, setSelectedAppPath } from "@prismshadow/penguin-web/internal";
+import { useInstallManifest, workbenchAppPath } from "../lib/workbench-tabs";
+import { pathWithAt } from "../lib/app-window-address";
+import { useWindowFrameAddress } from "../lib/frame-address";
 
 import {
   useAppPageTab,

@@ -13,19 +13,11 @@
  * - Closing the guide is remembered per Project; storage that refuses reads as never closed.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  MULTIMODAL_TOOLS_PACKAGE,
-  type ToolBinding,
-  defaultChatModel,
-  modelTags,
-  dismissOnboarding,
-  onboardingDismissed,
-  onboardingStep,
-  type OnboardingStorage,
-  setActiveStrings,
-  zh,
-  en,
-} from "@prismshadow/penguin-web/internal";
+import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
+import { MULTIMODAL_TOOLS_PACKAGE, type ToolBinding } from "../lib/tool-types";
+import { defaultChatModel } from "../lib/model-grouping";
+import { modelTags } from "../lib/model-tags";
+import { dismissOnboarding, onboardingDismissed, onboardingStep, type OnboardingStorage } from "../lib/model-onboarding";
 import { usageTargets } from "@prismshadow/penguin-library-model/web/models/default-models";
 
 afterEach(() => setActiveStrings(zh));

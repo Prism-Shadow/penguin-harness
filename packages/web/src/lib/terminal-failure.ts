@@ -9,7 +9,7 @@
 import { ApiError } from "../api/client";
 import { apiErrorText } from "./api-error";
 import { S } from "./strings";
-import { HttpStatusError } from "./terminal-http";
+import { HttpStatusError } from "@prismshadow/penguin-library-terminal/web";
 
 export function terminalFailureText(err: unknown): string {
   if (err instanceof HttpStatusError) {

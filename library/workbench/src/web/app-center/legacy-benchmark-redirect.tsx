@@ -20,17 +20,9 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import { Notice } from "@prismshadow/penguin-ui";
-import {
-  api,
-  APP_CENTER_PATH,
-  locatedAppKey,
-  windowAddress,
-  launchApp,
-  S,
-  toastApiError,
-  useProject,
-  DEFAULT_AGENT_ID,
-} from "@prismshadow/penguin-web/internal";
+import { api, launchApp, S, toastApiError, useProject, DEFAULT_AGENT_ID } from "@prismshadow/penguin-web/internal";
+import { APP_CENTER_PATH, locatedAppKey } from "../lib/app-center-path";
+import { windowAddress } from "../lib/app-window-address";
 import { installOnAgent } from "@prismshadow/penguin-library-plugin/web";
 
 /** The plugin that ships the workbench, and the workbench's folder on each Agent that has it. */

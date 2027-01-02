@@ -47,7 +47,8 @@ import {
   LaunchTile,
   UpdateDot,
 } from "@prismshadow/penguin-ui";
-import { S, appArtOfEntry, appIdOf, toneInk } from "@prismshadow/penguin-web/internal";
+import { S, toneInk } from "@prismshadow/penguin-web/internal";
+import { appArtOfEntry, appIdOf } from "../lib/app-marks";
 
 import type { GridApp, GridFolder, LocatedShortcut, Side } from "./arrangement";
 

@@ -1,27 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { AppGlyphIcon, EmptyState, ICON_SIZE, MenuItem, Spinner } from "@prismshadow/penguin-ui";
-import {
-  pageSessionId,
-  appGlyphOf,
-  appIdOf,
-  getWorkbenches,
-  locatedAppKey,
-  appWindowPath,
-  sessionAppPair,
-  usePageWorkspace,
-  localizedText,
-  S,
-  launchApp,
-  useRestoreApp,
-  shortcutOfWorkbench,
-  runningWorkbenches,
-  WORKBENCH_UPDATED_EVENT,
-  failureNode,
-  useLocale,
-  useProject,
-  useSafeMode,
-  type RunningShortcut,
-} from "@prismshadow/penguin-web/internal";
+import { pageSessionId, getWorkbenches, sessionAppPair, usePageWorkspace, localizedText, S, launchApp, useRestoreApp, shortcutOfWorkbench, failureNode, useLocale, useProject, useSafeMode, type RunningShortcut } from "@prismshadow/penguin-web/internal";
+import { appGlyphOf, appIdOf } from "@prismshadow/penguin-library-workbench/web/lib/app-marks";
+import { locatedAppKey, appWindowPath } from "@prismshadow/penguin-library-workbench/web/lib/app-center-path";
+import { runningWorkbenches, WORKBENCH_UPDATED_EVENT } from "@prismshadow/penguin-library-workbench/web/lib/workbench-tabs";
 
 export function WorkbenchDirectory({ path }: { path: string }) {
   const { currentProject } = useProject();

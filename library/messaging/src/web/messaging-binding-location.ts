@@ -18,7 +18,7 @@ import type {
   MessagingBindingInfo,
   MessagingUnreachableMachine,
 } from "@prismshadow/penguin-library-messaging/vocabulary";
-import type { MachineLink } from "@prismshadow/penguin-web/internal";
+import type { MachineLink } from "@prismshadow/penguin-library-machine/web/machine-link";
 import { formatDateTime, machineForSession, S } from "@prismshadow/penguin-web/internal";
 import { channelForm } from "./channels/registry";
 

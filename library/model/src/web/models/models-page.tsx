@@ -128,47 +128,11 @@ import {
   useGuardedClose,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import {
-  ApiError,
-  S,
-  apiErrorText,
-  cardBodyClick,
-  useDocumentTitle,
-  useProject,
-  useAuth,
-  useLocale,
-  USD_TO_CNY,
-  useTheme,
-  Currency,
-  formatDateTime,
-  humanizeTokens,
-  allGroupKeys,
-  discountedPrice,
-  fractionOff,
-  groupModelRows,
-  isFreeModel,
-  pickModalityPrices,
-  sameModelRef,
-  userProviderInfo,
-  commitModelGroupOrder,
-  loadModelGroupOrder,
-  saveModelGroupOrder,
-  TAG_TONE,
-  inUseTag,
-  modelTags,
-  useUpdateBadges,
-  dismissTodo,
-  refreshProjectTodos,
-  useToolBindings,
-  notifyModelsChanged,
-  requestDefaultModels,
-  toneInk,
-  toastApiError,
-  toastFailure,
-  failureNode,
-  toldFailure,
-  toldNode,
-} from "@prismshadow/penguin-web/internal";
+import { ApiError, S, apiErrorText, cardBodyClick, useDocumentTitle, useProject, useAuth, useLocale, USD_TO_CNY, useTheme, Currency, formatDateTime, humanizeTokens, useUpdateBadges, dismissTodo, refreshProjectTodos, useToolBindings, toneInk, toastApiError, toastFailure, failureNode, toldFailure, toldNode } from "@prismshadow/penguin-web/internal";
+import { allGroupKeys, discountedPrice, fractionOff, groupModelRows, isFreeModel, pickModalityPrices, sameModelRef, userProviderInfo } from "../lib/model-grouping";
+import { commitModelGroupOrder, loadModelGroupOrder, saveModelGroupOrder } from "../lib/model-group-order";
+import { TAG_TONE, inUseTag, modelTags } from "../lib/model-tags";
+import { notifyModelsChanged, requestDefaultModels } from "../lib/default-models-request";
 import {
   AiCreateModal,
   AiCreateButtons,

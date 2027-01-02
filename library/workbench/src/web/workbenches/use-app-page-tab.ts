@@ -16,18 +16,8 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
-import {
-  api,
-  ApiError,
-  openUserEvents,
-  appPageTab,
-  runningWorkbenches,
-  WORKBENCH_UPDATED_EVENT,
-  workbenchTabsOf,
-  type WorkbenchTab,
-  type WorkbenchUpdatedDetail,
-  failureNode,
-} from "@prismshadow/penguin-web/internal";
+import { api, ApiError, openUserEvents, failureNode } from "@prismshadow/penguin-web/internal";
+import { appPageTab, runningWorkbenches, WORKBENCH_UPDATED_EVENT, workbenchTabsOf, type WorkbenchTab, type WorkbenchUpdatedDetail } from "../lib/workbench-tabs";
 
 export interface AppPageTabQuery {
   projectId: string;

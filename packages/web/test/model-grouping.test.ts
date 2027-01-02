@@ -34,7 +34,7 @@ import {
   visibleChatModels,
   type ModelCredentialRowLike,
   type ModelRowLike,
-} from "../src/lib/model-grouping";
+} from "@prismshadow/penguin-library-model/web/lib/model-grouping";
 
 import { zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";

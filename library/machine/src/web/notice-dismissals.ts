@@ -17,10 +17,8 @@
  * in before going away; a read that fails opens every notice (fail-open, the banner's choice),
  * and closing one then hides it for this tab without writing a map that was never read.
  */
-import { useEffect } from "react";
-import { createStore } from "zustand/vanilla";
-import { useStore } from "zustand/react";
-import * as api from "../api/endpoints";
+import { useEffect, useSyncExternalStore } from "react";
+import * as api from "@prismshadow/penguin-web/internal";
 
 /** The `ui_prefs` key the whole map is stored under. */
 export const NOTICE_PREFS_KEY = "noticesDismissed";
@@ -78,21 +76,35 @@ interface NoticeStore {
   local: NoticeDismissMap;
 }
 
-const store = createStore<NoticeStore>(() => ({ map: null, unreadable: false, local: {} }));
+let state: NoticeStore = { map: null, unreadable: false, local: {} };
+const listeners = new Set<() => void>();
+
+function setState(patch: Partial<NoticeStore> | ((prev: NoticeStore) => Partial<NoticeStore>)): void {
+  const next = typeof patch === "function" ? patch(state) : patch;
+  state = { ...state, ...next };
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
 
 let reading = false;
 
 function hydrate(): void {
-  if (reading || store.getState().map !== null) return;
+  if (reading || state.map !== null) return;
   reading = true;
   void api
     .getPrefs()
     .then(({ prefs }) => {
-      store.setState({ map: parseNoticeDismissMap(prefs[NOTICE_PREFS_KEY]), unreadable: false });
+      setState({ map: parseNoticeDismissMap(prefs[NOTICE_PREFS_KEY]), unreadable: false });
     })
     .catch(() => {
       // Open every notice, and let a later mount read again.
-      store.setState({ unreadable: true });
+      setState({ unreadable: true });
       reading = false;
     });
 }
@@ -101,15 +113,15 @@ let saving: Promise<void> = Promise.resolve();
 
 /** Closes a notice over its items: at once in this tab, and in the account once written. */
 export function dismissNotice(id: string, items: readonly string[]): void {
-  store.setState((s) => ({ local: withNoticeDismissed(s.local, id, items) }));
+  setState((s) => ({ local: withNoticeDismissed(s.local, id, items) }));
   saving = saving
     .then(async () => {
-      const map = store.getState().map;
+      const map = state.map;
       // Never write a map that was not read: it would reopen every other closed notice.
       if (map === null || coveredBy(map[id], items)) return;
       const next = withNoticeDismissed(map, id, items);
       await api.putPrefs({ [NOTICE_PREFS_KEY]: next });
-      store.setState({ map: next });
+      setState({ map: next });
     })
     // A lost write costs only persistence: the notice is already closed in this tab.
     .catch(() => undefined);
@@ -123,9 +135,8 @@ export function useNoticeDismissed(id: string, items: readonly string[]): boolea
   useEffect(() => {
     hydrate();
   }, []);
-  return useStore(store, (s) => {
-    if (coveredBy(s.local[id], items)) return true;
-    if (s.map === null) return s.unreadable ? false : null;
-    return coveredBy(s.map[id], items);
-  });
+  const s = useSyncExternalStore(subscribe, () => state, () => state);
+  if (coveredBy(s.local[id], items)) return true;
+  if (s.map === null) return s.unreadable ? false : null;
+  return coveredBy(s.map[id], items);
 }

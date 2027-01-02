@@ -156,7 +156,9 @@
     "./repos": {
       "types": "./dist/repos/index.d.ts",
       "import": "./dist/repos/index.js"
-    }
+    },
+    "./web/lib/project-settings-location": "./src/web/lib/project-settings-location.ts",
+    "./web/lib/project-create-location": "./src/web/lib/project-create-location.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

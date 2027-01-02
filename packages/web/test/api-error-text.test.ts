@@ -17,7 +17,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { ApiError, apiFetch } from "../src/api/client";
 import { apiErrorText } from "../src/lib/api-error";
-import { remoteAgentsEmpty } from "../src/lib/machine-link";
+import { remoteAgentsEmpty } from "@prismshadow/penguin-library-machine/web/machine-link";
 import { S, setActiveStrings, zh as ZH } from "../src/lib/strings";
 import { en as EN } from "../src/lib/strings-en";
 import { apiError, stubFetch } from "./helpers/fetch";

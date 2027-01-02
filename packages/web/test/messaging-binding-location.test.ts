@@ -27,7 +27,7 @@ import {
   holderConflict,
   holdersNote,
 } from "@prismshadow/penguin-library-messaging/web/messaging-binding-location";
-import type { MachineLink } from "../src/lib/machine-link";
+import type { MachineLink } from "@prismshadow/penguin-library-machine/web/machine-link";
 import { forgetSessionMachines, rememberSessionMachine } from "../src/lib/session-machines";
 import { formatDateTime } from "../src/lib/format";
 

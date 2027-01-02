@@ -36,7 +36,7 @@
  */
 import type { MouseEvent } from "react";
 import type { AppRouteTest } from "./app-route";
-import { toWorkspaceRelative } from "./file-path";
+import { toWorkspaceRelative } from "@prismshadow/penguin-library-workspace/web/file-path";
 import { menuLinkHref } from "./selection-menu";
 import { isPlainClick } from "./shortcuts/plain-click";
 

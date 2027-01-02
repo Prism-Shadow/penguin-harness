@@ -71,7 +71,8 @@ import {
   probeGroupProtocol,
   saveGroupSettings,
 } from "@prismshadow/penguin-library-model/web/models/provider-settings-dialog";
-import { userProviderInfo, S } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
+import { userProviderInfo } from "../lib/model-grouping";
 import { ProtocolSuffixMenu } from "@prismshadow/penguin-library-model/web/models/protocol-suffix";
 import { json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 

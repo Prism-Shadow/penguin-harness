@@ -20,8 +20,8 @@ import type { AgentSummary, MachinesResponse } from "@prismshadow/penguin-server
 import * as api from "../api/endpoints";
 import { cachedMachineAgents, rememberMachineAgents } from "./machine-cache";
 import { isSystemAgent } from "./builtin-agents";
-import { machineLink, remoteAgentsEmpty } from "./machine-link";
-import type { MachineLink } from "./machine-link";
+import { machineLink, remoteAgentsEmpty } from "@prismshadow/penguin-library-machine/web/machine-link";
+import type { MachineLink } from "@prismshadow/penguin-library-machine/web/machine-link";
 import { createReadStore, readKey, useRead, useReads } from "./read-store";
 import type { ReadState, ReadStorage, ReadStore } from "./read-store";
 import { useMachines } from "../state/machines";

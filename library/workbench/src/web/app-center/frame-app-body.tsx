@@ -4,7 +4,8 @@
  * and the window's address kept in step with where the page is inside itself, as every App
  * Center window that draws an iframe keeps it (lib/frame-address.ts).
  */
-import { useWindowFrameAddress, PageFrame } from "@prismshadow/penguin-web/internal";
+import { PageFrame } from "@prismshadow/penguin-web/internal";
+import { useWindowFrameAddress } from "../lib/frame-address";
 
 export function FrameAppBody({
   appKey,

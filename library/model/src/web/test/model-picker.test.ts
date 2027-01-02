@@ -24,7 +24,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import type { ModelInfo } from "@prismshadow/penguin-server/api";
-import type { ModelCredentialRowLike } from "@prismshadow/penguin-web/internal";
+import type { ModelCredentialRowLike } from "../lib/model-grouping";
 import {
   entryRow,
   groupShortcutIndex,

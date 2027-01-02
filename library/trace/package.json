@@ -139,7 +139,8 @@
     "./harness-history": {
       "types": "./dist/harness-history.d.ts",
       "import": "./dist/harness-history.js"
-    }
+    },
+    "./web/lib/status-tone": "./src/web/lib/status-tone.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

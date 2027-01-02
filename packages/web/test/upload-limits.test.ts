@@ -9,7 +9,7 @@
  * completed upload that dies on a generic error.
  */
 import { describe, expect, it } from "vitest";
-import { MB_BYTES, splitBySize } from "../src/lib/upload-limits";
+import { MB_BYTES, splitBySize } from "@prismshadow/penguin-library-workspace/web/upload-limits";
 
 const file = (name: string, size: number) => ({ name, size });
 

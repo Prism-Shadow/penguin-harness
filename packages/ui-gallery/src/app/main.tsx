@@ -22,7 +22,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "../../../web/src/app";
 import { bootWeb } from "../../../web/src/web-root";
-import { dismissOnboarding } from "../../../web/src/lib/model-onboarding";
+import { dismissOnboarding } from "@prismshadow/penguin-library-model/web/lib/model-onboarding";
 import { requestSettings, requestSettingsPage } from "../../../web/src/lib/settings-request";
 import type { HostSettingsSectionKey } from "../../../web/src/lib/settings-sections";
 import "./app.css";

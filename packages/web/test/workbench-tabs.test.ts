@@ -6,7 +6,7 @@ import {
   workbenchAppPath,
   workbenchTabsOf,
   workbenchUiUrl,
-} from "../src/lib/workbench-tabs";
+} from "@prismshadow/penguin-library-workbench/web/lib/workbench-tabs";
 
 const UI = "/api/projects/p/agents/a/workbenches/demo/ui";
 const tab = (key: string, file: string) => ({

@@ -17,24 +17,8 @@ import {
   Waiting,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import {
-  S,
-  isConversationAgent,
-  toastApiError,
-  agentDisplayName,
-  useProject,
-  useAuth,
-  failureNode,
-  ModelCatalogSelect,
-  modelLabel,
-  appliedLevel,
-  modelDefaultLevel,
-  offersThinkingChoice,
-  pickerLevelLabel,
-  pickerLevels,
-  sameModelRef,
-  thinkingOnOffNames,
-} from "@prismshadow/penguin-web/internal";
+import { S, isConversationAgent, toastApiError, agentDisplayName, useProject, useAuth, failureNode, ModelCatalogSelect, modelLabel, appliedLevel, modelDefaultLevel, offersThinkingChoice, pickerLevelLabel, pickerLevels, thinkingOnOffNames } from "@prismshadow/penguin-web/internal";
+import { sameModelRef } from "@prismshadow/penguin-library-model/web/lib/model-grouping";
 import {
   clearDraftChatDefaults,
   clearDraftModelRef,

@@ -14,14 +14,8 @@ import {
   useFormDraft,
   useSaving,
 } from "@prismshadow/penguin-ui";
-import {
-  getVoicePolish,
-  patchVoicePolish,
-  type VoicePolishSettings,
-  type VoicePolishUpdate,
-  apiErrorText,
-  S,
-} from "@prismshadow/penguin-web/internal";
+import { getVoicePolish, patchVoicePolish, apiErrorText, S } from "@prismshadow/penguin-web/internal";
+import type { VoicePolishSettings, VoicePolishUpdate } from "@prismshadow/penguin-library-model/web/lib/tool-types";
 import { PROJECT_SETTINGS_SCOPE } from "./shared";
 
 /**

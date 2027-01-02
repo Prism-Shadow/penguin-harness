@@ -15,16 +15,8 @@ import { MemoryRouter } from "react-router";
 import type { ModelInfo } from "@prismshadow/penguin-server/api";
 import { offPeakAt } from "@prismshadow/penguin-server/model-catalog";
 import { toastStore } from "@prismshadow/penguin-ui";
-import {
-  AuthProvider,
-  LocaleProvider,
-  ProjectProvider,
-  ThemeProvider,
-  discountedPrice,
-  en,
-  setActiveStrings,
-  zh,
-} from "@prismshadow/penguin-web/internal";
+import { AuthProvider, LocaleProvider, ProjectProvider, ThemeProvider, en, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
+import { discountedPrice } from "../lib/model-grouping";
 import { cardPriceLine } from "@prismshadow/penguin-library-model/web/models/card-price";
 import { ModelsPage } from "@prismshadow/penguin-library-model/web/models/models-page";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
