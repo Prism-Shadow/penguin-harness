@@ -4644,6 +4644,8 @@ export const zh = {
     /** Body when the transcript ends in a completed compaction or a model switch with nothing since: the switch runs no compaction and continues from what that context opened with (a summary, or nothing). */
     modelSwitchInSessionCompactedBody: (to: string): string =>
       `上下文刚压缩或切换过、此后没有新的对话，不会再次压缩：本对话将直接以「${to}」继续。`,
+    /** Second paragraph of the confirmation, for a conversation that has context: what the switch leaves alone. */
+    modelSwitchInSessionKeeps: "Agent 的提示词、Skill 和历史版本不受影响。",
     /** Toast once the server accepted a compacting switch: the row in the conversation carries it from here. */
     modelSwitchInSessionStarted: (from: string, to: string): string =>
       `正在用「${from}」压缩上下文，完成后切换到「${to}」。`,
