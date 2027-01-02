@@ -48,7 +48,7 @@ export const VISION_PROBE_PROMPT =
   'Reply with the single word "ok" and nothing else. Do not think or explain.\n<think></think>';
 
 /**
- * Error fragments that mean "this model/endpoint will not take an image", as opposed to
+ * Error wordings that mean "this model/endpoint will not take an image", as opposed to
  * "the request failed". Matched case-insensitively against the provider's error text.
  *
  * Kept broad on purpose: providers word this very differently (OpenAI-compatible servers
@@ -57,27 +57,24 @@ export const VISION_PROBE_PROMPT =
  * as `failed` merely shows the generic "check your key and URL" message, which is
  * confusing but harmless, while the reverse would switch vision OFF on a working model.
  * So every pattern here names an image/modality concept explicitly; nothing matches on a
- * bare "invalid request".
+ * bare "invalid request". A model id or a host name can itself contain "vision" or
+ * "multimodal", and an error about the quota or the name quotes it, so those words
+ * count only as part of a refusal.
  */
-const UNSUPPORTED_PATTERNS: readonly string[] = [
-  "image_url",
-  "image url",
-  "does not support image",
-  "not support image",
-  "unsupported image",
-  "image input",
-  "image content",
-  "invalid image",
-  "vision",
-  "multimodal",
-  "modality",
-  "image is not supported",
-  "no support for image",
-  "content type 'image",
-  'content type "image',
-  "unsupported content",
-  "cannot process image",
-  "image not supported",
+const UNSUPPORTED_PATTERNS: readonly RegExp[] = [
+  /image[_ ]url/i,
+  /not support image/i,
+  /unsupported image/i,
+  /image (?:input|content)/i,
+  /invalid image/i,
+  /image (?:is )?not supported/i,
+  /no support for image/i,
+  /content type ['"]image/i,
+  /unsupported content/i,
+  /cannot process image/i,
+  /modality ['"]?image['"]? (?:is )?(?:not supported|unsupported)/i,
+  /(?:\b(?:no|unsupported|without|lacks?)|(?:\bnot|n['’]t|\bcannot)(?: (?:supported|support|accept|allow|have|process|handle|a))?)(?: (?:the|any|input))* (?:vision-language|vision|multimodal|modality)(?![-\w/]|\.\w)/i,
+  /(?<![-\w./])(?:vision|multimodal|modality)(?: (?:inputs?|content|capability|capabilities|support))? (?:is |are )?(?:currently )?(?:not (?:supported|available|enabled|allowed)|unsupported)\b/i,
 ];
 
 /**
@@ -85,8 +82,7 @@ const UNSUPPORTED_PATTERNS: readonly string[] = [
  * for a failed completion, so an ordinary success never reaches it.
  */
 export function isImageRejection(message: string): boolean {
-  const m = message.toLowerCase();
-  return UNSUPPORTED_PATTERNS.some((p) => m.includes(p));
+  return UNSUPPORTED_PATTERNS.some((pattern) => pattern.test(message));
 }
 
 /**
@@ -97,6 +93,7 @@ export function isImageRejection(message: string): boolean {
 export function classifyVisionProbe(outcome: LLMOutcome, sawContent: boolean): VisionProbeOutcome {
   if (outcome.status === "completed") return "supported";
   if (sawContent) return "supported";
+  if (outcome.errorCode === "auth") return "failed";
   const detail =
     "errorMessage" in outcome && outcome.errorMessage ? outcome.errorMessage : outcome.status;
   return isImageRejection(String(detail)) ? "unsupported" : "failed";

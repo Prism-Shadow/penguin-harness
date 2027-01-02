@@ -69,6 +69,19 @@ describe("classifyVisionProbe", () => {
       "400 Bad Request: unsupported image content",
       "The selected model has no vision capability",
       "modality not supported: image",
+      "This model does not support vision.",
+      "This model doesn't support multimodal input",
+      "Vision is not supported by this endpoint",
+      "Qwen/Qwen3-8B is not a multimodal model",
+      "Qwen/Qwen3-8B is not a vision-language model",
+      "This model is not multimodal",
+      "This model does not have vision capabilities",
+      "This model doesn’t support the vision modality",
+      "This model cannot process vision input",
+      "Input modality 'image' is not supported",
+      "Vision capabilities are not enabled for this model",
+      "Vision is currently not supported",
+      "acme-vision-lite does not support image input",
     ]) {
       expect(classifyVisionProbe(failed(msg), false)).toBe("unsupported");
     }
@@ -86,6 +99,37 @@ describe("classifyVisionProbe", () => {
       expect(classifyVisionProbe(failed(msg), false)).toBe("failed");
     }
   });
+
+  it("does NOT take the model's own name, or a host's, for a refusal", () => {
+    for (const msg of [
+      "401 Incorrect API key provided for acme-vision-lite",
+      "404 The model acme/vision-pro does not exist or you do not have access to it",
+      "400 The model `llama-3.2-90b-vision-preview` has been decommissioned and is no longer supported.",
+      "404 The model acme-multimodal is not supported",
+      "404 There is no vision-pro model",
+      "429 Rate limit reached for acme-11b-vision-instruct",
+      "429 Provisioned throughput exceeded, please retry later",
+      "getaddrinfo ENOTFOUND vision.example.com",
+    ]) {
+      expect(classifyVisionProbe(failed(msg), false), msg).toBe("failed");
+      expect(classifyVisionProbeError(new Error(msg)), msg).toBe("failed");
+    }
+  });
+
+  it("reads a refused key as a failed check whatever its message says, and other refusals by theirs", () => {
+    const refused = (errorCode: "auth" | "denied", errorMessage: string): LLMOutcome => ({
+      status: "fatal",
+      errorCode,
+      errorMessage,
+    });
+    expect(classifyVisionProbe(refused("auth", "This key has no vision access"), false)).toBe(
+      "failed",
+    );
+    // A gateway may answer an image a model cannot take with 403 or 404, which are "denied" too.
+    expect(
+      classifyVisionProbe(refused("denied", "This model does not support image input"), false),
+    ).toBe("unsupported");
+  });
 });
 
 describe("classifyVisionProbeError (the SDK can throw before streaming)", () => {
@@ -99,7 +143,7 @@ describe("classifyVisionProbeError (the SDK can throw before streaming)", () => 
 describe("isImageRejection", () => {
   it("matches case-insensitively", () => {
     expect(isImageRejection("UNSUPPORTED IMAGE")).toBe(true);
-    expect(isImageRejection("Vision")).toBe(true);
+    expect(isImageRejection("VISION IS NOT SUPPORTED")).toBe(true);
   });
 
   it("never fires on a bare validation error with no image concept in it", () => {
