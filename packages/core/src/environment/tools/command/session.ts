@@ -27,7 +27,7 @@
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import type { ToolResult } from "../types.js";
-import type { ConfinedSpawn } from "../../../interfaces/index.js";
+import type { BackgroundTaskDoneEvent, ConfinedSpawn } from "../../../interfaces/index.js";
 import { runnerLineFilter } from "./runner-lines.js";
 import { CappedTextBuffer, WakeSignal } from "../background/index.js";
 import { sessionShell } from "./shell.js";
@@ -274,11 +274,40 @@ export class ManagedSession {
   private exitWatchers: Array<() => void> = [];
   /** Persistent exit listener (see setExitListener); null until the registry subscribes. */
   private exitListener: (() => void) | null = null;
+  /** The completion report sent for the exit, if one was (see armCommandDoneReport): a call that returns the exit itself withdraws it. */
+  report: BackgroundTaskDoneEvent | null = null;
+  /** Callers waiting on the process itself (see holdExitWatchers): while there is one, an exit leaves the one-shot watchers armed. */
+  private exitHolds = 0;
   private fireExitWatchers(): void {
+    if (this.exitHolds === 0) this.fireOneShotWatchers();
+    this.exitListener?.();
+  }
+  private fireOneShotWatchers(): void {
     const watchers = this.exitWatchers;
     this.exitWatchers = [];
     for (const cb of watchers) cb();
-    this.exitListener?.();
+  }
+
+  /**
+   * Holds back the one-shot exit watchers while a caller waits on the process itself
+   * (input_command's poll): an exit inside the hold does not fire them. The returned release
+   * takes whether the caller saw the exit: if it did, its own result carries the outcome and
+   * the watchers are dropped, as a kill drops them; if it did not (it gave up first), an exit
+   * that happened inside the hold fires them now, unless another caller still waits — several
+   * polls of one process can run at once, and the last of them answers for the exit. A process
+   * still running at the release keeps them armed.
+   */
+  holdExitWatchers(): (sawExit: boolean) => void {
+    this.exitHolds += 1;
+    let held = true;
+    return (sawExit) => {
+      if (!held) return;
+      held = false;
+      this.exitHolds -= 1;
+      if (!this.exited) return;
+      if (sawExit) this.exitWatchers = [];
+      else if (this.exitHolds === 0) this.fireOneShotWatchers();
+    };
   }
 
   /** Registers a one-shot callback for the foreground process's terminal state (exit or spawn failure); fires immediately (microtask) when already terminal. */
@@ -364,13 +393,12 @@ export class ManagedSession {
     return !this.exited;
   }
   /**
-   * Whether a stop was asked of this session (`kill`/`killHard`) — the host's stop button, a
-   * capacity eviction, an idle reap. The exit that follows is a deliberate stop, never a
-   * crash, and the background completion report says so instead of calling it a failure.
+   * Whether a stop was asked of this session (`kill`/`killHard`) while its command ran — the
+   * host's stop button, a capacity eviction, an idle reap; not the release of one that has
+   * exited. The exit that follows is a deliberate stop, never a crash, and the background
+   * completion report says so instead of calling it a failure.
    */
-  get stopRequested(): boolean {
-    return this.killed;
-  }
+  stopRequested = false;
   /** OS pid of the shell leading the process group; null when the spawn itself failed. */
   get pid(): number | null {
     return typeof this.child.pid === "number" ? this.child.pid : null;
@@ -398,18 +426,21 @@ export class ManagedSession {
       while (!this.exited) {
         const chunk = this.buffer.drain();
         if (chunk) yield chunk;
-        if (signal?.aborted) return;
+        if (signal?.aborted) break;
         const remaining = yieldMs - (Date.now() - start);
         if (remaining <= 0) {
           const tail = this.buffer.drain();
           if (tail) yield tail;
-          return; // Still running -> yield
+          break;
         }
         // Re-check the predicate before sleeping: data that arrives while `yield` is suspended
         // wakes at a point before this wait begins, and would otherwise be missed.
         if (!this.buffer.isEmpty) continue;
         await this.wakeSignal.wait(remaining);
       }
+      // Still running -> yield. Asked last: the process can exit while a chunk is handed over, and
+      // what it printed by then is still to come.
+      if (!this.exited) return;
       // Phase two: already exited (or spawn failed) -> drain the trailing output, with a cap.
       const head = this.buffer.drain();
       if (head) yield head;
@@ -450,6 +481,7 @@ export class ManagedSession {
   kill(): void {
     if (this.killed) return;
     this.killed = true;
+    this.stopRequested = !this.exited;
     this.signalGroup("SIGTERM");
     // Unconditionally escalates to SIGKILL: the foreground has exited but background child
     // processes may still be around; killpg on an already-vanished group is ESRCH (harmless).
@@ -460,6 +492,7 @@ export class ManagedSession {
   /** Synchronous hard kill (process 'exit' fallback: the event loop has already stopped at this point, so timers aren't available). */
   killHard(): void {
     this.killed = true;
+    this.stopRequested ||= !this.exited;
     if (this.killTimer) {
       clearTimeout(this.killTimer);
       this.killTimer = null;

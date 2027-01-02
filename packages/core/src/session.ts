@@ -561,7 +561,10 @@ export class Session {
     };
     // Completion events of run_in_background launches flow from the Environment into the
     // notice queue (events fired before this attach are buffered by the Environment).
-    config.environment.setBackgroundTaskListener?.((event) => this.handleBackgroundDone(event));
+    config.environment.setBackgroundTaskListener?.(
+      (event) => this.handleBackgroundDone(event),
+      (event) => this.withdrawBackgroundDone(event),
+    );
     // Background-state pings: the host's listener (onBackgroundState) and a waiting
     // runUntilQuiescent both hear them, so the Session holds the Environment's single slot.
     config.environment.setBackgroundStateListener?.(() => {
@@ -1685,6 +1688,13 @@ export class Session {
     this.pendingNotices.push(event);
     if (!(this.engine?.isTaskRunning ?? false)) this.noticeListener?.();
     this.quiescenceWait?.poke();
+  }
+
+  /** Takes a completion event back out of the queue, for a tool call that returns the outcome itself; false once it was delivered or taken (see EnvironmentServices.withdrawReport). */
+  private withdrawBackgroundDone(event: BackgroundTaskDoneEvent): boolean {
+    const at = this.pendingNotices.indexOf(event);
+    if (at >= 0) this.pendingNotices.splice(at, 1);
+    return at >= 0;
   }
 
   /**

@@ -272,6 +272,12 @@ export interface EnvironmentServices {
    */
   backgroundDone?: (event: BackgroundTaskDoneEvent) => void;
   /**
+   * Withdraws a report given to `backgroundDone` that still waits to be delivered, for a call
+   * that returns the same outcome itself. False when it was delivered already. Injected
+   * internally by Environment.
+   */
+  withdrawReport?: (event: BackgroundTaskDoneEvent) => boolean;
+  /**
    * Live forwarding sink for background-launched subagents: the child's origin-tagged
    * messages flow here the moment its pump produces them, so hosts can stream them to the
    * frontend past the launching turn's end (display copies only — the child's own Trace is
@@ -680,9 +686,14 @@ export interface EnvironmentInterface {
   /**
    * Attaches the single listener for background-task completion reports (`run_in_background`
    * launches). Events fired before a listener exists are buffered and flushed on attach; after
-   * `dispose()` no further events fire. Optional — environments without background tools omit it.
+   * `dispose()` no further events fire. `withdraw` takes an event back that the listener holds
+   * and has not delivered (see EnvironmentServices.withdrawReport). Optional — environments
+   * without background tools omit it.
    */
-  setBackgroundTaskListener?(listener: (event: BackgroundTaskDoneEvent) => void): void;
+  setBackgroundTaskListener?(
+    listener: (event: BackgroundTaskDoneEvent) => void,
+    withdraw?: (event: BackgroundTaskDoneEvent) => boolean,
+  ): void;
   /**
    * Attaches the single listener for live-forwarded background-subagent messages (see
    * EnvironmentServices.backgroundForward). Same buffering and dispose semantics as
