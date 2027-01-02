@@ -1,6 +1,6 @@
 /**
  * The server runtime's `CommandsModule`: symmetric counterpart to the web runtime's
- * `CommandsModule` (PRFC-0017). Collects `"CommandsModule.commands"` contributions from server
+ * `CommandsModule`. Collects `"CommandsModule.commands"` contributions from server
  * domain modules and plugins into a {@link CommandRegistry} and provides {@link Commands}.
  */
 import {

@@ -1,5 +1,5 @@
 /**
- * Scenarios for the browser runtime's command registry & shortcut bridge (PRFC-0017):
+ * Scenarios for the browser runtime's command registry & shortcut bridge:
  *
  * - Given a domain handler registered via `registerCommand` with structured input and output,
  *   When invoked via `executeCommand`,

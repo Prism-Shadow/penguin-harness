@@ -8,7 +8,7 @@
  */
 import type { ComponentType } from "react";
 
-// ------------------------------------------------------------------ CommandsModule (PRFC-0017)
+// ------------------------------------------------------------------ CommandsModule
 
 /** Where a command may be surfaced: user-facing palette or programmatic/internal. */
 export type CommandSurface = "palette" | "internal";

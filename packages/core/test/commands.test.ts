@@ -1,5 +1,5 @@
 /**
- * Scenarios for the symmetric CommandRegistry (PRFC-0017):
+ * Scenarios for the symmetric CommandRegistry:
  *
  * - Given a registered handler returning a value or explicit CommandOutcome,
  *   When executed with structured input and context,

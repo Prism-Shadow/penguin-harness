@@ -1,5 +1,5 @@
 /**
- * The browser runtime's singleton command registry (PRFC-0017).
+ * The browser runtime's singleton command registry.
  *
  * Holds static `CommandsModule.commands` contributions, scoped live registrations (including
  * global shortcuts registered through `lib/shortcuts/dispatcher.ts`), and federated remote

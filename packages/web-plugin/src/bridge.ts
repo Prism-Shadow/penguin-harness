@@ -117,7 +117,7 @@ export interface WebHost {
   toastApiError(err: unknown, ctx?: FailureContext): void;
   /** Opens the Settings dialog, on `section` when the viewer may open it. */
   requestSettings(request?: { section?: string }): void;
-  /** Executes a registered local or federated command by id (PRFC-0017). */
+  /** Executes a registered local or federated command by id. */
   executeCommand<I = unknown, O = unknown>(
     id: string,
     input?: I,

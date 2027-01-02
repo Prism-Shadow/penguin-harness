@@ -1,7 +1,7 @@
 /**
  * The browser runtime's `CommandsModule`: collects every `"CommandsModule.commands"` contribution
  * (domain web modules and plugins) into the shared browser {@link webCommands} registry and
- * provides the symmetric {@link Commands} capability (PRFC-0017).
+ * provides the symmetric {@link Commands} capability.
  */
 import {
   Interface,

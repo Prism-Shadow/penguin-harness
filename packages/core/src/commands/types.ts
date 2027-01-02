@@ -1,6 +1,6 @@
 /**
  * Runtime-symmetric command contracts shared across the browser runtime, server runtime,
- * desktop host relays, and harnesses (PRFC-0017).
+ * desktop host relays, and harnesses.
  *
  * Zero Node, React, or SDK dependencies so every runtime bundles the exact same primitive.
  */

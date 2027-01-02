@@ -1,6 +1,6 @@
 /**
  * `@prismshadow/penguin-core/commands` — symmetric command registry and contracts shared across
- * browser, server, desktop host, and harness runtimes (PRFC-0017).
+ * browser, server, desktop host, and harness runtimes.
  */
 export { CommandRegistry } from "./registry.js";
 export {
