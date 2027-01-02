@@ -47,19 +47,33 @@ function includedWebTests(): string[] {
   return files.sort();
 }
 
-function hasModuleMockCall(source: string): boolean {
+function stripComments(source: string): string {
   // Strip line and block comments so documentation mentions (e.g. web-modules.test.ts) pass.
-  const stripped = source
+  return source
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/\/\/[^\n]*/g, "")
     .replace(/\/(?:\\.|[^/\\\n])+\/[gimsuy]*/g, "");
-  return /\bvi\.(?:mock|doMock)\s*\(/.test(stripped);
+}
+
+function hasModuleMockCall(source: string): boolean {
+  return /\bvi\.(?:mock|doMock)\s*\(/.test(stripComments(source));
+}
+
+function hasResetModulesCall(source: string): boolean {
+  return /\bvi\.resetModules\s*\(/.test(stripComments(source));
 }
 
 describe("web suite isolation precondition", () => {
   it("has zero vi.mock / vi.doMock calls across all included web test files", () => {
     const offenders = includedWebTests()
       .filter((file) => hasModuleMockCall(fs.readFileSync(file, "utf8")))
+      .map((file) => path.relative(REPO_ROOT, file));
+    expect(offenders).toEqual([]);
+  });
+
+  it("has zero vi.resetModules calls across all included web test files", () => {
+    const offenders = includedWebTests()
+      .filter((file) => hasResetModulesCall(fs.readFileSync(file, "utf8")))
       .map((file) => path.relative(REPO_ROOT, file));
     expect(offenders).toEqual([]);
   });

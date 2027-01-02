@@ -378,21 +378,21 @@ export async function provisionProjectAgents(opts?: {
   root?: string;
   projectId?: string;
 }): Promise<string[]> {
-  const agentIds: string[] = [];
-  for (const { agentId, preset } of builtinProjectAgentPresets(
-    opts?.projectId ?? DEFAULT_PROJECT_ID,
-  )) {
-    const state = await loadAgentState({
-      ...(opts?.root !== undefined ? { root: opts.root } : {}),
-      ...(opts?.projectId !== undefined ? { projectId: opts.projectId } : {}),
-      agentId,
-      init: { preset },
-    });
-    // An Agent of the user's that already held the system Agent's id is not built in.
-    if (preset.system === true && !isSystemAgentConfig(agentId, state.systemConfig)) continue;
-    agentIds.push(agentId);
-  }
-  return agentIds;
+  const presets = builtinProjectAgentPresets(opts?.projectId ?? DEFAULT_PROJECT_ID);
+  const loaded = await Promise.all(
+    presets.map(async ({ agentId, preset }) => {
+      const state = await loadAgentState({
+        ...(opts?.root !== undefined ? { root: opts.root } : {}),
+        ...(opts?.projectId !== undefined ? { projectId: opts.projectId } : {}),
+        agentId,
+        init: { preset },
+      });
+      // An Agent of the user's that already held the system Agent's id is not built in.
+      if (preset.system === true && !isSystemAgentConfig(agentId, state.systemConfig)) return null;
+      return agentId;
+    }),
+  );
+  return loaded.filter((id): id is string => id !== null);
 }
 
 /**
@@ -696,29 +696,43 @@ export async function replaceSkillDirectory(
   dir: string,
   files: Iterable<[string, string | Uint8Array]>,
 ): Promise<void> {
-  // A new directory takes no name Windows refuses; one already on disk is replaced as it is.
+  // Check once whether `dir` already exists: drives reserved-name validation, the idempotency
+  // check, and whether `dir` must be removed before renaming `staging` into place.
+  const existingStat = await fs.lstat(dir).catch(() => null);
   const name = path.basename(dir);
-  if (isWindowsReservedName(name) && (await fs.lstat(dir).catch(() => null)) === null) {
+  if (isWindowsReservedName(name) && existingStat === null) {
     throw new Error(`Invalid name ${JSON.stringify(name)}: ${WINDOWS_RESERVED_RULE}.`);
   }
   const entries = [...files];
   // A reinstall of what is already there writes nothing: the folder already is the result.
-  if (await folderHoldsExactly(dir, entries)) return;
+  if (existingStat !== null && (await folderHoldsExactly(dir, entries))) return;
   const staging = `${path.join(path.dirname(dir), `.${path.basename(dir)}`)}.incoming`;
-  await fs.rm(staging, { recursive: true, force: true });
-  await fs.mkdir(staging, { recursive: true });
   try {
-    await Promise.all(
-      entries.map(async ([rel, data]) => {
-        const file = path.join(staging, rel);
-        await fs.mkdir(path.dirname(file), { recursive: true });
-        await fs.writeFile(file, data);
-      }),
-    );
-    // rename(2) refuses to replace a non-empty directory, so the old one goes first. The window
-    // between the two is the one case this cannot make atomic; it is bounded by a single rm and
-    // leaves the Skill absent rather than corrupt.
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.mkdir(staging);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "EEXIST") {
+      await fs.rm(staging, { recursive: true, force: true });
+      await fs.mkdir(staging, { recursive: true });
+    } else if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      await fs.mkdir(staging, { recursive: true });
+    } else {
+      throw err;
+    }
+  }
+  try {
+    const subDirs = new Set<string>();
+    for (const [rel] of entries) {
+      const parent = path.dirname(path.join(staging, rel));
+      if (parent !== staging) subDirs.add(parent);
+    }
+    if (subDirs.size > 0) {
+      await Promise.all([...subDirs].map((subDir) => fs.mkdir(subDir, { recursive: true })));
+    }
+    await Promise.all(entries.map(([rel, data]) => fs.writeFile(path.join(staging, rel), data)));
+    // rename(2) refuses to replace a non-empty directory, so an existing one goes first. The
+    // window between the two is the one case this cannot make atomic; it is bounded by a single
+    // rm and leaves the Skill absent rather than corrupt.
+    if (existingStat !== null) await fs.rm(dir, { recursive: true, force: true });
     await fs.rename(staging, dir);
   } catch (err) {
     await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);

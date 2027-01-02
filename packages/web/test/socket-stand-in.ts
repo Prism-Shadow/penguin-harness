@@ -87,6 +87,11 @@ export function resetApiSocket(): void {
   standInGeneration = 0;
 }
 
+/** Drops the lazily created real `ApiSocket` so scripted WebSocket suites start fresh without `vi.resetModules()`. */
+export function resetRealApiSocketForTest(): void {
+  realSocket = undefined;
+}
+
 const standIn = {
   call: (
     method: string,

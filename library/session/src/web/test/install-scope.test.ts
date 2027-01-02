@@ -22,6 +22,7 @@
  *   different root, and ignores a first recording, a clear, a rewrite and every other key.
  */
 import { describe, expect, it, vi } from "vitest";
+import * as dockState from "@prismshadow/penguin-library-session/web/dock/dock-state";
 import {
   setUnauthorizedHandler,
   bootInstallScope,
@@ -371,20 +372,18 @@ describe("bootInstallScope", () => {
     // Pass one. Every module evaluates before main.tsx runs a statement, so dock-state is
     // already holding the pre-wipe map — including a terminal tab whose shell died with the
     // old root — and its first scope switch would write the whole thing back.
-    vi.resetModules();
-    await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+    dockState.resetDockStateForTest();
 
     expect(await bootInstallScope()).toBe("reload");
     expect(storage.map.has("penguin.dock.layout")).toBe(false);
 
     // Pass two — the reload. Every module re-evaluates against the swept store.
-    vi.resetModules();
-    const dock = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+    dockState.resetDockStateForTest();
     expect(await bootInstallScope()).toBe("mount");
 
     // The first route resolution's setDockScope is what persisted the old map; here it can
     // only persist what the fresh evaluation read, which is nothing.
-    dock.setDockScope("new");
+    dockState.setDockScope("new");
     const persisted = storage.map.get("penguin.dock.layout") ?? "";
     expect(persisted).not.toContain("term-abc");
     expect(persisted).not.toContain("session-1");

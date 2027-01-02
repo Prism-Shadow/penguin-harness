@@ -20,6 +20,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DesktopUpdateStatus, MeResponse } from "@prismshadow/penguin-server/api";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { apiError, json, stubFetch, type FetchRequest } from "./helpers/fetch";
+import { AuthProvider } from "../src/state/auth";
+import { LocaleProvider } from "../src/state/locale";
+import { AppInfoDialog } from "../src/components/account/app-info-dialog";
+import { UpdateDialog } from "../src/components/account/update-dialog";
+import { UpdateNotice } from "../src/components/account/update-notice";
+import { SidebarUpdate } from "../src/web-app/sidebar/update-button";
+import {
+  resetVersionInfoForTest,
+  useReleaseCheck,
+  useVersionInfo,
+} from "../src/lib/use-version-info";
+import { noteLocalShown, resetLocalShownForTest } from "../src/lib/local-first";
+import * as actions from "../src/lib/use-update-flow";
+import * as desktop from "../src/lib/use-desktop-update";
 import { button, hasButton, mount, settle, unmountAll, waitFor } from "./helpers/dom";
 
 const MEMBER_ME: MeResponse = { ...ADMIN_ME, user: { ...ADMIN_ME.user, isAdmin: false } };
@@ -42,18 +56,11 @@ async function render(tree: (m: Modules) => ReactNode, modules: Modules): Promis
 type Modules = Awaited<ReturnType<typeof load>>;
 
 async function load() {
-  vi.resetModules();
+  actions.resetUpdateFlowForTest();
+  desktop.resetDesktopUpdateForTest();
+  resetVersionInfoForTest();
+  resetLocalShownForTest();
   localStorage.setItem("penguin.lang", "en");
-  const { AuthProvider } = await import("../src/state/auth");
-  const { LocaleProvider } = await import("../src/state/locale");
-  const { AppInfoDialog } = await import("../src/components/account/app-info-dialog");
-  const { UpdateDialog } = await import("../src/components/account/update-dialog");
-  const { UpdateNotice } = await import("../src/components/account/update-notice");
-  const { SidebarUpdate } = await import("../src/web-app/sidebar/update-button");
-  const { useReleaseCheck, useVersionInfo } = await import("../src/lib/use-version-info");
-  const { noteLocalShown } = await import("../src/lib/local-first");
-  const actions = await import("../src/lib/use-update-flow");
-  const desktop = await import("../src/lib/use-desktop-update");
   /** What the app layout's badge owner does on load: fetch the version and the release check. */
   function VersionOwner() {
     useVersionInfo(true);

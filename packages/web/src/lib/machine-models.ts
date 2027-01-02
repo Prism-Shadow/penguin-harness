@@ -58,3 +58,12 @@ export function useMachineModels(
   if (key === null) return null;
   return latest?.key === key ? latest.models : (answered.get(key) ?? null);
 }
+
+/** Clears cached machine model responses between tests. */
+export function resetMachineModelsForTest(): void {
+  answered.clear();
+}
+
+const FILE_HOOKS_KEY = Symbol.for("web-test-file-hooks");
+((globalThis as Record<symbol, Set<() => void | Promise<void>> | undefined>)[FILE_HOOKS_KEY] ??=
+  new Set()).add(resetMachineModelsForTest);

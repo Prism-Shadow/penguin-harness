@@ -56,13 +56,14 @@ async function settle(): Promise<void> {
   for (let i = 0; i < 10; i++) await Promise.resolve();
 }
 
+import { openMachineEvents } from "../src/api/sse";
+import { resetRealApiSocketForTest } from "./socket-stand-in";
+
 /** Opens the aggregate exactly as the page does, and settles the socket's handshake. */
 async function openAggregate(
   handlers: MachineStreamHandlers,
   projectId = "p1",
 ): Promise<StreamConnection> {
-  // Imported here, after the registry reset in beforeEach, so each test gets its own socket.
-  const { openMachineEvents } = await import("../src/api/sse");
   const conn = openMachineEvents(projectId, handlers);
   await settle();
   last().open();
@@ -71,7 +72,7 @@ async function openAggregate(
 }
 
 beforeEach(() => {
-  vi.resetModules();
+  resetRealApiSocketForTest();
   FakeSocket.instances = [];
   vi.stubGlobal("WebSocket", FakeSocket);
   vi.stubGlobal("location", { protocol: "http:", host: "test" });

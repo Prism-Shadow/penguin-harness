@@ -115,6 +115,17 @@ export function dismissNotice(id: string, items: readonly string[]): void {
     .catch(() => undefined);
 }
 
+/** Resets cached notice dismissal markers between tests. */
+export function resetNoticeDismissalsForTest(): void {
+  reading = false;
+  saving = Promise.resolve();
+  store.setState({ map: null, unreadable: false, local: {} });
+}
+
+const FILE_HOOKS_KEY = Symbol.for("web-test-file-hooks");
+((globalThis as Record<symbol, Set<() => void | Promise<void>> | undefined>)[FILE_HOOKS_KEY] ??=
+  new Set()).add(resetNoticeDismissalsForTest);
+
 /**
  * Whether the notice `id` about `items` is closed: true or false once known, null while the
  * account's map is still being read. Reading starts on first use.

@@ -184,3 +184,18 @@ export function refreshProjectTodos(projectId: string | null): void {
   if (hadModels) fetchModels(projectId);
   if (hadErrors) fetchErrors(projectId);
 }
+
+/** Clears cached per-Project todo probes between tests. */
+export function resetProjectTodosForTest(): void {
+  modelsCache.clear();
+  modelsPromise.clear();
+  errorsCache.clear();
+  errorsPromise.clear();
+  snapshotCache.clear();
+  generation.clear();
+  listeners.clear();
+}
+
+const FILE_HOOKS_KEY = Symbol.for("web-test-file-hooks");
+((globalThis as Record<symbol, Set<() => void | Promise<void>> | undefined>)[FILE_HOOKS_KEY] ??=
+  new Set()).add(resetProjectTodosForTest);

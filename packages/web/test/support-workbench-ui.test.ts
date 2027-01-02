@@ -36,7 +36,6 @@ let origAddDocListener: typeof document.addEventListener;
 
 beforeEach(async () => {
   vi.useFakeTimers();
-  vi.resetModules();
   origAddDocListener = document.addEventListener.bind(document);
   addedDocListeners.length = 0;
   vi.spyOn(document, "addEventListener").mockImplementation((...args) => {
@@ -68,8 +67,9 @@ async function openTicket() {
   await loadUi();
   document.querySelector<HTMLButtonElement>("#list button")!.click();
 }
+let loadSeq = 0;
 async function loadUi(dir = ui) {
-  const url = path.join(dir, "app.js");
+  const url = `${path.join(dir, "app.js")}?t=${++loadSeq}`;
   await import(/* @vite-ignore */ url);
   await vi.advanceTimersByTimeAsync(0);
 }

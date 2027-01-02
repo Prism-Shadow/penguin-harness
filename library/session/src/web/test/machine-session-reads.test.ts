@@ -27,10 +27,13 @@ import { createElement as h } from "react";
 import type { ModelInfo, ModelsResponse } from "@prismshadow/penguin-server/api";
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import { useAgentSkills } from "@prismshadow/penguin-library-session/web/chat/use-agent-skills";
+import * as internal from "@prismshadow/penguin-web/internal";
 import {
   forgetSessionMachines,
   machineForSession,
   rememberSessionMachine,
+  resetMachineModelsForTest,
+  resetReadStores,
 } from "@prismshadow/penguin-web/internal";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { mount, settle, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -312,14 +315,16 @@ describe("the models a page on a machine offers", () => {
     } as unknown as MachinesResponse;
   }
 
-  /** A fresh copy of the modules, so one test's remembered answers never seed another's. */
+  /** Reset cached reads and session-machine map so one test's remembered answers never seed another's. */
   async function fresh(): Promise<Modules> {
-    vi.resetModules();
+    forgetSessionMachines();
+    resetMachineModelsForTest();
+    resetReadStores();
     return {
-      models: await import("@prismshadow/penguin-web/internal"),
-      machines: await import("@prismshadow/penguin-web/internal"),
-      auth: await import("@prismshadow/penguin-web/internal"),
-      project: await import("@prismshadow/penguin-web/internal"),
+      models: internal,
+      machines: internal,
+      auth: internal,
+      project: internal,
     };
   }
 

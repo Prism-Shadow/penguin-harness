@@ -238,7 +238,7 @@ export { elidedArgumentsPreview, elidedPreview } from "./lib/history/elided-prev
 export { transferAmount } from "./lib/history/transfer-amount";
 export { isLongPaste, longPasteFileName } from "./lib/long-paste";
 export * from "./lib/machine-cache";
-export { useMachineModels } from "./lib/machine-models";
+export { resetMachineModelsForTest, useMachineModels } from "./lib/machine-models";
 export type {
   MainSidebarProps,
   SidebarBindingReader,

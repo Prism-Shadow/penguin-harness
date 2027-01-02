@@ -13,6 +13,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DesktopUpdateStatus, MeResponse } from "@prismshadow/penguin-server/api";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { click, mount, settle, unmountAll, waitFor } from "./helpers/dom";
+import { AuthProvider } from "../src/state/auth";
+import { LocaleProvider } from "../src/state/locale";
+import { UpdateCheckRow } from "@prismshadow/penguin-library-setting/web/update-check-row";
+import { resetDesktopUpdateForTest } from "../src/lib/use-desktop-update";
+import { resetUpdateFlowForTest } from "../src/lib/use-update-flow";
+import { resetVersionInfoForTest } from "../src/lib/use-version-info";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 
 const DESKTOP_ME: MeResponse = { ...ADMIN_ME, sessionVia: "desktop" };
@@ -32,12 +38,10 @@ async function open(
     }
     return apiError(404, "not_found");
   });
-  vi.resetModules();
+  resetUpdateFlowForTest();
+  resetDesktopUpdateForTest();
+  resetVersionInfoForTest();
   localStorage.setItem("penguin.lang", "en");
-  const { AuthProvider } = await import("../src/state/auth");
-  const { LocaleProvider } = await import("../src/state/locale");
-  const { UpdateCheckRow } =
-    await import("@prismshadow/penguin-library-setting/web/update-check-row");
   await mount(h(LocaleProvider, null, h(AuthProvider, null, h(UpdateCheckRow))));
   await settle();
   await settle();

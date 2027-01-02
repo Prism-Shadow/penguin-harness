@@ -25,6 +25,7 @@ export {
   noteTerminalReowned,
   noteTerminalTitle,
   refreshTerminals,
+  resetTerminalListForTest,
   subscribeTerminals,
   terminalApiSupported,
   terminalListComplete,

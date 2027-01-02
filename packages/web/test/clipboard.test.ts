@@ -20,19 +20,15 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { writeClipboard } from "../src/lib/clipboard";
 
 type WriteClipboard = (text: string) => Promise<boolean>;
 
-/** A fresh import of the entry and its library, reading the globals the test just stubbed. */
+/** `copy-to-clipboard` reads window/navigator/document dynamically per call. */
 async function loadEntry(): Promise<WriteClipboard> {
-  vi.resetModules();
-  return (await import("../src/lib/clipboard")).writeClipboard;
+  return writeClipboard;
 }
-
-afterEach(() => {
-  vi.resetModules();
-});
 
 /** The copy event the element's own listener receives when the copy command runs on it. */
 interface FakeCopyEvent {

@@ -117,20 +117,23 @@ function server(initial: Link) {
   return { state, fetch };
 }
 
-/** The page's modules from one fresh graph: the session-to-machine map is module state. */
+import * as router from "react-router";
+import * as failed from "@prismshadow/penguin-library-session/web/chat/history-load-failed";
+import * as internal from "@prismshadow/penguin-web/internal";
+
+/** Reset the session-to-machine map and read stores between tests. */
 async function fresh() {
-  vi.resetModules();
-  const strings = await import("@prismshadow/penguin-web/internal");
-  const { en } = await import("@prismshadow/penguin-web/internal");
-  strings.setActiveStrings(en);
+  internal.forgetSessionMachines();
+  internal.resetReadStores();
+  internal.setActiveStrings(internal.en);
   return {
-    en,
-    failed: await import("@prismshadow/penguin-library-session/web/chat/history-load-failed"),
-    machines: await import("@prismshadow/penguin-web/internal"),
-    auth: await import("@prismshadow/penguin-web/internal"),
-    project: await import("@prismshadow/penguin-web/internal"),
-    sessionMachines: await import("@prismshadow/penguin-web/internal"),
-    router: await import("react-router"),
+    en: internal.en,
+    failed,
+    machines: internal,
+    auth: internal,
+    project: internal,
+    sessionMachines: internal,
+    router,
   };
 }
 
