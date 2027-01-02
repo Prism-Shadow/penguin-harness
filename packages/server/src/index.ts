@@ -33,6 +33,15 @@ function enforceNodeFloor(): void {
   process.exit(EXIT_NODE_BELOW_FLOOR);
 }
 
+/**
+ * The reader of this process's output may go away before it does: a closed pipe, a terminal that
+ * hung up. Unhandled, the failed write is an uncaught exception whose report is itself written
+ * there, without end. The lines are lost; the server keeps serving.
+ */
+function surviveClosedOutput(): void {
+  for (const stream of [process.stdout, process.stderr]) stream.on("error", () => {});
+}
+
 async function bindOrExit(
   listen: ReturnType<typeof resolveListenOptions>,
   progress: StartProgress,
@@ -103,6 +112,7 @@ async function cleanupStartupFailure(
 }
 
 async function main(): Promise<void> {
+  surviveClosedOutput();
   enforceNodeFloor();
   loadDotenv({ quiet: true });
 
