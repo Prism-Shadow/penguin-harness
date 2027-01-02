@@ -28,16 +28,20 @@ import {
   scheduleDir,
 } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { PROJECTS_SCHEMA } from "@prismshadow/penguin-library-project";
+import { SCOPE_SCHEMA, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
+import { UsersRepo } from "@prismshadow/penguin-library-principal";
 import type { ErrorRecordArgs } from "@prismshadow/penguin-library-observability";
 import type { ScheduleSessionCreator, ScheduleTaskRunner } from "../src/scheduler.js";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { Scheduler } from "../src/scheduler.js";
 import { ProjectConfigService } from "@prismshadow/penguin-library-project/project-config-service";
-import type { ScheduleServerEvent } from "@prismshadow/penguin-library-project";
+import type { ScheduleNotification } from "@prismshadow/penguin-library-session/schedules";
 import { makeTempRoot } from "./helpers.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
 
@@ -55,9 +59,9 @@ describe("scheduler", () => {
   let busy: Set<string>;
   let started: Array<{ sessionId: string; text: string }>;
   let created: Array<Parameters<ScheduleSessionCreator["createSession"]>[0]>;
-  let events: Array<{ userId: string; event: ScheduleServerEvent }>;
+  let events: Array<{ userId: string; event: ScheduleNotification }>;
   /** Runs inside the notification itself: what a client refetching on the event would see. */
-  let onNotify: ((event: ScheduleServerEvent) => void) | null;
+  let onNotify: ((event: ScheduleNotification) => void) | null;
   let errors: ErrorRecordArgs[];
   let scheduler: Scheduler;
 
@@ -70,7 +74,9 @@ describe("scheduler", () => {
       default_model: { provider: "custom", model_id: "m-bench" },
       models: [{ provider: "custom", model_id: "m-bench" }],
     });
-    db = openDatabase(":memory:");
+    db = openDatabase(":memory:", [AUTH_SCHEMA, PROJECTS_SCHEMA, SCOPE_SCHEMA, SESSION_SCHEMA]);
+    const scopeNodes = wire(ScopeNodesRepo, { db });
+    scopeNodes.setup();
     const users = wire(UsersRepo, { db: db });
     users.insert({
       userId: "owner_a",
@@ -81,7 +87,7 @@ describe("scheduler", () => {
       avatar: null,
       createdAt: "2026-07-16T00:00:00Z",
     });
-    const projects = wire(ProjectsRepo, { db: db });
+    const projects = wire(ProjectsRepo, { db: db, scopeNodes });
     projects.insert({ projectId: P, ownerUserId: "owner_a", createdAt: "2026-07-16T00:00:00Z" });
     repo = wire(SchedulesRepo, { db: db });
     sessions = wire(SessionsRepo, { db: db });
@@ -115,7 +121,7 @@ describe("scheduler", () => {
       },
       projectConfig: wire(ProjectConfigService, { paths: { root } }),
       errors: { record: (args: ErrorRecordArgs) => void errors.push(args) },
-      notify: (userId: string, event: ScheduleServerEvent) => {
+      notify: (userId: string, event: ScheduleNotification) => {
         onNotify?.(event);
         events.push({ userId, event });
       },

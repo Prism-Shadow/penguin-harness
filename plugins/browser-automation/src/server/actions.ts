@@ -27,7 +27,7 @@ import type { BrowserDriver, EvaluateOutcome } from "./driver.js";
 import { checkFill, reportedValue } from "./fill-check.js";
 import { keyEventsFor, typesByKeys } from "./keyboard.js";
 import { sendPaced } from "./paced.js";
-import type { Clock } from "./paced.js";
+import type { PaceClock } from "./paced.js";
 import type { TabRegistry } from "./tabs.js";
 import { execExpression, parseExecOutcome } from "./page-scripts/exec.js";
 import { fieldValueScript, pointScript } from "./page-scripts/actionability.js";
@@ -198,7 +198,7 @@ export class BrowserActions {
   private readonly lanes = new Map<number, Promise<void>>();
   private readonly rng: Rng;
   /** The pointer and keyboard's clock: the action's, its pauses scaled by `inputPace`. */
-  private readonly inputClock: Clock;
+  private readonly inputClock: PaceClock;
   private readonly pointers: TabPointers;
   private readonly actionability: Actionability;
   /**
@@ -217,7 +217,7 @@ export class BrowserActions {
     this.rng = deps.rng ?? Math.random;
     const pace = this.timing.inputPace;
     this.inputClock = {
-      now: this.now,
+      now: () => new Date(this.now()),
       sleep: (ms) => (pace > 0 && ms > 0 ? this.sleep(ms * pace) : Promise.resolve()),
     };
     this.pointers = new TabPointers({

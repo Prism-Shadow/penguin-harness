@@ -1,8 +1,9 @@
 <p align="center">
-  <img src="packages/landing/public/penguin-logo.svg" alt="PenguinHarness logo" width="88" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/logo-dark.svg" />
+    <img src="assets/readme/logo-light.svg" alt="PenguinHarness" height="134" />
+  </picture>
 </p>
-
-<h1 align="center">PenguinHarness</h1>
 
 <p align="center"><strong>Self-Evolving Harness OS for RSI</strong><br />The unified self-evolving foundation for agent apps, dozens of times cheaper.</p>
 

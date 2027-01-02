@@ -18,7 +18,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { isSafeIconSvg, workbenchesDir } from "@prismshadow/penguin-core";
 import { MAIN_ICON } from "@prismshadow/penguin-library-workbench/manifest";
-import { withMachineInStartUrl } from "../src/workbenches/routes.js";
+import { withMachineInStartUrl } from "@prismshadow/penguin-library-workbench/routes";
 import {
   apiClient,
   createTestApp,
@@ -34,8 +34,8 @@ const DEMO = `${BASE}/demo`;
 /** The seeded admin's own project, for the cold anonymous-read app (its workbench is pre-seeded). */
 const DEFAULT_PROJECT = "default_project";
 const COLD_BASE = `/api/projects/${DEFAULT_PROJECT}/agents/${AGENT}/workbenches`;
-const HOST_KEY = "@prismshadow/penguin-server#WorkbenchHost";
-const MAIN_KEY = "@prismshadow/penguin-server#WorkbenchMain";
+const HOST_KEY = "penguin#WorkbenchHost";
+const MAIN_KEY = "penguin#WorkbenchMain";
 
 const TAB = {
   id: "demo.board",
@@ -375,7 +375,7 @@ describe("workbench manifest route", { timeout: 30_000 }, () => {
 
   it("runs no lifecycle on the manifest path — an anonymous read touches nothing", async () => {
     // The anonymous gate answers from the folder's package.json alone: no directory
-    // migration, no watcher, no compile (no .build directory written), no module booted
+    // migration, no compile (no .build directory written), no module booted
     // (the workbench has never been listed in this fresh app). The compile side of this
     // suite's own setup ran because a session-gated request listed the workbenches; what
     // this asserts is that the ANONYMOUS manifest read does none of that by itself.

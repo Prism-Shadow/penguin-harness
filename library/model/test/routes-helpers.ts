@@ -3,7 +3,7 @@
  * satisfies the port the route declares — nothing here knows a server type.
  */
 import { Hono } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type {
   CredentialsUpdatedEvent,
   ModelChannelEvent,
@@ -166,6 +166,10 @@ export function fakeConfigStore(overrides: Partial<ModelRouteConfigStore> = {}) 
     detectVision: async (...args) => {
       calls.push({ method: "detectVision", args });
       return overrides.detectVision ? overrides.detectVision(...args) : { outcome: "unsupported" };
+    },
+    detectAudio: async (...args) => {
+      calls.push({ method: "detectAudio", args });
+      return overrides.detectAudio ? overrides.detectAudio(...args) : { outcome: "unsupported" };
     },
     getGroupBalanceKey: async (...args) => {
       calls.push({ method: "getGroupBalanceKey", args });

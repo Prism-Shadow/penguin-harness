@@ -9,12 +9,15 @@
  * - Given a core edit on a run that asks for every platform, when planning CI, then its transitive
  *   consumers and their native tests on macOS and Windows run.
  * - Given a web edit, when planning CI, then the gallery, landing and desktop are checked too.
- * - Given a web edit, when planning CI, then the web suite runs in two Linux jobs that each run
- *   half of every package's files and build what the web imports, not the web's own bundle nor
+ * - Given a web edit, when planning CI, then the web suite runs in four Linux jobs that each run
+ *   a part of its files and build what the web imports, not the web's own bundle nor
  *   the UI package's build, which only that bundle reads, and neither does the job testing the
- *   gallery; without the web among them, ui and cli run whole in one job.
- * - Given a server edit, when planning CI, then the server suite runs in two Linux jobs, each half
- *   of its files with the coverage of its half.
+ *   gallery; ui and cli run whole in one job, with the web or without.
+ * - Given a server edit, when planning CI, then the server suite runs in three Linux jobs that
+ *   together cover it once, each with the coverage of its part.
+ * - Given several Linux jobs, when planning CI, then one build job builds every package they
+ *   import, and no page's bundle nor the desktop app; given one job, or a checkout without the
+ *   build cache, then jobs build for themselves.
  * - Given a server edit, when planning CI, then a plugin built against the server's sources (its
  *   tsconfig extends the server's, with no package.json edge) is checked too, and a plugin that is
  *   not is left alone.
@@ -27,15 +30,19 @@
  *   dependencies and never a site bundle or the UI package's build; with a plugin built against
  *   the server's sources among them, it builds the server too, whose build generates files that
  *   plugin's program reads.
- * - Given the gallery among the tested packages, when planning CI, then the one Linux job that
- *   tests it also runs its browser layout checks; without it, no job does.
+ * - Given the gallery among the tested packages, when planning CI, then the Linux jobs that
+ *   test it also run its browser layout checks, together all of them; without it, no job does.
+ * - Given a change to the landing's code, the UI package or the map's content, when planning CI,
+ *   then the one Linux job that tests the landing also runs the Harness Map's browser checks;
+ *   given a post, the docs or the web alone, no job does.
  * - Given the web's inline boot script changes, when planning CI, then UI's copy guard runs.
  * - Given a plugin's source or build change, when planning CI, then the plugin and the server
  *   suite run; a plugin that ships a web half checks the Web App's suite from that half alone;
  *   a file both of a plugin's halves reach runs both sides through the plain graph; the `./cli`
  *   inputs check the CLI's command graph alone; the server suites importing a plugin's
  *   test/server helpers run the server app-side; the goal hooks' scripts run under core;
- *   agent-state-git is checked by the desktop and its packed check runs in the runtime job;
+ *   agent-state-gix is checked by the desktop and its packed check runs in the runtime job;
+ *   agent-state-gitcl sources also select the workbench and agent-state-gix suites;
  *   a catalog-metadata change checks the landing hub and the server registry without the
  *   browser smoke.
  * - Given the web-plugin SDK's sources change, when planning CI, then the web side runs without
@@ -44,9 +51,13 @@
  *   side without the server, a server-half change checks the server side without the web or the
  *   browser smoke, and a root barrel or manifest checks both sides; the server half reaches
  *   behind every non-web subpath export too.
+ * - Given packages to typecheck, when planning CI, then they are checked side by side, and the
+ *   web's generated tables are written before any check that would write them.
+ * - Given browser-automation among the tested packages, when planning CI, then its job has a
+ *   Chromium and may not skip the tests that need one.
  * - Given a library change, when planning CI, then the library packages run in their own Linux
- *   shard (in halves when more than four are selected) and the rest shard keeps its must-runs
- *   and the gallery's layout checks.
+ *   shard (in halves when more than four are selected), and the desktop, the gallery with its
+ *   layout checks and the rest shard with its must-runs keep theirs.
  * - Given a file moves between packages, when planning CI, then both owners are checked.
  * - Given a source file is deleted, when planning CI, then its surviving package is checked.
  * - Given a whole package disappears or moves, when planning CI, then all remaining packages run.
@@ -346,7 +357,8 @@ describe("affected CI", { concurrency: false }, () => {
         },
       }),
       addPackage("goal", [], "plugins"),
-      addPackage("agent-state-git", [], "plugins"),
+      addPackage("agent-state-gitcl", [], "plugins"),
+      addPackage("agent-state-gix", [], "plugins"),
     ]);
     // library/session carries the two halves the split is about: the web half under src/web,
     // the server half behind the root barrel and a non-web subpath export, and shared modules
@@ -568,35 +580,69 @@ describe("affected CI", { concurrency: false }, () => {
     assert.ok(!plan.packages.includes("@penguinharness/sandbox-example"));
   });
 
-  it("a server edit runs the server suite in two Linux jobs, each with the coverage of its half", () => {
-    const plan = changed("packages/server/src/index.js");
-    const halves = plan.linux.include.filter((shard) => shard.packages.includes(name("server")));
+  /** The `i/n` parts the jobs run, which must be all n of them. */
+  const assertWhole = (parts) =>
     assert.deepEqual(
-      halves.map((shard) => [shard.shard, shard.coverage]),
+      parts.map((part) => part.split),
+      parts.map((_, i) => `${i + 1}/${parts.length}`),
+    );
+
+  it("a server edit runs the server suite once over three Linux jobs, with coverage", () => {
+    const plan = changed("packages/server/src/index.js");
+    const parts = plan.linux.include.filter((shard) => shard.packages.includes(name("server")));
+    assert.deepEqual(
+      parts.map((shard) => [shard.shard, shard.coverage]),
       [
         ["server-1", true],
         ["server-2", true],
+        ["server-3", true],
       ],
     );
-    assert.ok(halves[0].tests.includes("test --shard=1/2 --coverage"));
-    assert.ok(halves[1].tests.includes("test --shard=2/2 --coverage"));
+    assertWhole(parts);
+    for (const part of parts) assert.ok(part.tests.includes(`--shard=${part.split} --coverage`));
   });
 
-  it("a web edit runs the web suite in two halves that build what it imports, not its bundle", () => {
-    const plan = changed("packages/web/src/index.js");
-    const halves = plan.linux.include.filter((shard) => shard.packages.includes(name("web")));
+  it("the Linux jobs share one build of what they import", () => {
+    const plan = changed("packages/core/src/index.js");
+    assert.equal(plan.shared, true);
+    const shared = built(plan.shared_build);
+    const leaves = names("web", "ui", "ui-gallery", "landing", "docs", "desktop");
+    for (const shard of plan.linux.include) {
+      for (const pkg of built(shard.build)) {
+        assert.ok(shared.has(pkg) || leaves.has(pkg), `${shard.shard} builds ${pkg} on its own`);
+      }
+    }
+    for (const leaf of leaves) assert.ok(!shared.has(leaf), `nobody waits for ${leaf}`);
+  });
+
+  it("one job, or a checkout without the build cache, builds for itself", () => {
+    const docs = changed("packages/docs/src/index.js", { share: true });
     assert.deepEqual(
-      halves.map((shard) => shard.shard),
-      ["web-1", "web-2"],
+      docs.linux.include.map((shard) => shard.shard),
+      ["rest"],
     );
-    assert.deepEqual(halves[0].packages, halves[1].packages);
-    assert.ok(halves[0].tests.includes("--shard=1/2"));
-    assert.equal(halves[0].tests.replaceAll("--shard=1/2", "--shard=2/2"), halves[1].tests);
-    for (const half of halves) {
-      const selected = built(half.build);
-      assert.ok(selected.has(name("server")), `${half.shard} builds what the web imports`);
-      assert.ok(!selected.has(name("web")), `${half.shard} does not build the web bundle`);
-      assert.ok(!selected.has(name("ui")), `${half.shard} reads the UI package from source`);
+    assert.equal(docs.shared, false);
+    git("reset", "--hard", "--quiet", base);
+    const old = changed("packages/core/src/index.js", { share: false });
+    assert.equal(old.shared, false);
+    assert.equal(old.shared_build, "");
+  });
+
+  it("a web edit runs the web suite in four parts that build what it imports, not its bundle", () => {
+    const plan = changed("packages/web/src/index.js");
+    const parts = plan.linux.include.filter((shard) => shard.packages.includes(name("web")));
+    assert.deepEqual(
+      parts.map((shard) => shard.shard),
+      ["web-1", "web-2", "web-3", "web-4"],
+    );
+    assertWhole(parts);
+    for (const part of parts) {
+      assert.deepEqual(part.packages, [name("web")]);
+      assert.ok(part.tests.includes(`--shard=${part.split}`));
+      const selected = built(part.build);
+      assert.ok(selected.has(name("server")), `${part.shard} builds what the web imports`);
+      assert.ok(!selected.has(name("web")), `${part.shard} does not build the web bundle`);
+      assert.ok(!selected.has(name("ui")), `${part.shard} reads the UI package from source`);
     }
     // The shard testing the gallery builds the gallery and what it imports, not the web's bundle
     // (the gallery's build reads the web's sources) nor the UI build that bundle copies.
@@ -608,24 +654,47 @@ describe("affected CI", { concurrency: false }, () => {
     assert.ok(!selected.has(name("ui")));
   });
 
-  it("runs the gallery's layout checks in the one Linux job that tests the gallery", () => {
+  it("runs the gallery's layout checks in the Linux jobs that test the gallery", () => {
     const withGallery = changed("packages/web/src/index.js");
+    const parts = withGallery.linux.include.filter((shard) => shard.gallery);
     assert.deepEqual(
-      withGallery.linux.include.filter((shard) => shard.gallery).map((shard) => shard.packages),
-      withGallery.linux.include
-        .filter((shard) => shard.packages.includes(name("ui-gallery")))
-        .map((shard) => shard.packages),
+      parts,
+      withGallery.linux.include.filter((shard) => shard.packages.includes(name("ui-gallery"))),
     );
-    assert.equal(withGallery.linux.include.filter((shard) => shard.gallery).length, 1);
+    assert.equal(parts.length, 2);
+    assertWhole(parts);
     git("reset", "--hard", "--quiet", base);
     const withoutGallery = changed("packages/landing/src/index.js");
     assert.ok(!withoutGallery.linux.include.some((shard) => shard.gallery));
   });
 
+  it("runs the map's browser checks where the landing is tested, for what draws the map", () => {
+    const jobs = (path) => {
+      const shards = changed(path).linux.include.filter((shard) => shard.map);
+      git("reset", "--hard", "--quiet", base);
+      return shards;
+    };
+    for (const path of [
+      "packages/landing/src/index.js",
+      "packages/ui/src/index.js",
+      "packages/docs/map/content/fixture.ts",
+    ]) {
+      const [job, ...others] = jobs(path);
+      assert.ok(job?.packages.includes(name("landing")), path);
+      assert.deepEqual(others, [], path);
+    }
+    for (const path of [
+      "packages/landing/content/blog/fixture.md",
+      "packages/docs/src/index.js",
+      "packages/web/src/index.js",
+    ])
+      assert.deepEqual(jobs(path), [], path);
+  });
+
   it("without the web among them, ui and cli run whole in one Linux job", () => {
     const plan = changed("packages/cli/src/index.js");
     const shard = plan.linux.include.find((entry) => entry.packages.includes(name("cli")));
-    assert.equal(shard.shard, "web-cli");
+    assert.equal(shard.shard, "ui-cli");
     assert.ok(!shard.tests.includes("--shard"));
     assert.equal(
       plan.linux.include.filter((entry) => entry.packages.includes(name("cli"))).length,
@@ -725,6 +794,14 @@ describe("affected CI", { concurrency: false }, () => {
       members(plan.linux).has(name("server")),
       "the server runs its registry and library suites",
     );
+  });
+
+  it("a plugin's agent guide checks that plugin alone, never the whole workspace", () => {
+    const plan = changed("plugins/sandbox-example/docs/guide.md");
+    assert.equal(plan.full, false);
+    assert.deepEqual(plan.packages, ["@penguinharness/sandbox-example"]);
+    assert.equal(plan.plugins, true);
+    assert.equal(plan.e2e, false);
   });
 
   it("a plugin's web half checks the Web App's suite without the server", () => {
@@ -1166,30 +1243,41 @@ describe("affected CI", { concurrency: false }, () => {
     assert.equal(plan.plugins, true);
   });
 
-  it("the desktop checks the agent-state-git plugin it packs and runs its packed check", () => {
-    const plan = changed("plugins/agent-state-git/test/packed.js");
+  it("the desktop checks the agent-state-gix plugin it packs and runs its packed check", () => {
+    const plan = changed("plugins/agent-state-gix/test/packed.mjs");
     assert.ok(plan.packages.includes(name("desktop")));
     assert.equal(plan.runtime, true, "the runtime job executes the packed-CLI check");
   });
 
-  it("the agent-state-git sources check the desktop, the server, and the packed check", () => {
-    const plan = changed("plugins/agent-state-git/src/native.js");
+  it("the agent-state-gix sources check the desktop, the server, and the packed check", () => {
+    const plan = changed("plugins/agent-state-gix/src/git-engine.ts");
     assert.ok(plan.packages.includes(name("desktop")));
     assert.ok(plan.packages.includes(name("server")));
     assert.equal(plan.runtime, true, "the runtime job verifies the packed plugin's sources");
+    assert.equal(plan.os_sensitive, true, "agent-state-gix is OS-coupled");
   });
 
-  it("the agent-state-git manifest checks the desktop, the server, and the packed check", () => {
+  it("the agent-state-gix manifest checks the desktop, the server, and the packed check", () => {
     git("reset", "--hard", "--quiet", base);
-    const pkg = JSON.parse(readFileSync(join(cwd, "plugins/agent-state-git/package.json"), "utf8"));
+    const pkg = JSON.parse(readFileSync(join(cwd, "plugins/agent-state-gix/package.json"), "utf8"));
     pkg.files = ["dist", "hooks"];
-    write("plugins/agent-state-git/package.json", JSON.stringify(pkg));
+    write("plugins/agent-state-gix/package.json", JSON.stringify(pkg));
     commit();
     const plan = planCI({ cwd, base, event: "pull_request" });
     assert.equal(plan.full, false);
     assert.ok(plan.packages.includes(name("desktop")));
     assert.ok(plan.packages.includes(name("server")));
     assert.equal(plan.runtime, true, "the runtime job verifies what the manifest packs");
+  });
+
+  it("the agent-state-gitcl sources check workbench, agent-state-gix, and server", () => {
+    const plan = changed("plugins/agent-state-gitcl/src/git-cli.ts");
+    assert.equal(plan.full, false);
+    assert.ok(plan.packages.includes("@penguinharness/agent-state-gitcl"));
+    assert.ok(plan.packages.includes("@penguinharness/agent-state-gix"));
+    assert.ok(plan.packages.includes(name("workbench")));
+    assert.ok(plan.packages.includes(name("server")));
+    assert.equal(plan.os_sensitive, true, "agent-state-gitcl is OS-coupled");
   });
 
   it("a library web-half change checks the web side without the server", () => {
@@ -1256,22 +1344,57 @@ describe("affected CI", { concurrency: false }, () => {
       libraryShards.some((entry) => entry.packages.includes(name("session"))),
       "the changed library package runs in its own shard",
     );
-    const rest = plan.linux.include.find((entry) => entry.shard === "rest");
-    assert.equal(rest.must_run, "sandbox-bwrap,sandbox-dsh,agent-state-git");
+    const rest = plan.linux.include.find((entry) => entry.shard === "desktop");
     assert.deepEqual(rest.packages, [name("desktop")]);
-    assert.ok(!rest.packages.includes(name("session")), "the library does not ride the rest shard");
+    assert.ok(
+      !rest.packages.includes(name("session")),
+      "the library does not ride the desktop's shard",
+    );
   });
 
-  it("a library web-half change keeps the rest shard's gallery guarantee beside the library shard", () => {
+  it("the shard testing the sandbox plugins may not skip their suites", () => {
+    const plan = changed("packages/core/src/index.js");
+    const shard = plan.linux.include.find((entry) =>
+      entry.packages.includes("@penguinharness/sandbox-example"),
+    );
+    assert.equal(shard.shard, "rest");
+    assert.equal(shard.must_run, "sandbox-bwrap,sandbox-dsh,browser-automation");
+  });
+
+  it("checks every package's types at once, after the tables two of them would write", () => {
+    const tables = `pnpm --filter '${name("web")}' gen:ifaces --tests && `;
+    const withWeb = changed("packages/web/src/index.js").typecheck_command;
+    assert.ok(withWeb.startsWith(`${tables}pnpm --no-sort --filter `), withWeb);
+    assert.ok(withWeb.endsWith(" typecheck"));
+    git("reset", "--hard", "--quiet", base);
+    const without = changed("packages/landing/src/index.js").typecheck_command;
+    assert.ok(without.startsWith("pnpm --no-sort --filter "), without);
+  });
+
+  it("the job testing browser-automation gets the Chromium its page scripts run in", () => {
+    const without = changed("packages/core/src/index.js").linux.include;
+    assert.ok(!without.find((entry) => entry.shard === "rest").chromium);
+    git("reset", "--hard", "--quiet", base);
+    addPackage("browser-automation", ["core"], "plugins");
+    const { include } = changed("packages/core/src/index.js").linux;
+    const jobs = include.filter((entry) =>
+      entry.packages.includes("@penguinharness/browser-automation"),
+    );
+    assert.equal(jobs.length, 1);
+    assert.equal(jobs[0].chromium, true);
+    assert.ok(jobs[0].must_run.split(",").includes("browser-automation"));
+    assert.ok(include.filter((entry) => entry.gallery).every((entry) => entry.chromium));
+  });
+
+  it("a library web-half change keeps the gallery's layout checks beside the library shard", () => {
     const plan = changed("library/session/src/web/App.js");
-    const rest = plan.linux.include.find((entry) => entry.shard === "rest");
-    assert.ok(rest.packages.includes(name("ui-gallery")), "the gallery stays in the rest shard");
-    assert.equal(rest.gallery, true, "and its layout checks run with it");
+    const gallery = plan.linux.include.find((entry) => entry.packages.includes(name("ui-gallery")));
+    assert.equal(gallery.gallery, true, "its layout checks run with it");
     const libraryShards = plan.linux.include.filter(
       (entry) => entry.shard === "library" || entry.shard.startsWith("library-"),
     );
     assert.ok(libraryShards.some((entry) => entry.packages.includes(name("session"))));
-    assert.ok(!rest.packages.includes(name("session")), "the library does not ride the rest shard");
+    assert.ok(!gallery.packages.includes(name("session")));
   });
 
   it("a rename between existing packages checks both the old and new owners", () => {
@@ -1322,6 +1445,10 @@ describe("affected CI", { concurrency: false }, () => {
     assert.equal(script.installer, true);
     assert.equal(script.full, false);
     assert.deepEqual(new Set(script.packages), names("landing"));
+    git("reset", "--hard", "--quiet", base);
+    const version = changed("packages/core/src/internal/version.ts");
+    assert.equal(version.packaging, true);
+    assert.equal(version.installer, true);
   });
 
   it("a server edit runs the browser smoke without the installer jobs", () => {
@@ -1756,11 +1883,11 @@ describe("affected CI", { concurrency: false }, () => {
       );
     });
 
-    it("a workbench shared test-helper edit selects agent-state-git via its test devDependency", () => {
+    it("a workbench shared test-helper edit selects agent-state-gix via its test devDependency", () => {
       write(
-        "plugins/agent-state-git/package.json",
+        "plugins/agent-state-gix/package.json",
         JSON.stringify({
-          name: "@penguinharness/agent-state-git",
+          name: "@penguinharness/agent-state-gix",
           version: "0.1.0",
           devDependencies: { [name("workbench")]: "workspace:*" },
           scripts: { test: "vitest run" },
@@ -1780,8 +1907,8 @@ describe("affected CI", { concurrency: false }, () => {
       const plan = planCI({ cwd, base: withHelperBase, event: "pull_request" });
       assert.equal(plan.full, false);
       assert.ok(
-        plan.packages.includes("@penguinharness/agent-state-git"),
-        "editing workbench shared test helper must select plugins/agent-state-git",
+        plan.packages.includes("@penguinharness/agent-state-gix"),
+        "editing workbench shared test helper must select plugins/agent-state-gix",
       );
     });
 

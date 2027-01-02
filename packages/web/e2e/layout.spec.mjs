@@ -770,7 +770,10 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     d390.clientWidth,
   );
   // Single line = ~33px (py-2 + one text line); a wrapped header would measure ~48px+.
-  const workHeader = page.locator("button[aria-expanded]").filter({ hasText: "Running" }).first();
+  const workHeader = page
+    .locator("[data-step-view]")
+    .filter({ has: page.getByRole("button", { name: "Allow", exact: true }) })
+    .locator("[data-group-header]");
   expect(
     await workHeader.evaluate((el) => el.clientHeight),
     "work-group header stays single-line @390",
@@ -991,10 +994,11 @@ test("layout: login — blank start, non-crossing traces, lang/theme controls", 
   await page.goto(`${BASE}/login`);
   await page.getByRole("heading", { name: "PenguinHarness" }).waitFor();
 
-  // The only graphic asset is the brand penguin logo above the form; the
-  // background still has only the trace animation, and the page must have no other img elements.
-  await expect(page.locator("img")).toHaveCount(1);
-  await expect(page.locator('img[src*="penguin-logo"]')).toBeVisible();
+  // The only graphic on screen is the brand penguin logo above the form, in one of its two files
+  // (light and dark); the background still has only the trace animation.
+  const shownImages = page.locator("img").filter({ visible: true });
+  await expect(shownImages).toHaveCount(1);
+  await expect(shownImages).toHaveAttribute("src", /penguin/);
 
   // Asserting the mechanism behind the blank first paint: every trace's delay is non-negative
   // (no line is mid-animation on the first frame), and the base state (style before the

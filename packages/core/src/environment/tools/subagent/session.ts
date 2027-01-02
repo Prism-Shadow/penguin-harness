@@ -337,6 +337,15 @@ export class ManagedSubagentSession {
     this.settleWatcher = null;
   }
 
+  /**
+   * Whether the round in flight will end with a completion report: running, with the watcher
+   * armed and this round not silenced (a host-started round, see startRun). The parent is
+   * then still owed a result, so it is not quiescent (see Session.hasOutstandingBackgroundWork).
+   */
+  get reportsRound(): boolean {
+    return this.isRunning && !this.killed && this.settleWatcher !== null && this.reportCurrentRun;
+  }
+
   /** Attaches the standing approval sink of a background launch (see persistentApprove) and drains anything already queued. */
   setPersistentApprovalSink(approve: ApproveFn): void {
     this.persistentApprove = approve;
@@ -408,11 +417,17 @@ export class ManagedSubagentSession {
     };
   }
 
-  /** Cleanup: aborts the current run, denies pending approvals, releases child Session resources; idempotent. */
-  kill(): void {
+  /**
+   * Cleanup: aborts the current run, denies pending approvals, releases child Session resources;
+   * idempotent. `reason` is the abort reason the run sees (a server shutdown's makes its Trace
+   * record `server_shutdown`); the child's own children are ended with it first, so they record
+   * the same cause.
+   */
+  kill(reason?: unknown): void {
     if (this.killed) return;
     this.killed = true;
-    this.abortCtrl.abort();
+    if (reason !== undefined) void this.handle.disposeSubagents?.(reason).catch(() => {});
+    this.abortCtrl.abort(reason);
     for (const req of [...this.approvals]) this.settle(req, "deny");
     // If running, released by pump's finally after it finishes; otherwise released immediately.
     if (!this.isRunning) this.settled = Promise.resolve(this.handle.dispose());

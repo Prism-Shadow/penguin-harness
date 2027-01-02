@@ -5,9 +5,8 @@
  * - A plugin whose curation names no screenshot cover wears its icon cover: a third party's own
  *   picture icon on the tile; a plugin we ship its full-colour drawing on a field tinted with its
  *   hue, by its full package name, so another scope's plugin of the same short name never takes it.
- * - A plugin whose curation opts into a screenshot cover wears it: a card the small rendition,
- *   loaded lazily; the detail's hero the full one, loaded at once. A screenshot cover without a
- *   small rendition is drawn full on a card too.
+ * - A card loads the small rendition of a designated screenshot lazily, using the original
+ *   if no thumbnail is available.
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -49,10 +48,7 @@ const NAMESAKE = {
   module: { ...ROW.module!, specifier: "@acme/goal" },
 } as PluginRow;
 
-const draw = (
-  art: PluginArt | null,
-  more: { rendition?: "thumb" | "full"; eager?: boolean; row?: PluginRow } = {},
-) => {
+const draw = (art: PluginArt | null, more: { row?: PluginRow } = {}) => {
   const html = renderToStaticMarkup(createElement(PluginCover, { row: ROW, art, ...more }));
   const doc = new DOMParser().parseFromString(html, "text/html");
   return doc.querySelector<HTMLElement>('[data-part="cover"]')!;
@@ -78,14 +74,11 @@ describe("a plugin's cover", () => {
     expect(theirs).not.toEqual(paths);
   });
 
-  it("wears the screenshot cover: small and lazy on a card, full and at once on the detail", () => {
+  it("loads the small cover lazily, using the original when there is no thumbnail", () => {
     const art: PluginArt = { coverShot: { url: FULL, thumbUrl: THUMB } };
     const card = draw(art).querySelector('[data-part="shot"]')!;
     expect(card.getAttribute("src")).toBe(THUMB);
     expect(card.getAttribute("loading")).toBe("lazy");
-    const hero = draw(art, { rendition: "full", eager: true }).querySelector('[data-part="shot"]')!;
-    expect(hero.getAttribute("src")).toBe(FULL);
-    expect(hero.getAttribute("loading")).toBe("eager");
     expect(
       draw({ coverShot: { url: FULL } })
         .querySelector('[data-part="shot"]')!

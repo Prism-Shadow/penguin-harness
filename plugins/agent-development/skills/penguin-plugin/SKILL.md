@@ -1,14 +1,16 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.18.1
+version: 2026.12.22.2
 ---
 
 # Penguin Plugins
 
-Inside PenguinHarness an app is a *plugin package with a workbench*: an npm package whose `workbenches/<id>/` holds a small module tree written in TypeScript, pages under `ui/` and a handler behind them. Installed on an Agent, the workbench is copied into that Agent's State, where the server boots it as a module tree, shows it as a tab beside the chat and as a tile on the App Center, reloads it on every change, and versions it so any change can be undone. This is the same module mechanism the server itself is built from — manifests as data, everything checked before any code runs — so a workbench that does not type-check, that was written against an interface version this server no longer fits, or whose manifests do not hold together fails to load with the problem named, while the previous version keeps serving.
+Inside PenguinHarness an app is a *plugin package with a workbench*: an npm package whose `workbenches/<id>/` holds a small module tree written in TypeScript, pages under `ui/` and a handler behind them. Installed on an Agent, the workbench is copied into that Agent's State, where the server boots it as a module tree, shows it as a tab beside the chat and as a tile on the App Center, reloads it on request, and versions it so any change can be undone. This is the same module mechanism the server itself is built from — manifests as data, everything checked before any code runs — so a workbench that does not type-check, that was written against an interface version this server no longer fits, or whose manifests do not hold together fails to load with the problem named, while the previous version keeps serving.
 
 The package is the source and the Agent's copy is its installation: you edit the package, and one run of the check helper brings the edit onto the Agent. A workbench can also live in one Agent's State alone, with no package, when the user asks for only that (*Just a workbench on one Agent*). The same skill covers plugin packages of every other kind — Skills, hooks, MCP servers, server modules — and how to test and share one. A workbench is not a program that reaches an agent from outside, so it takes neither of the penguin-sdk skill's two ways, and that skill's question does not apply to it.
+
+This server also keeps documentation written for you in `<App Data Dir>/../../docs/`: `index.md` is the way in, and `reference/plugins/<name>/guide.md`, where an active plugin has one, says when to use that plugin, how, its limits and how to extend it.
 
 ## References
 
@@ -63,7 +65,7 @@ For an app inside PenguinHarness, the Plugin host already runs the Agent; do not
    node "<this skill directory>/scripts/check.mjs" --sync <Workspace>/<name> <target_agent_id>
    ```
    It builds the package; leaves a link as it is, re-uploads an uploaded copy at the same version, or, the first time, links or uploads it; installs it on the Agent again, which rewrites the Agent's copy; and prints each workbench's load result and App Center tile. Success means exit 0 — `error: null`, your tab present, no hints, and the tile there unless the manifest turns it off — not merely files on disk. The helper uses only this Session's injected server URL/token/Project and `penguin`, registers Agents created through file tools, and bypasses shell HTTP proxies. Never print tokens, scan ports, read project credentials, or use another running Penguin instance. If the injected variables are unavailable, ask the user to open the target Agent's new conversation once. An edit needs no new version; raise the workbench's `penguin.version` when you hand a change over, which is how other Agents' copies learn they are behind, and the npm `version` when you share the package.
-6. Read the installed copy's `.harness/plugin.d.ts` for exact host types and `.build/status.json` for compiler feedback. `.harness/README.md` is the running server's contract. Fix named diagnostics in the package, never in the installed copy, which the next sync overwrites, then sync again.
+6. Read the installed copy's `.harness/plugin.d.ts` for exact host types. `.harness/README.md` is the running server's contract. Fix named diagnostics in the package, never in the installed copy, which the next sync overwrites, then sync again.
 7. Exercise a real request through your handler, wait for a terminal result, and inspect the returned answer or downloaded report. For HTTP tests use the injected URL with `curl --noproxy '*'`, bearer token only in the header. Check malformed input and empty/loading/failed states too. A compiler pass is not an end-to-end test. If browser automation is unavailable, report that limitation; finish the HTTP and script-syntax checks and state that the visual check remains unverified. Do not launch a separate system browser or install a DOM/browser test environment for a one-off workbench.
 8. Hand off with the App Center tile: name it by its title, say it is on the App Center (**Apps** in the sidebar, `/apps`), and give the full page it opens (`/app/<project>/<target_agent_id>/<workbench_id>`). Mention the tab beside the target Agent's chat (`/agents/<target_agent_id>`, New chat), which works before the user sends a message, and that the package is in `<Workspace>/<name>/` and on the Plugins page.
 
@@ -74,7 +76,7 @@ If `penguin plugin build` says this PenguinHarness carries no generator (a harne
 When the user asks for a workbench on one Agent only — no plugin, nothing on the Plugins page — write it straight into that Agent's State, where the folder itself is the source:
 
 1. Under `<App Data Dir>/agents/<target_agent_id>/agent_state/workbenches/<workbench_id>/`, write the three-file scaffold below.
-2. Check it, and again after every edit; the server reloads the folder on every change by itself:
+2. After finishing a batch of edits, request a reload of this Workbench and check the result. Saving files alone does not reload it:
    ```bash
    node "<this skill directory>/scripts/check.mjs" <target_agent_id> <workbench_id>
    ```
@@ -93,14 +95,14 @@ Use this pattern for uploads, research and support tickets:
 - On GET, for each running job call `host.sessionResult(sessionId)`. Leave `running` jobs alone. Persist `completed` plus the returned text, or `failed` plus the error. Never mark a running snapshot failed because its text is empty.
 - Let the page poll GET every few seconds while visible; to show the answer as it is written, follow the Session too (*Follow the Agent live*). Reopening the tab or reloading code resumes from persisted session ids. Do not keep the only job state in a detached promise or a timer that disappears on reload.
 - For text reports, ask the Agent to put the complete report in its **final answer**; store that returned text and serve it with a download content type and `Content-Disposition: attachment`. Link directly to the same-origin report route with an `<a download>`; avoid fetching a Blob and clicking an object URL, which did not download in the embedded browser. Verify the saved file, not a toast saying it started. No Trace parsing or cross-workspace report-file probe is needed.
-- `host.getState()` is synchronous, `unknown`, initially `null`. Clone before editing; serialize read/modify/write handlers to avoid lost updates. Await `host.setState` before returning success.
-- Store large upload bytes and persistent artifacts in the workbench's `dataDir` with `node:fs` (see *Data and storage*), outside the watched source folder. Keep metadata in host state. Source changes trigger reloads; runtime files in `workbenches/<id>/` trigger needless rebuilds and enter version history. `import.meta.url` points into `.build/<revision>/`, not the source root.
+- `host.getState()` is synchronous, `unknown`, initially `null`. Serialize only the shared state update. Read the latest state, clone it, apply the change and await `host.setState`. Keep Session creation, dispatch and result polling outside this lock so a slow Session cannot block another.
+- Store large upload bytes and persistent artifacts in the workbench's `dataDir` with `node:fs` (see *Data and storage*), outside the source folder. Keep metadata in host state. Runtime files in `workbenches/<id>/` can enter source history on reload. `import.meta.url` points into `.build/<revision>/`, not the source root.
 
 ### Follow the Agent live (AMSP)
 
 Polling shows a job only once it is done. To show the answer while the Agent writes it, and to learn the moment a turn ends, follow the job's Session over AMSP: the records its Trace holds plus the streamed fragments, the same ones the chat view reads. AMSP carries the Agent's conversation and nothing else. Starting a turn, follow-ups, saving results and every other side effect stay in your handler.
 
-**The page** imports the page SDK the server serves beside your workbench, relative to the page just like `../api/…`: `../sdk/workbench.js` from a page directly under `ui/`, one more `../` for each folder deeper:
+**The page** imports the page SDK the server serves beside your workbench, relative to the page just like `../api/…`: `../sdk/workbench.js` from a page directly under `ui/`, one more `../` for each folder deeper. This example follows a single detail view.
 
 ```js
 let reader = null;
@@ -119,7 +121,8 @@ async function openItem(item) {
     if (record.origin) return; // a subagent's record, not the main conversation
     const p = record.payload;
     if (p.type === "request_begin") draft = "";
-    if (p.type === "partial_text") showDraft((draft += p.text));
+    if (p.type === "partial_text" && p.role === "assistant" && p.text)
+      showDraft((draft += p.text));
     if (p.type === "tool_call") showActivity(p.name);
     if (p.type === "task_end") refresh(); // the saved answer replaces the draft
   });
@@ -133,7 +136,7 @@ function closeItem() {
 }
 ```
 
-- Open one reader for the item on screen (its dialog or detail view), never one per list row: each reader holds a connection, and a browser allows only a few per origin. Close it when the dialog closes and when the page is hidden (`visibilitychange`).
+- Each reader holds a connection. Limit live readers so the browser can still send requests. Prioritize the open conversation, keep readers for other active Sessions within that limit and poll the remaining jobs. When releasing a reader, keep the latest progress and reconnect by Session ID when the user returns. Closing a reader must leave the turn running.
 - `followSession(sessionId, options?)` returns the SDK's `SessionReader` on the Session's stream, taking `tailLimit` and the reader's other options: it reads the latest Tasks of the history (events with `source: "history"`), then the live tail, and reconnects on its own. On `reset`, drop what you drew; the history follows again. Records of subagents come through with an `origin`; skip them yourself.
 - `task_end` is a hint, not the result: on it, refresh from your handler, whose saved answer is what stays. Keep the polling path from *Background jobs* as the fallback for a failed import, and keep the list itself on (slower) polling.
 - `abortSession(sessionId)` stops the running task, for a Stop button, and resolves `true` when there was one to stop, `false` when nothing was running.
@@ -241,8 +244,8 @@ The root manifest is named `Workbench`; it requires the host, provides the handl
     "modules": [
       {
         "name": "Workbench",
-        "requires": { "host": { "iface": "@prismshadow/penguin-server#WorkbenchHost", "from": "Host" } },
-        "provides": { "main": "@prismshadow/penguin-server#WorkbenchMain" },
+        "requires": { "host": { "iface": "penguin#WorkbenchHost", "from": "Host" } },
+        "provides": { "main": "penguin#WorkbenchMain" },
         "contributes": {
           "WebModule.sessionTabs": [
             { "id": "demo.main", "key": "main", "title": "Demo", "titleZh": "演示", "renderer": { "iframe": { "src": "ui/index.html" } } }
@@ -294,18 +297,26 @@ workbench's content and Penguin's controls.
 
 When a Skill does the work, study how a comparable AI service handles a follow-up, such as
 revising a passage in Claude Artifacts or narrowing a search in ChatGPT deep research.
-Use [the assistant workflow](reference/editors-and-chat.md#workbenches-that-use-a-skill).
-Keep the composer on the main screen alongside the result. A form with a Generate button
-gives people no way to ask for a revision. Hiding chat behind a dashboard makes them
-look for the first step.
+Follow [the assistant workflow](reference/editors-and-chat.md#workbenches-that-use-a-skill)
+for every AI assistant workbench, including new chats in an existing app.
+
+- **Start with the request.** Put a ready-to-type composer and a few task examples on
+  the home screen. Choosing an example fills an editable draft and any sample inputs.
+  Wait for **Send** before calling the Agent. Keep the composer beside the result for revisions.
+- **Keep conversations on the left.** Put **New chat** above a persistent desktop list.
+  Mark the current chat and label running turns, unread replies and errors. While a turn
+  runs, let people start another chat or switch and send a request there. On narrow
+  screens the list can open in a left drawer.
+- **Stream the reply.** Show the assistant's answer as it arrives. Keep progress to one
+  short line that updates in place. Collapse step details and keep private reasoning
+  out of the conversation.
 
 For document editors and chat, the [same guide](reference/editors-and-chat.md) covers saving,
 model selection and turn progress.
 
-**Queues and history.** Use a list when the task is triage or when someone opens an
-assistant's history. Keep new requests on the assistant's main screen.
+**Queues and history**
 
-- For questions, requests and jobs, show a compact, centered list of titles, statuses and
+- For triage queues, show a compact, centered list of titles, statuses and
   update times. Open one item's conversation in a dialog or detail panel. Keep follow-up messages
   within that item's Session. Add search or pagination when a growing list needs it; long replies
   scroll inside the detail view instead of stretching the main page.
@@ -415,7 +426,7 @@ createRoot(document.getElementById("root")!).render(<App />);
 ```
 
 - **Imports.** `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client` and `@prismshadow/penguin-ui` (no subpath), plus your own files under `ui/`, named with `.js` as NodeNext asks (`./list.js` for `list.tsx`). Anything else fails the load, naming the import: another npm package, a source file outside `ui/` (the handler's included: copy a shared type instead), a CSS import (`import "./style.css"`: link it in the HTML), and `x.ts` or `x.tsx` beside an `x.js` of the same name.
-- **Did it load.** A page's error, a broken import rule as much as a type error, lands in `.build/status.json` like the handler's and starts with `ui/<file>:<line>:<col>`, e.g. `ui/app.tsx:14:31 TS2322 …`; the previous version, pages included, keeps serving. The options are the server's (`strict`, ES2022, NodeNext, `jsx: react-jsx`, the DOM's types), so there is still no `tsconfig.json` to write.
+- **Did it load.** A page's error, a broken import rule as much as a type error, appears in the App Center like the handler's and starts with `ui/<file>:<line>:<col>`, e.g. `ui/app.tsx:14:31 TS2322 …`; the previous version, pages included, keeps serving. The options are the server's (`strict`, ES2022, NodeNext, `jsx: react-jsx`, the DOM's types), so there is still no `tsconfig.json` to write.
 - **Exact props.** On a load with a `.tsx`, the server writes the types pages compile against into `.harness/ui/`: read `.harness/ui/node_modules/@prismshadow/penguin-ui/index.d.ts` for a component's props instead of guessing. The other packages there (`react-markdown`, `zustand`, …) are only what those props name: a page still cannot import them. Unlike `plugin.d.ts`, `.harness/ui/` is no record: the server rewrites it whenever the copy it serves changes, so never edit it. If a load with a `.tsx` leaves no `.harness/ui/` and no error, this harness predates TSX pages; if it fails saying this server has "no page runtime", it has none (a source checkout whose Web App was never built, say). Either way, write the page in plain JS.
 - **One kind per workbench.** Once `ui/` holds a `.tsx` file, every HTML page under it gets the components' stylesheet instead of `/workbench-ui.css`, so plain pages beside it lose their `wb-*` look: convert a workbench's pages together.
 - **The page SDK** (*Follow the Agent live*) is served, not a file under `ui/`, so a literal `import("../sdk/workbench.js")` fails the check. Import it through a variable, which the compiler leaves alone, and type what you call:
@@ -498,10 +509,10 @@ The App Center (`/apps` in the sidebar) is the Project's home screen: a grid of 
 - `show` is optional: `false` keeps the workbench off the App Center, which is what a user who asks for no tile wants; without it, or without `appCenter`, the workbench is shown.
 - `title` and `titleZh` are optional, at most 60 characters each; without them the shortcut takes the first tab's titles, then the package name.
 - `icon` is optional: the app's monochrome mark, an SVG under `ui/` whose every paint is `currentColor` or `none`, drawn in white on a saturated tile and as the bare line glyph in docks, the floating launcher and the `+` menu. The file may be any of SVG, PNG, JPEG, WebP, GIF or AVIF, at most 256 KB, served as an image (never put into the page as markup); the server checks its bytes, so its extension must match what it is (`.jpg` or `.jpeg` for JPEG), and an SVG must be plain (no script, animation, event handlers, links or external references). Only a monochrome SVG is drawn: any other `icon` leaves the default app icon.
-- `colorIcon` is optional: the app's full-colour icon, a file under `ui/` held to the same formats and checks but never a monochrome SVG. It fills the App Center tile and the sidebar's round mark edge to edge, so draw it as a full-bleed square — no rounded corners, border or drop shadow of its own; the tile rounds and shades it — whose subject still reads at 20 px. A bad `colorIcon` costs only itself: the tile draws `icon` instead and `.build/status.json` lists the fix in `hints`. Docks and launchers keep drawing `icon`, so give an app both.
+- `colorIcon` is optional: the app's full-colour icon, a file under `ui/` held to the same formats and checks but never a monochrome SVG. It fills the App Center tile and the sidebar's round mark edge to edge, so draw it as a full-bleed square — no rounded corners, border or drop shadow of its own; the tile rounds and shades it — whose subject still reads at 20 px. A bad `colorIcon` costs only itself: the tile draws `icon` instead and the Workbench API lists the fix in `hints`. Docks and launchers keep drawing `icon`, so give an app both.
 - `tab` is optional: the key of the tab the shortcut opens; the first tab without it.
 
-When you build an app, give it a `title`, a `titleZh`, an `icon` and a `colorIcon` so its tile reads well, and leave `show` out unless the user asks for no tile. While the server is loading your files the tile shows a building ring and does not open; a failed load leaves it marked, and its menu shows the error from `.build/status.json`. A declaration that does not hold up does not stop the load: the workbench loads, has no shortcut, and `.build/status.json` lists the fix in `hints`. A tile installed from a plugin links to the plugin in the market. The user turns the shortcut on or off with the switch on the workbench's row in the Agent's settings, which rewrites `penguin.appCenter.show` in the installed copy and records a version: read that file before editing it again, and for a plugin's app carry the value into the package's workbench `package.json` before your next sync, or the sync turns it back. For an administrator the App Center also lists the apps of the Project's connected machines, each labelled with its machine; one out of reach keeps the tiles it last showed, which do not open until it answers again.
+When you build an app, give it a `title`, a `titleZh`, an `icon` and a `colorIcon` so its tile reads well, and leave `show` out unless the user asks for no tile. While the server is loading your files the tile shows a building ring and does not open; a failed load leaves it marked, and its menu shows the load error. A declaration that does not hold up does not stop the load: the workbench loads, has no shortcut, and the Workbench API lists the fix in `hints`. A tile installed from a plugin links to the plugin in the market. The user turns the shortcut on or off with the switch on the workbench's row in the Agent's settings, which rewrites `penguin.appCenter.show` in the installed copy and records a version: read that file before editing it again, and for a plugin's app carry the value into the package's workbench `package.json` before your next sync, or the sync turns it back. For an administrator the App Center also lists the apps of the Project's connected machines, each labelled with its machine; one out of reach keeps the tiles it last showed, which do not open until it answers again.
 
 ## Data and storage
 

@@ -468,7 +468,7 @@ describe("a machine Session's history when the machine's leg misbehaves", () => 
       },
     );
     close.push(machine.close);
-    const links = new LinkActivity(clock.now);
+    const links = new LinkActivity(clock);
     const logged: string[] = [];
     const { get } = hub(machine.port, { links, log: (line) => logged.push(line) });
     const history = eventReader(await get(`/api/sessions/${SID}/history?tailLimit=20`));
@@ -498,7 +498,7 @@ describe("a machine Session's history when the machine's leg misbehaves", () => 
         answer!.write(piece);
         sent += piece.length;
         await readTo(sent);
-        expect(links.heardAt(MACHINE)).toBe(clock.now());
+        expect(links.heardAt(MACHINE)).toBe(clock.now().getTime());
       },
       release: () => released!(),
       waited: () => progressOf(history.events).some((p) => p.waiting !== null),
@@ -1057,12 +1057,12 @@ describe("a machine Session's history when the machine's leg misbehaves", () => 
       reason: "not_connected",
       attempt: 1,
       maxAttempts: 5,
-      nextAt: clock.now() + 1_000,
+      nextAt: clock.now().getTime() + 1_000,
     });
 
     clock.advance(1_000);
     await waitFor(() => progressOf(history.events).some((p) => p.waiting?.attempt === 2));
-    expect(progressOf(history.events).at(-1)?.waiting?.nextAt).toBe(clock.now() + 2_000);
+    expect(progressOf(history.events).at(-1)?.waiting?.nextAt).toBe(clock.now().getTime() + 2_000);
     expect(machine.calls("/history-lines")).toEqual([]);
 
     connected = true;
@@ -1433,7 +1433,7 @@ describe("a machine Session's history when the machine's leg misbehaves", () => 
       reason: "unreachable",
       attempt: 1,
       maxAttempts: 5,
-      nextAt: clock.now() + 1_000,
+      nextAt: clock.now().getTime() + 1_000,
     });
   });
 
@@ -1610,7 +1610,7 @@ describe("a machine Session's history when the machine's leg misbehaves", () => 
     close.push(machine.close);
     const cache = new TraceCache(path.join(root, "copy"), {
       capBytes: Math.floor(Buffer.byteLength(FILE) * 2.5),
-      now: () => ++t,
+      clock: { now: () => new Date(++t) },
     });
     const { get } = hub(machine.port, { cache });
     const read = async (sid: string) => {
@@ -1637,7 +1637,7 @@ describe("a machine Session's history when the machine's leg misbehaves", () => 
     const copy = path.join(root, "copy");
     let now = 0;
     // What an earlier run kept: one Session read on day 0, one on day 8.
-    const earlier = new TraceCache(copy, { now: () => now });
+    const earlier = new TraceCache(copy, { clock: { now: () => new Date(now) } });
     const kept = async (sid: string) => {
       await earlier.reconcile(MACHINE, sid, windowOf(FILE, keyOf(sid)).files);
       await earlier.commit(MACHINE, { k: keyOf(sid), off: 0, ord: 0, text: FILE });
@@ -1647,7 +1647,7 @@ describe("a machine Session's history when the machine's leg misbehaves", () => 
     await kept("s-today");
 
     // The hub starts again on day 8 over the same directory; nothing is read (no machine).
-    const cache = new TraceCache(copy, { now: () => now });
+    const cache = new TraceCache(copy, { clock: { now: () => new Date(now) } });
     hub(0, { cache });
     await waitFor(() => !existsSync(copyDir(copy, "s-old")));
     expect(await cache.bytes(MACHINE, keyOf("s-today"), 0, 1)).not.toBeNull();
@@ -1668,7 +1668,7 @@ describe("a machine Session's history when the machine's leg misbehaves", () => 
       event(ws, id, "ready", {});
     });
     close.push(machine.close);
-    const cache = new TraceCache(copy, { now: () => now });
+    const cache = new TraceCache(copy, { clock: { now: () => new Date(now) } });
     const { get } = hub(machine.port, { cache });
 
     // Both read on day 0; the first's job stays open, its reader waiting for the fill.
@@ -1689,7 +1689,7 @@ describe("a machine Session's history when the machine's leg misbehaves", () => 
     let now = 0;
     const machine = await scriptedMachine((ws, id, callPath) => answerWindow(ws, id, callPath));
     close.push(machine.close);
-    const cache = new TraceCache(copy, { now: () => now });
+    const cache = new TraceCache(copy, { clock: { now: () => new Date(now) } });
     const { get } = hub(machine.port, { cache });
     await readWindow(get, "s-again");
     await readWindow(get, "s-old");
@@ -1708,7 +1708,9 @@ describe("a machine Session's history when the machine's leg misbehaves", () => 
     let now = 0;
     const machine = await scriptedMachine((ws, id, callPath) => answerWindow(ws, id, callPath));
     close.push(machine.close);
-    const { get } = hub(machine.port, { cache: new TraceCache(copy, { now: () => now }) });
+    const { get } = hub(machine.port, {
+      cache: new TraceCache(copy, { clock: { now: () => new Date(now) } }),
+    });
     await readWindow(get, "s-panel");
     await readWindow(get, "s-unread");
 
@@ -1720,7 +1722,7 @@ describe("a machine Session's history when the machine's leg misbehaves", () => 
 
     // Restarted on day 10: read 4 days before, it stays; the other, read 10 days before, goes.
     now = 10 * DAY;
-    const restarted = new TraceCache(copy, { now: () => now });
+    const restarted = new TraceCache(copy, { clock: { now: () => new Date(now) } });
     expect(await restarted.bytes(MACHINE, keyOf("s-panel"), 0, 1)).not.toBeNull();
     expect(await restarted.bytes(MACHINE, keyOf("s-unread"), 0, 1)).toBeNull();
   });

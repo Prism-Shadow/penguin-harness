@@ -1,23 +1,25 @@
+import { WorkbenchExitBall } from "../workbenches";
 /**
  * Each running app keeps one live window in the shell across route changes, including when
  * minimized or moved between panes. Closing its page ends the app and removes its frame;
  * closing a Session page beside it leaves it running. Switching Project or leaving the shell
  * releases these windows.
  */
-import { useEffect, useLayoutEffect, useRef } from "react";
-import { useLocation, useNavigate } from "react-router";
-import { AppWindow } from "@prismshadow/penguin-ui";
+import { APP_CENTER_PATH } from "../lib/app-center-path";
+import { leaveWindow, windowAt, windowInFront } from "../lib/app-window-address";
 import {
-  APP_CENTER_PATH,
-  leaveWindow,
-  windowAt,
-  windowInFront,
-  openFullPage,
   closeAllApps,
   closeApp,
   keepProjectApps,
   useRunningAppRecords,
   type RunningAppRecord,
+} from "../lib/running-apps";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { useLocation, useNavigate } from "react-router";
+import { AppWindow } from "@prismshadow/penguin-ui";
+import {
+  S,
+  openFullPage,
   localizedText,
   systemAppFullPage,
   useLocale,
@@ -109,6 +111,12 @@ export function AppCenterWindows() {
             </AppWindow>
           </PageSlot>
         ),
+      )}
+      {workspace?.exitFullScreen && (
+        <WorkbenchExitBall
+          label={S.workbenches.exitFullPageButton}
+          onExit={workspace?.exitFullScreen}
+        />
       )}
     </>
   );

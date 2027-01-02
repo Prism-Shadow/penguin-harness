@@ -1,3 +1,5 @@
-import { libraryVitestConfig } from "../../vitest.shared.js";
+import { libraryAlias, libraryVitestConfig } from "../../vitest.shared.js";
 
-export default libraryVitestConfig();
+export default libraryVitestConfig({
+  aliases: [libraryAlias("scope")],
+});

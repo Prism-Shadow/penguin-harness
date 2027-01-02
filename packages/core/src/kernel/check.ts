@@ -24,7 +24,7 @@ import type { Json } from "./json.js";
 import type { IfaceDecl, TableLike } from "./sig.js";
 import { satisfies, tableOf } from "./sig.js";
 import type { Manifest } from "./manifest.js";
-import { ifaceKey, splitSlotKey } from "./manifest.js";
+import { formatIfaceKey, ifaceKey, splitSlotKey } from "./manifest.js";
 
 /** A manifest and its children, as the tree is declared. */
 export interface ManifestNode {
@@ -292,7 +292,7 @@ export function describeProblem(p: Problem): string {
     case "mismatch":
       return `${p.path}: requires.${p.alias} from '${p.from}': ${p.method}: ${p.why}`;
     case "unknown-iface":
-      return `${p.path}: '${p.alias}' names interface '${p.ref}', which the table does not carry`;
+      return `${p.path}: '${p.alias}' names interface '${formatIfaceKey(p.ref)}', which the table does not carry`;
     case "no-such-slot":
       return `${p.path}: contributes to '${p.slotKey}', which no visible module declares`;
     case "bad-contribution":

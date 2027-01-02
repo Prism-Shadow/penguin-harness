@@ -21,6 +21,8 @@ import type {
   ModelTestResponse,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   ModelsResponse,
   ModelsUpdateRequest,
   PresetSyncMode,
@@ -48,10 +50,8 @@ export interface ModelRouteAccess {
   requireProjectOwner(userId: string, projectId: string): ModelProjectRow;
 }
 
-/** Live-unlock server event emitted when a Project's credentials change. */
-export interface CredentialsUpdatedEvent {
-  readonly type: "credentials_updated";
-}
+import type { CredentialsUpdatedEvent, ToolBindingsChangedEvent } from "./types.js";
+export type { CredentialsUpdatedEvent, ToolBindingsChangedEvent };
 
 /** Published channel event shape (structural twin of `library/session`'s `ChannelEvent`). */
 export interface ModelChannelEvent {
@@ -92,7 +92,11 @@ export interface ModelRouteConfigStore {
     patch: ProviderConnectionUpdate,
   ): Promise<ProviderConnectionResponse>;
   syncPresets(projectId: string, mode: PresetSyncMode): Promise<PresetSyncResponse>;
-  setDefaultModelRef(projectId: string, ref: ModelRefDto): Promise<ModelRefDto>;
+  setDefaultModelRef(
+    projectId: string,
+    ref: ModelRefDto,
+    useConnectDefaults?: boolean,
+  ): Promise<ModelRefDto>;
   testModel(
     projectId: string,
     req: ModelTestRequest,
@@ -107,5 +111,6 @@ export interface ModelRouteConfigStore {
     projectId: string,
     req: ModelVisionDetectRequest,
   ): Promise<ModelVisionDetectResponse>;
+  detectAudio(projectId: string, req: ModelAudioDetectRequest): Promise<ModelAudioDetectResponse>;
   getGroupBalanceKey(projectId: string, provider: string): Promise<string | undefined>;
 }

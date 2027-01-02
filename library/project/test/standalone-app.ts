@@ -12,12 +12,18 @@ import fsSync from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import fs from "node:fs/promises";
 import { Hono } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import { Amr, type AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { OBSERVABILITY_SCHEMA } from "@prismshadow/penguin-library-observability";
+import { SCOPE_SCHEMA, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
+import { SETTINGS_SCHEMA } from "@prismshadow/penguin-library-setting";
+import { PROJECTS_SCHEMA } from "../src/schema.js";
 import { createAgent } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
-import { UsersRepo, type UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import { UsersRepo, type UserRow } from "@prismshadow/penguin-library-principal";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
@@ -98,7 +104,16 @@ const clock = { now: (): Date => new Date() };
 
 export async function makeProjectHarness(): Promise<ProjectHarness> {
   const root = await makeTempRoot();
-  const db = openDatabase(":memory:");
+  const db = openDatabase(":memory:", [
+    AUTH_SCHEMA,
+    SETTINGS_SCHEMA,
+    PROJECTS_SCHEMA,
+    SESSION_SCHEMA,
+    OBSERVABILITY_SCHEMA,
+    SCOPE_SCHEMA,
+  ]);
+  const scopeNodes = wire(ScopeNodesRepo, { db });
+  scopeNodes.setup();
   const syncedProjects: string[] = [];
   const machines = {
     syncConfigEverywhere: async (projectId?: string): Promise<void> => {
@@ -107,7 +122,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
   };
 
   const users = wire(UsersRepo, { db });
-  const projects = wire(ProjectsRepo, { db });
+  const projects = wire(ProjectsRepo, { db, scopeNodes });
   const members = wire(MembersRepo, { db });
   const agents = wire(AgentsRepo, { db });
   const sessions = wire(SessionsRepo, { db });
@@ -117,12 +132,14 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
   const errorRecorder = wire(ErrorRecorder, { errors: errorsRepo, clock });
 
   const projectConfigService = wire(ProjectConfigService, {
+    projects,
     paths: { root },
     promotions: undefined,
     providerAuthTokens: undefined,
   });
   const access = wire(ProjectAccess, { projects, members, projectConfig: projectConfigService });
   const projectService = wire(ProjectService, {
+    db,
     paths: { root },
     access,
     users,
@@ -157,7 +174,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
     clock,
   });
 
-  const agentConfigService = wire(AgentConfigService, { paths: { root } });
+  const agentConfigService = wire(AgentConfigService, { paths: { root }, agents });
   const agentService = wire(AgentService, {
     paths: { root },
     agents,
@@ -167,6 +184,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
     library: {
       list: () => [],
       get: () => null,
+      current: async () => [],
       defaultInstalled: () => [],
       resolve: () => [],
       seed: () => [],
@@ -252,7 +270,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
         sessionsRepo: sessions,
         traceIndex: { removeAgent: () => undefined },
         workbenches: { releaseAgent: async () => undefined },
-        drafts: { deleteByAgent: () => undefined },
+        drafts: { deleteBySessions: () => undefined },
       } satisfies AgentsRouteDeps),
     ],
     ["/api/projects/:projectId/agents/:agentId/vault", vaultRoutes({ agentConfigService, access })],
@@ -320,7 +338,12 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
       app.onError(handleError);
       app.use("*", async (c, next) => {
         c.set("user", user);
-        c.set("sessionVia", "password");
+        c.set("authContext", {
+          principalId: user.userId,
+          isAdmin: user.isAdmin,
+          amr: Amr.PASSWORD.values,
+        });
+        c.set("amr", Amr.PASSWORD);
         await next();
       });
       for (const [prefix, routes] of [...routeGroups, ...extra]) app.route(prefix, routes);

@@ -20,6 +20,7 @@ import {
 } from "./icon-format.js";
 import type { IconFormat } from "./icon-format.js";
 import { isSafeIconSvg, isTintableSvg } from "./icon-svg.js";
+import { noteUnread } from "./kept-read.js";
 
 /** An icon that reads clean: its format (from its bytes), its bytes, and whether it takes the text colour. */
 export interface IconImage {
@@ -68,7 +69,8 @@ function readPlainFile(file: string): { bytes: Uint8Array } | { problem: string 
   let stat: fs.Stats;
   try {
     stat = fs.lstatSync(file);
-  } catch {
+  } catch (err) {
+    noteUnread(err);
     return null;
   }
   if (!stat.isFile()) return { problem: "is not a plain file" };

@@ -23,7 +23,7 @@ CLI 和服务器启动时会从工作目录加载 `.env` 文件。
 | `PENGUIN_TRUST_PROXY` | 设为 `1` 时信任 `x-forwarded-proto` 与 `x-forwarded-host` 请求头 | 未设置：两者都忽略。桌面应用的服务端会设置它 |
 | `PENGUIN_SEED_ADMIN_PASSWORD` | 预置内置管理员的固定初始密码（自动化测试 / e2e） | 未设置：生成随机密码 |
 | `PENGUIN_LANG` | CLI 语言（`en` / `zh`），用 `penguin config lang` 设置 | `en` |
-| `PENGUIN_UPDATE_CHECK` | 设为 `off` 时关闭 Web App 的新版本检查 | 启用 |
+| `PENGUIN_UPDATE_CHECK` | 设为 `off` 时关闭服务器和桌面应用的自动新版本检查 | 启用 |
 | `PENGUIN_NO_LOGIN_SHELL_ENV` | 设为任意非空值后，桌面应用在 macOS/Linux 上从图形界面启动时不再导入登录 shell 的环境变量 | 未设置：照常导入 |
 | `PENGUIN_SHELL` | 运行 Agent 命令的 shell（可执行文件名或路径） | 未设置：自动选择，见[工具与审批](/tools#命令会话) |
 | `PENGUIN_CLI_ENTRY` | 本安装提供给所运行 Agent 的 CLI 入口脚本（见 [PATH 启动脚本](#path-启动脚本)） | 由 `penguin server` / `penguin web` 和桌面应用设置 |
@@ -34,7 +34,7 @@ CLI 和服务器启动时会从工作目录加载 `.env` 文件。
 - `PENGUIN_SEED_ADMIN_PASSWORD`：不设置时，预置管理员时会生成一个随机密码，哈希后立即丢弃，没有人见过；账号通过首次登录链接认领。
 - `PENGUIN_GO_ORIGIN`：它是服务端配置，不接受浏览器指定的端点。取值必须是不带路径的 HTTPS 源；只有 `localhost`、`127.0.0.1` 和 `[::1]` 这类集成环境可以用明文 HTTP。带路径、凭据、查询参数或 fragment 的取值会在启动时被拒绝。见[连接账户](/models#连接账户)。
 - `MODELSCOPE_BRIDGE_URL`：与 `PENGUIN_GO_ORIGIN` 一样是服务端配置，不接受浏览器指定的端点。它必须是不带凭据、查询参数或 fragment 的 HTTPS 地址。不同之处是**它允许带路径前缀**，因为生产环境的中转层就挂在 `https://go.penguin.ooo/modelscope` 下。见[连接账户](/models#连接账户)。
-- `PENGUIN_UPDATE_CHECK`：设为 `off` 只关闭自动的版本检查，不影响其他对外请求：模型请求、已启用的远程控制连接、Key 授权和代理测试照常联网。
+- `PENGUIN_UPDATE_CHECK`：设为 `off` 只关闭服务器和桌面应用的自动版本检查，不影响其他对外请求：模型请求、已启用的远程控制连接、Key 授权和代理测试照常联网。
 - `PENGUIN_NO_LOGIN_SHELL_ENV`：不设置时，导入只填补启动过程没有设置的变量。见[桌面应用快速开始](/quickstart-desktop)。
 - `PENGUIN_CLI_ENTRY`：未设置时，从源码检出启动的服务器提供该检出自己的 CLI（见 [PATH 启动脚本](#path-启动脚本)）。开发入口 `pnpm dev`、`pnpm desktop` 和 `pnpm penguin` 会清掉继承来的值（例如已安装应用的终端传下来的值），始终使用检出自己的 CLI；打包版与安装版的启动仍以它为准。
 
@@ -104,7 +104,9 @@ Agent 运行的每条命令，PATH 的第一位都是本安装自带的 `penguin
 
 ### 模型条目
 
-Gemini 4 Argon 在 `google` 和 `penguin-go` 分组使用 `model_id = "gemini-4-argon"`，在 `openrouter` 分组使用 `model_id = "google/gemini-4-argon"`。预置条目分别使用 Google 官方 Interactions 客户端、MMSP HTTP 和 OpenRouter Responses。Gemini 4 Neon 在 `google` 分组使用 `model_id = "gemini-4-neon"`，在 `openrouter` 分组使用 `model_id = "google/gemini-4-neon"`，分别使用 Google 官方 Interactions 客户端和 OpenRouter Responses。已有 Project 可在模型库页面点击**同步新增模型**补齐这些条目。
+Gemini 4 Argon 在 `google` 和 `penguin-go` 分组使用 `model_id = "gemini-4-argon"`，在 `openrouter` 分组使用 `model_id = "google/gemini-4-argon"`。预置条目分别使用 Google 官方 Interactions 客户端、MMSP HTTP 和 OpenRouter Responses。
+
+Gemini Helium 和 Gemini 4 Neon 在 `google` 分组使用 `gemini-helium` 和 `gemini-4-neon`，通过 Google Interactions 调用。在 `openrouter` 分组使用 `google/gemini-helium` 和 `google/gemini-4-neon`，通过 OpenRouter Responses 调用。已有 Project 可在模型库点击**同步新增模型**。
 
 协议与所在分组不同的条目会在自身存储 `client_type`。例如 OpenRouter 的图像预置固定使用 Images 客户端，而分组使用 Responses：
 
@@ -142,6 +144,10 @@ client_type = "openai-image"
 - `api_key`：为空时使用分组密钥，除非条目自己的 `base_url` 与分组的不同 origin（见[分组连接信息](#分组连接信息)）。两者都没有时，只有解析不出 `base_url`、或解析出的是客户端缺省端点时，才使用客户端自己的环境变量（见[供应商凭证变量](#供应商凭证变量)）；其余条目需要自己的或分组的 key。
 
 配置 Hy4 时，TokenDance 使用 `provider = "tokendance"` 和 `model_id = "hy4"`，OpenRouter 使用 `provider = "openrouter"` 和 `model_id = "tencent/hy4"`。这两条预设的协议均为 `openai-responses`。
+
+配置 HY4.1 Flash 时，客户端保持不变，TokenDance 的 `model_id` 为 `hy4.1-flash`，OpenRouter 的为 `tencent/hy4.1-flash`。选择 `none` 可关闭思考，其余档位均按 `high` 处理。
+
+使用 Chat Completions（`client_type = "openai-chat"`）时，HY4.1 Flash 的 ID 随网关而变。Fireworks Serverless 用 `accounts/fireworks/models/hy4p1-flash`，OpenCode Go 用 `hy4-flash`，SiliconFlow 用 `tencent/Hy4.1-flash`。请保留 ID 中的大小写和标点。
 
 ```toml
 default_model = { provider = "deepseek", model_id = "deepseek-flash" }
@@ -214,7 +220,7 @@ output = 30
 
 ### 新对话默认值
 
-`[default_chat]` 块为 Web App 的新对话预填默认值，在 **Project 设置** 的 **默认值** 标签页管理。每个键都可选且相互独立；加载时发现无效的值会直接丢弃，不影响其他键。
+`[default_chat]` 块为 Web App 的新对话预填默认值，在 **Project 设置** 的 **默认值** 标签页管理。每个键都可选且相互独立；加载时发现无效的值会直接丢弃，不影响其他键。`approval_mode` 例外：不是任何一种模式的值（例如拼错的值）按 `always-ask` 处理，不会当作未设置。此时**默认值**标签页会引用文件里的原文，服务器日志也会记一次文件与该值。
 
 | 键 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -248,7 +254,7 @@ output = 30
 
 `[command_policy]` 块是 Project 为 shell 命令设下的护栏：一组在审批边界直接生效的规则。每条规则对命中的命令要么直接拒绝（`deny`），要么等人允许后才放行（`ask`）。
 
-只有块里写着 `enabled = true` 时策略才生效。块里没有这个键，或者根本没有这个块，都算关闭。新建的 Project 带着出厂规则，策略处于关闭状态。
+只有块里写着 `enabled = true` 时策略才生效。块里没有这个键，或者根本没有这个块，都算关闭。文件里无法识别的值不会让策略变松，见[无法识别的值](#无法识别的值)。新建的 Project 带着出厂规则，策略处于关闭状态。
 
 | 键 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -288,6 +294,19 @@ enabled = false
 ```
 
 打开 Web App 的 **Project 设置**，在 **安全策略** 标签页管理这套策略，打开那里的 **启用策略**，规则才会生效。只有 Project 所有者能编辑；成员看到的是当前生效的策略。
+
+### 无法识别的值
+
+拼错或类型不对的值按更严格的一侧处理。**安全策略**标签页会指出是哪一个、实际按什么处理，服务器日志记一次文件与该值；下次保存时，写入的就是标签页上显示的策略。
+
+| 文件里的内容 | 实际生效 |
+| --- | --- |
+| `enabled` 既不是 `true` 也不是 `false`，或 `command_policy` 不是表 | 策略打开 |
+| `rules` 不是列表 | 出厂规则集 |
+| 规则没有 `name` | 规则照常生效，以它在列表中的位置命名（`rule 2`） |
+| 规则的 `enabled` 不是布尔值 | 规则启用 |
+| 规则的 `action` 不是 `"deny"` 或 `"ask"` | `deny` |
+| 规则没有 `pattern` | 不生效：没有可匹配的正则表达式，不拦截任何命令 |
 
 ### 生效方式
 
@@ -369,7 +388,7 @@ enabled = false
 | `kernel_version` | 当前内核版本 | 配置基于哪一代内置默认值（日期字符串） |
 | `system_prompt` | 内置模板 | 必填；唯一支持占位符替换的模板 |
 | `max_turns` | `-1` | 每个 Task 的最大 LLM 轮数 |
-| `model.max_tokens` | `128000` | 每次 Request 的输出 Token 上限 |
+| `model.max_tokens` | `32000` | 每次 Request 的输出 Token 上限 |
 | `model.thinking_level` | Project 的新对话等级 | 新 Session 开始时使用的思考等级，由该 Session 保存 |
 | `model.timeoutMs` | `600000` | 每次 Request 的**空闲**时间预算，单位毫秒 |
 | `compaction.max_context_length` | `256000` | 触发压缩的上下文 Token 阈值 |
@@ -397,7 +416,7 @@ enabled = false
 - `author`：用户在 Web App 中创建的 Agent 为 `user`，由 Agent 创建的（**用 AI 创建**，或在对话中运行 `penguin agent create`）为 `agent`，由公司模式创建的为 `company`。值缺失或不认识时视为 `user`。可以在**概览**标签页修改，**智能体**页面可以按它分组。
 - `kernel_version`：在创建时、还原为默认配置时以及内核更新时打上标记。它与 `version` 无关，也不会因你的编辑而改变。值缺失说明配置早于这套机制，视为过时。
 - `max_turns`：`-1` 表示不限制；正整数则为单个 Task 的轮数上限。
-- `model.max_tokens`：`-1` 表示不设上限（使用供应商默认值）。它是上限而非预留，没有生成的 Token 不计费。每次请求都会把实际生效值限制在模型自身的输出上限（`max_output_tokens`）与「模型 `context_window` − 估算输入」以内，因此不会向任何模型要求超出它能返回的输出量；没有 `context_window` 的条目按 128000 窗口处理。默认值从 32000 提高之前创建的 Agent 保留创建时的值，直到你修改它、还原为默认配置或执行内核更新。
+- `model.max_tokens`：`-1` 表示不设上限（使用供应商默认值）。它是上限而非预留，没有生成的 Token 不计费。每次请求都会把实际生效值限制在模型自身的输出上限（`max_output_tokens`）与「模型 `context_window` − 估算输入」以内，因此不会向任何模型要求超出它能返回的输出量；没有 `context_window` 的条目按 128000 窗口处理。升级应用会保留已保存的值。手动执行「更新内核」时，只有仍沿用旧版默认配置的运行参数页才会采用新默认值。
 - `model.thinking_level`：可选 `none` / `low` / `medium` / `high` / `xhigh` / `max`。思考等级在一个模型上下文内固定，修改要等下一次压缩才生效。每个 Agent 都写有等级；手工删去此字段时，采用 Project `[default_chat]` 中的 `thinking_level`，若仍未设置，则用模型自身的默认等级。
 - `model.timeoutMs`：等待下一个上游事件的最长时长，每收到一个事件就重新计时。它限制的不是请求总时长，而是两段等待：从建立连接到收到第一个事件，以及事件之间的空档。有的模型在思考阶段不向网络输出任何内容，整个思考期都落在第一段空档里；有的中转站会在上游消费掉思考内容，直到开始作答才发出数据，经由它访问的模型也是如此。默认值已为这两种情况留出余量。
 - `compaction.max_context_length`：实际阈值取此值与「模型 `context_window` − 预留」中较小的一个。预留为窗口的八分之一，至少 8192、至多 32768 Token，为压缩自己的请求和摘要留出空间。因此窗口小的模型会在自己的窗口内触发压缩（32k 窗口在 24,576 处，200k 窗口在 175,000 处）；窗口不小于 288,768 的模型则按此数值触发。没有 `context_window` 的模型条目按 128000 窗口处理，即 112,000。设为 `0` 或更小会关闭这一触发方式；请求被供应商拒绝时，上下文仍会交接（见[供应商拒绝请求时](#供应商拒绝请求时)）。
@@ -431,7 +450,7 @@ system_prompt: |
 max_turns: -1
 
 model:
-  max_tokens: 128000
+  max_tokens: 32000
   thinking_level: medium
   timeoutMs: 600000
 

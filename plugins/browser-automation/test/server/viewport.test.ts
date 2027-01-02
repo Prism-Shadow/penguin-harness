@@ -25,8 +25,9 @@ import type {
   BuiltinBrowserTab,
   BuiltinBrowserViewportResult,
 } from "@prismshadow/penguin-server/api";
+import { Amr } from "@prismshadow/penguin-server/plugin";
 import type { AppEnv } from "@prismshadow/penguin-server/plugin";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 import { handleError } from "./host.js";
 import { builtinBrowserRoutes } from "../../src/server/routes.js";
 import { BuiltinBrowser } from "../../src/server/service.js";
@@ -114,7 +115,9 @@ function mount(): Harness {
   app.onError((err, c) => handleError(err, c));
   app.use("*", async (c, next) => {
     c.set("user", { userId: "admin", isAdmin: true } as UserRow);
-    c.set("sessionVia", "token");
+    const amr = Amr.TOKEN;
+    c.set("authContext", { principalId: "admin", isAdmin: true, amr: amr.values });
+    c.set("amr", amr);
     await next();
   });
   app.route("/api/builtin-browser", builtinBrowserRoutes(browser, {}));

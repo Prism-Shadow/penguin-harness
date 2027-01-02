@@ -1290,7 +1290,7 @@ describe("GenerativeModel per-request output cap (window clamp, issue #218)", ()
   });
 
   it("bounds an entry with no window by the assumed 128000 as the measured context grows", async () => {
-    // No contextWindow on the entry, the seeded 128000 cap: sent verbatim it would be a 400 on
+    // No contextWindow on the entry, a configured 128000 cap: sent verbatim it would be a 400 on
     // any smaller window. The first request leaves the tiny prompt and the margin out of it;
     // the second reasons from the measured 100k and asks for what the assumed window has left.
     const { model, configs } = windowModel({ maxTokens: 128000, promptTokens: 100_000 });
@@ -1304,7 +1304,7 @@ describe("GenerativeModel per-request output cap (window clamp, issue #218)", ()
   });
 
   it("sends the model's own output cap when it is below the configured one", async () => {
-    // A 32k-output model on a 1M window with the seeded 128000: min(128000, 32000).
+    // A 32k-output model on a 1M window with a configured 128000: min(128000, 32000).
     const { model, configs } = windowModel({
       maxTokens: 128000,
       maxOutputTokens: 32000,

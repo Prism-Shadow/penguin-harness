@@ -74,6 +74,7 @@ import {
   sectionTitles,
   subPageButton,
   toasts,
+  workbench,
 } from "@prismshadow/penguin-web/test-helpers/agent-plugins";
 import {
   button,
@@ -274,7 +275,8 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     await click(button(`${en.skills.uninstall} Charts`));
     await waitFor(() => (topDialog().textContent ?? "").includes(en.agentPlugins.keptDataTitle));
     const body = topDialog().textContent ?? "";
-    expect(body).toContain(en.agentPlugins.keptDataLine("board", where, size));
+    expect(body).toContain(en.agentPlugins.keptDataLine("board", size));
+    expect(body).toContain(where);
     expect(body).not.toContain(en.agentPlugins.uninstallWorkbenchData);
     expect((field(en.agentPlugins.deleteDataOption(size)) as HTMLInputElement).checked).toBe(false);
     await click(buttonIn(topDialog(), en.skills.uninstall));
@@ -477,7 +479,9 @@ describe("the Plugins sub-page of an Agent's settings", () => {
   });
 
   it("opens a row's detail at an address of its own, lists what the Agent carries, and leads to where each kind is managed", async () => {
-    const { router } = await openAgentPlugins();
+    const { router } = await openAgentPlugins({
+      workbenches: [{ ...workbench("board", "board", "Board"), version: "1.0.0" }],
+    });
     await click(pluginRowButton("Charts"));
     await waitFor(() => dialogs().length === 1);
     expect(whereIs(router)).toBe(`${PAGE}?tab=plugins&plugin=charts`);
@@ -488,6 +492,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     expect(onAgent(en.agentPlugins.partKinds.hooks)).toContain("charts");
     expect(onAgent(en.agentPlugins.partKinds.mcpServers)).toContain("chart-api");
     expect(onAgent(en.agentPlugins.partKinds.workbenches)).toContain("Board");
+    expect(onAgent(en.agentPlugins.partKinds.workbenches)).toContain("v1.0.0");
 
     await click(buttonIn(detail, en.agentPlugins.managePart.skills));
     await waitFor(() => dialogs().length === 0);

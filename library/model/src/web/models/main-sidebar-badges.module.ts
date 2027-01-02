@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Bind, Module } from "@prismshadow/penguin-core/kernel";
 import {
   navNoteFor,
+  useReleaseCheck,
   useUpdateBadges,
   joinedNote,
   useSystemAppNotes,
@@ -12,6 +13,7 @@ import {
 function MainUpdateBadgesOwner({ children }: { children: ReactNode }) {
   // The administrator's owner also reads the server module requests that wait (the Plugins dot).
   useUpdateBadges(true, useAuth().user?.isAdmin === true);
+  useReleaseCheck();
   return children;
 }
 

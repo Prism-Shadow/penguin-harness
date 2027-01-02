@@ -38,9 +38,7 @@ const SUPPORT_APP = {
     type: "module",
     penguin: {
       version: "2026.10.14.1",
-      modules: [
-        { name: "Workbench", provides: { main: "@prismshadow/penguin-server#WorkbenchMain" } },
-      ],
+      modules: [{ name: "Workbench", provides: { main: "penguin#WorkbenchMain" } }],
     },
   }),
   "ui/index.html": '<!doctype html><script type="module" src="./app.js"></script>\n',
@@ -138,6 +136,14 @@ it("updates source and removes retired files while keeping state, history and lo
   await expect(fs.stat(path.join(dir(), "old.js"))).rejects.toMatchObject({ code: "ENOENT" });
   expect((await listInstalledWorkbenches(root, project, agent))[0]?.version).toBe("2026.10.14.2");
 });
+it("refuses to clear drafts left by an older Kit preview on reinstall", async () => {
+  await installPlugin(root, project, agent, plugin());
+  const draft = ".harness/kit/data/draft.txt";
+  await writeFiles(dir(), { [draft]: "saved" });
+  await expect(installPlugin(root, project, agent, plugin())).rejects.toThrow("previous Kit data");
+  expect(await fs.readFile(path.join(dir(), draft), "utf8")).toBe("saved");
+});
+
 it("rewrites only the source files that changed, and nothing on a reinstall of the same version", async () => {
   await installPlugin(root, project, agent, plugin());
   /** A file's identity on disk: an atomic replace swaps in a new file, so it changes. */
@@ -277,6 +283,13 @@ it("reports a restored source version for plugin update checks", async () => {
   pkg.penguin.version = "2026.10.01.1";
   await fs.writeFile(file, JSON.stringify(pkg));
   expect((await listInstalledWorkbenches(root, project, agent))[0]?.version).toBe("2026.10.01.1");
+});
+
+it("skips dot-prefixed staging directories left behind by a removal", async () => {
+  await installPlugin(root, project, agent, plugin());
+  const staged = path.join(path.dirname(dir()), ".support.penguin-tmp-removing-1");
+  await fs.rename(dir(), staged);
+  expect(await listInstalledWorkbenches(root, project, agent)).toEqual([]);
 });
 
 it("reads card.onboarding when it names a shipped workbench and drops unknown ones", async () => {

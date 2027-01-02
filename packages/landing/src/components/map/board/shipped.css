@@ -1,0 +1,91 @@
+/* The official plugins: a line of names to a group, its heading in front of them. */
+.bd > .sp {
+  --g: var(--map-extensions);
+  /* No arrow comes from above. */
+  margin-top: -10px;
+  padding: 13px 14px 9px;
+  grid-row: 4;
+}
+.sp > h3 span,
+.sp-others {
+  color: var(--map-muted);
+  font-weight: 400;
+}
+.sp > h3 span {
+  margin-left: 4px;
+}
+/* On the frame, as the heading is. */
+.sp-others {
+  position: absolute;
+  top: -10px;
+  right: 14px;
+  padding: 0 6px;
+  background: var(--cv-ground);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+.sp dl {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.8125rem;
+  gap: 4px;
+  line-height: 1.125rem;
+}
+.sp dl > div {
+  display: flex;
+  gap: 10px;
+}
+.sp dt {
+  flex: none;
+  padding-block: 1px;
+  font-weight: 600;
+  width: 148px;
+  white-space: nowrap;
+}
+.sp dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.sp dd > * {
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--g) 10%, var(--cv-card));
+  transition:
+    background-color 180ms ease-out,
+    opacity 180ms ease-out;
+  white-space: nowrap;
+}
+.sp dd > button:hover {
+  background: color-mix(in srgb, var(--g) 22%, var(--cv-card));
+}
+.sp dd > [aria-pressed="true"] {
+  box-shadow: 0 0 0 1px var(--g);
+}
+.bd[data-lit] .sp dd > :not([data-lit]) {
+  opacity: 0.45;
+}
+.sp dd > [data-lit] {
+  background: color-mix(in srgb, var(--g) 30%, var(--cv-card));
+}
+
+/* A phone: the heading over its names. */
+@container (max-width: 859px) {
+  .bd > .sp {
+    margin-top: 0;
+  }
+  .sp dl {
+    gap: 12px;
+  }
+  .sp dl > div {
+    display: block;
+  }
+  .sp dt {
+    margin-bottom: 4px;
+  }
+  .sp-others {
+    position: static;
+    padding: 10px 0 0;
+    background: none;
+  }
+}

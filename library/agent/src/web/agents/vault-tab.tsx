@@ -16,8 +16,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { VaultEntryInfo, VaultUpdateRequest } from "@prismshadow/penguin-library-agent/types";
 import {
+  AiCreateModal,
   Button,
   ConfirmModal,
+  CreateButtons,
   HelpFold,
   NoticeStrip,
   SettingsEmpty,
@@ -27,14 +29,17 @@ import {
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
+  agentDisplayName,
+  executeCommand,
   failureOf,
   failureNode,
+  isConversationAgent,
+  pickDefaultAgent,
   toastFailure,
   useProject,
   useAgentLocation,
   useAgentsOn,
 } from "@prismshadow/penguin-web/internal";
-import { AiCreateModal, AiCreateButtons } from "@prismshadow/penguin-web/internal-hub";
 import { usePromptInjection } from "./prompt-injection-controls";
 import { VaultAddDialog } from "./vault-add-dialog";
 import type { Failure } from "@prismshadow/penguin-ui";
@@ -196,8 +201,10 @@ export function VaultTab({
       {/* Add entry points (owner): two separate buttons. The manual one opens the form in a modal
           (submitting the same key name overwrites the original value), the AI one the prompt. */}
       {isOwner && entries !== null && (
-        <AiCreateButtons
+        <CreateButtons
           size="sm"
+          aiLabel={S.aiCreate.withAi}
+          manualLabel={S.aiCreate.manual}
           disabled={busy}
           onAi={() => setAiAdding(true)}
           onManual={() => setAdding(true)}
@@ -229,8 +236,29 @@ export function VaultTab({
         placeholder={S.vault.aiAddPlaceholder}
         examples={S.vault.aiAddExamples}
         tail={S.vault.aiAddTail(agentId, projectId)}
-        agents={agents}
-        machineId={machineId}
+        options={agents
+          .filter(isConversationAgent)
+          .map((a) => ({ id: a.agentId, label: agentDisplayName(a) }))}
+        defaultOptionId={pickDefaultAgent(agents)?.agentId ?? null}
+        labels={{
+          placeholder: S.aiCreate.placeholder,
+          promptLabel: S.aiCreate.promptLabel,
+          examplesTitle: S.aiCreate.examplesTitle,
+          fullPromptTitle: S.aiCreate.fullPrompt,
+          copyPromptLabel: S.aiCreate.copyPrompt,
+          chooseOptionLabel: S.aiCreate.chooseAgent,
+          emptyOptionsText: S.aiCreate.noAgent,
+          byOption: S.aiCreate.byAgent,
+          cancelLabel: S.common.cancel,
+          submitLabel: S.aiCreate.editInChat,
+        }}
+        onSubmit={(text, targetAgentId) => {
+          void executeCommand("session.openAiChat", {
+            agentId: targetAgentId,
+            text,
+            ...(machineId !== null ? { machineId } : {}),
+          });
+        }}
       />
 
       {/* Delete confirmation (shared ConfirmModal, same pattern as Agent / Session deletion). */}

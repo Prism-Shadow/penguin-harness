@@ -1,5 +1,5 @@
 /**
- * The one-time thinking-level migration (thinking-level-migration.ts; kept until 1.0).
+ * The one-time thinking-level migration (thinking-level-migration.ts; kept until 0.3).
  *
  * - Given an Agent without `model.thinking_level`, it is written `medium` (the Project's
  *   new-chat level where one is stored); an Agent with a level keeps its file as it was.
@@ -8,19 +8,32 @@
  *   value is never touched.
  * - Given a Project without a new-chat level, it is written `medium` as it applies on the default
  *   model: a model that does not list `medium` gets the level `medium` runs as there.
+ * - Given a `default_chat` that is not a table, it stays as it is written: it may be a permission
+ *   setting somebody misspelled, and a block written over it would drop it. Everything else is
+ *   migrated, and the Project is finished.
  * - Given a finished ledger row, nothing runs again: a level removed afterwards stays removed.
  */
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { systemConfigPath } from "@prismshadow/penguin-core";
+import { saveProjectConfig, systemConfigPath } from "@prismshadow/penguin-core";
 import type { ModelEntry, ProjectConfig, ThinkingLevelName } from "@prismshadow/penguin-core";
-import type { ProjectDataMigrationRow } from "@prismshadow/penguin-library-setting";
+import { wire } from "@prismshadow/penguin-core/kernel";
+import type { AgentApi, AgentApiRow } from "@prismshadow/penguin-library-agent-api";
+import type { Errors } from "@prismshadow/penguin-library-observability";
+import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
+import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import type { AgentApiRow } from "@prismshadow/penguin-library-agent-api";
+import type {
+  ProjectDataMigrationRow,
+  ProjectDataMigrations,
+} from "@prismshadow/penguin-library-setting";
+import type { Clock, Paths } from "../src/hmr/capabilities.js";
+import { createAppInitializerRunner } from "../src/runtime/app-initializers.js";
 import {
   THINKING_LEVEL_MIGRATION,
+  ThinkingLevelMigrationInitializer,
   migrateThinkingLevelsOnce,
 } from "../src/services/thinking-level-migration.js";
 
@@ -178,6 +191,22 @@ describe("thinking-level migration", () => {
     expect(s.raw()).toEqual({ default_chat: { thinking_level: "xhigh" } });
   });
 
+  it.each([
+    ["a string", "always-ask"],
+    ["a list of tables", [{ approval_mode: "always-ask" }]],
+  ])("leaves a default_chat that is %s as it is written", async (_, written) => {
+    const unset = await writeAgent("helper", "name: Helper\n");
+    const s = stores({ models: [LOCAL], default_model: LOCAL }, [], []);
+    const file = { name: "Mine", default_chat: written };
+    await s.deps.projectConfig.writeRaw(PROJECT, file);
+
+    await migrateThinkingLevelsOnce(s.deps);
+
+    expect(s.raw()).toEqual(file);
+    expect(await fs.readFile(unset, "utf8")).toMatch(/thinking_level: medium/);
+    expect(s.ledger.get(`${THINKING_LEVEL_MIGRATION}/${PROJECT}`)?.finishedAt).not.toBeNull();
+  });
+
   it("a model that does not list medium gets the level medium runs as there", async () => {
     const unset = await writeAgent("helper", "name: Helper\n");
     const config: ProjectConfig = { models: [V4_PRO, LOCAL], default_model: V4_PRO };
@@ -192,5 +221,55 @@ describe("thinking-level migration", () => {
     expect(sessions.map((r) => r.thinkingLevel)).toEqual(["high", "medium"]);
     expect(api[0]!.thinkingLevel).toBe("high");
     expect(s.raw()).toEqual({ default_chat: { thinking_level: "high" } });
+  });
+
+  it("initializer records listing and per-Project failures without blocking, using Clock", async () => {
+    const codes: Array<string | undefined> = [];
+    const stamped: string[] = [];
+    const runWith = async (loadConfig: (id: string) => Promise<ProjectConfig>) => {
+      const init = wire(ThinkingLevelMigrationInitializer, {
+        paths: { root } as Paths,
+        clock: { now: () => new Date("2026-12-29T12:00:00.000Z") } as Clock,
+        dataMigrations: {
+          get: () => null,
+          begin: (_n, projectId, at) => stamped.push(`begin:${projectId}:${at}`),
+          finish: (_n, projectId, at) => stamped.push(`finish:${projectId}:${at}`),
+        } as ProjectDataMigrations,
+        projectConfig: {
+          loadConfig,
+          readRaw: async () => ({ name: "Beta", models: [] }),
+          writeRaw: async () => {},
+        } as unknown as ProjectConfigStore,
+        sessions: {
+          listByProject: () => [],
+          updateThinkingLevel: () => {},
+        } as unknown as SessionIndex,
+        agentApi: { get: () => null, set: () => {} } as unknown as AgentApi,
+        errors: { record: (args: { code?: string }) => codes.push(args.code) } as unknown as Errors,
+      });
+      init.setup();
+      await createAppInitializerRunner(
+        [{ id: "projects.thinking-level-migration", run: init.migrateThinkingLevels }],
+        [],
+      ).run();
+    };
+
+    await fs.writeFile(path.join(root, "projects"), "not-a-dir");
+    await runWith(async () => ({ models: [] }));
+    expect(codes).toEqual(["thinking_level_migration_failed"]);
+
+    await fs.rm(path.join(root, "projects"));
+    await saveProjectConfig(root, "alpha", { name: "Alpha", models: [] });
+    await saveProjectConfig(root, "beta", { name: "Beta", models: [] });
+    await runWith(async (id) => {
+      if (id === "alpha") throw new Error("unreadable");
+      return { models: [] };
+    });
+    expect(codes).toEqual(["thinking_level_migration_failed", "thinking_level_migration_failed"]);
+    expect(stamped).toEqual([
+      "begin:alpha:2026-12-29T12:00:00.000Z",
+      "begin:beta:2026-12-29T12:00:00.000Z",
+      "finish:beta:2026-12-29T12:00:00.000Z",
+    ]);
   });
 });

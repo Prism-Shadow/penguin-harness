@@ -4,8 +4,8 @@
  * - The routes: only the owner starts, polls and redeems; the key lands once, as the group's key
  *   every model of the group uses, and the Project's open Session channels hear
  *   credentials_updated; a rejected code reaches the dialog through the poll and touches no
- *   model; a malformed link answers a page. TokenDance's first key offers its DeepSeek V4.1
- *   Flash as the default (connect-default-offer.test.ts has the rule) on every done answer of
+ *   model; a malformed link answers a page. TokenDance's first key offers its DeepSeek Flash
+ *   Latest as the default (connect-default-offer.test.ts has the rule) on every done answer of
  *   the poll, like the redeemed code's, and leaves the default as it was. Disconnect (clearing the group key) is all it
  *   takes to undo it: no state of the flow outlives it, and models with their own key keep it.
  * - The redirect receiver answers without a session: the flow id buys a deposit and nothing
@@ -47,20 +47,21 @@ const TOKENDANCE = providerInfo("tokendance")!;
  */
 const TOKENDANCE_MODELS = presetModelEntries().filter((m) => m.provider === "tokendance").length;
 
-/** A new Project's default model, which TokenDance's first key leaves in place. */
+/** The owner's chosen default model, which TokenDance's first key leaves in place. */
 const DEEPSEEK_FLASH = { provider: "deepseek", modelId: "deepseek-flash" };
 /** What TokenDance's first key offers a new Project. */
 const DEFAULT_OFFER = {
-  model: { provider: "tokendance", modelId: "deepseek-v4.1-flash" },
+  model: { provider: "tokendance", modelId: "deepseek-flash-latest" },
   current: DEEPSEEK_FLASH,
 };
 
 /** The route describes' app and the owner of every Project in it. */
 let t: TestApp;
 let owner: ReturnType<typeof apiClient>;
+let clockOffsetMs = 0;
 
 beforeAll(async () => {
-  t = await createTestApp();
+  t = await createTestApp({ now: () => new Date(Date.now() + clockOffsetMs) });
   owner = apiClient(t.app, (await provisionUser(t.app, "owner_o")).cookie);
 });
 afterAll(async () => {
@@ -424,6 +425,7 @@ describe("model-oauth callback without a session", () => {
     exchange = stubFetch(() => jsonResponse({ key: "sk-oauth-minted-key-9911" }));
   });
   afterEach(() => {
+    clockOffsetMs = 0;
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -509,13 +511,11 @@ describe("model-oauth callback without a session", () => {
 
   it("refuses a flow past its ten-minute TTL", async () => {
     const flowId = await startFlow();
-    // The service reads the clock through `Date.now()` at call time, so moving it is enough.
-    const expired = Date.now() + FLOW_TTL_MS + 1;
-    vi.spyOn(Date, "now").mockReturnValue(expired);
+    clockOffsetMs = FLOW_TTL_MS + 1;
     const res = await noSession(callback(flowId));
     expect(res.status).toBe(400);
     expect(exchange.calls).toHaveLength(0);
-    vi.restoreAllMocks();
+    clockOffsetMs = 0;
     expect(await groupHasKey()).toBe(false);
   });
 
@@ -523,9 +523,9 @@ describe("model-oauth callback without a session", () => {
     const flowId = await startFlow();
     expect((await noSession(callback(flowId))).status).toBe(200);
     // The dialog was closed before its next tick; the code must not outlive the flow.
-    vi.spyOn(Date, "now").mockReturnValue(Date.now() + FLOW_TTL_MS + 1);
+    clockOffsetMs = FLOW_TTL_MS + 1;
     expect((await owner.get(`${base()}/${flowId}`)).status).toBe(404);
-    vi.restoreAllMocks();
+    clockOffsetMs = 0;
     expect(exchange.calls).toHaveLength(0);
     expect(await groupHasKey()).toBe(false);
   });

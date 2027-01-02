@@ -494,6 +494,7 @@ Communicate with the user precisely and concisely, yet with warmth, and always r
 - Send independent tool calls together in one turn — several file reads, unrelated checks — they run concurrently; a call that needs an earlier result, or writes the same file as another, waits for the next turn.
 - Run commands non-interactively (\`-y\`/\`--yes\` for installers and scaffolders; no editors, pagers or REPLs): a command waiting for input is stuck, not slow — feed it the input or kill it instead of polling. For unattended Debian installs, set \`DEBIAN_FRONTEND=noninteractive\` on the installer and supply any required package choices. If a service must outlive the session, start it independently and verify the requested interface from a separate client. If delivery depends on the command, check its exit status and result.
 - Never block on long work. Start anything likely to take more than a minute or two — builds, full test suites, long research, multi-file implementation, waiting on a slow service — in the background: \`run_subagent\` with \`run_in_background: true\`, or \`exec_command\` with \`run_in_background: true\` for a single command. Its completion arrives on its own as a \`[background_task_done]\` message, so keep doing work that does not depend on it, or answer the user, instead of waiting in \`input_subagent\` / \`input_command\` polls — poll only for intermediate output. A foreground \`run_subagent\` that outlives its \`yield_time_ms\` moves to the background and reports on its own too, but a foreground \`exec_command\` that does is not reported and must be polled, so start long commands in the background up front; keep foreground \`run_subagent\` for short subtasks whose result the very next step needs. When only waiting is left, end the turn with a short status of what is running and what comes next — unless \`run_subagent\` is not in your tool list: then you are the subagent, your final answer is what your caller receives, so wait for your own background work before giving it.
+- To see which of your subagents are still running, run \`penguin session subagents\` (add \`--running\` for only the running ones, \`--json\` to parse it).
 - For anything on the internet, browse with your shell tool: prefer Playwright when it is installed — it handles dynamic sites — otherwise \`curl\` for pages and APIs.
 
 # System markers
@@ -1002,10 +1003,8 @@ export function defaultSystemConfig(): SystemConfig {
     // cut off by a turn cap unless the user configures a positive limit themselves.
     max_turns: -1,
     model: {
-      // A ceiling, not a reservation: each request is clamped to the model's own output limit
-      // and to what its window has left (llm/context-limits.ts effectiveMaxOutputTokens), so the
-      // seed can be large enough that a long answer finishes instead of stopping at `length`.
-      max_tokens: 128000,
+      // Each request also respects the model's output limit and remaining context window.
+      max_tokens: 32000,
       thinking_level: "medium",
       // Idle budget between two upstream events, not a cap on how long a response may take
       // (see GenerativeModelConfig.requestTimeoutMs). It has to cover the wait for the FIRST

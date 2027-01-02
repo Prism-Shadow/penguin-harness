@@ -64,6 +64,7 @@ import {
   isPartialPayload,
   isTaskRecord,
   normalizeSessionSource,
+  taskRunState,
   updatedModel,
 } from "@prismshadow/amsp";
 import { parseBackgroundTaskDoneMessage, parseUserSteeringText } from "@prismshadow/amsp/markers";
@@ -717,6 +718,12 @@ export interface StreamModel {
   /** Direct child Session id → nested model. */
   subagents: Map<string, StreamModel>;
   /**
+   * This Session's own Task-boundary records (`task_begin`, `task_end`, `abort`), live and from
+   * history alike: all `sessionRunning` reads. A child's land on its nested model, so a
+   * subagent's running state is its own records', never a guess from the parent's notes.
+   */
+  taskRecords: AmspRecord[];
+  /**
    * Direct children bound before their opening prompt arrived, by position alone: the prompt
    * names the call that spawned them, and may still move them onto its card (see
    * moveToSpawningCard).
@@ -865,6 +872,7 @@ function newModel(
     openSteering: null,
     toolCards: new Map(),
     subagents: new Map(),
+    taskRecords: [],
     unconfirmedSubagents: new Set(),
     detachedChildren: new Set(),
     localDecisions,
@@ -905,8 +913,12 @@ function nextId(model: StreamModel): number {
 /** Feed in one AmspRecord in order (history or live); nowMs is used for the Task's live timing (injectable for tests). */
 export function pushMessage(model: StreamModel, msg: AmspRecord, nowMs: number = Date.now()): void {
   // Task records: no item, no Task change, no timestamp — checked before the origin routing so a
-  // child's own pair leaves the parent's timing alone too.
-  if (isTaskRecord(msg)) return;
+  // child's own pair leaves the parent's timing alone too. They are kept on the model of the
+  // Session that wrote them, where sessionRunning reads them.
+  if (isTaskRecord(msg)) {
+    noteTaskRecord(model, msg);
+    return;
+  }
   const tsMs = tsOf(msg.timestamp);
   if (!model.nested && tsMs !== undefined) observeServerTime(model.workClock, tsMs, nowMs);
   if (msg.origin && msg.origin.length > 0) {
@@ -916,6 +928,7 @@ export function pushMessage(model: StreamModel, msg: AmspRecord, nowMs: number =
     routeNested(model, msg, nowMs);
     return;
   }
+  if (isEventMessage(msg) && msg.payload.type === "abort") model.taskRecords.push(msg);
   // A steering message's images arrive as user image messages directly behind its text, with
   // nothing interleaved (core delivers the batch in one go) — so anything else on this session
   // closes the collection window opened by the steering text (see openSteering). Subagent messages
@@ -2615,6 +2628,33 @@ function routeNested(model: StreamModel, msg: AmspRecord, nowMs: number): void {
   if (rest.length > 0) forwarded.origin = rest;
   else delete forwarded.origin;
   pushMessage(sub, forwarded, nowMs);
+}
+
+/**
+ * Files a Task record on the model of the Session that wrote it: this one, or the nested model
+ * its origin names. A child with no nested model yet (its session_meta, which comes first, was
+ * never seen) keeps none: nothing on the page shows it.
+ */
+function noteTaskRecord(model: StreamModel, msg: AmspRecord): void {
+  let target: StreamModel | undefined = model;
+  for (const hop of msg.origin ?? []) {
+    if (target.detachedChildren.has(hop)) return;
+    target = target.subagents.get(hop);
+    if (target === undefined) return;
+  }
+  // Filed as the Session's own record, as routeNested hands a child its records.
+  const { origin: _origin, ...own } = msg;
+  target.taskRecords.push(own);
+}
+
+/**
+ * Whether the Session a model holds is running, by its own records: its last `task_begin` has
+ * no `task_end` or `abort` behind it (amsp `taskRunState`, the rule the server's subagent
+ * listing and the CLI read too). A subagent's chip, its node in the call graph and its panel
+ * entry all read this.
+ */
+export function sessionRunning(model: StreamModel): boolean {
+  return taskRunState(model.taskRecords).running;
 }
 
 /**

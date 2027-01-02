@@ -90,7 +90,7 @@ describe("the server modules /api/contributions names", () => {
       t = await createTestApp();
       const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
       // Shipped as the build ships it: under the installation's plugin prefix, which the
-      // program entry points into (plugin/loader.ts pluginBases).
+      // program entry points into (pluginBases).
       const prefix = path.join(t.root, "install", "plugins");
       process.argv[1] = path.join(t.root, "install", "bin", "server.js");
       await fs.mkdir(prefix, { recursive: true });

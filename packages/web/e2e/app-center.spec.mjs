@@ -91,7 +91,8 @@ test("the App Center opens Support windowed or full screen, and a hidden workben
       .getByRole("listitem")
       .filter({ has: page.getByRole("button", { name: "Open workbench Support", exact: true }) });
     await expect(row.getByRole("switch")).toBeVisible();
-    await expect(row.getByRole("button", { name: /Hide|Unhide|More/ })).toHaveCount(0);
+    await expect(row.getByRole("button", { name: /Hide|Unhide/ })).toHaveCount(0);
+    await expect(row.getByRole("button", { name: "More Support", exact: true })).toBeVisible();
     const title = row.getByRole("button", { name: /^Support(?: |$)/ });
     await title.focus();
     await page.keyboard.press("Enter");
@@ -136,8 +137,8 @@ const manifest = (title) => ({
     modules: [
       {
         name: "Workbench",
-        requires: { host: { iface: "@prismshadow/penguin-server#WorkbenchHost", from: "Host" } },
-        provides: { main: "@prismshadow/penguin-server#WorkbenchMain" },
+        requires: { host: { iface: "penguin#WorkbenchHost", from: "Host" } },
+        provides: { main: "penguin#WorkbenchMain" },
         contributes: {
           "WebModule.sessionTabs": [
             {

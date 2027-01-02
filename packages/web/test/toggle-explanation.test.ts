@@ -53,8 +53,8 @@ const TITLED_BY_HAND: Readonly<Record<string, readonly string[]>> = {
     "the binding's Enabled switch in the status line; the line under it is the gate's reason",
   ],
   "library/model/src/web/models/models-page.tsx": [
-    "Vision in the model dialog's two-up capability row; the off line names what it uses now",
-    "Fast mode in the same row: FieldLabel and its '?' beside the switch",
+    "the add dialog pairs each input switch with its own Detect button",
+    "Fast mode in the model dialog: FieldLabel and its '?' beside the switch",
   ],
   "library/organization/src/web/company/calendar-page.tsx": [
     "the event form's Enabled switch: a name only, in the form's field style",

@@ -71,7 +71,7 @@ Trace 是只追加的 JSON Lines 文件，每行是一条 AMSP 记录，详见 [
 - `task_begin` 与 `task_end` 成对出现，界定一个 Task：一次 Prompt 的执行，加上随后 stop 钩子的 `hook` 记录；goal 的每一轮各是一个 Task，手动压缩与模型切换则不是。这对记录由 Session 自己写入：
   - `task_begin` 先于该 Task 写下的一切记录（含其输入），一个 Task 由它开头。Session 的第一个文件仍以 `session_meta` 开头。
   - Task 记录从不开启新文件。Task 以一次已完成的压缩收尾时，它的 `task_end` 以及下一个 Task 的 `task_begin` 追加在旧文件的 `compaction_end` 之后；新文件由下一个上下文的第一条消息开启。因此 Task 中途发生压缩时，它结束所在的文件晚于开始所在的文件。
-  - 一个 `task_begin` 之后、下一个 `task_begin` 或 Trace 末尾之前没有 `task_end`，表示该 Task 没有走到终点：进程退出或运行失败。Session 正在运行时，末尾那一个即进行中的 Task。
+  - 一个 `task_begin` 之后、下一个 `task_begin` 或 Trace 末尾之前没有 `task_end`，表示该 Task 没有走到终点：进程退出（运行中的进程里失败的 Task 仍以 `abort` 与 `task_end` 闭合）。Session 正在运行时，末尾那一个即进行中的 Task。
   - 在这对记录出现之前写下的 Trace 不带它们，读端照旧从用户的 Prompt 推导 Task 边界；Trace 从不回写。
 - 主 Session 的 `session_meta` 在写入时也推入输出流，只推一次，此后不再发送。写入发生在三个时刻：
   - 新 Session 的第一条消息把它写在第一个文件开头，先于该 Task 的 `task_begin`；

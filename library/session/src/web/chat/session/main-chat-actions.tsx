@@ -6,6 +6,7 @@ import {
   bucketCostUsd,
   createStreamModel,
   finalizeHistory,
+  machineForSession,
   pushMessage,
   toastApiError,
   toastFailure,
@@ -20,6 +21,7 @@ import { prepareNewChatDraft } from "../new-chat";
 import type { StoppedMessage } from "../stopped-turn";
 import { readStoppedMessage } from "../stopped-turn-content";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
+import { useListedSubagents } from "../use-listed-subagents";
 
 import { openPanel } from "../../dock";
 import type { useMainChatControls } from "./main-chat-controls";
@@ -65,12 +67,13 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   // "Edit" on a stopped run's marker: the message that opened the run goes back to the
   // composer, its images and files read back first. The stopped turn stays as it is — still
   // held, like Retry's — and the edited message goes out as a new one when the user sends it.
+  const audioInput = models?.models.find((m) => sameModelRef(m, activeModelRef))?.audio === true;
   const onEditStopped = useCallback(
     async (message: StoppedMessage): Promise<boolean> => {
-      const restored = await readStoppedMessage(message);
+      const restored = await readStoppedMessage(message, audioInput);
       return composerRef.current?.restoreMessage(restored) ?? false;
     },
-    [composerRef],
+    [composerRef, audioInput],
   );
 
   // Auth-dead notice primary CTA: the Models page is where the credential is actually fixed.
@@ -124,6 +127,14 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   // price, so a promotion the models response reports for the Model comes off it here, as it
   // does on the recorded cost. A Task is priced on the model it ran on when its row names one
   // (a Session can switch models between Tasks), else on the Session's own.
+  // A chip whose child's records this page does not hold reads the server's listing instead.
+  const listedSubagents = useListedSubagents(
+    selected?.sessionId ?? null,
+    selected ? machineForSession(selected.sessionId) : null,
+    stream.model,
+    stream.version,
+    JSON.stringify([stream.taskState, stream.subagents.map((s) => [s.sessionId, s.running])]),
+  );
   const pricingOf = (ref: ModelRefDto | null) => turnPricing(models?.models, ref);
   const modelPricing = pricingOf(activeModelRef);
   const ctx: StreamRenderContext = {
@@ -153,6 +164,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     ...(selected && stream.taskState === "idle" ? { onRetry, onEditStopped } : {}),
     onShowFailure: setFailureShown,
     onOpenFile: openWorkspaceFile,
+    ...(listedSubagents ? { listedSubagents } : {}),
     onOpenSubagent: (sessionId, origin) => {
       // Chip click: the agents tab focused on that child (the focus chain ends with the
       // child's own id), with the graph pinned to this chip's Task.

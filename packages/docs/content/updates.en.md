@@ -38,7 +38,7 @@ Two entries open the dialog:
 
 ### Run the update
 
-1. Open the About dialog. Its **Software Update** section shows the result of the last check, and the app checks GitHub once per page load. **Check for updates** runs a fresh check that skips the cached result.
+1. Open the About dialog. Its **Software Update** section shows the result of the last check, and the app checks GitHub, or the release mirror when GitHub does not answer, once per page load. **Check for updates** runs a fresh check that skips the cached result.
 2. When a newer release is available, the dialog offers it with a **Release notes** link. Nothing is downloaded until you continue.
 3. Click **Download and update**. A progress bar follows the download.
 4. To keep working, close the dialog. Closing cancels nothing: the **About** row keeps showing the percentage under its label, and once the release is ready, a dot appears on the user button and a toast announces it.
@@ -59,7 +59,7 @@ If the download fails, the dialog shows the update command's own output and offe
 
 In the desktop app, the same dialog drives the app's own updater. It does so only in the app's own window, where the server release never appears.
 
-The app checks for releases on its own schedule but never downloads on its own. A release it finds shows up as the dot on the user button and under the **About** row. To install it:
+The app checks for releases shortly after it starts and every 6 hours after that, but never downloads on its own. A release it finds shows up as the dot on the user button and under the **About** row. To install it:
 
 1. Open the About dialog.
 2. Click **Download and update**. The percentage is the updater's real progress.
@@ -130,4 +130,6 @@ If a machine already shows the server's version but still cannot connect, use **
 
 ## Turn off the update check
 
-Set `PENGUIN_UPDATE_CHECK=off` to turn off the automatic release check. That is all it turns off: model requests, an enabled remote-control connection, provider key authorization and the proxy test still reach the network. With the check off, the update dialog says **Update checks are disabled (PENGUIN_UPDATE_CHECK=off)**. See the [Configuration Reference](/configuration#environment-variables).
+In the desktop app, turn off **Check for updates automatically** under **Settings → General**. The app then makes no connection for updates until you check yourself, with **Check for updates** in the About dialog or the app's menu. The switch belongs to the app on that computer. A browser signed in to the same server still has the server look for releases; the variable below turns that off.
+
+For a server, or for both at once, set `PENGUIN_UPDATE_CHECK=off`. It turns off the automatic release check of the server and of a desktop app started with it, where the switch then shows off and cannot be changed. That is all it turns off: model requests, an enabled remote-control connection, provider key authorization and the proxy test still reach the network. With the check off, the update dialog says **Update checks are disabled (PENGUIN_UPDATE_CHECK=off)**. See the [Configuration Reference](/configuration#environment-variables).

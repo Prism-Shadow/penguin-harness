@@ -54,6 +54,7 @@
  * links it left; see
  * changelog/0.2.21/2026-11-26-backward-compatibility.md.
  */
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
@@ -134,7 +135,7 @@ function installsWhereMissing(): boolean {
 export interface RsiWorkbenchMigrationDeps {
   ledger: ProjectDataMigrations;
   root: string;
-  now: () => string;
+  clock?: Clock;
   log: (line: string) => void;
   /** The plugin's library entry; the library this generation reads, unless a suite hands its own. */
   plugin?: () => LibraryPlugin | undefined;
@@ -186,7 +187,8 @@ async function migrateProject(
   projectId: string,
   plugin: LibraryPlugin,
 ): Promise<void> {
-  const { root, ledger, log, now } = deps;
+  const { root, ledger, log } = deps;
+  const now = () => (deps.clock ?? systemClock).now().toISOString();
   if (!(await hasDefaultAgent(root, projectId))) {
     try {
       await provisionProjectAgents({ root, projectId });
@@ -207,8 +209,9 @@ async function migrateProject(
   for (const agentId of await agentIds(root, projectId)) {
     await replaceInRepoWorkbench(deps, projectId, agentId, plugin);
   }
-  if (installsWhereMissing()) await installOnce(deps, projectId, plugin);
-  if (await moveBenchmarks(deps, projectId)) ledger.finish(MIGRATION, projectId, now());
+  const installed = installsWhereMissing() ? await installOnce(deps, projectId, plugin) : true;
+  const moved = await moveBenchmarks(deps, projectId);
+  if (installed && moved) ledger.finish(MIGRATION, projectId, now());
 }
 
 async function hasDefaultAgent(root: string, projectId: string): Promise<boolean> {
@@ -312,17 +315,24 @@ async function replaceInRepoWorkbench(
   );
 }
 
-/** Step 2 (see the module header and {@link installsWhereMissing}). */
+/** Step 2 (see the module header and {@link installsWhereMissing}). Returns false when deferred. */
 async function installOnce(
   deps: RsiWorkbenchMigrationDeps,
   projectId: string,
   plugin: LibraryPlugin,
-): Promise<void> {
-  const { root, ledger, log, now } = deps;
-  if (finished(ledger, INSTALL, projectId)) return;
+): Promise<boolean> {
+  const { root, ledger, log } = deps;
+  const now = () => (deps.clock ?? systemClock).now().toISOString();
+  if (finished(ledger, INSTALL, projectId)) return true;
   const home = agentDir(root, projectId, DEFAULT_AGENT_ID);
   // As the install route does: a folder in the layout before Agent State moves first.
-  await migrateWorkbenches(home);
+  const pending = await migrateWorkbenches(home);
+  if (pending.some((id) => id.toLowerCase() === WORKBENCH.toLowerCase())) {
+    log(
+      `[rsi-workbench] ${projectId}: ${DEFAULT_AGENT_ID}'s legacy ${WORKBENCH} workbench has unimported history; deferring ${PLUGIN} install until the history engine migrates it`,
+    );
+    return false;
+  }
   const dir = path.join(workbenchesDir(root, projectId, DEFAULT_AGENT_ID), WORKBENCH);
   if ((await lstatOrNull(dir)) === null) {
     // The install replaces an unedited copy of the plugin's Skills; an edited one stays, and its
@@ -353,6 +363,7 @@ async function installOnce(
     }
   }
   ledger.finish(INSTALL, projectId, now());
+  return true;
 }
 
 /** Answers whether the move is done; false leaves it for the next start (see the module header). */
@@ -360,7 +371,8 @@ async function moveBenchmarks(
   deps: RsiWorkbenchMigrationDeps,
   projectId: string,
 ): Promise<boolean> {
-  const { root, ledger, log, now } = deps;
+  const { root, ledger, log } = deps;
+  const now = () => (deps.clock ?? systemClock).now().toISOString();
   const source = await resolveBenchmarksDir(root, projectId);
   const target = workbenchDataDir(root, projectId, DEFAULT_AGENT_ID, WORKBENCH);
   const at = await lstatOrNull(source);

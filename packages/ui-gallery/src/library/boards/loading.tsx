@@ -1,10 +1,11 @@
 /**
- * 加载: the running-state spinner on its three rungs; the waiting state — its rows, its page and a
+ * Loading: the running-state spinner on its three rungs; the waiting state — its rows, its page and a
  * caller's own cards, shown as they look once a wait is slow, then the same three in every theme
  * side by side, each theme in a frame of its own (a theme's recipes key on the document root),
  * and a replay that answers one region inside the delay and the other after it, so the first
  * never shows a placeholder and the second shows it only from the delay on; the progress bar on
- * its three heights, toned and indeterminate; the staged bar in each state of its current stage;
+ * its three heights, toned and indeterminate; a clock sector over app icons at several sizes;
+ * the staged bar in each state of its current stage;
  * and the transfer row in every place a
  * conversation's history coming over from a machine shows it — standing in for the transcript
  * (counting, not yet counted, waiting for the machine), over the transcript (going on, and
@@ -17,13 +18,17 @@
  */
 import { useEffect, useRef, useState } from "react";
 import {
+  AppTileIcon,
+  appArtOf,
   DownloadPanel,
   GlyphIcon,
   ICONS,
   ICON_SIZE,
+  IconProgress,
   ProgressBar,
   RetryStatus,
   SkeletonCard,
+  Slider,
   StagedProgress,
   StatusIcon,
   THEME_IDS,
@@ -141,6 +146,7 @@ export function LoadingBoard({ part }: { part?: LibraryPart }) {
           </div>
         </div>
       </BoardGroup>
+      <IconProgressSamples />
       <BoardGroup title={t.staged} aside={t.stagedHint}>
         <div className="lib-stack" style={{ maxWidth: "28rem" }}>
           {STAGED.map(({ key, ...bar }) => (
@@ -226,6 +232,53 @@ export function LoadingBoard({ part }: { part?: LibraryPart }) {
       </BoardGroup>
       <DownloadSamples />
     </div>
+  );
+}
+
+/** Fill the progress disc over light, dark and saturated artwork beside a still waiting mark. */
+function IconProgressSamples() {
+  const t = useGallery().S.library.loading;
+  const [amount, setAmount] = useState(42);
+  const samples = [
+    { id: "terminal", size: 24 },
+    { id: "use-bento-slides/slides", size: 40 },
+    { id: "builtin-browser", size: 52 },
+    { id: "multimodal-tools/images", size: 64 },
+    { id: "plugins", size: 52, indeterminate: true },
+  ];
+  return (
+    <BoardGroup title={t.iconProgress}>
+      <div className="lib-stack">
+        <div className="lib-row">
+          {samples.map(({ id, size, indeterminate }) => {
+            const caption = indeterminate ? t.progressIndeterminate : `${size}px`;
+            return (
+              <span key={id} className="lib-cell">
+                <span className="grid place-items-center" style={{ height: 64 }}>
+                  <IconProgress
+                    size={indeterminate ? "auto" : size}
+                    value={indeterminate ? undefined : amount / 100}
+                    label={`${t.stagedLabel} · ${caption}`}
+                  >
+                    <AppTileIcon art={appArtOf(id)} size={size} />
+                  </IconProgress>
+                </span>
+                <span className="lib-caption">{caption}</span>
+              </span>
+            );
+          })}
+        </div>
+        <Slider
+          label={t.stagedLabel}
+          min={0}
+          max={100}
+          step={1}
+          unit="%"
+          value={amount}
+          onChange={setAmount}
+        />
+      </div>
+    </BoardGroup>
   );
 }
 

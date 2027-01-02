@@ -22,16 +22,16 @@ export abstract class PluginHmr {
   abstract assetsDir(): string | null;
 }
 
+/** Who acts on a plugin's server module: a signed-in user, and whether that user is the administrator. */
+export interface ModuleActor {
+  userId: string;
+  isAdmin: boolean;
+}
+
 /** One change a re-assembly may write or undo, as `plugin-modules` hands it to the server. */
 export interface ReassemblyChange {
   write(): Promise<void>;
   undo(): Promise<void>;
-}
-
-/** Re-assembling the App after a plugin module change (the server's `Reassembly` satisfies this structurally). */
-@Interface()
-export abstract class PluginReassembly {
-  abstract reassemble(change?: ReassemblyChange): Promise<boolean>;
 }
 
 /** One live channel a module change notifies (the server's channel hub satisfies this structurally). */
@@ -46,23 +46,11 @@ export abstract class PluginChannels {
   abstract peekUser(userId: string): PluginChannel | undefined;
 }
 
-/** The plugin domain's log surface: one line at a time (the server's `Log` satisfies it). */
-@Interface()
-export abstract class PluginLog {
-  abstract line(text: string): void;
-}
-
-/** The plugin domain's clock (the server's `Clock` satisfies it). */
-@Interface()
-export abstract class PluginClock {
-  abstract now(): Date;
-}
-
 /**
  * The server's own platform facts the plugin loader reads: where a pushed bundle's assets are
  * unpacked (the server's `unpackedAssetsDir`), and the platform's own interface table
  * (`ifaces.json`) the loader compares a plugin's host interfaces against. The server binds
- * these once at its import paths; the package reads them through `pluginPlatformPorts()`.
+ * these at startup and platform creation; the package reads them through `pluginPlatformPorts()`.
  */
 export interface PluginPlatformPorts {
   unpackedAssetsDir(dir: string): string;
@@ -73,36 +61,33 @@ export interface PluginPlatformPorts {
 
 let platformPorts: PluginPlatformPorts | null = null;
 
-/** Binds the server's platform facts; the server's import paths call this before anything loads. */
+/** Binds the platform facts before plugin discovery. */
 export function bindPluginPlatformPorts(next: PluginPlatformPorts): void {
   platformPorts = next;
 }
 
-/** The bound platform facts; throws when nothing bound them (a server import path always has). */
+/** The platform facts for the running bundle. */
 export function pluginPlatformPorts(): PluginPlatformPorts {
   if (platformPorts === null) {
-    throw new Error(
-      "the plugin platform ports are not bound: import the server's plugin loader path first",
-    );
+    throw new Error("the plugin platform ports are not bound: bind them before plugin discovery");
   }
   return platformPorts;
 }
 
 /**
- * The workbench service, as far as a plugin's uninstall reads it (the server's `Workbenches`
- * satisfies this structurally). `remove` throws when the workbench is gone; `notFound` tells
- * such an error from a real failure, so a part already removed is not reported as one. With
- * `keepData`, the workbench's data folder stays where it is for a later install to find.
+ * The workbench service's uninstall half, as far as the plugin domain's uninstall paths read it:
+ * `remove` throws when the workbench is gone; `notFound` tells such an error from a real failure,
+ * so a part already removed is not reported as one. With `keepData`, the workbench's data folder
+ * stays where it is for a later install to find.
  */
-@Interface()
-export abstract class PluginUninstallWorkbenches {
-  abstract remove(
+export interface PluginUninstallWorkbenches {
+  remove(
     projectId: string,
     agentId: string,
     workbenchId: string,
     options?: { keepData?: boolean },
   ): Promise<void>;
-  abstract notFound(err: unknown): boolean;
+  notFound(err: unknown): boolean;
 }
 
 /**

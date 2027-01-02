@@ -3,8 +3,8 @@
  * detail in the Web App (a layer over the market) and its page on the public site.
  *
  * - `ProductHero`: the name, the one line, the tags, the actions and a line of facts beside the
- *   cover. On a narrow column the cover leads and the text follows.
- * - `ProductGallery`: the screenshots, one row that scrolls sideways and snaps; each opens large
+ *   cover. On a narrow column an app leads with its actions, a catalog with its cover.
+ * - `ProductGallery`: the screenshots in a scrolling row or a wrapping grid. Each opens large
  *   (the host decides how: a lightbox in the app, the picture itself on the site).
  * - `ProductSection`: a titled, ruled section — what it does, what it installs, how to start,
  *   the README.
@@ -18,14 +18,27 @@
  * Structure and look only (showcase.css): every word, mark and control is the caller's. The
  * hero is a `ui-showcase` host (hooks.ts); the other parts name themselves in `data-part`.
  */
-import type { HTMLAttributes, MouseEvent, ReactNode } from "react";
+import {
+  useState,
+  type HTMLAttributes,
+  type MouseEvent,
+  type ReactNode,
+  type SyntheticEvent,
+} from "react";
+
+/** Decorates the artwork at its own size, for example with a download indicator. */
+export type ShowcaseTileWrapper = (tile: ReactNode) => ReactNode;
 
 export interface ProductHeroProps {
-  /** The cover (`Cover`). */
-  cover: ReactNode;
+  /** An app groups the icon, name and summary, with its actions before any preview. */
+  layout?: "catalog" | "app";
+  /** The cover (`Cover`), omitted when the icon already represents the app. */
+  cover?: ReactNode;
+  /** A screenshot promoted from the gallery keeps its caption and opens at full size. */
+  preview?: { shot: ProductShot; fallback: ReactNode; onOpen: () => void };
   /** The thing's own mark beside its name (an icon tile). */
   lead?: ReactNode;
-  /** A small line over the name: where it comes from, or that it is selected. */
+  /** A short label above the catalog title or beside the app name. */
   eyebrow?: ReactNode;
   title: string;
   /** The id behind a display name (the package), under the name in code type. */
@@ -35,6 +48,8 @@ export interface ProductHeroProps {
   tags?: ReactNode[];
   /** The primary action first. */
   actions?: ReactNode;
+  /** Decorate the heading icon without changing artwork used for previews. */
+  wrapTile?: ShowcaseTileWrapper | undefined;
   /** One line of facts: version, author, licence. */
   facts?: ReactNode;
   /** The heading's level: 1 on a page of its own, 2 inside a dialog that is already titled. */
@@ -44,7 +59,9 @@ export interface ProductHeroProps {
 }
 
 export function ProductHero({
+  layout = "catalog",
   cover,
+  preview,
   lead,
   eyebrow,
   title,
@@ -52,35 +69,71 @@ export function ProductHero({
   tagline,
   tags,
   actions,
+  wrapTile,
   facts,
   level = 1,
   titleId,
 }: ProductHeroProps) {
   const Title = level === 1 ? "h1" : "h2";
+  const app = layout === "app";
+  const selection = eyebrow !== undefined && <p className="showcase-eyebrow">{eyebrow}</p>;
+  const summary = <p className="showcase-product-tagline">{tagline}</p>;
+  const controls = actions !== undefined && (
+    <div className="showcase-product-actions">{actions}</div>
+  );
   return (
-    <header className="showcase showcase-product-hero ui-showcase" data-part="product-hero">
+    <header
+      className="showcase showcase-product-hero ui-showcase"
+      data-part="product-hero"
+      data-layout={layout}
+    >
       <div className="showcase-product-grid">
         <div className="showcase-product-text">
-          {eyebrow !== undefined && <p className="showcase-eyebrow">{eyebrow}</p>}
+          {!app && selection}
           <div className="showcase-product-heading">
-            {lead}
+            {wrapTile && lead != null ? wrapTile(lead) : lead}
             <div className="showcase-product-names">
               <Title id={titleId} className="showcase-product-title">
                 {title}
               </Title>
+              {app && selection}
               {subtitleCode !== undefined && (
                 <p className="showcase-product-code">{subtitleCode}</p>
               )}
+              {app && summary}
+              {app && controls}
             </div>
           </div>
-          <p className="showcase-product-tagline">{tagline}</p>
+          {!app && summary}
           {tags !== undefined && tags.length > 0 && (
             <div className="showcase-card-tags">{tags}</div>
           )}
-          {actions !== undefined && <div className="showcase-product-actions">{actions}</div>}
+          {!app && controls}
           {facts !== undefined && <div className="showcase-product-facts">{facts}</div>}
         </div>
-        <div className="showcase-product-media">{cover}</div>
+        {preview ? (
+          <div className="showcase-product-media">
+            <button
+              type="button"
+              className="showcase-product-preview"
+              aria-label={preview.shot.caption || preview.shot.alt}
+              aria-haspopup="dialog"
+              onClick={preview.onOpen}
+            >
+              <PreviewImage
+                key={preview.shot.src}
+                shot={preview.shot}
+                fallback={preview.fallback}
+                eager
+              />
+            </button>
+            {preview.shot.caption && (
+              <p className="showcase-gallery-caption">{preview.shot.caption}</p>
+            )}
+          </div>
+        ) : (
+          cover != null && <div className="showcase-product-media">{cover}</div>
+        )}
       </div>
     </header>
   );
@@ -91,17 +144,71 @@ export interface ProductShot {
   src: string;
   /** The small rendition the row draws; absent, the row draws `src`. */
   thumb?: string;
+  /** Width candidates when the source declares its rendition sizes. */
+  srcSet?: string;
   /** What the picture shows: its alternative text, and its caption when `caption` is absent. */
   alt: string;
   caption?: string;
 }
 
+/** Keep the original available to open even if its thumbnail fails. */
+function PreviewImage({
+  shot,
+  fallback,
+  eager = false,
+}: {
+  shot: ProductShot;
+  fallback?: ReactNode;
+  eager?: boolean;
+}) {
+  const [loaded, setLoaded] = useState(false);
+  const [retry, setRetry] = useState<string>();
+  const pending = fallback != null && !loaded;
+  const srcSet = retry ? undefined : shot.srcSet;
+  function handleError(event: SyntheticEvent<HTMLImageElement>) {
+    setLoaded(false);
+    if (retry || !shot.thumb || shot.thumb === shot.src) return;
+    // A high-density display may have picked the original first. Try only the other size.
+    const image = event.currentTarget;
+    const original = new URL(shot.src, image.baseURI).href;
+    setRetry((image.currentSrc || image.src) === original ? shot.thumb : shot.src);
+  }
+  return (
+    <>
+      {pending && (
+        <span className="showcase-preview-fallback" aria-hidden>
+          {fallback}
+        </span>
+      )}
+      <img
+        key={retry}
+        src={retry ?? (eager ? shot.src : (shot.thumb ?? shot.src))}
+        srcSet={srcSet}
+        sizes={srcSet ? (eager ? "(max-width: 48rem) 100vw, 24rem" : "auto, 50vw") : undefined}
+        alt={shot.alt}
+        loading={eager ? "eager" : "lazy"}
+        decoding="async"
+        draggable={false}
+        aria-hidden={pending || undefined}
+        onLoad={fallback != null ? () => setLoaded(true) : undefined}
+        onError={fallback != null ? handleError : undefined}
+      />
+    </>
+  );
+}
+
 export function ProductGallery({
+  layout = "strip",
   shots,
+  fallback,
   label,
   onOpen,
 }: {
+  /** A grid keeps captions fully visible on narrow screens. */
+  layout?: "strip" | "grid";
   shots: readonly ProductShot[];
+  /** The app icon shown until each screenshot loads. */
+  fallback?: ReactNode;
   /** The row's accessible name ("Screenshots"). */
   label: string;
   /** Opens a shot large; without it each shot is a link to its picture. */
@@ -109,21 +216,24 @@ export function ProductGallery({
 }) {
   if (shots.length === 0) return null;
   return (
-    <ul className="showcase showcase-gallery" data-part="gallery" aria-label={label}>
+    <ul
+      className="showcase showcase-gallery"
+      data-part="gallery"
+      data-layout={layout}
+      aria-label={label}
+    >
       {shots.map((shot, i) => {
-        const picture = (
-          <img
-            src={shot.thumb ?? shot.src}
-            alt={shot.alt}
-            loading="lazy"
-            decoding="async"
-            draggable={false}
-          />
-        );
+        const picture = <PreviewImage shot={shot} fallback={fallback} />;
         return (
           <li key={shot.src} className="showcase-gallery-item">
             {onOpen !== undefined ? (
-              <button type="button" className="showcase-gallery-open" onClick={(e) => onOpen(i, e)}>
+              <button
+                type="button"
+                className="showcase-gallery-open"
+                aria-label={shot.alt}
+                aria-haspopup="dialog"
+                onClick={(e) => onOpen(i, e)}
+              >
                 {picture}
               </button>
             ) : (

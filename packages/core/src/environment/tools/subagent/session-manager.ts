@@ -209,6 +209,18 @@ export class SubagentSessionManager {
     return this.resuming.size > 0 || this.registry.list().some(({ task }) => task.running);
   }
 
+  /** Whether any live child's round in flight will report its completion (see ManagedSubagentSession.reportsRound). */
+  hasReportingRound(): boolean {
+    for (const session of [...this.live]) {
+      if (session.disposed) {
+        this.dropDisposed(session);
+        continue;
+      }
+      if (session.reportsRound) return true;
+    }
+    return false;
+  }
+
   /**
    * Registers a still-running session as a background session, allocating and returning a
    * real Session address: the last eight characters of its child Session id (full Session id on
@@ -333,11 +345,13 @@ export class SubagentSessionManager {
    * Disposes: removes the fallback registration and kills every session — registered, still in
    * a foreground window, or killed and still winding down — and resolves once each has finished
    * writing (the process 'exit' fallback is hooked by the registry itself). Idempotent.
+   * `reason` is the children's abort reason (see SubagentSession.kill).
    */
-  dispose(): Promise<void> {
+  dispose(reason?: unknown): Promise<void> {
     const children = new Set([...this.live, ...this.registry.list().map(({ task }) => task)]);
+    // Killed before the registry's own dispose, which kills its tasks without a reason.
+    for (const child of children) child.kill(reason);
     this.registry.dispose();
-    for (const child of children) child.kill();
     return Promise.allSettled([
       ...[...children].map((child) => child.whenSettled()),
       ...[...this.resuming.values()].map(({ job }) => job),

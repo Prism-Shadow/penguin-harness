@@ -6,7 +6,7 @@
  * Any member can read (values masked); only the owner can modify; 404 if the Agent doesn't exist.
  */
 import { Hono } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import {
   badRequest,
   readJson,

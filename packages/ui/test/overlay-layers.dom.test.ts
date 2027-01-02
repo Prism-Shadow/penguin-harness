@@ -7,6 +7,7 @@
  *   closes only the menu and the next closes the Drawer or the Sheet.
  * - Given an open Lightbox under another layer, Escape leaves it open; once that layer is gone,
  *   Escape closes it.
+ * - A failed full-size image shows the supplied explanation and still closes via Escape.
  * - Given a portaled Dropdown that opens, focus moves to its first item only once the panel is
  *   placed, never while it is still hidden.
  */
@@ -18,7 +19,7 @@ import { Sheet } from "../src/components/overlays/drawer/sheet";
 import { Dropdown } from "../src/components/overlays/dropdown/dropdown";
 import { popEscLayer, pushEscLayer } from "../src/components/overlays/esc-layers/esc-layers";
 import { Lightbox } from "../src/components/overlays/lightbox/lightbox";
-import { itemNamed, mount, panelOf, pressEscape, unmountAll } from "./helpers/dom";
+import { fire, itemNamed, mount, panelOf, pressEscape, unmountAll } from "./helpers/dom";
 
 afterEach(unmountAll);
 
@@ -72,6 +73,25 @@ describe("Escape through the shared layer stack", () => {
       expect(onClose).toHaveBeenCalledTimes(1);
     },
   );
+
+  it("keeps the close button and Escape when a full-size image cannot load", async () => {
+    const onClose = vi.fn();
+    await mount(
+      createElement(Lightbox, {
+        open: true,
+        src: "/missing.png",
+        alt: "A chart",
+        errorContent: "Chart unavailable",
+        onClose,
+      }),
+    );
+    await fire(document.querySelector("img")!, new Event("error"));
+    expect(document.querySelector("img")).toBeNull();
+    expect(document.body.textContent).toContain("Chart unavailable");
+    expect(document.querySelector("button[aria-label]")).toBeTruthy();
+    await pressEscape();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
 
   it("keeps a Lightbox open while a layer above it takes Escape, and closes it after", async () => {
     const onClose = vi.fn();

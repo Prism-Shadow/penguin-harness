@@ -29,6 +29,7 @@ Each model card shows the model's display name, tags, context window, prices, ke
 | --- | --- |
 | **Default** | The Project's default model |
 | **Vision** | The model accepts images |
+| **Audio** | The model hears audio clips from the chat input. The model picker shows it too |
 | **Proxy vision** | The model reads images for models without vision |
 | **Fast** | Fast mode is on |
 | **Free** | All three prices are 0 |
@@ -124,6 +125,7 @@ All of the group's models, their API keys and the group's settings are removed. 
    - **Max output tokens**: the most output Tokens per request. Leave it empty to use the agent's setting; lower it for models with a small context.
    - **Cache read price**, **Cache write price**, and **Output price**: per million Tokens, in the display currency; they are stored in USD. Fill in all three or none; with none, the model's usage is not costed.
    - **Vision support**, if the model accepts images, or **Detect**; see [Detect vision support](#detect-vision-support). New models in **Custom** and in groups you created start with vision off; models you add to **vLLM** start with it on.
+   - **Audio input** lets the model receive WAV and MP3 clips in chat. Turn it on if the model accepts audio, or select **Detect** beside it.
    - **Fast mode**; see [Fast mode](#fast-mode).
    - **Test connection**; see [Test a connection](#test-a-connection).
 6. Select **Confirm**. If a required field inside **Details** is missing or invalid, for example a **Custom** model with no base URL of its own or its group's, **Confirm** opens **Details** and moves to that field.
@@ -145,9 +147,9 @@ Every built-in group except **Custom**, **vLLM**, **OpenRouter**, **TokenDance**
 
 ### Edit or delete a model
 
-Select the model's card to open **Model settings**. Change the fields, select **Confirm**, and confirm the save. From the same dialog you can **Test connection**, **Set as default model** (a chat model) or **Use model** (any other model), or **Delete model**.
+Select the model's card to open **Model settings**. Saved models show **Vision** and **Audio** badges for supported inputs. The switches and detection buttons appear only when you add a model. Change the fields, select **Confirm**, and confirm the save. From the same dialog you can **Test connection**, **Set as default model** (a chat model) or **Use model** (any other model), or **Delete model**.
 
-The API key, base URL and protocol stay in view. The context window, **Max output tokens**, prices, **Vision support**, **Fast mode** and **Thinking levels** sit in **Details**, collapsed by default each time the dialog opens. An API key or base URL the model leaves to its group reads "Leave blank to use the group's setting", without the group's value. An API key with nothing to fall back on, meaning no key of its own, no group key that reaches it and no environment variable the server sets, reads "Enter an API key", or "Leave blank to use no API key" for a model its client calls without a key (vLLM, a self-hosted MMSP server).
+The API key, base URL and protocol stay in view. The context window, **Max output tokens**, prices, **Fast mode** and **Thinking levels** sit in **Details**, collapsed by default each time the dialog opens. An API key or base URL the model leaves to its group reads "Leave blank to use the group's setting", without the group's value. An API key with nothing to fall back on, meaning no key of its own, no group key that reaches it and no environment variable the server sets, reads "Enter an API key", or "Leave blank to use no API key" for a model its client calls without a key (vLLM, a self-hosted MMSP server).
 
 Changing **Model ID** or **Group** renames the entry; its credential and its default or proxy vision role move with it. **Delete model** removes the model's configuration and API key.
 
@@ -214,16 +216,12 @@ Detection never blocks a save. If you select **Confirm** while neither the model
 
 ## Detect vision support
 
-**Vision support** can stay off until you ask the model. Select **Detect** next to the switch: PenguinHarness sends the model one 1x1 PNG with a one-word prompt.
+When adding a model, open **Details** and select **Detect** next to **Vision support** or **Audio input**. The vision check sends a small PNG. For audio, first select a protocol that carries audio, such as OpenAI Responses, Google GenAI or MMSP. The audio check sends a generated WAV tone. It uses neither your microphone nor your files.
 
-- If the model answers, the switch turns on: "This model accepts images; vision turned on".
-- If the model says it does not take images, the switch turns off. That is a real answer, not an error.
-- If the probe fails on authentication or the network, the switch stays as it was: "Could not tell whether this model accepts images; vision left as it was".
+A successful check turns the switch on. An explicit rejection turns it off. An inconclusive reply, authentication error or network failure leaves your choice unchanged.
 
 > [!NOTE]
-> Unlike protocol detection, this probe is a real, billed request: an image request cannot be made free the way the protocol probes are. It runs only when you select **Detect**, never on its own and never on save.
-
-The credential comes from the same chain as the connection test: the key typed in the dialog, else the model's stored key, else the group key, else the environment variable the model's client reads (see [Set API keys](#set-api-keys)), all resolved on the server. **Vision support** appears only for models that are not in the built-in catalog; catalog models already declare whether they accept images.
+> Each check uses the model's credentials and may incur a charge. Only clicking **Detect** sends a sample. Saving the model skips these checks.
 
 ## Set API keys
 
@@ -309,7 +307,13 @@ The same settings are available as `penguin config model add --provider <group>`
 
 ## Set the default model
 
-New conversations use the Project's default model unless you pick another one. A new Project has none until you choose it. When you open such a Project, **Default model settings** opens by itself if some chat model already has a key, including a key in the server's environment. Otherwise a guide asks you to connect TokenDance or Penguin Go, or to add a key, and **Default model settings** opens once a key is set. Until there is a default, a new conversation shows "No default model yet" at the top of the message box and waits for you to choose its model.
+A new Project starts without a default chat model. If a chat model already has a key, including one from the server environment, **Default model settings** opens when you enter the Project. Otherwise, follow the guide to connect a provider or enter a key.
+
+When you first connect **Penguin Go** or **TokenDance**, Penguin selects DeepSeek Flash for new chats if the Project has no default. Penguin Go uses `deepseek-flash` and TokenDance uses `deepseek-flash-latest`. If you already use another model in that group, you keep it. If your default belongs to another group, Penguin asks before switching.
+
+Select **Switch** to move speech recognition, speech synthesis, web search and page reading to the new group's DeepSeek models, including tools you assigned manually. If a tool has no compatible model in the new group, it keeps its current setting. **Keep current** leaves both chat and tools unchanged.
+
+On first connection, if you had no default or already used that group for chat, Penguin fills only unassigned tools. Review or change these choices in **Default model settings**.
 
 - Select **Default model settings** in the page header and choose the **Default chat model**. Each choice is saved as you make it; the **?** beside the dialog's title says so.
 - Or select the model's card to open **Model settings**, then select **Set as default model** and confirm. Setting the default also saves any unsaved changes in the dialog.
@@ -454,7 +458,7 @@ Whether a fast tier exists depends on the MMSP client a model routes to, not on 
 | Anthropic protocol (`anthropic-official`, `ant-messages`) | sent as `speed: "fast"` plus the beta header |
 | `zai-official`, `moonshot-official`, `deepseek-official`, `google-genai`, OpenAI embeddings | rejected — no toggle |
 | `mmsp` | forwarded to the MMSP server, whose upstream client decides — no toggle |
-| `anthropic-official` on Bedrock, or a Claude 4.6, Sonnet 5.5, Haiku 5.5 or Fable 5.1 id | rejected — no toggle |
+| `anthropic-official` on Bedrock or with Claude 4.6, Sonnet 5.5, Haiku 5.5, Fable 5.1, Opus 5.6 or Sonnet 5.6 | rejected — no toggle |
 | `minimax-official` for a MiniMax M3.1 Flash or M4 id, which have no priority tier | rejected — no toggle |
 
 Routing follows the entry's `client_type`; when none is set, the vendor family its `model_id` begins with (`gpt-`, `text-embedding-`, `claude-`, `gemini-`, `glm-`, `kimi-`, `deepseek-`, `minimax-`) names the vendor's official client. The same upstream id can therefore land in different places. A Kimi model added under a gateway group (`client_type = "openai-chat"`) can use fast mode, while the same id routed to Moonshot's official client cannot. A custom model behind your own base URL keeps the switch: it speaks the OpenAI protocol and may well be OpenAI, but a third-party server is free to accept the parameter and serve the standard tier anyway.
@@ -526,7 +530,7 @@ The table below lists the built-in groups and, for the seven first-party groups,
 | opencode-go | — | OpenCode Go subscription gateway. Each model pins its own protocol: Chat Completions or Responses at `https://opencode.ai/inference/go/openai/v1`, Anthropic Messages at `https://opencode.ai/inference/go/anthropic`, and Google Interactions at `https://opencode.ai/inference/go/google`. See [The OpenCode Go group](#the-opencode-go-group) |
 | deepseek | `DEEPSEEK_API_KEY` | DeepSeek official |
 | openrouter | — | OpenAI-compatible gateway, preset base URL `https://openrouter.ai/api/v1` |
-| fireworks | — | Fireworks AI (OpenAI-compatible), preset base URL `https://api.fireworks.ai/inference/v1`; API model ids look like `accounts/fireworks/models/<slug>` |
+| fireworks | — | Fireworks AI (OpenAI-compatible), preset base URL `https://api.fireworks.ai/inference/v1`; API model ids look like `accounts/fireworks/models/<slug>`. Check the [Serverless catalog](https://fireworks.ai/models?deployment=serverless) for availability. Other models may require a dedicated deployment. |
 | google | `GEMINI_API_KEY` | |
 | openai | `OPENAI_API_KEY` | |
 | anthropic | `ANTHROPIC_API_KEY` | |
@@ -571,7 +575,7 @@ The platform quotes peak rates in USD per million Tokens. The group's DeepSeek r
 
 ### The OpenCode Go group
 
-The `opencode-go` group presets the latest generation of each tier, including Kimi Code and Pro, Qwen Max and Flash, and Gemini 4 Argon. The [Go model list](https://opencode.ai/inference/go/v1/models) gives the current model IDs and recommended APIs.
+In the `opencode-go` group, Kimi K3.2 Flash, GLM-5.4, Hy4.1 Flash, MiniMax M4, Step 5 and DeepSeek V4.1 Flash Fast use Chat Completions. The [Go model list](https://opencode.ai/inference/go/v1/models) gives the model IDs and recommended APIs.
 
 - **Protocols.** New Projects store `https://opencode.ai/inference/go/openai/v1` on the group for Chat Completions and Responses, and the native protocol on each model. Messages rows use `https://opencode.ai/inference/go/anthropic`; Gemini 4 Argon uses Google Interactions at `https://opencode.ai/inference/go/google/v1beta/interactions`. The endpoints share the group key.
 - **Prices.** Go is a monthly subscription whose usage limits are dollar amounts per model: a monthly allowance, of which at most 20% can be used in five hours and 50% in a week. The rows record the per-token rates a request draws from that allowance, so for this group the cost center shows how much of it you used, not a bill. `gpt-6-luna`, `claude-haiku-5-5`, `grok-4.7` and `qwen3.7-plus` record their base tier, which covers up to 272K, 100K, 200K and 256K input tokens respectively. The DeepSeek models follow DeepSeek's off-peak schedule; see [Prices and promotions](#prices-and-promotions).
@@ -611,11 +615,19 @@ The preset catalog includes, among others:
 
 The list is not exhaustive.
 
+Kimi K3.2 Flash accepts text and images. Moonshot and TokenDance use `kimi-k3.2-flash` and charge CNY 2 for input, CNY 8 for output and CNY 0.04 for cached input per million tokens. Only the direct Moonshot endpoint requires separate Moonshot approval. OpenRouter uses `moonshotai/kimi-k3.2-flash`. The context window is 1,000,000 tokens on TokenDance and 1,048,576 on Moonshot and OpenRouter. Qwen Pay-As-You-Go uses `kimi/kimi-k3.2-flash` and Fireworks Serverless uses `accounts/fireworks/models/kimi-k3p2-flash`. Both have a 1,000,000-token window. OpenCode Go uses `kimi-k3.2-flash` with a 1,048,576-token window.
+
+HY4.1 Flash accepts text and images on TokenDance (`hy4.1-flash`) and OpenRouter (`tencent/hy4.1-flash`). The OpenRouter preset applies a 50% discount to Tencent's list price.
+
+Claude Opus 5.6 and Sonnet 5.6 accept images and have a 1,000,000-token context window. Use `claude-opus-5-6` and `claude-sonnet-5-6` on Anthropic, or `anthropic/claude-opus-5.6` and `anthropic/claude-sonnet-5.6` on OpenRouter. Both groups use the five-minute cache write price for uncached input, $5 per million tokens for Opus and $2.50 for Sonnet.
+
+Gemini Helium accepts images and has a 1,048,576-token context window. Google and OpenRouter both list $1.50 for input, $7.50 for output and $0.075 for cached input per million tokens.
+
 Gemini 4 Argon is preset in Google, Penguin Go and OpenRouter, with a shared input/output context window of 1,048,576 tokens and image input. Google and Penguin Go use `gemini-4-argon`; OpenRouter uses `google/gemini-4-argon`. MMSP's synchronous stream supports up to 65,536 output tokens, including thinking; Google's longer background generation is outside this interface.
 
 Gemini 4 Neon is preset in Google as `gemini-4-neon` and in OpenRouter as `google/gemini-4-neon`, with a 1,048,576-token context window and image input. Both record list prices of $3 input, $15 output and $0.15 cached input per million tokens, with no promotion.
 
-GPT-6.3 Astra is preset in OpenAI as `gpt-6.3-astra` and in OpenRouter as `openai/gpt-6.3-astra`, with a 1,050,000-token context window and image input. Both groups record OpenAI's list prices, the same as GPT-6.2 Astra's: $8 input, $40 output, $0.40 cached input and $10 cache write per million tokens. Both rows also price audio input at $8, and $0.40 cached. The chat input does not send audio to a model yet: an attached audio file is saved as a file, like any other attachment, for the Agent to open with its tools.
+GPT-6.3 Astra is preset in OpenAI as `gpt-6.3-astra` and in OpenRouter as `openai/gpt-6.3-astra`, with a 1,050,000-token context window and image input. Both groups record OpenAI's list prices, the same as GPT-6.2 Astra's: $8 input, $40 output, $0.40 cached input and $10 cache write per million tokens. Both rows also price audio input at $8, and $0.40 cached. The chat input sends them WAV and MP3 clips as audio.
 
 GPT-6.2 Astra and GPT-6.2 Sol are preset in OpenAI as `gpt-6.2-astra` and `gpt-6.2-sol`, and in OpenRouter as `openai/gpt-6.2-astra` and `openai/gpt-6.2-sol`, with a 1,050,000-token context window and image input. Both groups record OpenAI's list prices: Astra $8 input, $40 output, $0.40 cached input and $10 cache write per million tokens; Sol $2, $10, $0.10 and $2.50. Above 272K input tokens OpenAI bills a higher tier, which the catalog does not record.
 
@@ -642,7 +654,7 @@ Gemini Nano Banana 3 is an image model, preset in Google as `gemini-nano-banana-
 - **Rows with no price.** The pricing block can be absent altogether, which records "nobody has looked this vendor's price up" rather than "free": such a row shows no price badge on the **Models** page, and the cost center reports its usage as uncosted. ModelScope's preset rows are the catalog's only ones — ModelScope bills for api-inference, but its model pages are client-rendered and carry no read-able rate. Three zeros would be worse than absent: they would read as the free tier and badge a billed gateway "Free".
 - **Base tier only.** Where a vendor's prices step up with input size, the catalog records the base tier. MiniMax M3 records MiniMax's standard pay-as-you-go tier at 512K input tokens or below; above that, every rate doubles, and the priority tier is 1.5x, so long-context and priority usage is underestimated. OpenAI (above 272K), Gemini 3.1 Pro (above 200K) and Claude Haiku 5.5 (above 100K, where every rate is 5x) follow the same convention.
 - **DeepSeek off-peak.** The direct DeepSeek rows record the official peak prices and declare DeepSeek's off-peak schedule: outside Beijing time 9:00–12:00 and 14:00–18:00 on weekdays, every bucket is halved. The **Models** page shows a `50% off` tag during those hours, and the cost center bills at that rate.
-  - Fifteen resold rows follow the same schedule because their sellers pass DeepSeek's windows through: TokenDance's `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1214`, `deepseek-flash-latest`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash-0731` and `deepseek-v4-pro-0813`, OpenRouter's `deepseek/deepseek-v4.1-flash`, `deepseek/deepseek-v4.1-flash-1214` and `deepseek/deepseek-v4.1-flash-1017`, Penguin Go's `deepseek-flash` and `deepseek-v4-pro`, and OpenCode Go's `deepseek-v4.1-flash`, `deepseek-v4-flash`, `deepseek-v4-flash-vision-exp` and `deepseek-v4-pro`.
+  - These gateway presets follow the same schedule because their sellers pass DeepSeek's windows through: TokenDance's `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1214`, `deepseek-flash-latest`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash-0731` and `deepseek-v4-pro-0813`, OpenRouter's `deepseek/deepseek-v4.1-flash`, `deepseek/deepseek-v4.1-flash-1214` and `deepseek/deepseek-v4.1-flash-1017`, Penguin Go's `deepseek-flash` and `deepseek-v4-pro`, and OpenCode Go's `deepseek-v4.1-flash`, `deepseek-v4.1-flash-fast`, `deepseek-v4-flash`, `deepseek-v4-flash-vision-exp` and `deepseek-v4-pro`.
   - TokenDance also runs promotions on four of its six: 20% off `deepseek-v4.1-flash` and 25% off `deepseek-v4.1-flash-1017` at every hour, and 20% off `deepseek-v4-flash-0731` and `deepseek-v4-pro-0813` at peak only; `deepseek-v4.1-flash-1214` and `deepseek-flash-latest` bill the list price. The first two declare the promotion beside their schedule, so their cards add it to the off-peak half (`deepseek-v4.1-flash` shows `20% off` at peak and `60% off` off-peak), and the cost center bills what TokenDance bills. A peak-only promotion cannot be expressed beside the schedule, so the 0731 and 0813 rows price their peak hours at the list rate, 25% above what TokenDance bills.
   - Qwen bills the DeepSeek models it resells on a schedule of its own, half price from 22:00 to 8:00 Beijing time every day. `deepseek-v4.1-flash` in both Qwen groups, and the Token Plan's `deepseek-v4-pro-0813`, declare that one instead, and the tag's tooltip names the windows of whichever schedule the row follows.
   - The stored price is always the peak price, so what is on disk does not depend on the hour a Project was created or synced.
@@ -650,7 +662,7 @@ Gemini Nano Banana 3 is an image model, preset in Google as `gemini-nano-banana-
   - `ling-3.0-flash` at 65% off
   - `hy4-flash`, `seed-2.1-pro`, `seed-2.1-turbo` and `seed-evolving` at 50%
   - `glm-5.2` at 20%
-  - `glm-5.3`, `glm-5.3-flash` and `qwen3.8-max` at 10%
+  - `glm-5.4`, `glm-5.3`, `glm-5.3-flash` and `qwen3.8-max` at 10%
 
   Gemini 4 Argon is 50% off in Google and OpenRouter through 2026-11-30: list prices of $4 input, $20 output and $0.20 cached input become $2, $10 and $0.10 per million tokens. Penguin Go records Google's standard $4, $20 and $0.20 as its list prices, as the platform's catalog does, with any promotion supplied by the platform on connection or **Sync models**.
 

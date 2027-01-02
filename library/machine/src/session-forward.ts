@@ -24,7 +24,7 @@ import { offlineHistory } from "./offline-history.js";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { Interface } from "@prismshadow/penguin-core/kernel";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { errorBody } from "@prismshadow/penguin-library-http/errors";
 import type { SseRevocation } from "@prismshadow/penguin-library-trace/history-stream";
 import type { Auth } from "@prismshadow/penguin-library-auth";
@@ -260,7 +260,7 @@ export class SessionForward {
 }
 
 /** MachineSessionForward: what the machines module provides for the forward route below. */
-@Interface("@prismshadow/penguin-server#MachineSessionForward")
+@Interface()
 export abstract class MachineSessionForward {
   /**
    * Forwards `request` to the machine that holds `sessionId`, looking among the machines of

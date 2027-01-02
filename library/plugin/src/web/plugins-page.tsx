@@ -1,10 +1,10 @@
 /**
- * The plugin market (06 「插件库页」, 2026-12-08): an app store's list — every plugin one row
+ * The plugin market: an app store's list — every plugin one row
  * (plugin-card.tsx: its icon, name, one line, a quiet meta line and exactly one action, Install or
  * Open) — over the library's plugins (Skills and/or a hook package, loaded by core from the
  * @penguinharness/* packages and installed on Agents) and the server modules a Project can ask for
  * (the Agent Sandbox backends and whatever the registry lists, installed on the server by an
- * admin). The header holds the search box, a list / cards switch, an admin's 「导入插件」 button
+ * admin). The header holds the search box, a list / cards switch, an admin's Import plugin button
  * and one overflow menu (market-overflow-menu.tsx: the machines, incompatible plugins, an admin's
  * batch download and sources).
  * - **The tabs**: "All", then one tab per category — the one control over what shows. The tab is
@@ -50,6 +50,7 @@
  * failed, or a machine dropped out of reach. Until this server has answered at least once, the
  * card's status and "used by" are placeholders (plugin-card.tsx).
  */
+import { appWindowPath } from "@prismshadow/penguin-library-workbench/web/lib/app-center-path";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
@@ -68,9 +69,10 @@ import {
   Notice,
   PageFrame,
   PageHeader,
-  SearchInput,
+  PageSearch,
   ShowcaseGrid,
   ShowcaseLayoutToggle,
+  SkillTile,
   StoreList,
   StoreRowSkeleton,
   Tabs,
@@ -85,7 +87,6 @@ import {
   saveDraft,
   prepareNewChatDraft,
   pluginPickItems,
-  SkillTile,
 } from "@prismshadow/penguin-web/internal-hub";
 import { MarketOverflowMenu, type MarketMachineChoice } from "./market-overflow-menu";
 import { useMarketLayout } from "./market-layout";
@@ -114,9 +115,9 @@ import {
   useRead,
   localizedText,
   toneInk,
-  appWindowPath,
   notifyPluginsChanged,
   toastInstall,
+  requestSettings,
   useOnPluginModulesChanged,
   usePluginModuleRequests,
   toastApiError,
@@ -136,7 +137,6 @@ import {
   rowTargets,
 } from "./market-rows";
 import { viewedMachine } from "./viewed-machine";
-import { SettingsDialog } from "@prismshadow/penguin-library-setting/web";
 import { ModuleApplyBody, PluginCard, libraryQuickStart } from "./plugin-card";
 import type { InstallTarget, PluginCardProps, QuietWrite } from "./plugin-card";
 import type { InstallFailure } from "./plugin-install-flow";
@@ -203,6 +203,15 @@ export { INDEX_RECHECK_MS } from "./plugin-reads";
 
 /** This server's reads are read again on every visit, however recent the last answer. */
 const EVERY_VISIT = { minAgeMs: 0 };
+
+const readLibrary = () => api.getPluginLibrary(null);
+
+/** Another write can land while the library is already stale. Start a read after this write
+ * even then, superseding the older request. Polls can join that read until it settles. */
+function reloadLibrary() {
+  pluginLibrary.invalidate(LIBRARY_KEY);
+  void pluginLibrary.read(LIBRARY_KEY, readLibrary);
+}
 
 /** The picker's value for this server until its id is read: no machine id is empty. */
 const SELF_PENDING = "";
@@ -283,15 +292,10 @@ export function PluginsPage() {
   const [bulkRunning, setBulkRunning] = useState(false);
 
   /** The library, as last answered; a failed read shows only while there is no answer at all. */
-  const library = useRead(
-    pluginLibrary,
-    LIBRARY_KEY,
-    () => api.getPluginLibrary(null),
-    EVERY_VISIT,
-  );
+  const library = useRead(pluginLibrary, LIBRARY_KEY, readLibrary, EVERY_VISIT);
   const groups = library.value?.groups ?? null;
   const error = groups === null ? library.failure : null;
-  /** The same library as the Create agent dialog's picker rows, for 「新建空白 Agent」. */
+  /** The same library as the Create agent dialog's picker rows, for "New blank Agent". */
   const pickLibrary = useMemo(
     () => (groups === null ? null : pluginPickItems(groups.flatMap((g) => g.plugins))),
     [groups],
@@ -373,7 +377,7 @@ export function PluginsPage() {
       return next;
     });
   /**
-   * A server uninstall waiting for its confirmation (05 「插件库」 「安装模型」): the package, its
+   * A server uninstall waiting for its confirmation: the package, its
    * name, the machine in view, and who would lose it — null until the server has said — and the
    * confirm's unticked box that deletes the workbenches' data too.
    */
@@ -392,17 +396,13 @@ export function PluginsPage() {
   const serverUninstallReload = useRef<(() => void) | null>(null);
   const isAdmin = user?.isAdmin === true;
   const isOwner = currentProject?.role === "owner";
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  /** The Settings page the dialog opens on: plugin sources from the header, the requests from their notice. */
-  const [settingsSection, setSettingsSection] = useState<"plugins" | "moduleRequests">("plugins");
-  const [settingsMachine, setSettingsMachine] = useState<string | null>(null);
   /** The administrator's requests to run plugins' server modules on this server, for the notice. */
   const moduleRequests = usePluginModuleRequests(null, isAdmin);
   /** The import dialog (admin) is open. */
   const [importOpen, setImportOpen] = useState(false);
   /** Free text over names, descriptions and keywords. */
   const [query, setQuery] = useState("");
-  // The list is the default view (06 「插件库页」, 2026-12-08); the switch beside the search box
+  // The list is the default view; the switch beside the search box
   // turns on the cards, and the choice follows the account (market-layout.ts).
   const [layout, chooseLayout] = useMarketLayout();
   /** Display-only compatibility filter (`package.json#penguin.compatible.penguin`); turning it off allows force-installing incompatible plugins. */
@@ -677,7 +677,7 @@ export function PluginsPage() {
       // What landed may carry Agent content: the library (and the registry's rows) are read
       // again, so the card's install flow moves on to the Agents without a reload.
       if (install && target.machineId === selfId) {
-        pluginLibrary.invalidate(LIBRARY_KEY);
+        reloadLibrary();
         pluginIndex.invalidate(INDEX_KEY);
         void reloadAgents().catch(() => undefined);
       }
@@ -745,7 +745,7 @@ export function PluginsPage() {
 
   /**
    * From the server (admin): asks who would lose it first, for the confirm, then uninstalls it from
-   * every Agent there and from the server itself (05 「插件库」 「安装模型」). `machineId` is the
+   * every Agent there and from the server itself. `machineId` is the
    * card's machine (market-rows.ts `moduleTarget`): a machine is asked through this server's
    * tunnel, and its listing in this Project's table for that machine goes too, so the fleet sync
    * does not put it back.
@@ -793,7 +793,7 @@ export function PluginsPage() {
     for (const t of installsTargets) rereadInstalls(projectId, t.machineId, t.agentId);
   };
   /**
-   * The steps of an uninstall from a server (05 「插件库」 「安装模型」): off a machine's list
+   * The steps of an uninstall from a server: off a machine's list
    * first when it is a machine's, then one request that takes it off every Agent there and out of
    * the library. Each Agent it left, and the data each kept, is a line of the run's log. The
    * per-Agent uninstall dialog ends with the same request when its reader asks for it.
@@ -925,7 +925,7 @@ export function PluginsPage() {
    */
   const reloadServerPlugins = () => {
     if (projectId) notifyPluginsChanged(projectId);
-    pluginLibrary.invalidate(LIBRARY_KEY);
+    reloadLibrary();
     pluginIndex.invalidate(INDEX_KEY);
     if (deploymentKey !== null) installedPlugins.invalidate(deploymentKey);
   };
@@ -1372,7 +1372,7 @@ export function PluginsPage() {
   const unsatisfiedCount = rows.filter((row) => row.module?.unsatisfied !== undefined).length;
   const searching = query.trim() !== "";
   // The tabs come from the whole list, not the search's matches, so typing never moves them.
-  // One control picks what shows: the category tabs (06 「插件库页」, 2026-12-08).
+  // One control picks what shows: the category tabs.
   const sections = groupRows(rows, statusOf, "category", categories);
   const tab = tabRows(sections, tabParam, rows, query);
   const activeTab = tab.active;
@@ -1503,7 +1503,7 @@ export function PluginsPage() {
                 return api.apiErrorText(e);
               }
               if (projectId !== null) notifyPluginsChanged(projectId);
-              pluginLibrary.invalidate(LIBRARY_KEY);
+              reloadLibrary();
               pluginIndex.invalidate(INDEX_KEY);
               if (projectId !== null)
                 installedPlugins.invalidate(installedPluginsKey(projectId, null));
@@ -1518,14 +1518,13 @@ export function PluginsPage() {
             ? machineMarkets.find((m) => m.machineId === rowMachine)
             : undefined;
         if (market !== undefined) market.refresh();
-        else pluginLibrary.invalidate(LIBRARY_KEY);
+        else void pluginLibrary.read(LIBRARY_KEY, readLibrary);
       },
       onDismissFailure: () => {
         if (row.module !== undefined) failInstall(row.module.specifier, null);
       },
       onOpenSources: () => {
-        setSettingsSection("plugins");
-        setSettingsOpen(true);
+        requestSettings({ section: "plugins" });
       },
       onConfigureWithAi: () => {
         const spec = row.module?.specifier ?? row.name;
@@ -1660,7 +1659,7 @@ export function PluginsPage() {
   return (
     <PageFrame className="[scrollbar-gutter:stable]">
       {/* The header holds the search box, the list / cards switch, an admin's Import button and one
-          quiet overflow menu with everything else (market-overflow-menu.tsx, 06 「插件库页」). */}
+          quiet overflow menu with everything else (market-overflow-menu.tsx). */}
       <PageHeader
         title={S.plugins.pageTitle}
         info={S.plugins.pageDesc}
@@ -1714,8 +1713,7 @@ export function PluginsPage() {
                 {...(isAdmin
                   ? {
                       onOpenSources: () => {
-                        setSettingsSection("plugins");
-                        setSettingsOpen(true);
+                        requestSettings({ section: "plugins" });
                       },
                     }
                   : {})}
@@ -1784,20 +1782,10 @@ export function PluginsPage() {
         <ModuleRequestsNotice
           waiting={isAdmin ? (moduleRequests.value?.pending ?? 0) : 0}
           onView={() => {
-            setSettingsSection("moduleRequests");
-            setSettingsOpen(true);
+            requestSettings({ section: "moduleRequests" });
           }}
         />
       </PageHeader>
-      <SettingsDialog
-        open={settingsOpen}
-        onClose={() => {
-          setSettingsOpen(false);
-          setSettingsMachine(null);
-        }}
-        section={settingsSection}
-        pluginMachine={settingsMachine}
-      />
       {isAdmin && projectId !== null && (
         // The import goes into the library of the machine in view; "All machines" and "This
         // server" are this server's own library.
@@ -1943,7 +1931,14 @@ export function PluginsPage() {
               </div>
             );
           })()}
-        {sections.length > 0 && <Tabs items={tabs} active={activeTab} onChange={selectTab} />}
+        {sections.length > 0 && (
+          <Tabs
+            items={tabs}
+            active={activeTab}
+            onChange={selectTab}
+            scrollLabels={S.plugins.scrollCategories}
+          />
+        )}
       </div>
 
       {error && rows.length === 0 ? (
@@ -2025,24 +2020,14 @@ export function PluginsPage() {
         <ConfirmModal
           open
           title={
-            pendingApply.shipped
-              ? pendingApply.install
-                ? S.plugins.installModel.enableTitle(pendingApply.name)
-                : S.plugins.installModel.disableTitle(pendingApply.name)
-              : pendingApply.install
-                ? S.plugins.applyConfirmInstall(pendingApply.name)
-                : S.plugins.applyConfirmRemove(pendingApply.name)
+            pendingApply.install
+              ? S.plugins.applyConfirmInstall(pendingApply.name)
+              : S.plugins.applyConfirmRemove(pendingApply.name)
           }
           tone={pendingApply.install ? "primary" : "danger"}
           {...(pendingApply.install ? { glyph: ICONS.server } : {})}
           confirmLabel={
-            pendingApply.shipped
-              ? pendingApply.install
-                ? S.plugins.installModel.enableModule
-                : S.plugins.installModel.disableModule
-              : pendingApply.install
-                ? S.plugins.installModel.installServer
-                : S.plugins.uninstall
+            pendingApply.install ? S.skills.install : S.plugins.uninstallRun.fromProject
           }
           cancelLabel={S.common.cancel}
           busy={pendingSpecifier !== null}
@@ -2090,7 +2075,7 @@ export function PluginsPage() {
             />
           }
           iconSize={44}
-          confirmLabel={S.plugins.installModel.uninstallServer}
+          scope="server"
           confirmDisabled={
             pendingServerUninstall.holders === null ||
             pendingServerUninstall.holders.shipped ||
@@ -2161,7 +2146,7 @@ export function PluginsPage() {
             if (isCurrentVisit() && projectId === jobProjectId) {
               installedPlugins.accept(installedPluginsKey(jobProjectId, null), next);
               if (targetMachine === selfId) {
-                pluginLibrary.invalidate(LIBRARY_KEY);
+                reloadLibrary();
                 pluginIndex.invalidate(INDEX_KEY);
                 void reloadAgents().catch(() => undefined);
               }
@@ -2173,13 +2158,12 @@ export function PluginsPage() {
             return { loadError: installedRow?.error, loading: next.loading === true };
           }}
           onOpenSources={(failed) => {
-            const failedMachine = failed.find((f) => f.machineId !== undefined)?.machineId;
-            setSettingsMachine(
-              failedMachine !== undefined && failedMachine !== selfId ? failedMachine : null,
-            );
+            const failedScope = failed.find((f) => f.machineId !== undefined)?.machineId;
             setBatchModal(null);
-            setSettingsSection("plugins");
-            setSettingsOpen(true);
+            requestSettings({
+              section: "plugins",
+              scopeId: failedScope !== undefined && failedScope !== selfId ? failedScope : null,
+            });
           }}
           onConfigureWithAi={(failed) => {
             if (configureSourcesWithAi(failed)) {
@@ -2307,7 +2291,7 @@ export function ModuleRequestsNotice({
 
 /**
  * The header's controls: the search box with the list / cards switch beside it, an admin's
- * 「导入插件」 button, then the overflow menu that holds everything else (2026-12-09). The same
+ * Import plugin button, then the overflow menu that holds everything else (2026-12-09). The same
  * shape as the Agents page header: the search and its view control share a line, which a phone
  * gives the whole width, and the page's buttons follow at the header's spacing.
  */
@@ -2330,15 +2314,12 @@ export function PluginsHeaderActions({
   return (
     <>
       <div className="flex min-w-0 basis-full items-center gap-2 sm:basis-auto">
-        <div className="min-w-0 flex-1 sm:w-64 sm:flex-none">
-          <SearchInput
-            size="sm"
-            value={query}
-            placeholder={S.plugins.searchPlaceholder}
-            aria-label={S.plugins.searchPlaceholder}
-            onChange={onQuery}
-          />
-        </div>
+        <PageSearch
+          value={query}
+          placeholder={S.plugins.searchPlaceholder}
+          aria-label={S.plugins.searchPlaceholder}
+          onChange={onQuery}
+        />
         {toggle}
       </div>
       {onImport !== undefined && (

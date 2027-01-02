@@ -36,12 +36,12 @@ import {
 } from "@prismshadow/penguin-ui";
 import {
   ApiError,
+  executeCommand,
   useAgentLocation,
   S,
   toneInk,
   failureNode,
 } from "@prismshadow/penguin-web/internal";
-import { useAiBridge } from "@prismshadow/penguin-web/internal-hub";
 /** The Button look on the upload `<label>`. */
 const UPLOAD_LABEL_CLASS = buttonClass("secondary", "sm");
 
@@ -122,7 +122,6 @@ export function ChatOrZipImportDialog<T>({
   onClose,
   onImported,
 }: ChatOrZipImportDialogProps<T>) {
-  const { openAiChat } = useAiBridge();
   const machineId = useAgentLocation();
   const form = useFormDraft<string>("", { normalize: (text) => text.trim() });
   const source = form.draft;
@@ -149,7 +148,11 @@ export function ChatOrZipImportDialog<T>({
   const openChat = () => {
     if (trimmedSource === "") return;
     discardUnsaved(form.scope);
-    openAiChat({ agentId, text: buildPrompt(trimmedSource), machineId });
+    void executeCommand("session.openAiChat", {
+      agentId,
+      text: buildPrompt(trimmedSource),
+      machineId,
+    });
     onClose();
   };
 

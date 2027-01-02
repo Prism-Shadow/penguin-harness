@@ -5,10 +5,14 @@ import type { Clock, Config, Paths } from "../hmr/capabilities.js";
 import { memoryRoutes } from "@prismshadow/penguin-library-agent/routes/memory";
 import { agentSkillsRoutes } from "@prismshadow/penguin-library-plugin/routes/skills";
 import { agentArchiveRoutes } from "@prismshadow/penguin-library-agent/routes/agent-archive";
+import type { AgentStateHistory } from "@prismshadow/penguin-library-agent-state";
 import { agentTracesRoutes } from "@prismshadow/penguin-library-trace/routes";
 import { agentApiRoutes } from "@prismshadow/penguin-library-agent/routes/agent-api";
 import { agentAvatarRoutes } from "@prismshadow/penguin-library-agent/routes/agent-avatar";
-import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
+import {
+  migrateWorkbenches,
+  serializeAgentWorkbenches,
+} from "@prismshadow/penguin-library-workbench/migrate";
 import { ensureWorkbenchLinkTarget } from "@prismshadow/penguin-library-workbench/migrate-state";
 import { mintAgentApiKey } from "../amsp/keys.js";
 import { APPROVAL_MODES } from "../http/routes/sessions.js";
@@ -89,6 +93,7 @@ export class AgentRoutes {
   @Use() private readonly clock!: Clock;
   @Use() private readonly settings!: Settings;
   @Use() private readonly workbenches!: Workbenches;
+  @Use() private readonly historyStore!: AgentStateHistory;
   @Use() private readonly agents!: AgentLifecycle;
   @Use() private readonly traceIndex!: TraceIndex;
   @Use() private readonly traceStore!: TraceIndexStore;
@@ -122,7 +127,7 @@ export class AgentRoutes {
       agentConfigService,
       access,
       settings: this.settings,
-      now: () => clock.now(),
+      clock,
       mint: mintAgentApiKey,
       approvalModes: APPROVAL_MODES,
     });
@@ -142,8 +147,9 @@ export class AgentRoutes {
       traceIndex: this.traceIndex,
       traceStore: this.traceStore,
       sessions: this.sessions,
-      now: () => clock.now(),
-      migrateWorkbenches,
+      clock,
+      migrateWorkbenches: (dir) => migrateWorkbenches(dir, this.historyStore),
+      serializeAgentWorkbenches,
       ensureWorkbenchLinkTarget,
     });
     this.tracesRoutes = agentTracesRoutes({

@@ -22,13 +22,13 @@ try {
     Set-Content -LiteralPath "$app/resources/personal.txt" -Value 'personal'
     Set-Content -LiteralPath "$temp/neighbor.txt" -Value 'neighbor'
     Set-Content -LiteralPath "$temp/inventory.txt" -Value 'resources\installed.txt' -Encoding utf8
-    & "$build/windows-remove-program.ps1" -ProgramDirectory $app -Inventory "$temp/inventory.txt" -BackupDirectory "$temp/old"
+    & "$build/windows-remove-program.ps1" -ProgramDirectory $app -Inventory "$temp/inventory.txt"
     if ((Test-Path -LiteralPath "$app/resources/installed.txt") -or
-        !(Test-Path -LiteralPath "$temp/old/resources/installed.txt") -or
         (Get-Content -LiteralPath "$app/resources/personal.txt") -ne 'personal' -or
         (Get-Content -LiteralPath "$temp/neighbor.txt") -ne 'neighbor') {
         throw 'Removing the inventoried file changed an unrelated file.'
     }
+    & "$PSScriptRoot/windows-long-paths.ps1" -Temp $temp -Build $build
     $legacy = Join-Path $temp 'custom legacy'
     $null = New-Item -Type Directory -Path "$legacy/resources" -Force
     Set-Content -LiteralPath "$legacy/resources/installed.txt" -Value 'program'

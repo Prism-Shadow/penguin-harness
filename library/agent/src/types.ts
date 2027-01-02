@@ -10,10 +10,49 @@ import type {
   ThinkingLevelName,
   ToolDefinitionConfig,
 } from "@prismshadow/penguin-core";
-import type { AgentApiKeyInfo, AgentApiSettings } from "@prismshadow/penguin-library-agent-api";
-import type { AgentPackage } from "./contract.js";
+import type {
+  AgentApiKeyInfo,
+  AgentApiSettings,
+} from "@prismshadow/penguin-library-agent-api/types";
 
 export type { AgentAuthor };
+
+export interface AgentCreateRequest {
+  /** Semantic id, specified by the creator: `^[a-z][a-z0-9_-]{1,63}$`, unique within the Project, immutable after creation. */
+  agentId: string;
+  /** Display name; defaults to agentId. */
+  name?: string;
+  description?: string;
+  /**
+   * Who is creating the Agent; omitted = `user`. The Web App's dialog sends `user`, the CLI
+   * sends `agent` when it runs inside a Session. Written into the new Agent's config. (An
+   * imported Agent keeps the `author` its package carries: the import moves an Agent.)
+   */
+  author?: AgentAuthor;
+  /**
+   * Library plugin names installed into the new Agent, seeding it at creation — each plugin's
+   * skills and hook package. Every name must exist in the library (404 `unknown_plugin`
+   * otherwise, before anything is created). The library's default-install plugins join them
+   * only when `defaultPlugins` is true.
+   */
+  plugins?: string[];
+  /**
+   * Whether the library's default-install plugins (those whose card sets `defaultInstall`)
+   * join `plugins`; omitted = false — nothing is downloaded that the creator did not ask
+   * for. Send true to seed them, and send false with the complete list you showed the
+   * user, as the Web App's create dialog does.
+   */
+  defaultPlugins?: boolean;
+  /**
+   * Skills imported from a directory on disk instead of the library. `skillsDirectory` is the
+   * absolute path the user picked and `directorySkills` are the names to install from it, read
+   * back from `.agents/skills` / `.claude/skills` at creation time. Both are required together,
+   * and every name must still be there (404 `unknown_skill` otherwise, before anything is
+   * created) — the client sends names, never Skill content.
+   */
+  skillsDirectory?: string;
+  directorySkills?: string[];
+}
 
 /** Read-only vault entry display: key name + masked value; plaintext is never sent. */
 export interface VaultEntryInfo {
@@ -199,12 +238,6 @@ export interface AgentConfigUpdateRequest {
   };
 }
 
-export interface AgentConfigView {
-  agentsMd: string;
-  systemConfigYaml: string;
-  config: AgentConfigDto;
-  stateDir: string;
-}
 /** One Memory scope directory: `agent_state/memory/user/` or `agent_state/memory/<workspaceKey>/`. */
 export interface MemoryScopeInfo {
   /** Directory name under `memory/`: `user`, or a Workspace's `<safe-basename>-<hash>` key. */
@@ -412,81 +445,6 @@ export interface PluginUpdateRef {
    * it moves whenever any part changes, so a dismissed update comes back for the next one.
    */
   version: string;
-}
-
-/** One Agent as the list carries it (the service's answer, the list route's projection). */
-export interface AgentListItem {
-  agentId: string;
-  name?: string;
-  description?: string;
-  /** Who made the Agent (system_config.yaml `author`; missing or unknown = `user`). */
-  author: AgentAuthor;
-  createdAt?: string;
-  /** Last config modification time: the later of system_config.yaml / AGENTS.md mtime. */
-  updatedAt?: string;
-  /** Tool count: number of tools.builtin + tools.mcpServers entries (MCP counted per server). */
-  toolCount: number;
-  /** Agent State version number (missing field treated as 1). */
-  version: number;
-  /** Whether the config's kernel stamp is behind the current defaults generation (missing stamp = outdated) — the list card's update hint. */
-  kernelOutdated: boolean;
-  /** Number of vault keys. */
-  vaultKeyCount: number;
-  /** Number of scheduled tasks (count of .toml files directly under schedule/, including invalid ones; archived files under schedule/expired/ are not counted). */
-  scheduleCount: number;
-  /** Workbench folders with a manifest, including ones with a load error. */
-  workbenchCount: number;
-  /** Distinct packages with at least one installed Agent part. */
-  pluginCount?: number;
-  /** Number of installed Skills (count of skills/<name>/ directories that contain a SKILL.md). */
-  skillCount: number;
-  /** Number of installed hook packages (hooks/<name>/ directories with a hooks.json). */
-  hookCount: number;
-  /** Installed skills and hook packages the library has a newer version of, by plugin, each carrying that library version. */
-  pluginUpdates: PluginUpdateRef[];
-  /** Installed plugins whose copy is newer than the library's, each carrying the library's (older) version (see {@link AgentSummary.pluginsAhead}). */
-  pluginsAhead?: PluginUpdateRef[];
-  /** Number of memory topic files across every scope directory under memory/ (independent of the memory switch, like skillCount). */
-  memoryCount: number;
-  /** The content revision of the Agent's own picture (the agent domain library's agent-avatar); absent when it has none. */
-  avatarRev?: string;
-  /** Present on the system Agent only (core state/system-agent.ts). */
-  system?: true;
-}
-
-/** Who acts on a plugin's server module: a signed-in user, and whether that user is the administrator. */
-export interface ModuleActor {
-  userId: string;
-  isAdmin: boolean;
-}
-
-/** What a new Agent starts with, besides its id. Every field is optional. */
-export interface AgentCreation {
-  /** Display name; the id when omitted (an imported package keeps its own instead). */
-  name?: string;
-  description?: string;
-  /** Who is creating it; `user` when omitted. An imported package keeps its own. */
-  author?: AgentAuthor;
-  /** Library plugin names to install into it. */
-  plugins?: readonly string[];
-  /**
-   * Whether the library's default-install plugins (cards with `defaultInstall`) join `plugins`;
-   * omitted = true. An Agent made from a package (`archive`) never gets them: an import moves an
-   * existing Agent, with the plugins it already has.
-   */
-  defaultPlugins?: boolean;
-  /** Skills to import from a directory the creator picked. */
-  directory?: { path: string; names: readonly string[] };
-  /** An Agent package (the import route's) to start from instead of the default template. */
-  archive?: AgentPackage;
-  /**
-   * Who creates it, for the `plugins`' server modules (PRFC-0031): once the Agent exists, they
-   * are brought along as this actor would bring them, and that is the last thing creation does —
-   * it may re-assemble the App. `null` is the system (built-in modules only, never a request).
-   * Absent, creation leaves the modules to its caller: company mode brings them along at the end
-   * of its own flow, which goes on with this generation's services after the Agent exists.
-   */
-  actor?: ModuleActor | null;
 }
 
 /**

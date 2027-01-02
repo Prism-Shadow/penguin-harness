@@ -9,7 +9,7 @@
  * Design: specs/05-ARCHITECTURE.md § "用量落库".
  */
 import type { ModalityCounts, TokenModalities } from "@prismshadow/penguin-core";
-import { tokenCountsOf } from "@prismshadow/penguin-core";
+import { tokenCountsOf } from "@prismshadow/amsp/records";
 
 const BUCKETS = ["cache_read", "cache_write", "output"] as const;
 const MEDIA = ["image", "video", "audio"] as const;

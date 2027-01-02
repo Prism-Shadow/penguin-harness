@@ -1,12 +1,11 @@
 /**
  * Shared helpers for "Configure with AI" after a failed plugin download: builds a prefilled
- * temporary-Workspace chat request naming the failed plugin(s) and error(s), and dispatches a
- * window-level handoff event (`onAiChatRequested`) so leaf features like Settings can request a
- * new AI chat without creating a cross-feature import cycle or requiring a Router context in unit
- * tests.
+ * temporary-Workspace chat request naming the failed plugin(s) and error(s), and dispatches the
+ * `"session.openAiChat"` command so leaf features like Settings can request a new AI chat
+ * without creating a cross-feature import cycle or requiring a Router context in unit tests.
  */
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { S, pickDefaultAgent } from "@prismshadow/penguin-web/internal";
+import { S, executeCommand, pickDefaultAgent } from "@prismshadow/penguin-web/internal";
 
 export interface FailedPluginDownload {
   specifier: string;
@@ -37,18 +36,7 @@ export function pluginSourceConfigRequest(
   };
 }
 
-const AI_CHAT_REQUESTED = "penguin-ai-chat-requested";
-
-/** Requests the app frame (`AppLayout`) to open a prefilled AI chat draft. */
+/** Dispatches the `"session.openAiChat"` command to open a prefilled AI chat draft. */
 export function requestAiChat(request: PluginSourceAiRequest): void {
-  if (typeof window === "undefined") return;
-  window.dispatchEvent(new CustomEvent(AI_CHAT_REQUESTED, { detail: request }));
-}
-
-/** Subscribes to AI chat handoff requests until the returned unsubscribe function is called. */
-export function onAiChatRequested(fn: (request: PluginSourceAiRequest) => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  const listener = (event: Event) => fn((event as CustomEvent<PluginSourceAiRequest>).detail);
-  window.addEventListener(AI_CHAT_REQUESTED, listener);
-  return () => window.removeEventListener(AI_CHAT_REQUESTED, listener);
+  void executeCommand("session.openAiChat", request);
 }

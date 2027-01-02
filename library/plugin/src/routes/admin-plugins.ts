@@ -14,7 +14,7 @@
  */
 import { Hono } from "hono";
 import type { PluginHoldersResponse, PluginServerUninstallResponse } from "../types.js";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { requireHuman } from "@prismshadow/penguin-library-auth/middleware";
 import { PACKAGE_NAME } from "../loader.js";
 import type { PluginServerUninstall } from "../plugin-server-uninstall.js";

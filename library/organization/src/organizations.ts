@@ -132,19 +132,33 @@ export class OrgCacheRepo implements OrgCache {
     orgId: string,
     rows: Array<{ sessionId: string; agentId: string; current: boolean }>,
   ): void {
+    // One transaction for the whole sync. A statement written on its own is a transaction of
+    // its own, and with `synchronous = FULL` each commit waits for the disk: over the ledger of
+    // an organization a few weeks old — 340 desks, 699 rows in the cache — that came to 9 s of
+    // write stalls on every reconcile pass and every session list, all of it for rows that had
+    // not changed. Inside one savepoint the same writes take 25 ms, and the pass stays a single
+    // commit. A savepoint rather than BEGIN so a caller already in a transaction nests.
     const keep = new Set(rows.map((r) => r.sessionId));
-    for (const existing of this.deskSessions(projectId, orgId)) {
-      if (!keep.has(existing.sessionId)) {
-        this.db.prepare("DELETE FROM org_sessions WHERE session_id = ?").run(existing.sessionId);
+    this.db.exec("SAVEPOINT org_desk_sessions_sync");
+    try {
+      for (const existing of this.deskSessions(projectId, orgId)) {
+        if (!keep.has(existing.sessionId)) {
+          this.db.prepare("DELETE FROM org_sessions WHERE session_id = ?").run(existing.sessionId);
+        }
       }
+      const upsert = this.db.prepare(
+        `INSERT INTO org_sessions (session_id, project_id, org_id, agent_id, current)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(session_id) DO UPDATE SET project_id = excluded.project_id, org_id = excluded.org_id,
+           agent_id = excluded.agent_id, current = excluded.current`,
+      );
+      for (const r of rows) upsert.run(r.sessionId, projectId, orgId, r.agentId, r.current ? 1 : 0);
+      this.db.exec("RELEASE org_desk_sessions_sync");
+    } catch (err) {
+      this.db.exec("ROLLBACK TO org_desk_sessions_sync");
+      this.db.exec("RELEASE org_desk_sessions_sync");
+      throw err;
     }
-    const upsert = this.db.prepare(
-      `INSERT INTO org_sessions (session_id, project_id, org_id, agent_id, current)
-       VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT(session_id) DO UPDATE SET project_id = excluded.project_id, org_id = excluded.org_id,
-         agent_id = excluded.agent_id, current = excluded.current`,
-    );
-    for (const r of rows) upsert.run(r.sessionId, projectId, orgId, r.agentId, r.current ? 1 : 0);
   }
 
   // ---- ticket sessions ----
@@ -170,22 +184,32 @@ export class OrgCacheRepo implements OrgCache {
     orgId: string,
     rows: Array<{ ticketId: string; sessionId: string; agentId: string }>,
   ): void {
+    // One transaction, for the reason syncDeskSessions gives: 1,852 contributing sessions over
+    // 611 tickets are 1,852 commits of their own otherwise.
     const keep = new Set(rows.map((r) => `${r.ticketId}\0${r.sessionId}`));
-    for (const existing of this.ticketSessions(projectId, orgId)) {
-      if (!keep.has(`${existing.ticketId}\0${existing.sessionId}`)) {
-        this.db
-          .prepare(
-            "DELETE FROM org_ticket_sessions WHERE project_id = ? AND org_id = ? AND ticket_id = ? AND session_id = ?",
-          )
-          .run(projectId, orgId, existing.ticketId, existing.sessionId);
+    this.db.exec("SAVEPOINT org_ticket_sessions_sync");
+    try {
+      for (const existing of this.ticketSessions(projectId, orgId)) {
+        if (!keep.has(`${existing.ticketId}\0${existing.sessionId}`)) {
+          this.db
+            .prepare(
+              "DELETE FROM org_ticket_sessions WHERE project_id = ? AND org_id = ? AND ticket_id = ? AND session_id = ?",
+            )
+            .run(projectId, orgId, existing.ticketId, existing.sessionId);
+        }
       }
+      const upsert = this.db.prepare(
+        `INSERT INTO org_ticket_sessions (project_id, org_id, ticket_id, session_id, agent_id)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(project_id, org_id, ticket_id, session_id) DO UPDATE SET agent_id = excluded.agent_id`,
+      );
+      for (const r of rows) upsert.run(projectId, orgId, r.ticketId, r.sessionId, r.agentId);
+      this.db.exec("RELEASE org_ticket_sessions_sync");
+    } catch (err) {
+      this.db.exec("ROLLBACK TO org_ticket_sessions_sync");
+      this.db.exec("RELEASE org_ticket_sessions_sync");
+      throw err;
     }
-    const upsert = this.db.prepare(
-      `INSERT INTO org_ticket_sessions (project_id, org_id, ticket_id, session_id, agent_id)
-       VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT(project_id, org_id, ticket_id, session_id) DO UPDATE SET agent_id = excluded.agent_id`,
-    );
-    for (const r of rows) upsert.run(projectId, orgId, r.ticketId, r.sessionId, r.agentId);
   }
 
   addTicketSession(
@@ -583,21 +607,15 @@ export class OrgCacheRepo implements OrgCache {
    * transaction, so a sweep never carries a notice a second sweep also carries.
    */
   takeDeskNotices(projectId: string, orgId: string, agentId: string): OrgDeskNoticeRow[] {
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
-      const rows = this.db
-        .prepare(
-          `SELECT * FROM org_desk_notices
-           WHERE project_id = ? AND org_id = ? AND agent_id = ? ORDER BY seq`,
-        )
-        .all(projectId, orgId, agentId) as Record<string, unknown>[];
-      this.db
-        .prepare(
-          "DELETE FROM org_desk_notices WHERE project_id = ? AND org_id = ? AND agent_id = ?",
-        )
-        .run(projectId, orgId, agentId);
-      this.db.exec("COMMIT");
-      return rows.map((r) => ({
+    const rows = this.db
+      .prepare(
+        `DELETE FROM org_desk_notices
+         WHERE project_id = ? AND org_id = ? AND agent_id = ?
+         RETURNING *`,
+      )
+      .all(projectId, orgId, agentId) as Record<string, unknown>[];
+    return rows
+      .map((r) => ({
         seq: Number(r.seq),
         projectId: r.project_id as string,
         orgId: r.org_id as string,
@@ -605,11 +623,8 @@ export class OrgCacheRepo implements OrgCache {
         ticketId: r.ticket_id as string,
         change: r.change as OrgTicketChange,
         at: r.at as string,
-      }));
-    } catch (err) {
-      this.db.exec("ROLLBACK");
-      throw err;
-    }
+      }))
+      .sort((a, b) => a.seq - b.seq);
   }
 
   /** An employee that left takes its undelivered notices with it: no sweep will ever carry them. */

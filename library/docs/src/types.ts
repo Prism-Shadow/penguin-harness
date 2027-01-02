@@ -13,7 +13,7 @@ export interface DocsSyncSlots {
 }
 
 /** Public interface for triggering a `$PENGUIN_HOME/docs` hot-update after plugin mutations. */
-@Interface("@prismshadow/penguin-server#DocsSync")
+@Interface()
 export abstract class DocsSync {
   /** Re-evaluates active plugins and atomically updates `$PENGUIN_HOME/docs` if anything changed. */
   abstract sync(): Promise<DocsSyncResult>;
@@ -31,7 +31,7 @@ export interface DocsSyncPorts {
   config: { readonly root: string };
   hmr: { readonly resources: Resources; assetsDir(): string | null };
   library: Pick<PluginLibrary, "list">;
-  log: { line(text: string): void };
+  log: { info(text: string): void };
   serverPackageDir?: () => string | null;
   contributed?: readonly Contributed[];
   isDisposed?: () => boolean;

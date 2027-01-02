@@ -13,8 +13,15 @@
  *    response the retries never got past its output cap is `retryable`, `output_truncated`);
  * 4. otherwise `completed`.
  *
- * The text is the main Session's assistant text of the Requests that completed: a Request that
- * was retried, interrupted or failed contributes none, though its texts have their records. Child Sessions' records (with `origin`) never
+ * A run lasts until its Session is quiescent, so it can hold several Tasks: the one its input
+ * started, then each Task a background completion report started (and a stop hook's
+ * continuations). The outcome and the text are the LAST main Task's: the answer the caller is
+ * waiting for is the one given once nothing is owed any more, and an earlier Task's status line
+ * ("the build is still running") is not it.
+ *
+ * The text is the main Session's assistant text of that Task's Requests that completed: a
+ * Request that was retried, interrupted or failed contributes none, though its texts have their
+ * records. Child Sessions' records (with `origin`) never
  * decide the outcome; their usage counts. A compaction's span, tool rounds included, is neither
  * text nor a Request of the run's: its `compaction_end` speaks for it, and only its usage counts.
  */
@@ -42,7 +49,7 @@ export interface RunResult {
   error?: AmspError;
   /** The Session the run ran on; pass it as `sessionId` to continue the conversation. */
   sessionId: string;
-  /** The main Session's assistant texts of the Requests that completed, joined with a blank line; a compaction's summary is not among them. */
+  /** The main Session's assistant texts of the last Task's Requests that completed, joined with a blank line; a compaction's summary is not among them. */
   text: string;
   /** The tokens every Request of the run counted, its subagents' included: the sum of `token_usage.request`. */
   usage: TokenCounts;
@@ -113,7 +120,13 @@ export class RunCollector {
     if (!isMain(rec)) return;
     switch (type) {
       case "task_begin":
+        // A later Task of the run: the result is that Task's, so what an earlier one said and
+        // how it ended no longer count. Requests and usage stay the whole run's.
         this.#task = "open";
+        this.#texts.length = 0;
+        this.#requestTexts = [];
+        this.#abort = null;
+        this.#terminal = null;
         return;
       case "task_end":
         this.#task = "closed";

@@ -3,7 +3,7 @@
  * helpers.ts), and the session stand-in a standalone-mounted route group needs.
  *
  * The routes this package owns reach the request's user through Hono's context variables
- * (`c.var.user`, `c.var.sessionVia`) — values the server's auth middleware fills during
+ * (`c.var.user`, `c.var.authContext`) — values the server's auth middleware fills during
  * assembly. A standalone mount fills them with a middleware of its own, so a route test needs
  * neither the auth stack nor the assembled app: the gate reads the same two fields either way.
  */
@@ -11,8 +11,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { MiddlewareHandler } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import { Amr, type AppEnv } from "@prismshadow/penguin-library-auth/app-env";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 
 export async function makeTempRoot(): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), "penguin-setting-test-"));
@@ -46,7 +46,13 @@ export function asUser(
 ): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     c.set("user", user);
-    c.set("sessionVia", sessionVia);
+    const amr = Amr.of(sessionVia);
+    c.set("authContext", {
+      principalId: user.userId,
+      isAdmin: user.isAdmin,
+      amr: amr.values,
+    });
+    c.set("amr", amr);
     await next();
   };
 }

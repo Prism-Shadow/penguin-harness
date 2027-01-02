@@ -11,39 +11,29 @@
  * Three checks run before any create(), and a failure of any keeps the previous instance
  * serving with the problem named: the source is type-checked under `strict` against the
  * types the harness wrote into the folder when the workbench was new (./harness-types.ts,
- * ./compile.ts); those are compared with this platform's, both ways, by the compiler
+ * Toolchain); those are compared with this platform's, both ways, by the compiler
  * (the library iface-check module); and the tree is checked like any other — wiring, slots,
  * contribution shapes. A `ui/` with TSX pages adds one more: the pages are type-checked
- * against the page runtime this server serves them with (./compile-ui.ts).
+ * against the page runtime this server serves them with (Toolchain).
  *
  * Loading is by content: the folder's revision (store.ts) names the directory the source
  * is emitted into, so an edited workbench is a new import URL rather than a hit in the ESM
  * cache, and every successful load commits the folder to the Agent State repository
- * (./repo.ts) as a version the Agent (or the user) can roll back to. A watcher on the Agent
- * State's `workbenches/` folder reloads on change, debounced, and the users of the Project
- * hear `workbench_building` when a load starts and `workbench_updated` when it ends.
+ * as a version the Agent (or the user) can roll back to. The Agent requests a reload
+ * after finishing its edits. Project members hear workbench_building and workbench_updated.
  *
  * Two switches decide whether a workbench runs, each an empty marker file (./store.ts): its own
  * (`<id>/.disabled`) and the Agent's (`workbenches/.disabled`). Only with both off-markers absent
  * is it loaded; otherwise it is listed from its folder, every serving route refuses it, and no
- * listing, watcher event or request loads it. The markers are dot entries the watcher ignores,
- * so a switch takes effect through setEnabled / setAgentEnabled, which unload or load at once.
+ * listing or request loads it. The switches take effect through setEnabled / setAgentEnabled.
  */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
-import { bootModules, Component, parseManifest, Use } from "@prismshadow/penguin-core/kernel";
-import type {
-  ClassCtx,
-  IfaceDecl,
-  IfaceTable,
-  Manifest,
-  ModuleDef,
-  ModuleTree,
-} from "@prismshadow/penguin-core/kernel";
+import { bootModules, Component, ifaceKey, Use } from "@prismshadow/penguin-core/kernel";
+import type { ClassCtx, Manifest, ModuleTree } from "@prismshadow/penguin-core/kernel";
 import {
   agentDir,
-  formatPageId,
   installedPlugin,
   listInstalledWorkbenches,
   PLUGIN_NAME_PATTERN,
@@ -54,14 +44,15 @@ import {
   workbenchStateDir,
 } from "@prismshadow/penguin-core";
 import type { IconImage, PageSource } from "@prismshadow/penguin-core";
+import {
+  formatLocalCalendarDate,
+  formatServerPageId,
+  type ScopeIds,
+} from "@prismshadow/penguin-library-scope";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type {
-  Channels,
-  Clock,
-  Config,
-  Log,
-  Paths,
-} from "@prismshadow/penguin-library-http/host-ports";
+import type { Channels, Config, Paths } from "@prismshadow/penguin-library-http/host-ports";
+import type { Log } from "@prismshadow/penguin-library-log";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
@@ -90,7 +81,6 @@ import type {
 import {
   userChannelKey,
   WorkbenchAgentIndex,
-  WorkbenchChannels,
   WorkbenchHmr,
   WorkbenchMembers,
   WorkbenchProjects,
@@ -117,37 +107,49 @@ import {
   socketPathIn,
   type WorkbenchPlace,
 } from "./data-dirs.js";
-import { migrateWorkbenches } from "./migrate.js";
+import { migrateWorkbenches, serializeAgentWorkbenches } from "./migrate.js";
 import { WorkbenchSubscriptions } from "./subscribe.js";
 import {
   BUILD_DIR,
   compileWorkbench,
+  compileWorkbenchUi,
+  hasTsxPages,
   pruneBuilds,
-  readLoadStatus,
-  writeLoadStatus,
-} from "./compile.js";
-import { compileWorkbenchUi, hasTsxPages, type UiBuild } from "./compile-ui.js";
-import { installHarnessTypes, readHarnessTable } from "./harness-types.js";
-import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
-import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
+  type UiBuild,
+} from "@prismshadow/penguin-library-toolchain/workbench-source";
+import { checkWorkbenchIfaces, installHarnessTypes, readHarnessTable } from "./harness-types.js";
+import { normalizeLegacyHarnessTable } from "./workbench-compat.js";
+import { containedFile } from "@prismshadow/penguin-library-sys/files";
+import { ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
-import { openUiRuntime, requireUiRuntime, type UiRuntime, type WebFiles } from "./ui-runtime.js";
-import { AgentStateRepo, agentStateRepoDir } from "./repo.js";
-import type { AgentStateEngines } from "./engines.js";
+import type { WebFiles } from "@prismshadow/penguin-library-http/ui-runtime";
+import {
+  installUiTypes,
+  openUiRuntime,
+  requireUiRuntime,
+  type UiRuntime,
+} from "./ui-runtime.js";
+import {
+  type VersionAuthor,
+  type AgentStateHistory,
+  type VersionStore,
+  agentStateRepoDir,
+} from "@prismshadow/penguin-library-agent-state";
+import { isLinkedPlugin } from "./linked-plugin.js";
 import { WorkbenchNotFound } from "./errors.js";
-import type { VersionAuthor } from "./git-identity.js";
+import { hostDecl, loadWorkbenchDefs, readWorkbenchPackage, webSlotsDecl } from "./page.js";
 import {
   HIDDEN_FROM_SIDEBAR,
   isSafeRelPath,
   isSwitchedOff,
-  isTempName,
   isWorkbenchId,
   listFolders,
   readFolder,
   readLoadedSource,
+  moveLegacyState,
   readState,
-  restoreSource,
-  STATE_FILE,
+  isSourcePath,
+  restoreSourceFromDir,
   UI_DIR,
   workbenchesDir,
   writeState,
@@ -155,26 +157,33 @@ import {
   type WorkbenchFolder,
 } from "./store.js";
 
-const PKG = "@prismshadow/penguin-server";
 export const HOST_MODULE = "Host";
 export const ROOT_MODULE = "Workbench";
-export const HOST_IFACE = `${PKG}#WorkbenchHost`;
-export const MAIN_IFACE = `${PKG}#WorkbenchMain`;
+export const HOST_IFACE = "penguin#WorkbenchHost";
+export const MAIN_IFACE = "penguin#WorkbenchMain";
 /** The platform module whose slots the host opens to workbenches, and the slots it opens. */
 export const WEB_MODULE = "WebModule";
-export const WEB_IFACE = `${PKG}#WebShell`;
+export const WEB_IFACE = "penguin.server#WebShell";
 export const TABS_SLOT = "sessionTabs";
-const OPEN_WEB_SLOTS = [TABS_SLOT] as const;
-/** A burst of file writes (an editor, a git checkout, a rollback) becomes one reload. */
-const WATCH_SETTLE_MS = 300;
+export const OPEN_WEB_SLOTS = [TABS_SLOT, "filePreviews"] as const;
 /** What `createSession` takes as `approvalMode`: the two modes that never wait for a person. */
 const WORKBENCH_APPROVAL_MODES: readonly WorkbenchApprovalMode[] = ["allow-all", "deny-all"];
 
+/** A reload belongs to the same live directory, not just to the same pathname and code. */
+interface LoadToken {
+  readonly dir: string;
+  readonly identity: string;
+  retired: boolean;
+}
+
 interface Loaded {
   folder: WorkbenchFolder;
+  /** Only a serving instance has a Page. A failed first boot publishes none. */
+  pageId: PageSource | undefined;
   tree: ModuleTree | null;
   main: { handle(request: WorkbenchRequest): Promise<WorkbenchResponse> } | null;
   tabs: WorkbenchTab[];
+  filePreviews?: WorkbenchInfo["filePreviews"];
   loadedAt: string;
   error: string | null;
   /**
@@ -188,6 +197,12 @@ interface Loaded {
 
 function key(projectId: string, agentId: string, workbenchId: string): string {
   return `${projectId}/${agentId}/${workbenchId}`;
+}
+
+/** Inodes can be recycled immediately after deletion. In-place edits keep the birth time. */
+function directoryIdentity(dir: string): string | undefined {
+  const stat = fs.statSync(dir, { bigint: true, throwIfNoEntry: false });
+  return stat?.isDirectory() ? `${stat.dev}:${stat.ino}:${stat.birthtimeNs}` : undefined;
 }
 
 /** Where a workbench's folder sits in the Agent State repository. */
@@ -207,35 +222,26 @@ async function isFile(file: string): Promise<boolean> {
   }
 }
 
+/** Whether `target` is confirmed absent on disk (`ENOENT`/`ENOTDIR`), distinct from unreadable (`EACCES`). */
+function isAbsentOnDisk(target: string): boolean {
+  try {
+    fs.statSync(target);
+    return false;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    return code === "ENOENT" || code === "ENOTDIR";
+  }
+}
+
 /** Reads `package.json`: the manifests, and that the package is an ES module. */
 async function readManifests(folder: WorkbenchFolder): Promise<Manifest[]> {
-  const raw = JSON.parse(
-    await fs.promises.readFile(path.join(folder.dir, "package.json"), "utf8"),
-  ) as {
-    type?: unknown;
-    penguin?: { modules?: unknown };
-  };
-  if (raw.type !== "module") {
-    throw new Error('package.json must set "type": "module" (a workbench is an ES module)');
-  }
-  const list = raw.penguin?.modules;
-  if (!Array.isArray(list) || list.length === 0) {
-    throw new Error("package.json#penguin.modules must list at least the `Workbench` module");
-  }
-  return list.map((doc, i) => {
-    try {
-      return parseManifest(doc);
-    } catch (err) {
-      throw new Error(`package.json#penguin.modules[${i}]: ${messageOf(err)}`);
-    }
-  });
+  return (await readWorkbenchPackage(folder.dir)).manifests;
 }
 
 /**
  * A workbench that loads and shows nothing is the quietest way to get this wrong: the pages are
  * written, the load is green, and no tab appears, because a page is only a file until the
- * manifest contributes a tab for it. The author is usually an Agent with nothing but these
- * files and the load status, so the status says it, with the entry to add.
+ * manifest contributes a tab for it. Include the missing entry in the load hints.
  */
 export function loadHints(
   uiRev: string | null,
@@ -256,12 +262,8 @@ export function loadHints(
   ];
 }
 
-/**
- * The tabs the manifests contribute to `WebModule.sessionTabs`, with each page's path (in
- * the folder, under `ui/`) turned into the URL it is served from. The slot's shape was
- * checked with the tree; where a page may live is this host's rule.
- */
-function contributedTabs(manifests: readonly Manifest[], uiBase: string): WorkbenchTab[] {
+/** Keep the validated package resource until a particular site serves it. */
+function contributedTabs(manifests: readonly Manifest[]): WorkbenchTab[] {
   const tabs: WorkbenchTab[] = [];
   const keys = new Set<string>();
   for (const m of manifests) {
@@ -292,20 +294,7 @@ function contributedTabs(manifests: readonly Manifest[], uiBase: string): Workbe
           `contribution '${tab.id}': renderer.iframe.src must be a file under ${UI_DIR}/ (got '${src}')`,
         );
       }
-      const rest = src
-        .slice(UI_DIR.length + 1)
-        .split("/")
-        .map(encodeURIComponent)
-        .join("/");
-      tabs.push({
-        ...tab,
-        renderer: {
-          iframe: {
-            src: `${uiBase}/${rest}`,
-            ...(tab.renderer.iframe.pointerLock === true ? { pointerLock: true } : {}),
-          },
-        },
-      });
+      tabs.push(tab);
     }
   }
   return tabs;
@@ -321,54 +310,10 @@ export function contributedAppIcon(tabs: readonly WorkbenchTab[]): WorkbenchTabI
 }
 
 /** Pairs the manifests with the emitted default export, by name. */
-async function loadDefs(
-  manifests: readonly Manifest[],
-  entry: string,
-  pageId: PageSource,
-): Promise<ModuleDef> {
-  const mod = (await import(pathToFileURL(entry).href)) as {
-    default?: { modules?: Record<string, ModuleDef["create"] | { create: ModuleDef["create"] }> };
-  };
-  const code = mod.default?.modules;
-  if (code === null || typeof code !== "object") {
-    throw new Error("the default export must be { modules: { <name>: { create } } }");
-  }
-  const defs = new Map<string, ModuleDef>();
-  for (const manifest of manifests) {
-    const found = code[manifest.name];
-    const rawCreate = typeof found === "function" ? found : found?.create;
-    if (typeof rawCreate !== "function") {
-      throw new Error(
-        `package.json names module '${manifest.name}' but the default export has no create() for it`,
-      );
-    }
-    const bound = typeof found === "function" ? rawCreate : rawCreate.bind(found);
-    defs.set(manifest.name, {
-      manifest,
-      create: (ctx, context) => bound(Object.assign(ctx, { pageId }), context),
-    });
-  }
-  for (const def of defs.values()) {
-    def.children = def.manifest.children.map((ref) => {
-      const name = typeof ref === "string" ? ref : ref.keyed;
-      const child = defs.get(name);
-      if (!child)
-        throw new Error(
-          `module '${def.manifest.name}' lists child '${name}', which package.json does not declare`,
-        );
-      return child;
-    });
-  }
-  const root = defs.get(ROOT_MODULE);
-  if (!root)
-    throw new Error(`package.json#penguin.modules must include a module named '${ROOT_MODULE}'`);
-  if (!Object.values(root.manifest.provides).some((ref) => ref === MAIN_IFACE)) {
-    throw new Error(`module '${ROOT_MODULE}' must provide "${MAIN_IFACE}"`);
-  }
-  return root;
-}
+const loadDefs = (manifests: readonly Manifest[], entry: string, pageId: PageSource) =>
+  loadWorkbenchDefs(manifests, entry, pageId, { requireMain: true });
 
-@Component({ key: "@prismshadow/penguin-server#WorkbenchService" })
+@Component()
 export class WorkbenchService implements Workbenches {
   @Use() private readonly paths!: Paths;
   @Use() private readonly config!: Config;
@@ -385,33 +330,26 @@ export class WorkbenchService implements Workbenches {
   @Use() private readonly runner!: WorkbenchTaskRunner;
   @Use() private readonly sessions!: WorkbenchSessionCreator;
   @Use() private readonly platformTable!: WorkbenchPlatformTable;
-  @Use() private readonly engines!: AgentStateEngines;
+  @Use() private readonly historyStore!: AgentStateHistory;
+  @Use() private readonly scopeIds!: ScopeIds;
 
   private readonly loaded = new Map<string, Loaded>();
-  /** The in-memory page id of each workbench (`projectId/agentId/workbenchId` → `PageSource`). */
-  private readonly pageIds = new Map<string, PageSource>();
-  private readonly watchers = new Map<string, { close(): void }>();
-  private readonly pending = new Map<string, NodeJS.Timeout>();
   /** The load in flight per workbench: a load takes a compiler run, so two can overlap. */
   private readonly loading = new Map<string, Promise<Loaded>>();
-  /** The revision the newest queued load will load, while one is queued (see reloadIfChanged). */
+  /** The revision the newest queued load will load, while one is queued. */
   private readonly loadingRevision = new Map<string, string>();
-  /** Workbenches whose folder is being deleted: the watcher schedules no reload for them. */
+  /** From the first load request until unload, even if a replacement interrupts the first boot. */
+  private readonly loadToken = new Map<string, LoadToken>();
+  /** Workbenches whose folder is being deleted: no load may start for them. */
   private readonly removing = new Set<string>();
+  /** Loaded revisions whose version commit has not yet succeeded (e.g. engine started later). */
+  private readonly unrecorded = new Map<string, { revision: string; by?: VersionAuthor }>();
+  /** Single per-workbench queue serializing both loads and deferred history retries. */
+  private readonly queue = new Map<string, Promise<unknown>>();
   private resources: ClassCtx["resources"] | null = null;
   private disposed = false;
-  /**
-   * The Agent State repository; its writes stay in order across instances (./repo.ts). A
-   * contributed engine writes and reads versions when one is ready (./engines.ts).
-   */
-  private repo(projectId: string, agentId: string): AgentStateRepo {
-    return new AgentStateRepo({
-      gitdir: agentStateRepoDir(agentDir(this.paths.root, projectId, agentId)),
-      now: () => this.clock.now(),
-      log: (line) => this.log.line(`[workbenches] ${projectId}/${agentId}: ${line}`),
-      engine: this.engines.current(),
-      onEngineUnavailable: (engine) => this.engines.drop(engine),
-    });
+  private repo(projectId: string, agentId: string): VersionStore {
+    return this.historyStore.open(agentDir(this.paths.root, projectId, agentId));
   }
 
   /** A read of the repository that fails is logged and answered as an error the caller can retry. */
@@ -419,7 +357,7 @@ export class WorkbenchService implements Workbenches {
     try {
       return await read();
     } catch (err) {
-      this.log.line(`[workbenches] ${k}: history not read: ${messageOf(err)}`);
+      this.log.error(`${k}: history not read: ${messageOf(err)}`);
       throw new HttpError(
         500,
         "workbench_history_unreadable",
@@ -437,43 +375,56 @@ export class WorkbenchService implements Workbenches {
    * written there and is moved in once it settles (./migrate-state.ts). Absent or linked, it
    * costs a few stats, and concurrent callers share a run.
    */
-  private async migrate(projectId: string, agentId: string): Promise<void> {
-    await this.held.get(`${projectId}/${agentId}`);
-    return migrateWorkbenches(agentDir(this.paths.root, projectId, agentId));
+  /**
+   * Resolves `agentId` to the on-disk directory spelling when the filesystem treats it as an
+   * existing case-variant directory, so `held`, `queue`, and `loaded` never split across
+   * casing aliases on macOS/Windows while distinct IDs on case-sensitive volumes remain separate.
+   */
+  private async canonicalAgentId(projectId: string, agentId: string): Promise<string> {
+    const dir = agentDir(this.paths.root, projectId, agentId);
+    try {
+      const base = path.basename(await fs.promises.realpath(dir));
+      return base.toLowerCase() === agentId.toLowerCase() ? base : agentId;
+    } catch {
+      return agentId;
+    }
+  }
+
+  private async migrate(projectId: string, agentId: string): Promise<string[]> {
+    const canonAgent = await this.canonicalAgentId(projectId, agentId);
+    await this.held.get(`${projectId}/${canonAgent}`);
+    return migrateWorkbenches(agentDir(this.paths.root, projectId, canonAgent), this.historyStore);
   }
 
   setup(ctx: ClassCtx) {
     this.resources = ctx.resources;
     ctx.effect(() => {
       this.disposed = true;
-      for (const t of this.pending.values()) clearTimeout(t);
-      for (const w of this.watchers.values()) w.close();
-      for (const l of this.loaded.values()) l.tree?.dispose();
+      const live = [...this.loaded.values()];
       this.loaded.clear();
-      this.pageIds.clear();
+      this.loadToken.clear();
+      for (const l of live) l.tree?.dispose();
     });
   }
 
   async list(projectId: string, agentId: string): Promise<WorkbenchInfo[]> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     await this.migrate(projectId, agentId);
-    this.watch(projectId, agentId);
     const base = workbenchesDir(this.paths.root, projectId, agentId);
     const folders = await listFolders(base);
     const all = !(await isSwitchedOff(base));
     const out: WorkbenchInfo[] = [];
     for (const folder of folders) {
-      const { info, unloaded } = await this.settle(projectId, agentId, folder, all);
-      // A marker written by hand is only seen here: what it unloaded is news to open pages.
-      if (unloaded) this.notify(projectId, agentId, info);
-      out.push(info);
-    }
-    // Folders that went away drop their instances.
-    const alive = new Set(folders.map((f) => key(projectId, agentId, f.id)));
-    for (const [k, l] of this.loaded) {
-      if (k.startsWith(`${projectId}/${agentId}/`) && !alive.has(k)) {
-        this.forget(projectId, agentId, l.folder.id);
+      try {
+        const { info, unloaded } = await this.settle(projectId, agentId, folder, all);
+        // A marker written by hand is only seen here: what it unloaded is news to open pages.
+        if (unloaded) this.notify(projectId, agentId, info);
+        out.push(info);
+      } catch (err) {
+        if (!(err instanceof WorkbenchNotFound)) throw err;
       }
     }
+    this.pruneMissing(projectId, agentId, folders);
     return out;
   }
 
@@ -483,28 +434,35 @@ export class WorkbenchService implements Workbenches {
     workbenchId: string,
   ): Promise<WorkbenchInfo | null> {
     if (!isWorkbenchId(workbenchId)) return null;
-    await this.migrate(projectId, agentId);
-    this.watch(projectId, agentId);
+    agentId = await this.canonicalAgentId(projectId, agentId);
+    const pending = await this.migrate(projectId, agentId);
+    this.ensureNotPending(pending, workbenchId);
     const base = workbenchesDir(this.paths.root, projectId, agentId);
-    const folder = await readFolder(path.join(base, workbenchId), workbenchId);
+    const folder = await this.readCanonicalFolder(projectId, agentId, workbenchId);
     if (folder === null) return null;
-    const { info, unloaded } = await this.settle(
-      projectId,
-      agentId,
-      folder,
-      !(await isSwitchedOff(base)),
-    );
-    if (unloaded) this.notify(projectId, agentId, info);
-    return info;
+    try {
+      const { info, unloaded } = await this.settle(
+        projectId,
+        agentId,
+        folder,
+        !(await isSwitchedOff(base)),
+      );
+      if (unloaded) this.notify(projectId, agentId, info);
+      return info;
+    } catch (err) {
+      if (err instanceof WorkbenchNotFound) return null;
+      throw err;
+    }
   }
 
   async agentEnabled(projectId: string, agentId: string): Promise<boolean> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     await this.migrate(projectId, agentId);
     return !(await isSwitchedOff(workbenchesDir(this.paths.root, projectId, agentId)));
   }
 
   /**
-   * What the install manifest needs, read from the folder alone — NO migrate, NO watcher,
+   * What the install manifest needs, read from the folder alone — NO migrate,
    * NO load: an anonymous request (the manifest's auth-less gate) must not be able to run
    * the folder's compile/boot lifecycle, only look at its `package.json`. The registration
    * here is the folder's declaration, not a loaded instance: tabs carry their renderer as
@@ -513,20 +471,23 @@ export class WorkbenchService implements Workbenches {
    */
   async describe(projectId: string, agentId: string, workbenchId: string): Promise<WorkbenchInfo> {
     if (!isWorkbenchId(workbenchId)) throw new WorkbenchNotFound("no such workbench");
-    const folder = await readFolder(
-      path.join(workbenchesDir(this.paths.root, projectId, agentId), workbenchId),
-      workbenchId,
-    );
+    agentId = await this.canonicalAgentId(projectId, agentId);
+    const folder = await this.readCanonicalFolder(projectId, agentId, workbenchId);
     if (folder === null) throw new WorkbenchNotFound("no such workbench");
     let tabs: WorkbenchTab[];
     try {
-      tabs = contributedTabs(await readManifests(folder), uiBase(projectId, agentId, folder.id));
+      tabs = servedTabs(
+        contributedTabs(await readManifests(folder)),
+        projectId,
+        agentId,
+        folder.id,
+      );
     } catch {
       // A folder that declares nothing loadable is not a workbench the manifest can name:
       // the same 404 the session-gated routes answer for an unknown id.
       throw new WorkbenchNotFound("no such workbench");
     }
-    const pageId = this.pageIds.get(key(projectId, agentId, folder.id));
+    const pageId = this.live(key(projectId, agentId, folder.id))?.pageId;
     return {
       id: folder.id,
       name: folder.pkg.name,
@@ -541,18 +502,30 @@ export class WorkbenchService implements Workbenches {
     };
   }
 
+  async reloadIfLive(projectId: string, agentId: string, workbenchId: string): Promise<void> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
+    const base = workbenchesDir(this.paths.root, projectId, agentId);
+    const id = await this.canonicalId(base, workbenchId);
+    if (id === null) return;
+    const k = key(projectId, agentId, id);
+    if (this.loaded.has(k) || this.loading.has(k)) {
+      await this.reloadIfEnabled(projectId, agentId, id);
+    }
+  }
+
   async reload(
     projectId: string,
     agentId: string,
     workbenchId: string,
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     const folder = await this.folder(projectId, agentId, workbenchId);
-    if (!(await this.runs(projectId, agentId, folder))) throw new WorkbenchDisabled(workbenchId);
+    if (!(await this.runs(projectId, agentId, folder))) throw new WorkbenchDisabled(folder.id);
     return this.info(
       projectId,
       agentId,
-      workbenchId,
+      folder.id,
       await this.load(projectId, agentId, folder, by),
     );
   }
@@ -563,13 +536,14 @@ export class WorkbenchService implements Workbenches {
     workbenchId: string,
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     const folder = await this.folder(projectId, agentId, workbenchId);
     if (await this.runs(projectId, agentId, folder)) {
       try {
         return this.info(
           projectId,
           agentId,
-          workbenchId,
+          folder.id,
           await this.load(projectId, agentId, folder, by),
         );
       } catch (err) {
@@ -587,13 +561,16 @@ export class WorkbenchService implements Workbenches {
     enabled: boolean,
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo> {
-    const folder = await this.folder(projectId, agentId, workbenchId);
-    await writeSwitch(folder.dir, enabled);
-    const all = await this.agentEnabled(projectId, agentId);
-    const { info, loaded } = await this.settle(projectId, agentId, folder, all, by);
-    // A load announces itself; anything else is announced here, so open pages follow the switch.
-    if (!loaded) this.notify(projectId, agentId, info);
-    return info;
+    agentId = await this.canonicalAgentId(projectId, agentId);
+    return serializeAgentWorkbenches(agentDir(this.paths.root, projectId, agentId), async () => {
+      const folder = await this.folder(projectId, agentId, workbenchId);
+      await writeSwitch(folder.dir, enabled);
+      const all = await this.agentEnabled(projectId, agentId);
+      const { info, loaded } = await this.settle(projectId, agentId, folder, all, by);
+      // A load announces itself; anything else is announced here, so open pages follow the switch.
+      if (!loaded) this.notify(projectId, agentId, info);
+      return info;
+    });
   }
 
   async setAgentEnabled(
@@ -601,43 +578,25 @@ export class WorkbenchService implements Workbenches {
     agentId: string,
     enabled: boolean,
   ): Promise<{ workbenches: WorkbenchInfo[]; enabled: boolean }> {
-    await this.migrate(projectId, agentId);
-    const base = workbenchesDir(this.paths.root, projectId, agentId);
-    await writeSwitch(base, enabled);
-    const workbenches: WorkbenchInfo[] = [];
-    for (const folder of await listFolders(base)) {
-      const { info, loaded } = await this.settle(projectId, agentId, folder, enabled);
-      if (!loaded) this.notify(projectId, agentId, info);
-      workbenches.push(info);
-    }
-    return { workbenches, enabled };
-  }
-
-  /**
-   * The watcher's reload: only when the content differs from what is loaded, or from what the
-   * load in flight is loading. An event is a hint, not an edit — Windows reports a `change` on
-   * a directory when a file in it is read or written (the workbench's own state, `.build/`, and
-   * a load's own reads of the folder), and reloading on those tore the tree down under the
-   * request that had just written its state, or loaded the same folder twice over. The
-   * revision is the content hash, so an edit always differs.
-   *
-   * A workbench this process has not loaded is compared with the revision its status file says
-   * last loaded: the App Center watches Agents whose workbenches it only reads, and its own
-   * reads would otherwise compile, on Windows, every workbench it lists.
-   */
-  private async reloadIfChanged(
-    projectId: string,
-    agentId: string,
-    workbenchId: string,
-  ): Promise<void> {
-    const folder = await this.folder(projectId, agentId, workbenchId);
-    if (!(await this.runs(projectId, agentId, folder))) return;
-    const k = key(projectId, agentId, workbenchId);
-    const current = this.loading.has(k)
-      ? this.loadingRevision.get(k)
-      : (this.loaded.get(k)?.folder.revision ?? (await readLoadStatus(folder.dir))?.revision);
-    if (current === folder.revision || this.disposed) return;
-    await this.load(projectId, agentId, folder);
+    agentId = await this.canonicalAgentId(projectId, agentId);
+    return serializeAgentWorkbenches(agentDir(this.paths.root, projectId, agentId), async () => {
+      await this.migrate(projectId, agentId);
+      const base = workbenchesDir(this.paths.root, projectId, agentId);
+      await writeSwitch(base, enabled);
+      const folders = await listFolders(base);
+      const workbenches: WorkbenchInfo[] = [];
+      for (const folder of folders) {
+        try {
+          const { info, loaded } = await this.settle(projectId, agentId, folder, enabled);
+          if (!loaded) this.notify(projectId, agentId, info);
+          workbenches.push(info);
+        } catch (err) {
+          if (!(err instanceof WorkbenchNotFound)) throw err;
+        }
+      }
+      this.pruneMissing(projectId, agentId, folders);
+      return { workbenches, enabled };
+    });
   }
 
   async dispatch(
@@ -653,31 +612,58 @@ export class WorkbenchService implements Workbenches {
     return loaded.main.handle(request);
   }
 
+  async frameEntry(project: string, agent: string, id: string, key: string) {
+    const loaded = await this.current(project, agent, id).catch((err) => {
+      if (err instanceof WorkbenchNotFound || err instanceof WorkbenchDisabled) return null;
+      throw err;
+    });
+    if (!loaded || loaded.error) return null;
+    const page = loaded.tabs.find((t) => t.key === key);
+    if (!page || (!page.isolated && !loaded.filePreviews?.some((p) => p.tab === key))) return null;
+    return { id: loaded.folder.id, path: pagePath(page) };
+  }
+
   async uiFile(
     projectId: string,
     agentId: string,
     workbenchId: string,
     rel: string,
+    isolatedSite = false,
   ): Promise<WorkbenchUiFile | null> {
     if (!isWorkbenchId(workbenchId)) return null;
-    await this.migrate(projectId, agentId);
-    const dir = path.join(workbenchesDir(this.paths.root, projectId, agentId), workbenchId);
-    await this.refuseIfOff(projectId, agentId, workbenchId, dir);
+    agentId = await this.canonicalAgentId(projectId, agentId);
+    const pending = await this.migrate(projectId, agentId);
+    this.ensureNotPending(pending, workbenchId);
+    const base = workbenchesDir(this.paths.root, projectId, agentId);
+    const id = await this.canonicalId(base, workbenchId);
+    if (id === null) return null;
+    const dir = path.join(base, id);
+    await this.refuseIfOff(projectId, agentId, id, dir);
     // No default document: which page a tab shows is what its contribution says.
     if (!isSafeRelPath(rel)) return null;
     // A file inside the folder, reached through no link: one planted in `ui/` (or `ui/` itself
     // made a link) would otherwise serve whatever it points at.
     const onDisk = await containedFile(dir, `${UI_DIR}/${rel}`);
     if (onDisk !== null) {
-      // Only a page needs to know whether it is compiled; every other file is served as it is.
-      if (!/\.html?$/i.test(rel)) return { path: onDisk, compiled: null };
-      const build = await this.uiBuild(projectId, agentId, workbenchId);
-      return { path: onDisk, compiled: build === null ? null : this.runtimeLinks() };
+      if (!/\.(?:html?|svg)$/i.test(rel)) return { path: onDisk, compiled: null };
+      const instance = await this.uiInstance(projectId, agentId, id);
+      if (!instance) return null;
+      if (!isolatedSite && instance.tabs.some((t) => t.isolated)) {
+        // Do not give an isolated page a second, signed-in entry point. A mixed
+        // workbench can still open its explicitly trusted pages on the app site.
+        if (!instance.tabs.some((t) => !t.isolated && t.renderer.iframe.src === `${UI_DIR}/${rel}`))
+          return null;
+      }
+      return {
+        path: onDisk,
+        compiled:
+          !isolatedSite && instance.uiBuild && /\.html?$/i.test(rel) ? this.runtimeLinks() : null,
+      };
     }
     // What a TSX page compiled to, from the instance that is serving.
-    if (!rel.endsWith(".js")) return null;
-    const build = await this.uiBuild(projectId, agentId, workbenchId);
-    if (build === null) return null;
+    if (isolatedSite || !rel.endsWith(".js")) return null;
+    const build = (await this.uiInstance(projectId, agentId, id))?.uiBuild;
+    if (!build) return null;
     const emitted = await containedFile(dir, `${BUILD_DIR}/${build}/${UI_DIR}/${rel}`);
     return emitted === null ? null : { path: emitted, compiled: null };
   }
@@ -694,7 +680,9 @@ export class WorkbenchService implements Workbenches {
 
   async exists(projectId: string, agentId: string, workbenchId: string): Promise<boolean> {
     if (!isWorkbenchId(workbenchId)) return false;
-    await this.migrate(projectId, agentId);
+    agentId = await this.canonicalAgentId(projectId, agentId);
+    const pending = await this.migrate(projectId, agentId);
+    this.ensureNotPending(pending, workbenchId);
     const dir = path.join(workbenchesDir(this.paths.root, projectId, agentId), workbenchId);
     // A folder without package.json is not a workbench (./store.ts).
     if (!(await isFile(path.join(dir, "package.json")))) return false;
@@ -721,9 +709,13 @@ export class WorkbenchService implements Workbenches {
     workbenchId: string,
   ): Promise<WorkbenchVersion[]> {
     if (!isWorkbenchId(workbenchId)) return [];
-    await this.migrate(projectId, agentId);
-    return this.fromRepo(key(projectId, agentId, workbenchId), () =>
-      this.repo(projectId, agentId).history(repoPath(workbenchId)),
+    agentId = await this.canonicalAgentId(projectId, agentId);
+    const pending = await this.migrate(projectId, agentId);
+    this.ensureNotPending(pending, workbenchId);
+    const base = workbenchesDir(this.paths.root, projectId, agentId);
+    const id = (await this.canonicalId(base, workbenchId)) ?? workbenchId;
+    return this.fromRepo(key(projectId, agentId, id), () =>
+      this.repo(projectId, agentId).history(repoPath(id)),
     );
   }
 
@@ -734,16 +726,44 @@ export class WorkbenchService implements Workbenches {
     revision: string,
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo> {
-    const folder = await this.folder(projectId, agentId, workbenchId);
-    if (!/^[0-9a-f]{12}$/.test(revision)) throw new WorkbenchNotFound("no such version");
-    const files = await this.fromRepo(key(projectId, agentId, workbenchId), () =>
-      this.repo(projectId, agentId).filesAt(repoPath(workbenchId), revision),
-    );
-    if (!files) throw new WorkbenchNotFound("no such version");
-    // The load this triggers records the restored files as the newest version; a workbench
-    // that does not run takes the files only, and records them when it next loads.
-    await restoreSource(folder, files);
-    return this.reloadIfEnabled(projectId, agentId, workbenchId, by);
+    agentId = await this.canonicalAgentId(projectId, agentId);
+    return serializeAgentWorkbenches(agentDir(this.paths.root, projectId, agentId), async () => {
+      const folder = await this.folder(projectId, agentId, workbenchId);
+      const k = key(projectId, agentId, folder.id);
+      if (this.removing.has(k)) {
+        throw new WorkbenchNotFound("no such workbench");
+      }
+      if (!/^[0-9a-f]{12}$/.test(revision)) throw new WorkbenchNotFound("no such version");
+      // Serialize the live file swap on this workbench's queue so no concurrent reload can compile
+      // or commit a half-restored tree while files are moving into place.
+      const prev = this.queue.get(k) ?? Promise.resolve();
+      const swap = prev
+        .catch(() => undefined)
+        .then(async () => {
+          if (this.removing.has(k)) throw new WorkbenchNotFound("no such workbench");
+          await restoreSourceFromDir(folder, async (incoming) => {
+            const extracted = await this.fromRepo(k, () =>
+              this.repo(projectId, agentId).extractAt(repoPath(folder.id), revision, incoming, {
+                validatePath: (fileRel) => {
+                  if (!isSourcePath(fileRel))
+                    throw new Error(`that version holds ${fileRel}, which is not workbench source`);
+                },
+              }),
+            );
+            if (extracted === null) {
+              throw new WorkbenchNotFound("no such version");
+            }
+            return extracted;
+          });
+        });
+      this.queue.set(k, swap);
+      try {
+        await swap;
+      } finally {
+        if (this.queue.get(k) === swap) this.queue.delete(k);
+      }
+      return this.reloadIfEnabled(projectId, agentId, folder.id, by);
+    });
   }
 
   /**
@@ -758,52 +778,87 @@ export class WorkbenchService implements Workbenches {
     by?: VersionAuthor,
     options: { keepData?: boolean } = {},
   ): Promise<void> {
-    const folder = await this.folder(projectId, agentId, workbenchId);
-    const k = key(projectId, agentId, workbenchId);
-    // Nothing may write into the folder while it is deleted: a load writes `.build/`, and a
-    // file recreated there mid-delete fails the rm on Windows (ENOTEMPTY). Pending reloads are
-    // dropped, none is scheduled until the folder is gone, and one already running finishes.
-    this.removing.add(k);
-    try {
-      const t = this.pending.get(k);
-      if (t) clearTimeout(t);
-      this.pending.delete(k);
-      await this.loading.get(k)?.catch(() => undefined);
-      await fs.promises.rm(folder.dir, {
-        recursive: true,
-        force: true,
-        maxRetries: 5,
-        retryDelay: 100,
-      });
-    } finally {
-      this.removing.delete(k);
-    }
-    // Its data, cache and state folders go with it, so a workbench made later under the same id
-    // starts empty — the data excepted when it is kept. A link the Agent left on the way to them
-    // is never followed.
+    agentId = await this.canonicalAgentId(projectId, agentId);
     const root = this.paths.root;
     const agent = agentDir(root, projectId, agentId);
-    for (const [base, dir] of [
-      ...(options.keepData === true
-        ? []
-        : [[agent, workbenchDataDir(root, projectId, agentId, folder.id)] as const]),
-      [agent, workbenchCacheDir(root, projectId, agentId, folder.id)] as const,
-      [root, workbenchStateDir(root, projectId, agentId, folder.id)] as const,
-    ]) {
-      await removeBelow(base, dir).catch((err: unknown) => {
-        this.log.line(`[workbenches] ${k}: ${dir} not removed: ${messageOf(err)}`);
-      });
-    }
-    try {
-      await this.repo(projectId, agentId).removePath(
-        repoPath(workbenchId),
-        `workbench ${workbenchId}: removed`,
-        { by },
-      );
-    } catch (err) {
-      this.log.line(`[workbenches] ${k}: removal not recorded: ${messageOf(err)}`);
-    }
-    this.forget(projectId, agentId, workbenchId);
+    return serializeAgentWorkbenches(agent, async () => {
+      const folder = await this.folder(projectId, agentId, workbenchId);
+      const k = key(projectId, agentId, folder.id);
+      // Nothing may write into the folder while it is deleted: a load writes `.build/`, and a
+      // file recreated there mid-delete fails the rm on Windows (ENOTEMPTY).
+      if (this.removing.has(k)) throw new WorkbenchNotFound("no such workbench");
+      this.removing.add(k);
+      try {
+        await this.queue.get(k)?.catch(() => undefined);
+        // A disabled plugin may never have opened since the upgrade.
+        if (options.keepData) {
+          const data = workbenchDataDir(root, projectId, agentId, folder.id);
+          ensureDir(agent, data, "keepData");
+          await moveLegacyState(data, folder.dir);
+        }
+        // Move the live folder to a dot-prefixed sibling first so filesystem write permission is
+        // verified atomically before touching Git history, and roll back the rename if Git fails.
+        const staged = path.join(
+          path.dirname(folder.dir),
+          `.${folder.id}.penguin-tmp-removing-${crypto.randomBytes(4).toString("hex")}`,
+        );
+        await fs.promises.rename(folder.dir, staged);
+        try {
+          const hasRepo = await fs.promises
+            .stat(agentStateRepoDir(agent))
+            .then((s) => s.isDirectory())
+            .catch((err: unknown) => {
+              if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return false;
+              throw err;
+            });
+          if (hasRepo) {
+            await this.repo(projectId, agentId).removePath(
+              repoPath(folder.id),
+              `workbench ${folder.id}: removed`,
+              { by },
+            );
+          }
+        } catch (err) {
+          try {
+            await fs.promises.rename(staged, folder.dir);
+          } catch (restoreErr) {
+            this.log.warn(`${k}: restore after failed remove failed: ${messageOf(restoreErr)}`);
+            throw new AggregateError(
+              [err, restoreErr],
+              `Failed to remove workbench ${workbenchId} and could not restore original folder from ${staged}.`,
+            );
+          }
+          throw err;
+        }
+        await fs.promises
+          .rm(staged, {
+            recursive: true,
+            force: true,
+            maxRetries: 5,
+            retryDelay: 100,
+          })
+          .catch((err: unknown) => {
+            this.log.warn(`${k}: ${staged} not removed: ${messageOf(err)}`);
+          });
+      } finally {
+        this.removing.delete(k);
+      }
+      // Its data, cache and state folders go with it, so a workbench made later under the same id
+      // starts empty — the data excepted when it is kept. A link the Agent left on the way to them
+      // is never followed.
+      for (const [base, dir] of [
+        ...(options.keepData === true
+          ? []
+          : [[agent, workbenchDataDir(root, projectId, agentId, folder.id)] as const]),
+        [agent, workbenchCacheDir(root, projectId, agentId, folder.id)] as const,
+        [root, workbenchStateDir(root, projectId, agentId, folder.id)] as const,
+      ]) {
+        await removeBelow(base, dir).catch((err: unknown) => {
+          this.log.warn(`${k}: ${dir} not removed: ${messageOf(err)}`);
+        });
+      }
+      this.forget(projectId, agentId, folder.id);
+    });
   }
 
   async appCenter(
@@ -825,11 +880,10 @@ export class WorkbenchService implements Workbenches {
         await this.migrate(projectId, agentId);
       } catch (err) {
         unavailable?.agents.push(agentId);
-        this.log.line(`[workbenches] ${projectId}/${agentId}: ${messageOf(err)}`);
+        this.log.warn(`${projectId}/${agentId}: ${messageOf(err)}`);
         continue;
       }
       // An edit made while the App Center is open loads, and the load is announced.
-      this.watch(projectId, agentId);
       const base = workbenchesDir(this.paths.root, projectId, agentId);
       // With the Agent-wide switch off none of its workbenches runs, so none has a tile.
       if (!hidden && (await isSwitchedOff(base))) {
@@ -841,9 +895,10 @@ export class WorkbenchService implements Workbenches {
         projectId,
         { agentId, agentName },
         base,
-        (workbenchId) => this.building(key(projectId, agentId, workbenchId)),
+        (workbenchId) => this.buildState(key(projectId, agentId, workbenchId)),
         hidden ? "hidden" : "appCenter",
         unavailable,
+        (workbenchId) => this.live(key(projectId, agentId, workbenchId))?.pageId,
       );
       // The plugin that installed each, from its receipt; receipts that will not read name none,
       // and the tiles still list.
@@ -854,7 +909,12 @@ export class WorkbenchService implements Workbenches {
       );
       for (const shortcut of shortcuts) {
         const plugin = installedBy.get(shortcut.workbenchId);
-        out.push(plugin === undefined ? shortcut : { ...shortcut, plugin });
+        if (plugin === undefined) {
+          out.push(shortcut);
+          continue;
+        }
+        const linked = await isLinkedPlugin(this.paths.root, plugin);
+        out.push({ ...shortcut, plugin, ...(linked ? { pluginLinked: true as const } : {}) });
       }
     }
     return out;
@@ -883,9 +943,9 @@ export class WorkbenchService implements Workbenches {
   }
 
   async sidebar(projectId: string, agentId: string): Promise<AppCenterShortcut[]> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     await this.migrate(projectId, agentId);
     // An edit made while the list is shown loads, and the load is announced.
-    this.watch(projectId, agentId);
     const base = workbenchesDir(this.paths.root, projectId, agentId);
     // With the Agent-wide switch off none of its workbenches runs, so none has a row.
     if (await isSwitchedOff(base)) return [];
@@ -894,8 +954,10 @@ export class WorkbenchService implements Workbenches {
       projectId,
       { agentId, agentName },
       base,
-      (workbenchId) => this.building(key(projectId, agentId, workbenchId)),
+      (workbenchId) => this.buildState(key(projectId, agentId, workbenchId)),
       "sidebar",
+      undefined,
+      (workbenchId) => this.live(key(projectId, agentId, workbenchId))?.pageId,
     );
   }
 
@@ -905,13 +967,16 @@ export class WorkbenchService implements Workbenches {
     workbenchId: string,
     show: boolean,
   ): Promise<WorkbenchInfo> {
-    const folder = await this.folder(projectId, agentId, workbenchId);
-    await writeSwitch(folder.dir, show, HIDDEN_FROM_SIDEBAR);
-    const all = await this.agentEnabled(projectId, agentId);
-    const { info, loaded } = await this.settle(projectId, agentId, folder, all);
-    // A marker changes no source, so nothing reloads: the answer is the news open pages need.
-    if (!loaded) this.notify(projectId, agentId, info);
-    return info;
+    agentId = await this.canonicalAgentId(projectId, agentId);
+    return serializeAgentWorkbenches(agentDir(this.paths.root, projectId, agentId), async () => {
+      const folder = await this.folder(projectId, agentId, workbenchId);
+      await writeSwitch(folder.dir, show, HIDDEN_FROM_SIDEBAR);
+      const all = await this.agentEnabled(projectId, agentId);
+      const { info, loaded } = await this.settle(projectId, agentId, folder, all);
+      // A marker changes no source, so nothing reloads: the answer is the news open pages need.
+      if (!loaded) this.notify(projectId, agentId, info);
+      return info;
+    });
   }
 
   async setAppCenter(
@@ -921,48 +986,48 @@ export class WorkbenchService implements Workbenches {
     show: boolean,
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo> {
-    const folder = await this.folder(projectId, agentId, workbenchId);
-    try {
-      await writeAppCenterShow(folder.dir, show);
-    } catch (err) {
-      if (!(err instanceof AppCenterManifestInvalid)) throw err;
-      throw new HttpError(
-        409,
-        "workbench_manifest_invalid",
-        `The workbench's ${err.message}, so it cannot be changed from here.`,
-      );
-    }
-    // The watcher sees the same edit; a load of the revision just written is shared, not repeated.
-    // One that does not run is written all the same and answered from its folder.
-    return this.reloadIfEnabled(projectId, agentId, workbenchId, by);
+    agentId = await this.canonicalAgentId(projectId, agentId);
+    return serializeAgentWorkbenches(agentDir(this.paths.root, projectId, agentId), async () => {
+      const folder = await this.folder(projectId, agentId, workbenchId);
+      try {
+        await writeAppCenterShow(folder.dir, show);
+      } catch (err) {
+        if (!(err instanceof AppCenterManifestInvalid)) throw err;
+        throw new HttpError(
+          409,
+          "workbench_manifest_invalid",
+          `The workbench's ${err.message}, so it cannot be changed from here.`,
+        );
+      }
+      // One that does not run is written all the same and answered from its folder.
+      return this.reloadIfEnabled(projectId, agentId, folder.id, by);
+    });
   }
 
   async releaseAgent(projectId: string, agentId: string): Promise<void> {
-    const agentKey = `${projectId}/${agentId}`;
-    // On Windows a recursive watcher holds its folder open, and a folder held open cannot be
-    // moved; everywhere, a reload or a load finishing late would write `.build/` back into it.
-    this.watchers.get(agentKey)?.close();
-    this.watchers.delete(agentKey);
+    agentId = await this.canonicalAgentId(projectId, agentId);
     const prefix = key(projectId, agentId, "");
-    for (const [k, t] of this.pending) {
-      if (!k.startsWith(prefix)) continue;
-      clearTimeout(t);
-      this.pending.delete(k);
+    for (;;) {
+      const inflight = [...this.queue].filter(([k]) => k.startsWith(prefix)).map(([, p]) => p);
+      if (inflight.length === 0) break;
+      await Promise.all(inflight.map((p) => p.catch(() => {})));
     }
-    await Promise.all(
-      [...this.loading].filter(([k]) => k.startsWith(prefix)).map(([, p]) => p.catch(() => {})),
-    );
-    for (const [k, l] of this.loaded) {
+    const live: Loaded[] = [];
+    for (const k of this.loadToken.keys()) {
       if (!k.startsWith(prefix)) continue;
-      l.tree?.dispose();
+      const entry = this.loaded.get(k);
+      if (entry) live.push(entry);
       this.loaded.delete(k);
+      this.loadToken.delete(k);
     }
-    for (const k of this.pageIds.keys()) {
-      if (k.startsWith(prefix)) this.pageIds.delete(k);
+    for (const k of this.unrecorded.keys()) {
+      if (k.startsWith(prefix)) this.unrecorded.delete(k);
     }
+    for (const l of live) l.tree?.dispose();
   }
 
   async whileReleased<T>(projectId: string, agentId: string, work: () => Promise<T>): Promise<T> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     const agentKey = `${projectId}/${agentId}`;
     for (let held = this.held.get(agentKey); held; held = this.held.get(agentKey)) await held;
     let end!: () => void;
@@ -976,16 +1041,78 @@ export class WorkbenchService implements Workbenches {
     }
   }
 
+  async replaceSource(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+    write: () => Promise<void>,
+    by?: VersionAuthor,
+  ): Promise<WorkbenchInfo> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
+    const base = workbenchesDir(this.paths.root, projectId, agentId);
+    const id = (await this.canonicalId(base, workbenchId)) ?? workbenchId;
+    const k = key(projectId, agentId, id);
+    const prev = this.queue.get(k) ?? Promise.resolve();
+    const swap = prev.catch(() => undefined).then(write);
+    this.queue.set(k, swap);
+    try {
+      await swap;
+    } finally {
+      if (this.queue.get(k) === swap) this.queue.delete(k);
+    }
+    return this.reloadIfEnabled(projectId, agentId, id, by);
+  }
+
   // ---- internals ------------------------------------------------------------------
 
+  /** Report only loads actually requested. */
+  private buildState(k: string): Pick<AppCenterShortcut, "build" | "error"> {
+    if (this.loading.has(k) && this.sameDirectory(k)) return { build: "building" };
+    const error = this.live(k)?.error;
+    return error ? { build: "failed", error } : { build: "ready" };
+  }
+
+  private ensureNotPending(pending: string[], workbenchId: string): void {
+    if (pending.some((p) => p.toLowerCase() === workbenchId.toLowerCase())) {
+      throw new HttpError(
+        503,
+        "workbench_migration_pending",
+        `Workbench ${workbenchId} is awaiting migration; please retry shortly.`,
+      );
+    }
+  }
+
   /**
-   * A load of the workbench is under way or queued behind another. The watcher's settle window
-   * does not count: a change event there may turn out to change nothing (Windows reports one
-   * when a file is read), and then no load starts and no event follows to end it.
-   * `workbench_building` marks the start of every load that does run.
+   * Resolves `workbenchId` to the actual on-disk directory spelling when the filesystem treats it
+   * as an existing folder (preventing case-variant requests on macOS/Windows from creating parallel
+   * queue keys or duplicate Git history prefixes).
    */
-  private building(k: string): boolean {
-    return this.loading.has(k);
+  private async canonicalId(base: string, workbenchId: string): Promise<string | null> {
+    const names = await fs.promises.readdir(base).catch(() => [] as string[]);
+    if (names.includes(workbenchId)) return workbenchId;
+    const foldedTarget = workbenchId.normalize("NFC").toLowerCase();
+    const match = names.find(
+      (n) => isWorkbenchId(n) && n.normalize("NFC").toLowerCase() === foldedTarget,
+    );
+    if (match === undefined) return null;
+    const existsAtCallerName = await fs.promises.lstat(path.join(base, workbenchId)).then(
+      () => true,
+      () => false,
+    );
+    return existsAtCallerName ? match : null;
+  }
+
+  /** Read by the same key as loads and history, without migrating. */
+  private async readCanonicalFolder(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+  ): Promise<WorkbenchFolder | null> {
+    const base = workbenchesDir(this.paths.root, projectId, agentId);
+    const id = await this.canonicalId(base, workbenchId);
+    const folder = id === null ? null : await readFolder(path.join(base, id), id);
+    if (!folder) this.detachIfMissing(projectId, agentId, id ?? workbenchId);
+    return folder;
   }
 
   private async folder(
@@ -994,9 +1121,9 @@ export class WorkbenchService implements Workbenches {
     workbenchId: string,
   ): Promise<WorkbenchFolder> {
     if (!isWorkbenchId(workbenchId)) throw new WorkbenchNotFound("no such workbench");
-    await this.migrate(projectId, agentId);
-    const dir = path.join(workbenchesDir(this.paths.root, projectId, agentId), workbenchId);
-    const folder = await readFolder(dir, workbenchId);
+    const pending = await this.migrate(projectId, agentId);
+    this.ensureNotPending(pending, workbenchId);
+    const folder = await this.readCanonicalFolder(projectId, agentId, workbenchId);
     if (!folder) throw new WorkbenchNotFound("no such workbench");
     return folder;
   }
@@ -1011,7 +1138,7 @@ export class WorkbenchService implements Workbenches {
     try {
       return openUiRuntime(this.webFiles());
     } catch (err) {
-      this.log.line(`[workbenches] ${messageOf(err)}`);
+      this.log.warn(messageOf(err));
       return null;
     }
   }
@@ -1025,19 +1152,22 @@ export class WorkbenchService implements Workbenches {
   }
 
   /**
-   * The serving instance's compiled-pages revision. A page can be asked for before anything
+   * The serving instance owns both the page policy and the build. A page can be asked for before anything
    * in this process listed its workbench (a frame reloading after a restart), so an instance
    * not yet loaded is loaded first.
    */
-  private async uiBuild(
+  private async uiInstance(
     projectId: string,
     agentId: string,
     workbenchId: string,
-  ): Promise<string | null> {
-    const loaded = this.loaded.get(key(projectId, agentId, workbenchId));
-    if (loaded) return loaded.uiBuild;
+  ): Promise<Loaded | null> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
+    const base = workbenchesDir(this.paths.root, projectId, agentId);
+    const id = (await this.canonicalId(base, workbenchId)) ?? workbenchId;
+    const loaded = this.live(key(projectId, agentId, id));
+    if (loaded) return loaded;
     try {
-      return (await this.current(projectId, agentId, workbenchId)).uiBuild;
+      return await this.current(projectId, agentId, id);
     } catch (err) {
       if (err instanceof WorkbenchNotFound) return null;
       throw err;
@@ -1045,11 +1175,20 @@ export class WorkbenchService implements Workbenches {
   }
 
   private async current(projectId: string, agentId: string, workbenchId: string): Promise<Loaded> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     const folder = await this.folder(projectId, agentId, workbenchId);
-    if (!(await this.runs(projectId, agentId, folder))) throw new WorkbenchDisabled(workbenchId);
-    const k = key(projectId, agentId, workbenchId);
-    const existing = this.loaded.get(k);
-    if (existing && existing.folder.revision === folder.revision) return existing;
+    if (!(await this.runs(projectId, agentId, folder))) throw new WorkbenchDisabled(folder.id);
+    const k = key(projectId, agentId, folder.id);
+    const existing = this.live(k);
+    if (existing) {
+      if (this.unrecorded.get(k)?.revision === folder.revision) {
+        await this.retryRecordRevision(projectId, agentId, folder);
+        const refreshed = this.live(k);
+        if (refreshed) return refreshed;
+        return this.load(projectId, agentId, folder);
+      }
+      return existing;
+    }
     return this.load(projectId, agentId, folder);
   }
 
@@ -1061,14 +1200,16 @@ export class WorkbenchService implements Workbenches {
     l: Loaded,
   ): Promise<WorkbenchInfo> {
     const { icon, colorIcon } = l.appCenter;
+    const { pageId } = l;
     return {
       id,
       name: l.folder.pkg.name,
       version: l.folder.pkg.version,
-      pageId: this.pageIdOf(projectId, agentId, id),
+      ...(pageId !== undefined ? { pageId } : {}),
       revision: l.folder.revision,
       uiRev: l.folder.uiRev,
-      tabs: l.tabs,
+      tabs: servedTabs(l.tabs, projectId, agentId, id),
+      filePreviews: l.filePreviews,
       loadedAt: l.loadedAt,
       error: l.error,
       hints: hintsOf(l),
@@ -1095,7 +1236,6 @@ export class WorkbenchService implements Workbenches {
       id: folder.id,
       name: folder.pkg.name,
       version: folder.pkg.version,
-      pageId: this.pageIdOf(projectId, agentId, folder.id),
       revision: folder.revision,
       uiRev: folder.uiRev,
       tabs: [],
@@ -1114,20 +1254,25 @@ export class WorkbenchService implements Workbenches {
     };
   }
 
-  /**
-   * The workbench's page id in this server process, minted the first time the workbench is
-   * seen and kept across reloads until it is removed or its Agent is released: the id
-   * `ctx.pageId` and `host.pageId` read, and the `source` (`PageSource`) every Session
-   * `host.createSession` opens records.
-   */
-  private pageIdOf(projectId: string, agentId: string, workbenchId: string): PageSource {
-    const k = key(projectId, agentId, workbenchId);
-    let existing = this.pageIds.get(k);
-    if (existing === undefined) {
-      existing = formatPageId(this.clock.now());
-      this.pageIds.set(k, existing);
-    }
-    return existing;
+  private sameDirectory(k: string): boolean {
+    const token = this.loadToken.get(k);
+    // A managed removal temporarily renames the folder and can roll it back.
+    return !token || this.removing.has(k) || directoryIdentity(token.dir) === token.identity;
+  }
+
+  /** A read can hide a stale Page. */
+  private live(k: string): Loaded | undefined {
+    return this.sameDirectory(k) ? this.loaded.get(k) : undefined;
+  }
+
+  private assertCurrent(k: string, token: LoadToken): void {
+    if (token.retired || !this.sameDirectory(k)) throw new WorkbenchNotFound("no such workbench");
+  }
+
+  private reservePageId(): PageSource {
+    const localDate = formatLocalCalendarDate(this.clock.now());
+    const suffix = this.scopeIds.allocateSuffix("page", localDate);
+    return formatServerPageId(localDate, suffix);
   }
 
   /** Whether the workbench runs: neither its own off-marker nor the Agent's is there. */
@@ -1158,7 +1303,7 @@ export class WorkbenchService implements Workbenches {
 
   /**
    * Brings one workbench in line with its switches (`all` is the Agent's): when it runs, loaded
-   * unless the loaded instance already has this revision; otherwise unloaded, after any load in
+   * unless an instance is already serving; otherwise unloaded, after any load in
    * flight has finished, and answered from its folder. `loaded` says a load ran (and announced
    * itself), `unloaded` that an instance was let go.
    */
@@ -1172,13 +1317,19 @@ export class WorkbenchService implements Workbenches {
     const k = key(projectId, agentId, folder.id);
     const own = !(await isSwitchedOff(folder.dir));
     if (own && all) {
-      const current = this.loaded.get(k);
-      if (current && current.folder.revision === folder.revision) {
-        return {
-          info: await this.info(projectId, agentId, folder.id, current),
-          loaded: false,
-          unloaded: false,
-        };
+      const current = this.live(k);
+      if (current) {
+        if (this.unrecorded.get(k)?.revision === folder.revision) {
+          await this.retryRecordRevision(projectId, agentId, folder);
+        }
+        const active = this.live(k);
+        if (active) {
+          return {
+            info: await this.info(projectId, agentId, folder.id, active),
+            loaded: false,
+            unloaded: false,
+          };
+        }
       }
       try {
         const fresh = await this.load(projectId, agentId, folder, by);
@@ -1192,7 +1343,7 @@ export class WorkbenchService implements Workbenches {
       }
     }
     // A load that started before the switch went off still lands; it is let go with the rest.
-    await this.loading.get(k)?.catch(() => undefined);
+    await this.queue.get(k)?.catch(() => undefined);
     const unloaded = this.unload(k);
     const info = await this.idleInfo(
       projectId,
@@ -1204,47 +1355,76 @@ export class WorkbenchService implements Workbenches {
     return { info, loaded: false, unloaded };
   }
 
-  /** Lets go of a loaded instance — its tree, and with it its subscriptions — and a pending reload. */
+  /** Retire this instance and its live Page binding. */
   private unload(k: string): boolean {
-    const t = this.pending.get(k);
-    if (t) clearTimeout(t);
-    this.pending.delete(k);
+    const token = this.loadToken.get(k);
+    if (token) {
+      token.retired = true;
+      this.loadToken.delete(k);
+    }
+    this.loading.delete(k);
+    this.loadingRevision.delete(k);
     const loaded = this.loaded.get(k);
     if (!loaded) return false;
-    loaded.tree?.dispose();
     this.loaded.delete(k);
+    loaded.tree?.dispose();
     return true;
   }
 
   /**
-   * One load at a time per workbench. The watcher and a request can both ask while the
+   * One load at a time per workbench. Two requests can arrive while the
    * compiler is still running for the last edit; the later one waits and then loads what
    * is on disk by then, so versions are recorded in order and never concurrently. `by` is the
    * member whose request asked for it, who the version it records is by; a caller that shares
    * a load already running for the same revision shares its author too.
    */
-  private load(
+  private async load(
     projectId: string,
     agentId: string,
     folder: WorkbenchFolder,
     by?: VersionAuthor,
   ): Promise<Loaded> {
+    const agentKey = `${projectId}/${agentId}`;
+    for (let held = this.held.get(agentKey); held; held = this.held.get(agentKey)) await held;
+    if (this.disposed) throw new Error("workbench service disposed");
     const k = key(projectId, agentId, folder.id);
-    // The tab list, iframe and watcher can arrive together. They share one load of the same
+    if (this.removing.has(k)) throw new WorkbenchNotFound("no such workbench");
+    // Retire the old instance here so a replacement directory gets a fresh page id even when
+    // its recorded revision matches.
+    if (!this.sameDirectory(k)) {
+      this.unrecorded.delete(k);
+      this.unload(k);
+    }
+    // The tab list and iframe can arrive together. They share one load of the same
     // revision instead of recompiling it and disposing its newly created tree for each caller.
     const inFlight = this.loading.get(k);
     if (inFlight && this.loadingRevision.get(k) === folder.revision) return inFlight;
-    const after = this.loading.get(k) ?? Promise.resolve();
+    let token = this.loadToken.get(k);
+    if (!token) {
+      const identity = directoryIdentity(folder.dir);
+      if (!identity) throw new WorkbenchNotFound("no such workbench");
+      token = { dir: folder.dir, identity, retired: false };
+      this.loadToken.set(k, token);
+    }
+    const after = this.queue.get(k) ?? Promise.resolve();
     const run = after
       .catch(() => undefined)
       .then(async () => {
-        const current = (await readFolder(folder.dir, folder.id)) ?? folder;
+        if (this.disposed) throw new Error("workbench service disposed");
+        if (token.retired || this.removing.has(k)) throw new WorkbenchNotFound("no such workbench");
+        const current = await readFolder(folder.dir, folder.id);
+        if (current === null) {
+          this.detachIfMissing(projectId, agentId, folder.id);
+          throw new WorkbenchNotFound("no such workbench");
+        }
         // Checked in the queue, after the loads before it: a switch turned off since this was
         // asked for is what wins (setEnabled waits for every load queued before its marker).
         if (!(await this.runs(projectId, agentId, current))) throw new WorkbenchDisabled(folder.id);
+        this.assertCurrent(k, token);
         if (this.loading.get(k) === run) this.loadingRevision.set(k, current.revision);
-        return this.loadNow(projectId, agentId, current, by);
+        return this.loadNow(projectId, agentId, current, by, token);
       });
+    this.queue.set(k, run);
     this.loading.set(k, run);
     this.loadingRevision.set(k, folder.revision);
     // Once per run: a caller that shares the run above hears nothing new.
@@ -1256,6 +1436,7 @@ export class WorkbenchService implements Workbenches {
     });
     void run
       .finally(() => {
+        if (this.queue.get(k) === run) this.queue.delete(k);
         if (this.loading.get(k) === run) {
           this.loading.delete(k);
           this.loadingRevision.delete(k);
@@ -1270,7 +1451,8 @@ export class WorkbenchService implements Workbenches {
     projectId: string,
     agentId: string,
     folder: WorkbenchFolder,
-    by?: VersionAuthor,
+    by: VersionAuthor | undefined,
+    token: LoadToken,
   ): Promise<Loaded> {
     const k = key(projectId, agentId, folder.id);
     const previous = this.loaded.get(k);
@@ -1286,16 +1468,22 @@ export class WorkbenchService implements Workbenches {
     const appCenter = await readAppCenterManifest(folder.dir, folder.id);
     try {
       const manifests = await readManifests(folder);
-      const tabs = contributedTabs(manifests, uiBase(projectId, agentId, folder.id));
+      const tabs = contributedTabs(manifests);
+      const filePreviews = manifests.flatMap(
+        (m) => m.contributes["WebModule.filePreviews"] ?? [],
+      ) as unknown as NonNullable<WorkbenchInfo["filePreviews"]>;
+      for (const preview of filePreviews) {
+        if (!tabs.some((tab) => tab.key === preview.tab))
+          throw new Error("Unknown preview tab: " + preview.tab);
+      }
       const ts = await loadTypeScript(this.hmr.assetsDir());
+      this.assertCurrent(k, token);
+      const basePlatform = this.platformTable.table();
+      const extraKeys = extraManifestIfaceKeys(manifests);
+      const platform = extraKeys.length === 0 ? basePlatform : this.platformTable.table(extraKeys);
       // A new workbench takes its types from THIS harness; one that has them keeps them, and
       // they are its side of the comparison below.
-      installHarnessTypes(
-        folder.dir,
-        this.platformTable.table(),
-        [HOST_IFACE, MAIN_IFACE],
-        this.clock.now(),
-      );
+      installHarnessTypes(folder.dir, basePlatform, [HOST_IFACE, MAIN_IFACE], this.clock.now());
       const entry = compileWorkbench(
         ts,
         folder.dir,
@@ -1305,11 +1493,25 @@ export class WorkbenchService implements Workbenches {
       // Pages in TSX are the same load's second program, checked against the runtime this
       // server serves them with; a folder of plain pages never touches the runtime.
       if (hasTsxPages(folder.files)) {
-        pages = compileWorkbenchUi(ts, folder, requireUiRuntime(this.webFiles()));
+        const runtime = requireUiRuntime(this.webFiles());
+        pages = compileWorkbenchUi(
+          ts,
+          folder,
+          installUiTypes(folder.dir, runtime),
+          Object.keys(runtime.manifest.imports),
+        );
       }
       const written = readHarnessTable(folder.dir);
       if (typeof written === "string") throw new Error(written);
-      const fit = checkIfaces(ts, this.platformTable.table(), written, ifaceQuestions(manifests));
+      const fit = checkWorkbenchIfaces(
+        ts,
+        folder.dir,
+        platform,
+        written,
+        normalizeLegacyHarnessTable(written, HOST_IFACE, MAIN_IFACE),
+        extraKeys.length === 0 ? [HOST_IFACE, MAIN_IFACE] : [],
+        ifaceQuestions(manifests),
+      );
       // An interface the workbench names but holds no types for cannot be compared, and for a
       // workbench that is a problem, not a pass.
       const misfits = [
@@ -1319,23 +1521,25 @@ export class WorkbenchService implements Workbenches {
         ...fit.problems,
       ];
       if (misfits.length > 0) throw new Error(misfits.join("\n"));
-      const pageId = this.pageIdOf(projectId, agentId, folder.id);
+      const pageId = previous?.pageId ?? this.reservePageId();
       const root = await loadDefs(manifests, entry, pageId);
       const own = new WorkbenchSubscriptions({
         channels: this.channels,
         statusOf: (sessionId) => this.runner.statusOf(sessionId),
-        now: () => this.clock.now().getTime(),
-        log: (line) => this.log.line(`[workbench ${folder.id}] ${line}`),
+        clock: this.clock,
+        log: (line) => this.log.info(`[workbench ${folder.id}] ${line}`),
       });
       subscriptions = own;
-      const host = await this.host(projectId, agentId, folder, own, pageId);
+      let treeDisposed = false;
+      const host = await this.host(projectId, agentId, folder, own, () => treeDisposed, pageId);
+      this.assertCurrent(k, token);
       const modules = await bootModules(root, {
-        ifaces: this.platformTable.table(),
+        ifaces: platform,
         resources: this.resources!,
         published: {
           ifaces: {
-            [HOST_MODULE]: { host: hostDecl(this.platformTable.table()) },
-            [WEB_MODULE]: { web: webSlotsDecl(this.platformTable.table()) },
+            [HOST_MODULE]: { host: hostDecl(platform) },
+            [WEB_MODULE]: { web: webSlotsDecl(platform, OPEN_WEB_SLOTS) },
           },
           values: { [HOST_MODULE]: { host }, [WEB_MODULE]: { web: {} } },
         },
@@ -1345,6 +1549,7 @@ export class WorkbenchService implements Workbenches {
       const tree: ModuleTree = {
         ...modules,
         dispose: () => {
+          treeDisposed = true;
           try {
             modules.dispose();
           } finally {
@@ -1357,64 +1562,53 @@ export class WorkbenchService implements Workbenches {
       )![0];
       const main = tree.api<Loaded["main"]>(ROOT_MODULE, alias);
       booted = tree;
+      this.assertCurrent(k, token);
       // In place before this tree serves, and before anything the old one served is let go.
       pages?.commit();
       next = {
         folder,
+        pageId,
         tree,
         main,
         tabs,
+        filePreviews,
         loadedAt,
         error: null,
         uiBuild: pages === null ? null : folder.revision,
         appCenter,
       };
-      // Recording the version is bookkeeping around a load that has already succeeded, so it
-      // cannot be inside the try that decides whether the load failed: a repository that
-      // cannot be written would hand the caller back the tree disposed just above, and leak
-      // the one that is actually serving.
-      previous?.tree?.dispose();
-      pruneBuilds(folder.dir, folder.revision);
-      try {
-        if (folder.refused.length > 0) {
-          this.log.line(
-            `[workbenches] ${k}@${folder.revision}: not in its versions, git refuses the name: ${folder.refused.join(", ")}`,
-          );
-        }
-        // Exactly the bytes that loaded: an edit since then is the next load's version.
-        const files = await readLoadedSource(folder);
-        if (files === null) {
-          this.log.line(
-            `[workbenches] ${k}@${folder.revision}: version not recorded: the files changed after they were read`,
-          );
-        } else {
-          await this.repo(projectId, agentId).commitPath(
-            repoPath(folder.id),
-            files,
-            `workbench ${folder.id} @${folder.revision}`,
-            { by },
-          );
-        }
-      } catch (err) {
-        this.log.line(
-          `[workbenches] ${k}@${folder.revision}: version not recorded: ${messageOf(err)}`,
-        );
-      }
     } catch (err) {
+      const retired = token.retired;
       const error = messageOf(err);
-      this.log.line(`[workbenches] ${k}@${folder.revision}: ${error}`);
+      if (!retired) this.log.error(`${k}@${folder.revision}: ${error}`);
       // A tree booted before the throw serves nobody: nothing holds it, so it is let go here
       // rather than left behind. The previous instance keeps answering — it was never
       // disposed, because that only happens once the new one is in place.
-      booted?.dispose();
-      subscriptions?.close();
+      try {
+        booted?.dispose();
+      } catch (disposeErr) {
+        this.log.warn(`${k}@${folder.revision}: failed boot dispose: ${messageOf(disposeErr)}`);
+      }
+      try {
+        subscriptions?.close();
+      } catch (closeErr) {
+        this.log.warn(
+          `${k}@${folder.revision}: failed boot subscriptions close: ${messageOf(closeErr)}`,
+        );
+      }
       try {
         pages?.discard();
       } catch {
         // Left aside; the next load of this revision clears it.
       }
+      if (this.disposed) {
+        throw new Error("workbench service disposed");
+      }
+      // Only a reload of the original directory may fall back to its serving handler.
+      this.assertCurrent(k, token);
       next = {
         folder,
+        pageId: previous?.pageId,
         tree: previous?.tree ?? null,
         main: previous?.main ?? null,
         tabs: previous?.tabs ?? [],
@@ -1423,20 +1617,43 @@ export class WorkbenchService implements Workbenches {
         uiBuild: previous?.uiBuild ?? null,
         appCenter,
       };
-    }
-    if (this.disposed) {
-      next.tree?.dispose();
+      this.loaded.set(k, next);
+      const errInfo = await this.info(projectId, agentId, folder.id, next);
+      if (this.disposed) throw new Error("workbench service disposed");
+      this.assertCurrent(k, token);
+      this.notify(projectId, agentId, errInfo);
       return next;
     }
-    writeLoadStatus(folder.dir, {
-      revision: folder.revision,
-      checkedAt: loadedAt,
-      error: next.error,
-      tabs: next.tabs.map((tab) => tab.key),
-      hints: hintsOf(next),
-    });
+    if (this.disposed) {
+      try {
+        next.tree?.dispose();
+      } catch {
+        // Service is already disposing.
+      }
+      throw new Error("workbench service disposed");
+    }
+    // Swap the serving instance and retire the previous one synchronously (no intervening await)
+    // so concurrent requests never observe a disposed tree in `this.loaded`.
     this.loaded.set(k, next);
-    this.notify(projectId, agentId, await this.info(projectId, agentId, folder.id, next));
+    previous?.tree?.dispose();
+    pruneBuilds(folder.dir, folder.revision);
+    if (folder.refused.length > 0) {
+      this.log.warn(
+        `${k}@${folder.revision}: not in its versions, git refuses the name: ${folder.refused.join(", ")}`,
+      );
+    }
+    await this.recordRevision(projectId, agentId, folder, by);
+    if (token.retired) {
+      this.unrecorded.delete(k);
+      throw new WorkbenchNotFound("no such workbench");
+    }
+    if (this.disposed) {
+      throw new Error("workbench service disposed");
+    }
+    const okInfo = await this.info(projectId, agentId, folder.id, next);
+    if (this.disposed) throw new Error("workbench service disposed");
+    this.assertCurrent(k, token);
+    this.notify(projectId, agentId, okInfo);
     return next;
   }
 
@@ -1445,10 +1662,11 @@ export class WorkbenchService implements Workbenches {
     agentId: string,
     folder: WorkbenchFolder,
     subscriptions: WorkbenchSubscriptions,
+    isDisposed: () => boolean,
     pageId: PageSource,
   ) {
     const service = this;
-    let state: unknown = await readState(folder.dir);
+
     // The plugin it came from names the app at the shared levels; a name no plugin could have
     // is no app's.
     const from = await installedPlugin(folder.dir).catch(() => null);
@@ -1459,6 +1677,11 @@ export class WorkbenchService implements Workbenches {
       workbenchId: folder.id,
       plugin: from !== null && PLUGIN_NAME_PATTERN.test(from) ? from : null,
     };
+    const agent = agentDir(place.root, projectId, agentId);
+    const dataDir = workbenchDataDir(place.root, projectId, agentId, folder.id);
+    ensureDir(agent, dataDir, "getState");
+    await moveLegacyState(dataDir, folder.dir);
+    let state = await readState(dataDir);
     // The system Agent runs no Sessions (PRFC-0033), so it is never offered; `createSession`
     // refuses it through the session service. Whether the Project's `system_agent` is instead
     // an Agent of the user's (core state/system-agent.ts) is read once per tree: a system Agent
@@ -1533,12 +1756,14 @@ export class WorkbenchService implements Workbenches {
       },
       async sessionResult(sessionId: string) {
         service.ownSession(projectId, sessionId, "sessionResult");
-        const status = service.runner.statusOf(sessionId);
-        if (status !== "idle") return workbenchResult(status, []);
+        // The final answer is in only once the Session is quiescent: a Task that ended while
+        // background work it started still owes a report has given a status, not the answer.
+        const status = () => (service.runner.isQuiescent(sessionId) ? "idle" : "running");
+        if (status() !== "idle") return workbenchResult(status(), []);
         const row = service.sessionIndex.findById(sessionId)!;
         const messages = await service.traces.readMessages(projectId, row.agentId, sessionId);
         // A new task can begin while reading the trace; never label its prior answer complete.
-        return workbenchResult(service.runner.statusOf(sessionId), messages);
+        return workbenchResult(status(), messages);
       },
       subscribe(sessionId: string, listener: (record: WorkbenchRecord) => void) {
         service.ownSession(projectId, sessionId, "subscribe");
@@ -1561,10 +1786,12 @@ export class WorkbenchService implements Workbenches {
       },
       getState: () => state,
       async setState(next: unknown) {
-        await writeState(folder.dir, next ?? null);
+        if (isDisposed()) throw new Error("workbench instance disposed");
+        ensureDir(agent, dataDir, "setState");
+        await writeState(dataDir, next ?? null);
         state = next ?? null;
       },
-      log: (message: string) => service.log.line(`[workbench ${folder.id}] ${message}`),
+      log: (message: string) => service.log.info(`[workbench ${folder.id}] ${message}`),
     };
   }
 
@@ -1575,11 +1802,111 @@ export class WorkbenchService implements Workbenches {
     }
   }
 
+  /**
+   * Drops a workbench's live instance and queued/running loads when its
+   * folder is confirmed absent on disk (`ENOENT`/`ENOTDIR`). Unreadable folders (`EACCES`, etc.)
+   * stay intact. Runs synchronously so no new boot can interleave between observation and cleanup.
+   */
+  private detachIfMissing(projectId: string, agentId: string, workbenchId: string): void {
+    const k = key(projectId, agentId, workbenchId);
+    // An explicit removal stages a rename; failed history writes put the same folder back.
+    if (this.removing.has(k)) return;
+    if (!this.loadToken.has(k)) return;
+    const pkg = path.join(
+      workbenchesDir(this.paths.root, projectId, agentId),
+      workbenchId,
+      "package.json",
+    );
+    if (!isAbsentOnDisk(pkg)) return;
+    if (this.loaded.has(k)) this.forget(projectId, agentId, workbenchId);
+    else this.unload(k);
+  }
+
+  /** Drops live instances and in-flight loads for folders no longer on disk. */
+  private pruneMissing(
+    projectId: string,
+    agentId: string,
+    folders: readonly WorkbenchFolder[],
+  ): void {
+    const prefix = key(projectId, agentId, "");
+    const alive = new Set(folders.map((f) => key(projectId, agentId, f.id)));
+    const missingIds = new Set<string>();
+    for (const k of this.loadToken.keys()) {
+      if (k.startsWith(prefix) && !alive.has(k)) missingIds.add(k.slice(prefix.length));
+    }
+    for (const workbenchId of missingIds) {
+      this.detachIfMissing(projectId, agentId, workbenchId);
+    }
+  }
+
+  private async recordRevision(
+    projectId: string,
+    agentId: string,
+    folder: WorkbenchFolder,
+    by?: VersionAuthor,
+  ): Promise<void> {
+    const k = key(projectId, agentId, folder.id);
+    try {
+      // Exactly the bytes that loaded: an edit since then is the next load's version.
+      const files = await readLoadedSource(folder);
+      if (files === null) {
+        this.log.warn(
+          `${k}@${folder.revision}: version not recorded: the files changed after they were read`,
+        );
+        return;
+      }
+      await this.repo(projectId, agentId).commitPath(
+        repoPath(folder.id),
+        files,
+        `workbench ${folder.id} @${folder.revision}`,
+        { by },
+      );
+      if (this.unrecorded.get(k)?.revision === folder.revision) this.unrecorded.delete(k);
+    } catch (err) {
+      this.unrecorded.set(k, { revision: folder.revision, by });
+      this.log.warn(`${k}@${folder.revision}: version not recorded: ${messageOf(err)}`);
+    }
+  }
+
+  /** Serializes a deferred version retry on the same per-workbench queue as loads. */
+  private retryRecordRevision(
+    projectId: string,
+    agentId: string,
+    folder: WorkbenchFolder,
+  ): Promise<void> {
+    const k = key(projectId, agentId, folder.id);
+    if (this.removing.has(k) || this.held.has(`${projectId}/${agentId}`)) return Promise.resolve();
+    const after = this.queue.get(k) ?? Promise.resolve();
+    const run = after
+      .catch(() => undefined)
+      .then(async () => {
+        const current = this.live(k);
+        const pending = this.unrecorded.get(k);
+        if (
+          !this.disposed &&
+          !this.removing.has(k) &&
+          !this.held.has(`${projectId}/${agentId}`) &&
+          current &&
+          current.folder.revision === folder.revision &&
+          pending?.revision === folder.revision
+        ) {
+          await this.recordRevision(projectId, agentId, folder, pending.by);
+        }
+      });
+    this.queue.set(k, run);
+    void run
+      .finally(() => {
+        if (this.queue.get(k) === run) this.queue.delete(k);
+      })
+      .catch(() => undefined);
+    return run;
+  }
+
   /** Drops a workbench's instance and tells the Project's users it is gone. */
   private forget(projectId: string, agentId: string, workbenchId: string): void {
     const k = key(projectId, agentId, workbenchId);
+    this.unrecorded.delete(k);
     this.unload(k);
-    this.pageIds.delete(k);
     this.publish(projectId, { type: "workbench_removed", projectId, agentId, workbenchId });
   }
 
@@ -1595,100 +1922,6 @@ export class WorkbenchService implements Workbenches {
     for (const userId of users) {
       this.channels.peek(userChannelKey(userId))?.publish(event, "server_event");
     }
-  }
-
-  private watch(projectId: string, agentId: string): void {
-    const k = `${projectId}/${agentId}`;
-    if (this.watchers.has(k) || this.disposed || this.held.has(k)) return;
-    const declared = workbenchesDir(this.paths.root, projectId, agentId);
-    if (!fs.existsSync(declared)) {
-      this.awaitFirstWorkbench(projectId, agentId, declared);
-      return;
-    }
-    // Watch the REAL path: libuv compares each event's filename against the string it was
-    // given, and a Windows short name (`RUNNER~1\…`, which is what os.tmpdir() hands back
-    // on a CI runner) never matches the long name the events carry — the mismatch trips an
-    // assertion inside fs-event.c and aborts the whole process, which no `try` can catch.
-    let dir: string;
-    try {
-      dir = fs.realpathSync.native(declared);
-    } catch {
-      dir = declared;
-    }
-    let watcher: fs.FSWatcher;
-    try {
-      watcher = fs.watch(dir, { recursive: true }, (_event, filename) => {
-        const segments = typeof filename === "string" ? filename.split(/[\\/]/) : [];
-        const id = segments[0];
-        // The workbench's own document is not code, and neither is the staging file a write
-        // of it goes through: `state.json` used to be the only name skipped, so every
-        // `setState` recompiled the workbench and tore down the tree that had just written it.
-        if (id === undefined || !isWorkbenchId(id)) return;
-        if (filename?.endsWith(STATE_FILE) || (filename !== null && isTempName(filename))) return;
-        // The server's own emit (`.build/`), and any other dot-directory, is not an edit.
-        if (segments[1]?.startsWith(".")) return;
-        this.schedule(projectId, agentId, id);
-      });
-    } catch {
-      return;
-    }
-    watcher.on("error", () => {
-      watcher.close();
-      this.watchers.delete(k);
-    });
-    this.watchers.set(k, watcher);
-  }
-
-  /**
-   * An Agent with no `workbenches/` folder yet: poll that path until it appears. Native
-   * directory notifications can miss its creation (observed under macOS filesystem load),
-   * leaving no watcher on the new folder and no later event to recover from. Once it exists,
-   * the normal recursive watcher takes over. The Agent uses its file tools only — without
-   * this, nothing noticed until somebody listed the workbenches again, and the Agent sat
-   * waiting for a load that was never going to happen.
-   */
-  private awaitFirstWorkbench(projectId: string, agentId: string, declared: string): void {
-    const k = `${projectId}/${agentId}`;
-    const appeared = (current: fs.Stats) => {
-      if (!current.isDirectory()) return;
-      watcher.close();
-      this.watchers.delete(k);
-      // Watch before scanning: edits made during the first load must still be noticed.
-      void this.list(projectId, agentId).catch((err) =>
-        this.log.line(`[workbenches] ${k}: ${messageOf(err)}`),
-      );
-    };
-    const watcher = { close: () => fs.unwatchFile(declared, appeared) };
-    try {
-      fs.watchFile(declared, { persistent: false, interval: 500 }, appeared);
-    } catch {
-      return;
-    }
-    this.watchers.set(k, watcher);
-  }
-
-  private schedule(projectId: string, agentId: string, workbenchId: string): void {
-    const k = key(projectId, agentId, workbenchId);
-    if (this.disposed || this.removing.has(k)) return;
-    const t = this.pending.get(k);
-    if (t) clearTimeout(t);
-    this.pending.set(
-      k,
-      setTimeout(() => {
-        this.pending.delete(k);
-        void this.reloadIfChanged(projectId, agentId, workbenchId).catch((err) => {
-          // A folder read already in flight can settle after shutdown closed the Project database.
-          if (this.disposed) return;
-          if (err instanceof WorkbenchNotFound) {
-            this.forget(projectId, agentId, workbenchId);
-            return;
-          }
-          // Switched off between the check and the load: nothing to do.
-          if (err instanceof WorkbenchDisabled) return;
-          this.log.line(`[workbenches] ${k}: ${messageOf(err)}`);
-        });
-      }, WATCH_SETTLE_MS),
-    );
   }
 }
 
@@ -1711,33 +1944,35 @@ export class WorkbenchDisabled extends HttpError {
   }
 }
 
-/** Where a workbench's `ui/` is served from (./routes.ts). */
-function uiBase(projectId: string, agentId: string, workbenchId: string): string {
-  const [p, a, w] = [projectId, agentId, workbenchId].map(encodeURIComponent);
-  return `/api/projects/${p}/agents/${a}/workbenches/${w}/${UI_DIR}`;
+function pagePath(tab: WorkbenchTab): string {
+  return tab.renderer.iframe.src.split("/").map(encodeURIComponent).join("/");
 }
 
-/**
- * The slots the host opens to a workbench tree, published under the platform module's own
- * name: the slot declarations come from the platform's table (so a workbench's contribution
- * has the shape a plugin's has), and only the opened ones are there — contributing to any
- * other is `no-such-slot`. No members: there is nothing to require from it.
- */
-function webSlotsDecl(platformTable: IfaceTable): IfaceDecl {
-  const decl = platformTable.ifaces[WEB_IFACE];
-  if (!decl) throw new Error(`${WEB_IFACE} is not in ifaces.json (regenerate it)`);
-  const slots: IfaceDecl["slots"] = {};
-  for (const name of OPEN_WEB_SLOTS) {
-    const slot = decl.slots[name];
-    if (!slot) throw new Error(`${WEB_IFACE} declares no slot '${name}' (regenerate ifaces.json)`);
-    slots[name] = slot;
+function servedTabs(
+  tabs: WorkbenchTab[],
+  project: string,
+  agent: string,
+  id: string,
+): WorkbenchTab[] {
+  const [p, a, w] = [project, agent, id].map(encodeURIComponent);
+  return tabs.map((tab) => {
+    const { pointerLock } = tab.renderer.iframe;
+    const url = `/api/projects/${p}/agents/${a}/workbenches/${w}/${pagePath(tab)}`;
+    return { ...tab, renderer: { iframe: { src: url, ...(pointerLock ? { pointerLock } : {}) } } };
+  });
+}
+
+function extraManifestIfaceKeys(manifests: readonly Manifest[]): string[] {
+  const out = new Set<string>();
+  for (const m of manifests) {
+    for (const need of Object.values(m.requires)) {
+      const key = ifaceKey(m.name, need.iface);
+      if (key !== HOST_IFACE && key !== MAIN_IFACE) out.add(key);
+    }
+    for (const ref of Object.values(m.provides)) {
+      const key = ifaceKey(m.name, ref);
+      if (key !== HOST_IFACE && key !== MAIN_IFACE) out.add(key);
+    }
   }
-  return { name: "WorkbenchWebSlots", methods: {}, slots };
-}
-
-/** The published `WorkbenchHost` declaration, straight from the platform's interface table. */
-function hostDecl(platformTable: IfaceTable): IfaceDecl {
-  const decl = platformTable.ifaces[HOST_IFACE];
-  if (!decl) throw new Error(`${HOST_IFACE} is not in ifaces.json (regenerate it)`);
-  return decl;
+  return [...out];
 }

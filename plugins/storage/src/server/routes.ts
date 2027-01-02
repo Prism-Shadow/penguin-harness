@@ -15,6 +15,7 @@ import type { Context } from "hono";
 import { isValidId } from "@prismshadow/penguin-core/plugin";
 import {
   HttpError,
+  resolveRequestAmr,
   badRequest,
   isHttpError,
   listingViewOfRequest,
@@ -148,7 +149,7 @@ export function storageRoutes(deps: StorageRouteDeps): Hono<AppEnv> {
    */
   app.post("/reveal", async (c) => {
     const body = await readJson(c);
-    if (c.var.sessionVia !== "desktop") {
+    if (!resolveRequestAmr(c.var)?.isDesktop) {
       throw new HttpError(
         403,
         "desktop_shell_only",

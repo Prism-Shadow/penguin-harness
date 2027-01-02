@@ -47,7 +47,7 @@
  * and what it contributes is visible to all of them. A row here is therefore "this Project
  * asked for it" joined with "the process has it", which are two different facts.
  *
- * APPLYING. A write asks the App to re-assemble itself (the platform's own `Reassembly`,
+ * APPLYING. A write asks the App to re-assemble itself (the host callback in
  * hmr/platform.ts): the new create() reads the closure and imports what it names — no
  * process restart, ptys and connections delivered across it exactly as a push delivers
  * them, and the Agent state with them (PRFC-0015): the bundle is the same, so its shape is
@@ -72,7 +72,7 @@
 import { Hono } from "hono";
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type {
   InstalledPlugin,
   InstalledPluginsResponse,
@@ -95,6 +95,7 @@ import {
 } from "@prismshadow/penguin-core";
 import {
   discoverBuiltinPlugins,
+  isFormerBuiltin,
   PACKAGE_NAME,
   loadPlugins,
   PLUGINS_FILE,
@@ -107,6 +108,7 @@ import type { ModuleActor, PluginPackages } from "../mechanisms.js";
 import { pluginTableEdits } from "../plugin-tables.js";
 import { isSystemAppModule } from "../system-app-modules.js";
 import {
+  isBuiltinStagedInPrefix,
   installedPackageDir,
   linkedPackages,
   PluginInstallError,
@@ -120,7 +122,7 @@ import { vetPluginDirectory } from "../vet.js";
 import { parsePluginSource, type PluginSource } from "../source.js";
 import { parsePluginArchive } from "../plugin-archive.js";
 import { integrityOf, offlineArchiveFor, type OfflineArchive } from "../offline-archives.js";
-import { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
+import type { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { ReassemblyChange } from "../ports.js";
 import { withInstallSignal } from "../install-cancel.js";
 import {
@@ -135,7 +137,7 @@ import {
 import { beginInstallTransaction } from "../install-transaction.js";
 import type { RestoreReport } from "../prefix-snapshot.js";
 
-/** How a channel install reports its download as it runs: bytes received, the total when known. */
+/** How a server-side download reports bytes received and the total when known. */
 export type InstallProgress = (received: number, total: number | null) => void;
 
 /** Where an install is getting the package from, as the install stream's `stage` events say. */
@@ -188,23 +190,19 @@ function failureLike(
  *   index had nothing to fall through to either.
  *
  * Everything surfaces as a PluginInstallError that keeps npm's reason, which the route renders as
- * a specific refusal. `onProgress` rides along to the channel install only — npm's own downloads
- * are npm's to report; `onStage` hears each source as it is tried.
+ * a specific refusal. `onProgress` reports registry or release tarballs the server fetches
+ * itself. `onStage` hears each source as it is tried.
  */
 export async function installNamedOrChanneled(
   root: string,
   source: PluginSource,
   io: {
-    install: (root: string, spec: string, registry?: string) => Promise<InstalledPackage>;
+    install: PluginPackages["install"];
     channelOf?: (
       name: string,
       version?: string,
     ) => Promise<{ channel: IndexChannel | null; fault: string | null }>;
-    installChannel: (
-      root: string,
-      channel: IndexChannel,
-      opts?: { onProgress?: InstallProgress },
-    ) => Promise<InstalledPackage>;
+    installChannel: PluginPackages["installChannel"];
     onProgress?: InstallProgress;
     /** The offline archive an install of the name may come from, or null. */
     offline?: (name: string, version?: string) => OfflineArchive | null;
@@ -229,7 +227,7 @@ export async function installNamedOrChanneled(
       }
     }
     io.onStage?.({ stage: "installing", source: source.kind === "name" ? "registry" : "link" });
-    return await io.install(root, source.spec, registry);
+    return await io.install(root, source.spec, registry, { onProgress: io.onProgress });
   } catch (err) {
     if (!(err instanceof PluginInstallError) || source.kind !== "name") throw err;
     const archive =
@@ -480,6 +478,7 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     // one by design, so its missing files are not an error here.
     const plugins: InstalledPlugin[] = [];
     for (const specifier of names) {
+      if (isFormerBuiltin(specifier, bases) && !linkTable.has(specifier)) continue;
       const where = {
         everywhere: specifier in tables.all,
         machines: Object.entries(tables.machines)
@@ -668,7 +667,8 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       () =>
         installNamedOrChanneled(deps.root, source, {
           check: (root, spec) => deps.packages.check(root, spec),
-          install: (root, spec, registry) => deps.packages.install(root, spec, registry),
+          install: (root, spec, registry, opts) =>
+            deps.packages.install(root, spec, registry, opts),
           channelOf: deps.channelOf,
           installChannel: (root, channel, opts) =>
             deps.installChannel !== undefined
@@ -1095,7 +1095,7 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     }
     // The same install, read as it arrives (05 「安装从不卡住」): `npm` at once, `stage` while a
     // name's registry is asked, as each source is tried and before the App re-assembles,
-    // `download` while a channel's bytes come in (npm's own download is npm's to report),
+    // `download` while the server itself fetches a tarball (npm owns its own transfers),
     // `result` the finished list. A `ping` every INSTALL_BEAT_MS keeps a long install's stream
     // from reading as dead: the event-stream socket is cut after 40 s of silence (app.ts), and
     // the page would be told the install failed while it carried on. A failure that the JSON
@@ -1265,11 +1265,14 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       );
     }
     const prefix = pluginsPrefix(deps.root);
-    const current = await readInstalledVersion(prefix, archive.name);
-    const occupiedOnDisk = await fs.lstat(installedPackageDir(prefix, archive.name)).then(
-      () => true,
-      () => false,
-    );
+    const stagedBuiltin = await isBuiltinStagedInPrefix(prefix, archive.name);
+    const current = stagedBuiltin ? null : await readInstalledVersion(prefix, archive.name);
+    const occupiedOnDisk =
+      !stagedBuiltin &&
+      (await fs.lstat(installedPackageDir(prefix, archive.name)).then(
+        () => true,
+        () => false,
+      ));
     // The same version again is left as it is, unless the admin asks to overwrite a package of
     // content alone: an author editing a workbench re-uploads it without inventing a version.
     // Nothing loads such a package, so its files are simply replaced; a package with server

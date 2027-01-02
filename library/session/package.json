@@ -14,12 +14,17 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
   "main": "./dist/index.js",
   "exports": {
     "./package.json": "./package.json",
+    "./agent": {
+      "types": "./dist/agent.d.ts",
+      "import": "./dist/agent.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
@@ -195,6 +200,7 @@
     "./web/chat/agent-handoff": "./src/web/chat/agent-handoff.ts",
     "./web/chat/agent-topology": "./src/web/chat/agent-topology.ts",
     "./web/chat/approval-mode": "./src/web/chat/approval-mode.ts",
+    "./web/chat/audio-clips": "./src/web/chat/audio-clips.ts",
     "./web/chat/body/draft-view": "./src/web/chat/body/draft-view.tsx",
     "./web/chat/chat-defaults-event": "./src/web/chat/chat-defaults-event.ts",
     "./web/chat/chat-input": "./src/web/chat/chat-input.tsx",
@@ -238,6 +244,7 @@
     "./web/chat/prompt-action-row": "./src/web/chat/prompt-action-row.tsx",
     "./web/chat/prompt-modes": "./src/web/chat/prompt-modes.ts",
     "./web/chat/provider-error": "./src/web/chat/provider-error.ts",
+    "./web/chat/publishable-apps": "./src/web/chat/publishable-apps.ts",
     "./web/chat/recall-draft": "./src/web/chat/recall-draft.ts",
     "./web/chat/reference-chip": "./src/web/chat/reference-chip.tsx",
     "./web/chat/refused-handoff-notice": "./src/web/chat/refused-handoff-notice.tsx",
@@ -314,14 +321,16 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
     "commander": "^13.0.0",
     "hono": "4.13.24",

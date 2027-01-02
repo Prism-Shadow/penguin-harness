@@ -96,8 +96,15 @@ export const renderEn: RenderText = {
           ? "aborted during reconnect backoff"
           : abort?.errorCode === "compaction_interrupted"
             ? "aborted during compaction"
-            : (abort?.errorCode ?? abort?.reason ?? "");
-    const text = cause ? `${cause}${abort?.errorMessage ? `: ${abort.errorMessage}` : ""}` : "";
+            : abort?.errorCode === "server_shutdown"
+              ? "server restarted"
+              : abort?.errorCode === undefined
+                ? (abort?.reason ?? "")
+                : "";
+    // A code this build does not know drops out; its free-text detail still shows.
+    const text = cause
+      ? `${cause}${abort?.errorMessage ? `: ${abort.errorMessage}` : ""}`
+      : (abort?.errorMessage ?? "");
     return `[abort]${text ? `: ${text}` : ""}`;
   },
 
@@ -194,8 +201,15 @@ export const renderZh: RenderText = {
           ? "重试等待中被中断"
           : abort?.errorCode === "compaction_interrupted"
             ? "压缩过程中被中断"
-            : (abort?.errorCode ?? abort?.reason ?? "");
-    const text = cause ? `${cause}${abort?.errorMessage ? `：${abort.errorMessage}` : ""}` : "";
+            : abort?.errorCode === "server_shutdown"
+              ? "服务器重启"
+              : abort?.errorCode === undefined
+                ? (abort?.reason ?? "")
+                : "";
+    // A code this build does not know drops out; its free-text detail still shows.
+    const text = cause
+      ? `${cause}${abort?.errorMessage ? `：${abort.errorMessage}` : ""}`
+      : (abort?.errorMessage ?? "");
     return `[已中断]${text ? `：${text}` : ""}`;
   },
 

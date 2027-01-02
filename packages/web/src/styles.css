@@ -22,6 +22,7 @@
 @import "@prismshadow/penguin-ui/themes/geek/index.css";
 @import "@prismshadow/penguin-ui/themes/doodle/index.css";
 @import "@prismshadow/penguin-ui/fonts.css";
+@import "@prismshadow/penguin-ui/brand.css";
 
 /* Match @prismshadow/penguin-ui's frame contract when the app itself renders inside a Workbench iframe. */
 @layer base {
@@ -63,7 +64,7 @@
 @layer base {
   :root {
     /* The body font stack under a name of the app's own, which the workbench frame reads off the
-       document (lib/workbench-theme.ts). An alias of the theme's token, so the two cannot drift. */
+       document (lib/frame-theme.ts). An alias of the theme's token, so the two cannot drift. */
     --font-app-sans: var(--ui-font-sans);
   }
   html,

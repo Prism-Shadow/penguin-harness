@@ -35,10 +35,12 @@ import type {
   BuiltinBrowserStatus,
   BuiltinBrowserTab,
 } from "@prismshadow/penguin-server/api";
+import { Amr, HttpError } from "@prismshadow/penguin-server/plugin";
 import type { AppEnv, UpgradeCaller } from "@prismshadow/penguin-server/plugin";
-import { HttpError } from "@prismshadow/penguin-server/plugin";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { MACHINE_SCHEMA } from "@prismshadow/penguin-library-machine";
 import { BrowserExtensionsRepo } from "@prismshadow/penguin-library-machine/browser-extensions";
 import { hubUpgrade } from "../../src/server/hub-ws.js";
 import { MachineRelays } from "../../src/server/machine-relay.js";
@@ -92,7 +94,9 @@ function routesApp(browser: BuiltinBrowser, deps: Parameters<typeof builtinBrows
   app.onError((err, c) => handleError(err, c));
   app.use("*", async (c, next) => {
     c.set("user", ADMIN as UserRow);
-    c.set("sessionVia", c.req.header("x-agent") === "1" ? "token" : "desktop");
+    const amr = c.req.header("x-agent") === "1" ? Amr.TOKEN : Amr.DESKTOP;
+    c.set("authContext", { principalId: ADMIN.userId, isAdmin: ADMIN.isAdmin, amr: amr.values });
+    c.set("amr", amr);
     await next();
   });
   app.route("/api/builtin-browser", builtinBrowserRoutes(browser, deps));
@@ -176,7 +180,7 @@ async function pair(
   const events: BuiltinBrowserServerEvent[] = [];
   let db: DatabaseSync | null = null;
   if (opts.chrome === true) {
-    db = openDatabase(":memory:");
+    db = openDatabase(":memory:", [AUTH_SCHEMA, MACHINE_SCHEMA]);
     cleanups.push(() => db?.close());
   }
   const chosen = new Map<string, BrowserBackend>();

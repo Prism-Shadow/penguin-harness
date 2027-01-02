@@ -12,6 +12,7 @@
 import type { RecalledMessageResponse } from "@prismshadow/penguin-server/api";
 import { attachedFileUrl, attachmentFileName } from "@prismshadow/penguin-web/internal";
 
+import { splitAudioClips } from "./audio-clips";
 import type { StoppedMessage } from "./stopped-turn";
 
 /** A stopped message ready for the composer: a recalled message's content and its Skills. */
@@ -19,22 +20,32 @@ export interface RestoredMessage extends RecalledMessageResponse {
   skills: string[];
 }
 
-/** Reads the message's images and files; the text and Skills pass through as they are. */
-export async function readStoppedMessage(message: StoppedMessage): Promise<RestoredMessage> {
+/** Reapply the current model's file intake rules when editing an interrupted message. */
+export async function readStoppedMessage(
+  message: StoppedMessage,
+  audioInput = false,
+): Promise<RestoredMessage> {
   const [images, files] = await Promise.all([
-    Promise.all(message.images.map((src) => (carriedAsIs(src) ? src : readDataUrl(src)))),
+    Promise.all(
+      message.images.map(async (src) =>
+        carriedAsIs(src) ? src : (await readAttachment(src))?.dataUrl,
+      ),
+    ),
     Promise.all(
       message.files.map(async (path) => {
         const url = attachedFileUrl(path);
-        const dataUrl = url === null ? null : await readDataUrl(url);
-        return dataUrl === null ? null : { fileName: attachmentFileName(path), dataUrl };
+        const attachment = url === null ? null : await readAttachment(url);
+        return attachment === null ? null : { name: attachmentFileName(path), ...attachment };
       }),
     ),
   ]);
+  const present = files.filter((file) => file !== null);
+  const { clips, rest } = audioInput ? splitAudioClips(present) : { clips: [], rest: present };
   return {
     text: message.text,
-    images: images.filter((src): src is string => src !== null),
-    files: files.filter((file): file is RestoredMessage["files"][number] => file !== null),
+    images: images.filter((src) => src !== undefined),
+    ...(clips.length ? { audio: clips.map(({ file }) => file.dataUrl) } : {}),
+    files: rest.map(({ name, dataUrl }) => ({ fileName: name, dataUrl })),
     skills: message.skills,
   };
 }
@@ -45,13 +56,14 @@ function carriedAsIs(src: string): boolean {
 }
 
 /** The bytes at an app URL as a `data:` URL, or null when they cannot be read. */
-async function readDataUrl(url: string): Promise<string | null> {
+async function readAttachment(url: string) {
   try {
     const res = await fetch(url, { credentials: "same-origin" });
     if (!res.ok) return null;
     const type =
       res.headers.get("content-type")?.split(";")[0]?.trim() || "application/octet-stream";
-    return `data:${type};base64,${base64(new Uint8Array(await res.arrayBuffer()))}`;
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    return { type, size: bytes.byteLength, dataUrl: `data:${type};base64,${base64(bytes)}` };
   } catch {
     return null;
   }

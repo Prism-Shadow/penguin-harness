@@ -22,7 +22,7 @@
  */
 import { useState } from "react";
 import type { ReactNode } from "react";
-import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
+import type { SkillMetadataItem } from "@prismshadow/penguin-server/api";
 import {
   ConfirmModal,
   DownloadIcon,
@@ -32,6 +32,7 @@ import {
   IconButton,
   ListRow,
   ICON_SIZE,
+  SkillTile,
   toastSuccess,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -45,7 +46,6 @@ import {
   toastApiError,
   cardBodyClick,
 } from "@prismshadow/penguin-web/internal";
-import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import { ChatOrZipImportDialog } from "./chat-or-zip-import-dialog";
 import { buildImportPrompt } from "./skill-import-source";
 import type { PartRef, PartSource } from "./plugins-subpages";
@@ -112,7 +112,8 @@ export function useSkillRows({
 
   const row = (skill: SkillMetadataItem) => {
     const source = sourceOf(skill.name);
-    const open = () => onOpenFiles({ kind: "skill", name: skill.name, title: skill.name });
+    const open = () =>
+      onOpenFiles({ folder: "skills", lead: ["SKILL.md"], name: skill.name, title: skill.name });
     return (
       <ListRow
         key={`skill:${skill.name}`}

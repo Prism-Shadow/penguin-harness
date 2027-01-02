@@ -12,7 +12,7 @@
  * example task pins `[use_skills]` only once it knows).
  */
 import { useEffect, useState } from "react";
-import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
+import type { SkillMetadataItem } from "@prismshadow/penguin-server/api";
 import { api } from "@prismshadow/penguin-web/internal";
 
 export function useAgentSkills(

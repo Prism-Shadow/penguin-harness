@@ -47,6 +47,10 @@ describe("Modal", () => {
     expect(html).toContain(">Rename session</h2>");
   });
 
+  it("carries the styles of the page it belongs to", () => {
+    expect(classTokens(modal({ scopeClass: "site-ui" }))).toContain("site-ui");
+  });
+
   it("names a headerless dialog by its title alone, with no heading and no close cross", () => {
     const html = modal({ headerless: true });
     expect(html).toContain('aria-label="Rename session"');

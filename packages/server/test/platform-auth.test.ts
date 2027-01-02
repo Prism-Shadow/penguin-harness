@@ -20,6 +20,8 @@
  *   and other groups while updating the advertised model's prices and promotion.
  * - Given a preset with a platform promotion, adding presets preserves it, Restore defaults
  *   clears it, and a subsequent group sync restores it on the platform's own list price.
+ * - When Penguin Go adds Gemini presets, authorization and sync use the stricter of the
+ *   catalog and platform output limits, even when the platform omits its limit.
  * - A later sync also adds newly listed models with their price, routing and promotion.
  * - The price a sync writes is the platform's whole table: modality tables and the per-call price
  *   beside the text prices, on a new row and on a listed one alike, replacing the row's table —
@@ -347,6 +349,7 @@ describe("Penguin Go key authorization routes", () => {
       defaultOffer: { model: PENGUIN_GO_FLASH },
     });
     const after = await models();
+    expect(after.defaultModel).toEqual(PENGUIN_GO_FLASH);
     expect(after.providers["penguin-go"]?.apiKeyMasked).toBe("sk-p…0001");
     expect(
       after.models
@@ -654,6 +657,60 @@ describe("Penguin Go key authorization routes", () => {
     ).toEqual(
       before.models.find((m) => m.provider === "penguin-go" && m.modelId === "deepseek-future"),
     );
+  });
+
+  it("keeps newly delivered Gemini presets within both output limits", async () => {
+    const flash = deliveryBody.connection.models[0]!;
+    const argon = { ...flash, modelId: "gemini-4-argon", displayName: "Gemini 4 Argon" };
+    deliveredModels = [flash, { ...argon, maxOutputTokens: undefined }];
+    const path = `/api/projects/${projectId}/models`;
+    const limits = async () => {
+      const raw = await t.deps.projectConfigService.readRaw(projectId);
+      return (raw.models as Array<Record<string, unknown>>)
+        .filter((m) => m.provider === "penguin-go")
+        .map((m) => m.max_output_tokens);
+    };
+    expect((await owner.put(path, { models: [DEEPSEEK_FLASH] })).status).toBe(200);
+    expect((await authorize()).status).toBe("completed");
+    expect(await limits()).toEqual([64_000, 64_000]);
+
+    currentCatalogModels = [{ ...argon, maxOutputTokens: 32_000 }];
+    expect((await owner.put(path, { models: [DEEPSEEK_FLASH] })).status).toBe(200);
+    expect((await sync()).added).toBe(1);
+    expect(await limits()).toEqual([32_000]);
+  });
+
+  it("recognizes Argon audio on authorization and sync only on the Penguin Go endpoint", async () => {
+    const argon = { provider: "penguin-go", modelId: "gemini-4-argon" };
+    const path = `/api/projects/${projectId}/models`;
+    const argonRow = (data: ModelsResponse) =>
+      data.models.find((m) => m.provider === argon.provider && m.modelId === argon.modelId);
+    expect(argonRow(await models())).toMatchObject({ audio: true });
+
+    // The relay's published modalities still omit the audio its Google adapter forwards.
+    const advertised = {
+      ...deliveryBody.connection.models[0]!,
+      modelId: argon.modelId,
+      displayName: "Gemini 4 Argon",
+      modalities: { input: ["Text", "Image"], output: ["Text"] },
+    };
+    deliveredModels = [advertised];
+    currentCatalogModels = [advertised];
+    expect((await owner.put(path, { models: [DEEPSEEK_FLASH] })).status).toBe(200);
+    expect((await authorize()).status).toBe("completed");
+    expect(argonRow(await models())).toMatchObject({ audio: true });
+
+    expect((await sync()).added).toBe(0);
+    expect(argonRow(await models())).toMatchObject({ ...argon, audio: true });
+
+    // A redirected group might not forward audio, even for the same model ID.
+    const relay = "https://custom.invalid/api/v1";
+    expect((await owner.put(path, { models: [DEEPSEEK_FLASH] })).status).toBe(200);
+    expect((await owner.put(path + "/providers/penguin-go", { baseUrl: relay })).status).toBe(200);
+    const redirected = await sync();
+    expect(redirected.added).toBe(1);
+    expect(argonRow(redirected)).toMatchObject({ effective: { baseUrl: relay } });
+    expect(argonRow(redirected)).not.toHaveProperty("audio");
   });
 
   it("restores a held Argon preset's platform discount after Restore defaults while Add new models preserves it", async () => {

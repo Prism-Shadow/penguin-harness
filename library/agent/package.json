@@ -14,6 +14,7 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
@@ -28,6 +29,8 @@
     "./web/agents/api-tab": "./src/web/agents/api-tab.tsx",
     "./web/agents/api-try-log": "./src/web/agents/api-try-log.ts",
     "./web/agents/api-try-panel": "./src/web/agents/api-try-panel.tsx",
+    "./web/agents/chat-or-zip-import-dialog": "./src/web/agents/chat-or-zip-import-dialog.tsx",
+    "./web/agents/part-files-dialog": "./src/web/agents/part-files-dialog.tsx",
     "./web/agents/create-agent-dialog": "./src/web/agents/create-agent-dialog.tsx",
     "./web/agents/hook-import": "./src/web/agents/hook-import.ts",
     "./web/agents/kernel-labels": "./src/web/agents/kernel-labels.ts",
@@ -41,18 +44,6 @@
     "./web/agents/runtime-form": "./src/web/agents/runtime-form.ts",
     "./web/agents/skill-import-source": "./src/web/agents/skill-import-source.ts",
     "./web/agents/vault-tab": "./src/web/agents/vault-tab.tsx",
-    "./web/agents/workbench-import": "./src/web/agents/workbench-import.ts",
-    "./web/ai-create": "./src/web/ai-create/index.ts",
-    "./web/ai-create/ai-bridge": "./src/web/ai-create/ai-bridge.ts",
-    "./web/ai-create/ai-create-buttons": "./src/web/ai-create/ai-create-buttons.tsx",
-    "./web/ai-create/ai-create-modal": "./src/web/ai-create/ai-create-modal.tsx",
-    "./web/ai-create/ai-create-panel": "./src/web/ai-create/ai-create-panel.tsx",
-    "./web/ai-create/ai-create-prompt": "./src/web/ai-create/ai-create-prompt.ts",
-    "./web/ai-create/workbench-repair": "./src/web/ai-create/workbench-repair.tsx",
-    "./web/skills": "./src/web/skills/index.ts",
-    "./web/skills/skill-icon-view": "./src/web/skills/skill-icon-view.tsx",
-    "./web/skills/skill-pick-list": "./src/web/skills/skill-pick-list.tsx",
-    "./web/skills/skill-selection": "./src/web/skills/skill-selection.ts",
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
@@ -183,7 +174,7 @@
     }
   },
   "scripts": {
-    "build": "tsup",
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests"
   },
@@ -194,7 +185,9 @@
     "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-log": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
@@ -207,6 +200,7 @@
     "yaml": "^2.5.0"
   },
   "devDependencies": {
+    "@prismshadow/penguin-library-principal": "workspace:*",
     "@types/node": "^24",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",

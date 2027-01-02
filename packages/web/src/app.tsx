@@ -31,10 +31,12 @@ import { BackgroundProvider } from "./state/background";
 import { AuthProvider } from "./state/auth";
 import type { AppRouterProps } from "./web-app/router";
 import { UnsavedPrompt } from "./lib/unsaved/unsaved-prompt";
-import { RescuePalette } from "./rescue/palette";
-import { SafeModeMarker } from "./rescue/safe-mode-marker";
-import { ErrorBoundary } from "./rescue/error-boundary";
-import { RescuePanel } from "./rescue/rescue-panel";
+import {
+  ErrorBoundary,
+  RescuePalette,
+  RescuePanel,
+  SafeModeMarker,
+} from "@prismshadow/penguin-library-rescue/web";
 import { writeClipboard } from "./lib/clipboard";
 import { DeletionLeftoversHost } from "./lib/deletion-leftovers";
 import { ReportEnvironmentSync } from "./lib/report-environment";

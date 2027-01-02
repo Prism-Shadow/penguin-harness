@@ -49,18 +49,8 @@ export interface HookItem {
   icon?: IconRef;
 }
 
-/**
- * An icon, as a listing sends one: where this server serves the image, and how to draw it. An
- * icon never travels as markup. `url` is a path on this server that carries the image's content
- * revision (`?rev=`), so it is cached for good; it serves SVG, PNG, JPEG, WebP, GIF or AVIF under
- * the type its bytes say, sandboxed (`Content-Security-Policy: …; sandbox`, `nosniff`). Draw it
- * with `<img>`, or — when `tint` is set — as a CSS mask filled with the text colour.
- */
-export interface IconRef {
-  url: string;
-  /** A monochrome SVG (every paint `currentColor` or `none`): drawn as a mask in the text colour. Otherwise drawn as itself. */
-  tint: boolean;
-}
+import type { IconRef } from "@prismshadow/penguin-library-http/types";
+export type { IconRef };
 
 /**
  * How many times each plugin is installed, for the market's 热门 / 飙升 (popular / rising) panel:
@@ -792,134 +782,6 @@ export interface QuickStartItem {
   goal?: boolean;
 }
 
-export interface TaskCreateRequest {
-  input: TaskInputPart[];
-  /**
-   * Queue instead of 409 when a Task/compaction is already in progress: the input is held
-   * server-side and auto-starts as an ordinary next task once the session returns to idle
-   * (in queue order, one at a time). The response then carries `queued: true`.
-   */
-  queueIfBusy?: boolean;
-  /**
-   * Interrupt, then send: when a Task/compaction is in progress, the input goes to the head of
-   * the follow-up queue (behind any earlier interrupt still waiting; the queue's one cap
-   * applies) and the run is aborted the way POST /abort aborts it, so this input is the first
-   * thing to start once the run settles; the response then carries `queued: true`. The abort
-   * leaves its carry-over, which core sends ahead of this input, so the message lands right
-   * after the turn it cut. Undelivered steering meets the abort as it meets a Stop: it is
-   * handed back to the composer. An idle Session just starts the Task. Exclusive with
-   * `queueIfBusy` and `goal` (400).
-   */
-  interrupt?: boolean;
-  /**
-   * Steer instead of 409 when a Task is in progress: decided under the Session lock, so one
-   * request suffices whatever the Session is doing. Idle starts the Task; a running Task takes
-   * the input as steering, as POST /steer gives it (the steering mirror, recall and hand-back
-   * apply), and the response carries `steered: true`; a compaction, which has no Task to
-   * steer, or a run already settling, which takes no more steering, queues it as
-   * `queueIfBusy` does (`queued: true`). Exclusive with `interrupt` and `goal` (400).
-   */
-  steerIfBusy?: boolean;
-  /**
-   * Present = goal mode: the input's text becomes the objective (leading `[use_skills]`
-   * blocks and the like are stripped from the recorded objective; the round-1 message keeps
-   * them) and the Session's installed `goal` hook package drives round after round until the
-   * goal reaches a terminal state. `budget` is the token budget (uncached input + output);
-   * omitted or -1 = unlimited. Requires the goal plugin installed on the Agent — 409
-   * `goal_plugin_not_installed` otherwise; a start hook that fails (its script errs or times
-   * out, or the sandbox refuses to run it) is 409 `goal_start_failed` with the reason.
-   */
-  goal?: { budget?: number };
-  /**
-   * Hook packages installed on the Agent whose `trigger: "host"` `user_prompt` command this
-   * Task runs (the composer's switches, see `PluginItem.composerMode`): each one's `context`
-   * follows the user's message, stamped `sender: "harness"`, in the order named. Run when the
-   * request is accepted, so a queued or interrupting input waits with its contexts; a steered
-   * input takes none. A package that is not installed, or declares no such command, is 409
-   * `prompt_hook_not_installed`; one whose command fails is 409 `prompt_hook_failed` with the
-   * reason; nothing is started or queued either way. Exclusive with `goal` (400).
-   */
-  promptHooks?: string[];
-}
-
-/**
- * A single Prompt's input parts: text, image (data: / http(s) URL), or an uploaded file.
- * Docs: /docs/server-api § "Session-Level Endpoints".
- */
-export type TaskInputPart =
-  | { type: "text"; text: string }
-  /**
-   * An image that rides the conversation inline, as a base64 `data:` URL or an http(s) URL.
-   * A data URL is capped at 20MB (413 `image_too_large`) — a fixed limit that does NOT follow
-   * the admin-settable attachment cap, because an inline image is written into the Trace and
-   * read back on every history page and every resume.
-   */
-  | { type: "image_url"; imageUrl: string }
-  /**
-   * An image staged beforehand with `POST /api/me/uploads?kind=image` (the Web composer uploads
-   * each image on its own): the server resolves it to the data URL it stands for before anything
-   * else reads the input, so every rule above applies unchanged. 400 `upload_missing` when the
-   * staged copy is gone (removed, or past its 24 hours).
-   */
-  | { type: "image_url"; uploadId: string }
-  /**
-   * File attachment (the composer's "+" menu): `dataUrl` is a base64 `data:` URL of the
-   * file's bytes, capped per file and per message by the admin-settable upload limits
-   * (defaults 100MB / 120MB; 413 `file_too_large` / `payload_too_large` / `too_many_files`,
-   * and the request as a whole still has to fit the body cap those limits derive). The
-   * server writes it into the Session scratchpad under a sanitized name and appends an
-   * `[attached file: <path>]` line to the message text — the bytes never enter the
-   * conversation, the model opens the file by path. `fileName` is the original name (no path
-   * separators, no `..`).
-   */
-  | { type: "file"; fileName: string; dataUrl: string }
-  /** A file staged beforehand with `POST /api/me/uploads?kind=file`, resolved like a staged image. */
-  | { type: "file"; fileName: string; uploadId: string };
-
-export interface AgentCreateRequest {
-  /** Semantic id, specified by the creator: `^[a-z][a-z0-9_-]{1,63}$`, unique within the Project, immutable after creation. */
-  agentId: string;
-  /** Display name; defaults to agentId. */
-  name?: string;
-  description?: string;
-  /**
-   * Who is creating the Agent; omitted = `user`. The Web App's dialog sends `user`, the CLI
-   * sends `agent` when it runs inside a Session. Written into the new Agent's config. (An
-   * imported Agent keeps the `author` its package carries: the import moves an Agent.)
-   */
-  author?: AgentAuthor;
-  /**
-   * Library plugin names installed into the new Agent, seeding it at creation — each plugin's
-   * skills and hook package. Every name must exist in the library (404 `unknown_plugin`
-   * otherwise, before anything is created). The library's default-install plugins join them
-   * only when `defaultPlugins` is true.
-   */
-  plugins?: string[];
-  /**
-   * Whether the library's default-install plugins (those whose card sets `defaultInstall`)
-   * join `plugins`; omitted = false — nothing is downloaded that the creator did not ask
-   * for. Send true to seed them, and send false with the complete list you showed the
-   * user, as the Web App's create dialog does.
-   */
-  defaultPlugins?: boolean;
-  /**
-   * Skills imported from a directory on disk instead of the library. `skillsDirectory` is the
-   * absolute path the user picked and `directorySkills` are the names to install from it, read
-   * back from `.agents/skills` / `.claude/skills` at creation time. Both are required together,
-   * and every name must still be there (404 `unknown_skill` otherwise, before anything is
-   * created) — the client sends names, never Skill content.
-   */
-  skillsDirectory?: string;
-  directorySkills?: string[];
-}
-
-/**
- * Who made an Agent (`author` in system_config.yaml): a person in the Web App (`user`), an
- * agent working in a Session (`agent`), or company mode creating an organization's CEO or a new
- * hire (`company`). A config without the field, or with any other value, reads as `user`.
- */
-export type AgentAuthor = "user" | "agent" | "company";
-
 /** A plugin's MCP server as the library lists it: identity and target only — no header, env or oauth value. */
 export interface PluginMcpServerItem {
   name: string;
@@ -1311,3 +1173,29 @@ export interface PluginConfigActionResponse {
   /** The groups as they stand after it ran: a setup that worked changes what the page says. */
   plugins: PluginConfigEntry[];
 }
+
+/** GET / PUT /api/admin/plugin-config's answer: every declared group as it stands. */
+export interface PluginConfigResponse {
+  plugins: PluginConfigEntry[];
+}
+
+/**
+ * PUT /api/admin/plugin-config — one group's update. Every named field is validated
+ * against its type; an omitted field keeps its stored value; a secret sent as the masked
+ * value keeps the stored one, and `null` or `""` clears any field. 400 `plugin_config_invalid`
+ * (with `field`) on a value that does not fit or a required field left empty; 404
+ * `plugin_config_unknown` for a name no group answers to.
+ */
+export interface PluginConfigUpdateRequest {
+  name: string;
+  values: Record<string, unknown>;
+}
+
+/**
+ * A library plugin's server module changed on this server, through an Agent install or the
+ * administrator's decision (PRFC-0031): it was enabled, asked for, declined or stopped. No
+ * payload: a page re-reads what it shows (an Agent's plugins, the Plugins page, the
+ * administrator's request list). To the administrator, and to the users of the Project the
+ * row belongs to; never a toast.
+ */
+export type PluginModulesChangedEvent = { type: "plugin_modules_changed" };

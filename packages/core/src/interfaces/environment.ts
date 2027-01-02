@@ -121,7 +121,9 @@ export interface SubagentHandle {
    * child Session's `session_meta`, and tool_calls received by the forwarded approval callback
    * carry origin as well. The generator's return value says whether the round was cut off
    * early (`RunCutoff`) or ran to completion (`null`) — the parent reports a cut-off round
-   * as failed instead of handing the model a half answer as a result.
+   * as failed instead of handing the model a half answer as a result. The core runner's round
+   * lasts until the child is quiescent (`Session.runUntilQuiescent`): background work the child
+   * left running reports back and is acted on within the round, so its answer is final.
    */
   run(input: {
     /**
@@ -159,6 +161,8 @@ export interface SubagentHandle {
   abortBackgroundSubagentRun?(childSessionId: string): boolean;
   /** Subscribes nested subagent run-state changes on the child Session. Optional. */
   onSubagentState?(listener: () => void): void;
+  /** Ends the child Session's own subagent children (see EnvironmentInterface.disposeSubagents). Optional. */
+  disposeSubagents?(reason?: unknown): Promise<void>;
   /** Releases runtime resources held by the child Session (e.g. its managed command sessions). Idempotent. */
   dispose(): void | Promise<void>;
 }
@@ -596,8 +600,20 @@ export interface EnvironmentInterface {
    * listBackgroundCommands.
    */
   hasRunningBackgroundSubagents?(): boolean;
-  /** On parent removal, close child admission immediately and drain pending revivals and runs. */
-  disposeSubagents?(): Promise<void>;
+  /**
+   * Whether background work that will report back is still running: a command whose
+   * completion report is armed, or a child whose round in flight reports its completion.
+   * Work that never reports (a command promoted at its yield deadline, such as a dev server;
+   * a host-started child round) does not count. Session.hasOutstandingBackgroundWork reads it.
+   * Optional, like listBackgroundCommands.
+   */
+  hasReportingBackgroundWork?(): boolean;
+  /**
+   * On parent removal, close child admission immediately and drain pending revivals and runs.
+   * `reason` becomes the children's abort reason (a server shutdown's, see
+   * serverShutdownAbortReason), so their Traces record why they stopped.
+   */
+  disposeSubagents?(reason?: unknown): Promise<void>;
   /**
    * All live subagent child sessions (foreground-window ones included), for a host UI's
    * subagents panel. Optional, like listBackgroundCommands.

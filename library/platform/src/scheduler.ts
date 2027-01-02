@@ -25,11 +25,7 @@
  * so an unchanged tree ticks with zero readdir/readFile — manual edits are still
  * picked up next tick because every edit variant moves an mtime the gate stats.
  */
-import type {
-  ScheduleServerEvent,
-  ProjectConfigStore,
-  Projects,
-} from "@prismshadow/penguin-library-project";
+import type { ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import { agentsDir, buildScheduledMessage, userText } from "@prismshadow/penguin-core";
@@ -50,11 +46,15 @@ import {
   scheduleStatus,
   isSettledStatus,
 } from "@prismshadow/penguin-library-session/schedules-status";
-import type { ScheduleStatus } from "@prismshadow/penguin-library-session/schedules";
-import { Component, Interface, Opaque, Use } from "@prismshadow/penguin-core/kernel";
+import type {
+  ScheduleNotification,
+  ScheduleStatus,
+} from "@prismshadow/penguin-library-session/schedules";
+import { Bind, Component, Interface, Opaque, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
-import type { Channels, Clock, Paths } from "@prismshadow/penguin-library-http/host-ports";
+import type { Channels, Paths } from "@prismshadow/penguin-library-http/host-ports";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import type {
   Schedules,
   Scheduling,
@@ -62,6 +62,7 @@ import type {
   SessionIndex,
 } from "@prismshadow/penguin-library-session";
 import type { Errors } from "@prismshadow/penguin-library-observability";
+import type { AppInitializerFn } from "./app-initializers.js";
 
 // The display status of a registered task lives in the session library (schedules restack);
 // this re-export keeps the server's own import paths stable.
@@ -152,7 +153,11 @@ export interface ScheduleEntryView {
   queued: boolean;
 }
 
-@Component()
+@Component({
+  contributes: {
+    "AppInitializersModule.ready": [{ id: "schedules.start" }],
+  },
+})
 export class Scheduler implements Scheduling {
   private intervalMs: number = TICK_INTERVAL_MS;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -183,17 +188,28 @@ export class Scheduler implements Scheduling {
   @Use() private readonly clock!: Clock;
   /** Who a scheduled run acts for: the schedule's creator. Absent where a test wires the scheduler by hand. */
   @Use() private readonly drivers?: SessionDrivers;
+  @Bind("schedules.start") startSchedule!: AppInitializerFn;
   private now(): number {
     return this.clock.now().getTime();
   }
 
   setup({ effect }: ClassCtx): void {
+    // Startup: startup reconciliation (missed, don't backfill) + periodic scan, contributed to
+    // `AppInitializersModule.ready` — the boot runs it once the whole tree is up. Not on
+    // the boot path: a pass can fire a missed slot, and a fire can reach the network (a
+    // model's credential refresh) before it is queued — the port is announced and local
+    // pages are served without waiting on it.
+    this.startSchedule = () => {
+      void this.start().catch((err: unknown) => {
+        this.errors.record({ source: "process", err, code: "scheduler_start_failed" });
+      });
+    };
     // Only active while this App is; the successor's start() reconciles missed fires.
     effect(() => this.stop());
   }
 
   /** Fire and send are notified over the user-level event stream. */
-  private notify(userId: string, event: ScheduleServerEvent): void {
+  private notify(userId: string, event: ScheduleNotification): void {
     this.channels.get(userChannelKey(userId)).publish(event, "server_event");
   }
 
@@ -625,7 +641,7 @@ export class Scheduler implements Scheduling {
   }
 
   /** Notify the creator, else the Project's owner (a schedule with no creator); silent if neither. */
-  private notifyFor(state: ScheduleStateRow, event: ScheduleServerEvent): void {
+  private notifyFor(state: ScheduleStateRow, event: ScheduleNotification): void {
     const userId = state.creatorUserId ?? this.projects.findById(state.projectId)?.ownerUserId;
     if (userId) this.notify(userId, event);
   }

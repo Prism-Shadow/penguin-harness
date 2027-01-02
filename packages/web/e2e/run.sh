@@ -20,20 +20,23 @@ cleanup() {
 trap cleanup EXIT
 
 if [ "${SKIP_BUILD:-0}" != "1" ]; then
-  echo "== build core/server/web =="
+  echo "== build server dependencies, server and web =="
   (cd "$ROOT" \
-    && pnpm --filter @prismshadow/penguin-core build \
-    && pnpm --filter @prismshadow/penguin-server build \
-    && pnpm --filter @penguinharness/browser-automation build \
-    && pnpm --filter @penguinharness/computer-use build \
-    && pnpm --filter @penguinharness/storage build \
-    && pnpm --filter @penguinharness/backup build \
+    && node scripts/ci-build.mjs '@prismshadow/penguin-server...' \
     && pnpm --filter @prismshadow/penguin-web build) || { echo "BUILD FAILED"; exit 1; }
 fi
 
 # The preinstalled plugins' server modules (the agent browser's among them) load from the builtin
 # prefix beside the server's entry, which an installed server ships and this checkout stages.
 node "$ROOT/scripts/stage-dev-plugins.mjs" || { echo "STAGING THE BUILTIN PLUGINS FAILED"; exit 1; }
+
+# The Chrome extension, for the spec that drives a Chromium of the person's own. It bundles its
+# own sources alone, in under a second, so it is built here whatever SKIP_BUILD says.
+node "$ROOT/packages/browser-extension/scripts/build.mjs" || { echo "BUILDING THE EXTENSION FAILED"; exit 1; }
+
+# The `penguin` in the Agents' shells: a bundle of the CLI's sources, made in a few seconds. Without
+# it the server runs them through tsx, twice as slow a start for each command.
+(cd "$ROOT/packages/cli" && pnpm gen:ifaces && pnpm exec tsup) || { echo "BUILDING THE CLI FAILED"; exit 1; }
 
 echo "== start mock LLM =="
 MOCK_PORT=$MOCK_PORT node "$HERE/mock-llm.mjs" &
@@ -45,7 +48,7 @@ echo "== start server =="
 PENGUIN_HOME="$DATA" PORT=$SRV_PORT HOST=127.0.0.1 PENGUIN_WEB_DB="$DATA/web.db" \
   PENGUIN_WEB_DIST="$ROOT/packages/web/dist" \
   PENGUIN_SEED_ADMIN_PASSWORD=penguin-2026 \
-  node "$ROOT/packages/server/dist/index.js" &
+  node --import "$HERE/mock-penguin-go.mjs" "$ROOT/packages/server/dist/index.js" &
 SRV_PID=$!
 
 echo "== wait for server =="

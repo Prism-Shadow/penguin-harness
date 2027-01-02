@@ -19,9 +19,7 @@
  * the member whose request it serves: that version is authored by them
  * (the library-workbench git-identity module); without it, by the server's Git identity.
  *
- * The three interface keys are pinned to the server package (`@Interface("pkg#Name")`):
- * already-installed workbenches' manifests and their checked-in `.harness/` interface slices
- * name these keys, so a declaration moving between packages must not move the key.
+ * All three declarations live in the first-party library tree and carry stable `penguin#...` keys.
  */
 import type { IconImage } from "@prismshadow/penguin-core";
 import type { Opaque } from "@prismshadow/penguin-core/kernel";
@@ -48,7 +46,7 @@ import type {
   WorkbenchInput,
   WorkbenchAppCenter,
 } from "./workbench.js";
-import type { VersionAuthor } from "./git-identity.js";
+import type { VersionAuthor } from "@prismshadow/penguin-library-agent-state";
 
 /**
  * The approval modes a workbench may open a Session with, the levels its folders are shared at
@@ -58,18 +56,32 @@ import type { VersionAuthor } from "./git-identity.js";
  */
 export type { WorkbenchApprovalMode, WorkbenchDataLevel, WorkbenchDataPaths } from "./workbench.js";
 
-/** What a workbench provides (its manifest: `provides: { main: "@prismshadow/penguin-server#WorkbenchMain" }`). */
-@Interface("@prismshadow/penguin-server#WorkbenchMain")
+/** What a workbench provides (its manifest: `provides: { main: "penguin#WorkbenchMain" }`). */
+@Interface()
 export abstract class WorkbenchMain {
   abstract handle(request: WorkbenchRequest): Promise<WorkbenchResponse>;
 }
 
-/** What the server publishes into a workbench tree as module `Host`. */
-@Interface("@prismshadow/penguin-server#WorkbenchHost")
+/**
+ * Host surface published to a running workbench for this Project's Sessions, folders, and state.
+ *
+ * The server allocates the Page identity (`pageId`) when the workbench boots; the workbench
+ * never allocates or chooses one.
+ */
+@Interface()
 export abstract class WorkbenchHost {
   /**
-   * This workbench's page id (`page-YYYY-MM-DD-HH-mm-ss-<8 hex>`), which its Sessions record as
-   * their `source` (`PageSource`).
+   * Server-allocated ID for this live Page, recorded as the `source` of Sessions it opens.
+   *
+   * Distinct from the workbench installation `id` (`WorkbenchInfo.id`) and also exposed on
+   * module `ctx.pageId` during `create()`. Formatted as `page-YYYY-MM-DD-<14-char Base58>`
+   * (local calendar date plus a server-scoped suffix durably reserved in `web.db` so IDs are
+   * never recycled). Reserved when the workbench boots and published to `WorkbenchInfo.pageId`
+   * only after a boot succeeds; disabled or never-booted descriptors and failed initial boots
+   * hold no published binding. Retained in-process across queries and reloads while live;
+   * disable (its own switch or the Agent-wide switch), uninstall, observed folder removal,
+   * Agent release, or server restart drops the binding so the next successful boot reserves a
+   * fresh ID.
    */
   abstract readonly pageId: string;
   /**
@@ -137,8 +149,10 @@ export abstract class WorkbenchHost {
    * path holds.
    */
   abstract socketPath(name: string, level?: WorkbenchDataLevel): string;
-  /** The workbench's own document (`state.json`, kept by the server across reloads and rollbacks). */
+  /** The Workbench document in `<dataDir>/state.json` survives code reload and rollback.
+   * @deprecated Removed in v0.3.0. Use dataPaths().dataDir for new documents. */
   abstract getState(): unknown;
+  /** @deprecated Removed in v0.3.0. Writes the same document as getState reads. */
   abstract setState(state: unknown): Promise<void>;
   abstract log(message: string): void;
 }
@@ -148,14 +162,26 @@ export abstract class WorkbenchHost {
  * Agent-wide one is off — with 409 `workbench_disabled`: its pages, the page runtime, its API,
  * a reload. Listing, history, rollback (source only), export and removal still work.
  */
-@Interface("@prismshadow/penguin-server#Workbenches")
+@Interface()
 export abstract class Workbenches {
-  /** Every workbench of the Agent, disabled ones included; the ones that run are loaded when stale. */
+  /**
+   * Lists every workbench of the Agent, booting enabled workbenches on first use.
+   * A live handler keeps serving until an explicit reload or source replacement.
+   *
+   * Enabled workbenches boot as live Pages and publish a server-allocated `pageId` after their
+   * load succeeds. Disabled workbenches are unloaded if live and returned as folder descriptors
+   * without booting, reserving, or carrying a `pageId`. Observed missing folders drop their live
+   * instances and cached `pageId` bindings.
+   */
   abstract list(projectId: string, agentId: string): Promise<WorkbenchInfo[]>;
   /**
-   * One workbench as {@link list} gives it, loaded when it runs and is stale; null when the
-   * Agent has no such workbench. The Agent's other workbenches are neither read nor loaded, so
-   * a page opened on its own waits for its own compile alone.
+   * Returns one workbench as {@link list} does, or `null` when the Agent has no such workbench.
+   *
+   * Only this workbench is read or loaded, so opening one page does not wait for the Agent's
+   * others. Like {@link list}, booting an enabled workbench publishes a server-allocated `pageId`
+   * after its load succeeds, while a disabled workbench is unloaded if live and returned as a
+   * descriptor without reserving or carrying a `pageId`; an absent folder drops any live instance
+   * and cached `pageId` binding.
    */
   abstract one(
     projectId: string,
@@ -165,16 +191,22 @@ export abstract class Workbenches {
   /** The Agent-wide switch: false while `.disabled` sits beside the workbench folders. */
   abstract agentEnabled(projectId: string, agentId: string): Promise<boolean>;
   /**
-   * One workbench's registration, read from its folder alone — no migrate, no watcher, no
-   * load (a 404 `WorkbenchNotFound` for an unknown id). The auth-less install-manifest gate
-   * answers from this: an anonymous request must not be able to run the folder's
-   * compile/boot lifecycle, only look at its `package.json`.
+   * Reads one workbench's folder descriptor without loading it or reserving a `pageId`.
+   *
+   * Performs no migration or compilation, and throws 404 `WorkbenchNotFound` for an
+   * unknown or unloadable folder. Used by the auth-less install-manifest gate so anonymous
+   * requests inspect `package.json` without running the boot lifecycle. Includes `pageId` only
+   * while this process holds a live Page binding; disabled and never-booted descriptors omit
+   * `pageId`.
    */
   abstract describe(
     projectId: string,
     agentId: string,
     workbenchId: string,
   ): Promise<WorkbenchInfo>;
+  /** A plugin update refreshes running code without booting an unopened Workbench. */
+  abstract reloadIfLive(projectId: string, agentId: string, workbenchId: string): Promise<void>;
+  /** Apply the finished edit to this Workbench only. A failed build leaves the last working handler live. */
   abstract reload(
     projectId: string,
     agentId: string,
@@ -192,9 +224,9 @@ export abstract class Workbenches {
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo>;
   /**
-   * Sets one workbench's own switch. Off unloads it at once (its subscriptions end with its
-   * tree); on loads it, unless the Agent-wide switch is off. The Project's users hear
-   * `workbench_updated`.
+   * Sets one workbench's own switch. Off unloads it at once (its subscriptions and live Page
+   * binding end with its tree); on loads it, unless the Agent-wide switch is off. The Project's
+   * users hear `workbench_updated`.
    */
   abstract setEnabled(
     projectId: string,
@@ -205,8 +237,9 @@ export abstract class Workbenches {
   ): Promise<WorkbenchInfo>;
   /**
    * Sets the Agent-wide switch, leaving each workbench's own as it is: off unloads every
-   * workbench of the Agent at once, on loads the ones whose own switch is on. Answers the
-   * listing after the change; each workbench is announced as `workbench_updated`.
+   * workbench of the Agent at once (ending their live Page bindings), on loads the ones whose
+   * own switch is on. Answers the listing after the change; each workbench is announced as
+   * `workbench_updated`.
    */
   abstract setAgentEnabled(
     projectId: string,
@@ -219,6 +252,12 @@ export abstract class Workbenches {
     workbenchId: string,
     request: WorkbenchRequest,
   ): Promise<WorkbenchResponse>;
+  abstract frameEntry(
+    project: string,
+    agent: string,
+    id: string,
+    key: string,
+  ): Promise<{ id: string; path: string } | null>;
   /**
    * A file of the workbench's `ui/`: the one on disk, else — for a `.js` a TSX page compiles
    * to — what the serving instance emitted. Null when absent or unsafe.
@@ -228,6 +267,7 @@ export abstract class Workbenches {
     agentId: string,
     workbenchId: string,
     rel: string,
+    isolatedSite?: boolean,
   ): Promise<WorkbenchUiFile | null>;
   /**
    * A file of the page runtime this server serves compiled pages with (React and the shared
@@ -285,7 +325,7 @@ export abstract class Workbenches {
    * The App Center of a Project: a shortcut for every workbench of its Agents on this server
    * whose manifest asks to be shown (or explicitly hidden when requested), in Agent list order and by title within an Agent. Read from
    * the manifests, each one's last load status and the loads under way — nothing is loaded or
-   * compiled. From then on the Agents' folders are watched, so an edit loads and is announced.
+   * compiled.
    */
   abstract appCenter(
     projectId: string,
@@ -313,7 +353,7 @@ export abstract class Workbenches {
   /**
    * The rows of one Agent's sidebar list: the App Center's reading with the sidebar's filter, a
    * shortcut for every workbench that runs, has a tab and carries no `.hidden-from-sidebar`
-   * marker, by title. Nothing is loaded or compiled; the Agent's folder is watched from then on.
+   * marker, by title. Nothing is loaded or compiled.
    */
   abstract sidebar(projectId: string, agentId: string): Promise<AppCenterShortcut[]>;
   /**
@@ -340,14 +380,25 @@ export abstract class Workbenches {
   ): Promise<WorkbenchInfo>;
   /**
    * Lets go of everything held for one Agent before its folder is deleted or its State is
-   * replaced: the folder watcher, pending reloads, loads in flight and the loaded instances. A
+   * replaced: loads in flight and the loaded instances. A
    * later listing takes them up again, so an Agent whose deletion is then refused loses nothing.
    */
   abstract releaseAgent(projectId: string, agentId: string): Promise<void>;
   /**
    * Runs `work` (an Agent State import) with the Agent's workbenches released as by
    * `releaseAgent` and kept so until it settles: a request for them meanwhile waits for the end
-   * instead of watching or loading the directory being replaced.
+   * instead of loading the directory being replaced.
    */
   abstract whileReleased<T>(projectId: string, agentId: string, work: () => Promise<T>): Promise<T>;
+  /**
+   * Serializes a single Workbench source replacement against its in-flight loads, then
+   * reloads it if enabled. Other Workbenches stay live.
+   */
+  abstract replaceSource(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+    write: () => Promise<void>,
+    by?: VersionAuthor,
+  ): Promise<WorkbenchInfo>;
 }

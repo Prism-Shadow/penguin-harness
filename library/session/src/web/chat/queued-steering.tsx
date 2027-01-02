@@ -32,10 +32,13 @@ export interface QueuedSteeringActions {
   disabled?: boolean;
 }
 
-/** What the row's text cannot show: its images and files, counted. */
-function attachmentCounts(p: PendingSteeringInfo): string {
+/** A queue row carries counts so the UI does not need the attachment bytes. */
+export function attachmentCounts(
+  p: Pick<PendingSteeringInfo, "images" | "audio" | "files">,
+): string {
   const parts: string[] = [];
   if (p.images > 0) parts.push(S.chat.imagesInMessage(p.images));
+  if (p.audio) parts.push(S.chat.audioInMessage(p.audio));
   if (p.files > 0) parts.push(S.chat.filesInMessage(p.files));
   return parts.join(" · ");
 }

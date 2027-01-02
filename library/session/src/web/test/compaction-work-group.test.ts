@@ -10,7 +10,7 @@
  *   its wall time; opened, its thinking, its write and its summary are its own rows, with no
  *   group nested between them and the write.
  * - Given a compaction that made no tool call, its head carries no step count.
- * - Given a compaction still running, it reads 压缩中, open, with its count so far; once it ends
+ * - In Standard, a running compaction reads 压缩中, open, with its count so far; once it ends
  *   it reads 压缩完毕 and folds, as a finished run group does.
  * - Given a discard, it reads 清空完毕 with nothing to open; given a compaction whose next
  *   context could not be opened, it keeps the bare mode word and its reason, and its calls are
@@ -205,7 +205,8 @@ describe.each([
     expect(compaction.count).toBeUndefined();
   });
 
-  it("reads running and open while it works, then settles and folds when it ends", async () => {
+  it("opens during compaction and folds when it ends in Standard mode", async () => {
+    localStorage.setItem("penguin.activityDisplayMode", "standard");
     const model = createStreamModel();
     pushMessages(model, [...firstTurn(), begin(), ...thinkAndWrite()]);
     const view = await mount(transcript([...model.items]));

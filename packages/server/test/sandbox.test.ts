@@ -37,7 +37,7 @@ describe("sandbox settings ride the parked context across a swap", () => {
             name: "observer",
             requires: {
               sandbox: {
-                iface: "@prismshadow/penguin-server#Sandbox",
+                iface: "penguin#Sandbox",
                 from: "SandboxModule",
               },
             },

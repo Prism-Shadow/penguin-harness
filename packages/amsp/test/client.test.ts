@@ -21,6 +21,8 @@
  *   then the summary's) are no Requests of the run.
  * - Given a Request cut off at its output cap and retried, and one interrupted, `text` keeps only
  *   the completed Request's answer, though the others' texts have their records.
+ * - Given a run that went on to the Task a background report started, `text` is that last
+ *   Task's answer, not the first Task's status line; `requests` counts both.
  *
  * Failures:
  * - Given a refusal before the stream, the run rejects with AmspHttpError and `session` with it.
@@ -320,6 +322,30 @@ describe("a run", () => {
     const result = await clientOf(fake).run({ input: "go", sessionId: SID });
     expect(result.status).toBe("aborted");
     expect(result.text).toBe("The answer.");
+  });
+
+  it("answers with the last Task's text when the run went on to a background report's Task", async () => {
+    const fake = createFetchFake();
+    fake.stream(
+      "POST",
+      RUNS,
+      runBody([
+        taskBegin(),
+        userText("build it"),
+        requestBegin(),
+        assistantText("The build is running; I will report when it finishes."),
+        requestEnd(),
+        taskEnd(),
+        taskBegin(),
+        userText("[background_task_done]\nThe build finished: exit code 0"),
+        requestBegin(),
+        assistantText("The build passed."),
+        requestEnd(),
+        taskEnd(),
+      ]),
+    );
+    const result = await clientOf(fake).run({ input: "build it", sessionId: SID });
+    expect(result).toMatchObject({ status: "completed", text: "The build passed.", requests: 2 });
   });
 
   it("keeps a summary and a subagent's text out of the answer, and counts every request's usage", async () => {

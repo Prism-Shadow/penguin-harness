@@ -19,10 +19,14 @@ import { createElement } from "react";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ErrorBoundary } from "../src/rescue/error-boundary";
-import { bootFailedRoot, RescuePanel } from "../src/rescue/rescue-panel";
-import { adoptSafeModeParam, isSafeMode, setSafeMode } from "../src/rescue/safe-mode";
-import { SafeModeMarker } from "../src/rescue/safe-mode-marker";
+import { ErrorBoundary } from "@prismshadow/penguin-library-rescue/web/error-boundary";
+import { bootFailedRoot, RescuePanel } from "@prismshadow/penguin-library-rescue/web/rescue-panel";
+import {
+  adoptSafeModeParam,
+  isSafeMode,
+  setSafeMode,
+} from "@prismshadow/penguin-library-rescue/web/safe-mode";
+import { SafeModeMarker } from "@prismshadow/penguin-library-rescue/web/safe-mode-marker";
 import { setHostForTests, setPlatformForTests } from "../src/lib/shortcuts/platform";
 import { configureKeybindingsStoreForTests } from "../src/lib/shortcuts/store";
 import { setActiveStrings, zh } from "../src/lib/strings";

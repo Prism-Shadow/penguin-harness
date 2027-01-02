@@ -29,6 +29,7 @@ description: 为 Project 添加模型，设置 API key 和默认模型，选择�
 | --- | --- |
 | **默认** | Project 的默认模型 |
 | **视觉** | 模型可以接收图片 |
+| **音频** | 模型可以直接听取输入框附加的音频。模型选择器中也会显示 |
 | **视觉代理** | 模型代替不支持视觉的模型读取图片 |
 | **快速** | 已开启快速模式 |
 | **免费** | 三项价格都是 0 |
@@ -124,6 +125,7 @@ TokenDance 分组还没有 key 时，所有分组上方会有一条横幅，推�
    - **最大输出长度**：每次请求最多输出的 Token 数。留空则使用 Agent 的设置；上下文较小的模型建议调低这个值。
    - **缓存命中价格**、**缓存未命中价格**和**输出价格**：按每百万 Token 填写，用页面上显示的币种；存储时统一换算成美元。三项要么全填，要么全不填；全不填时，该模型的用量不计算费用。
    - **支持视觉**：模型能接收图片时打开，或者点击**检测**，见[检测视觉支持](#检测视觉支持)。在 **Custom** 分组和你创建的分组里，新添加的模型默认关闭视觉；加到 **vLLM** 分组的模型默认开启视觉。
+   - **音频输入**用于在对话中接收 WAV 和 MP3。模型支持时可直接打开，也可点击旁边的**检测**。
    - **快速模式**，见[快速模式](#快速模式)。
    - **测试连通性**，见[测试连通性](#测试连通性)。
 6. 点击**确认**。**详细配置**里有必填项缺失或无效时（例如 **Custom** 模型既没有自己的、也没有分组的 base URL），**确认**会展开**详细配置**并定位到该字段。
@@ -147,7 +149,9 @@ TokenDance 分组还没有 key 时，所有分组上方会有一条横幅，推�
 
 点击模型卡片，打开**模型配置**。修改字段，点击**确认**，再确认保存。在同一个弹窗里，你还可以**测试连通性**、**设为默认模型**（对话模型）或**使用模型**（其他模型），以及**删除模型**。
 
-API key、base URL 与协议始终可见；上下文窗口、**最大输出长度**、价格、**支持视觉**、**快速模式**和**思考等级**收在**详细配置**里，每次打开弹窗都默认折叠。模型交给分组的 API key 或 base URL，占位文字为「留空继承分组设置」，不附带分组的具体值。API key 无从兜底时，即模型自己没有 key、分组密钥借不到、服务端也没有设置对应的环境变量，占位文字为「请填写 API key」；客户端不带 key 也能调用的模型（vLLM、自建的 MMSP 服务器）则为「留空则不使用 API key」。
+已有模型在弹窗顶部显示支持的「视觉」「音频」标签。只有添加模型时才显示这两项的开关和检测按钮。
+
+API key、base URL 与协议始终可见；上下文窗口、**最大输出长度**、价格、**快速模式**和**思考等级**收在**详细配置**里，每次打开弹窗都默认折叠。模型交给分组的 API key 或 base URL，占位文字为「留空继承分组设置」，不附带分组的具体值。API key 无从兜底时，即模型自己没有 key、分组密钥借不到、服务端也没有设置对应的环境变量，占位文字为「请填写 API key」；客户端不带 key 也能调用的模型（vLLM、自建的 MMSP 服务器）则为「留空则不使用 API key」。
 
 修改**模型 ID** 或**分组**会重命名这条记录；凭证以及默认模型、视觉代理的角色都会跟着迁移。**删除模型**会删除模型的配置和 API key。
 
@@ -214,16 +218,12 @@ API key、base URL 与协议始终可见；上下文窗口、**最大输出长�
 
 ## 检测视觉支持
 
-**支持视觉**开关可以一直关着，等你需要时再去问模型。点击开关旁的**检测**：PenguinHarness 会向模型发送一张 1x1 的 PNG，配一句只有一个词的提示。
+添加模型时，在**详细配置**里点击**支持视觉**或**音频输入**旁的**检测**。视觉检测发送一张小尺寸 PNG，检测音频前，请先选择支持音频的协议，例如 OpenAI Responses、Google GenAI 或 MMSP。检测时发送一段合成的 WAV 提示音，不使用麦克风或个人文件。
 
-- 模型能回答，开关就打开：提示「该模型接受图片输入，已开启视觉」。
-- 模型表示自己不接受图片，开关就关闭。这是真实的回答，不是错误。
-- 探测因认证或网络问题失败时，开关保持原样：「无法判断该模型是否接受图片输入，视觉保持不变」。
+确认支持后，对应开关自动打开。模型明确拒绝该类输入时，开关关闭。回答不明确、认证失败或网络出错时，保留原选择。
 
 > [!NOTE]
-> 和协议检测不同，这一探测是真实、计费的请求：图片请求无法像协议探测那样做到免费。它只在你点击**检测**时执行，绝不会自动运行，也不会在保存时运行。
-
-凭据来源和连通性测试是同一条链路：先用弹窗里填写的 key，其次用模型已保存的 key，再次用分组密钥，最后用模型的客户端读取的环境变量（见[设置 API key](#设置-api-key)），全部在服务端解析。**支持视觉**只对不在内置模型目录里的模型显示；目录里的模型本身就声明了是否接受图片。
+> 每次检测使用该模型的凭据，服务商可能收取费用。只有点击**检测**才会发送样本，保存模型时不会自动检测这两项能力。
 
 ## 设置 API key
 
@@ -308,7 +308,13 @@ Penguin Go 在授权所用的 `PENGUIN_GO_ORIGIN` 上调用 `/api/me/by-key`，�
 
 ## 设置默认模型
 
-新对话使用 Project 的默认模型，除非你选了别的。新建 Project 没有默认模型，要由你选定。打开这样的 Project 时，如果已经有对话模型配了 key（包括服务端环境变量里的 key），**默认模型设置**弹窗会自动打开；否则先出现引导，请你连接 TokenDance 或 Penguin Go，或者填写 key，设好之后**默认模型设置**弹窗随即打开。没有默认模型时，新对话的输入框顶部写着「还没有默认模型」，要等你为它选好模型。
+新建的 Project 没有默认对话模型。如果已有对话模型配了 key（包括服务端环境变量里的 key），进入 Project 时会自动打开**默认模型设置**。否则，按引导连接供应商或填写 key。
+
+首次连接 **Penguin Go** 或 **TokenDance** 时，如果还没有默认模型，Penguin 会为新对话选用 DeepSeek Flash。Penguin Go 使用 `deepseek-flash`，TokenDance 使用 `deepseek-flash-latest`。如果默认模型已在该分组，保留原选择。默认模型在其他分组时，Penguin 会先询问是否更换。
+
+选择**更换**后，语音识别、语音合成、网页搜索和网页读取也会切换到新分组的 DeepSeek 模型，包括你手动指定过的模型。如果某一项没有可用的目标模型，该项保留原设置。选择**保持不变**时，对话和工具的设置都不变。
+
+首次连接时，如果原先没有默认模型或默认模型已在该分组，Penguin 只为这四项中尚未指定模型的功能设置默认值。你可以在**默认模型设置**里查看或修改。
 
 - 点击页头的**默认模型设置**，选择**默认对话模型**。每项选好即保存，弹窗标题旁的 **?** 里也写着这一点。
 - 也可以点击模型的卡片打开**模型配置**，点击**设为默认模型**并确认。设置默认模型的同时，也会保存弹窗里未保存的修改。
@@ -453,7 +459,7 @@ PenguinHarness 升级可能往内置目录里增加预置模型。只要目录�
 | Anthropic 协议（`anthropic-official`、`ant-messages`） | 以 `speed: "fast"` 发送，外加 beta 请求头 |
 | `zai-official`、`moonshot-official`、`deepseek-official`、`google-genai`、OpenAI embeddings | 拒绝，不显示开关 |
 | `mmsp` | 转发给 MMSP 服务器，由其上游客户端决定，不显示开关 |
-| Bedrock 上的 `anthropic-official`，或 Claude 4.6、Sonnet 5.5、Haiku 5.5、Fable 5.1 的 id | 拒绝，不显示开关 |
+| `anthropic-official` 使用 Bedrock 或 Claude 4.6、Sonnet 5.5、Haiku 5.5、Fable 5.1、Opus 5.6、Sonnet 5.6 | 拒绝，不显示开关 |
 | MiniMax M3.1 Flash 或 M4 的 id 上的 `minimax-official`（二者没有优先级档位） | 拒绝，不显示开关 |
 
 路由跟随条目的 `client_type`；没有设置时，由 `model_id` 开头的厂商系列（`gpt-`、`text-embedding-`、`claude-`、`gemini-`、`glm-`、`kimi-`、`deepseek-`、`minimax-`）指定该厂商的官方客户端。因此同一个上游 id 可能落到不同的客户端。添加在网关分组下的 Kimi 模型（`client_type = "openai-chat"`）可以使用快速模式，同一个 id 路由到 Moonshot 的官方客户端就不行。你自己 base URL 背后的 custom 模型会保留开关：它走 OpenAI 协议，背后很可能就是 OpenAI，但第三方服务器完全可以接受这个参数，然后照常按标准层级提供服务。
@@ -525,7 +531,7 @@ PenguinHarness 升级可能往内置目录里增加预置模型。只要目录�
 | opencode-go | — | OpenCode Go 订阅网关。每个模型各自固定协议：Chat Completions 或 Responses 走 `https://opencode.ai/inference/go/openai/v1`，Anthropic Messages 走 `https://opencode.ai/inference/go/anthropic`，Google Interactions 走 `https://opencode.ai/inference/go/google`。见 [OpenCode Go 分组](#opencode-go-分组) |
 | deepseek | `DEEPSEEK_API_KEY` | DeepSeek 官方 |
 | openrouter | — | OpenAI 兼容网关，预置 base URL `https://openrouter.ai/api/v1` |
-| fireworks | — | Fireworks AI（OpenAI 兼容），预置 base URL `https://api.fireworks.ai/inference/v1`；API 模型 id 形如 `accounts/fireworks/models/<slug>` |
+| fireworks | — | Fireworks AI（OpenAI 兼容），预置 base URL `https://api.fireworks.ai/inference/v1`；API 模型 id 形如 `accounts/fireworks/models/<slug>`。可在 [Serverless 目录](https://fireworks.ai/models?deployment=serverless)核对哪些模型可直接调用，其他模型可能需要单独部署。 |
 | google | `GEMINI_API_KEY` | |
 | openai | `OPENAI_API_KEY` | |
 | anthropic | `ANTHROPIC_API_KEY` | |
@@ -570,7 +576,7 @@ MiniMax 的官方客户端读取 `MINIMAX_API_KEY`。内置的 MiniMax 预置模
 
 ### OpenCode Go 分组
 
-`opencode-go` 按档位预置新一代模型，包括 Kimi Code 与 Pro、Qwen Max 与 Flash，以及 Gemini 4 Argon。[Go 模型列表](https://opencode.ai/inference/go/v1/models)列出当前模型 ID 和推荐 API。
+在 `opencode-go` 分组中，Kimi K3.2 Flash、GLM-5.4、Hy4.1 Flash、MiniMax M4、Step 5 和 DeepSeek V4.1 Flash Fast 都使用 Chat Completions。[Go 模型列表](https://opencode.ai/inference/go/v1/models)列出模型 ID 和推荐 API。
 
 - **协议。** 新建 Project 的分组地址是 `https://opencode.ai/inference/go/openai/v1`，供 Chat Completions 和 Responses 使用，每个模型各自保存原生协议。Messages 条目的地址为 `https://opencode.ai/inference/go/anthropic`；Gemini 4 Argon 使用 `https://opencode.ai/inference/go/google/v1beta/interactions` 上的 Google Interactions。这些端点共用分组密钥。
 - **价格。** Go 按月订阅，用量上限是按模型计的美元额度：每月一份额度，每 5 小时最多用掉其中 20%，每周最多 50%。条目记录的是每次请求从额度中扣除的每 Token 价格，因此对这个分组而言，成本中心显示的是你用掉了多少额度，而不是一张账单。`gpt-6-luna`、`claude-haiku-5-5`、`grok-4.7` 和 `qwen3.7-plus` 记录基础档，分别覆盖 272K、100K、200K 和 256K 输入 Token 以内。DeepSeek 模型遵循 DeepSeek 的空闲时段，见[价格与促销](#价格与促销)。
@@ -610,11 +616,19 @@ MiniMax 的官方客户端读取 `MINIMAX_API_KEY`。内置的 MiniMax 预置模
 
 列表并未穷尽所有模型。
 
+Kimi K3.2 Flash 支持文本和图像输入。Moonshot 和 TokenDance 都使用 `kimi-k3.2-flash`，每百万 Token 输入 2 元、输出 8 元、缓存命中 0.04 元。直连 Moonshot 需单独开通权限。OpenRouter 使用 `moonshotai/kimi-k3.2-flash`。TokenDance 的上下文窗口为 1,000,000 Token，Moonshot 和 OpenRouter 为 1,048,576 Token。 千问按量版使用 `kimi/kimi-k3.2-flash`，Fireworks Serverless 使用 `accounts/fireworks/models/kimi-k3p2-flash`，两者的上下文窗口均为 1,000,000 Token。OpenCode Go 使用 `kimi-k3.2-flash`，窗口为 1,048,576 Token。
+
+HY4.1 Flash 在 TokenDance（`hy4.1-flash`）和 OpenRouter（`tencent/hy4.1-flash`）都支持文本和图像输入。OpenRouter 预置按腾讯牌价的五折计费。
+
+Claude Opus 5.6 和 Sonnet 5.6 均支持图像输入，上下文窗口为 1,000,000 Token。Anthropic 分组使用 `claude-opus-5-6` 和 `claude-sonnet-5-6`，OpenRouter 分组使用 `anthropic/claude-opus-5.6` 和 `anthropic/claude-sonnet-5.6`。两个分组都按 5 分钟缓存写入价估算未命中缓存的输入成本，Opus 每百万 Token 5 美元，Sonnet 每百万 Token 2.50 美元。
+
+Gemini Helium 支持图像输入，上下文窗口为 1,048,576 Token。Google 和 OpenRouter 分组记录的牌价均为每百万 Token 输入 1.50 美元、输出 7.50 美元、缓存命中 0.075 美元。
+
 Google、Penguin Go 和 OpenRouter 分组均预置了 Gemini 4 Argon，支持图像输入，输入与输出共享 1,048,576 Token 的上下文窗口。Google 和 Penguin Go 使用 `gemini-4-argon`，OpenRouter 使用 `google/gemini-4-argon`。MMSP 的同步流最多支持 65,536 个输出 Token，包含思考；Google 的更长后台生成不在此接口范围内。
 
 Google 分组以 `gemini-4-neon`、OpenRouter 分组以 `google/gemini-4-neon` 预置了 Gemini 4 Neon，支持图像输入，上下文窗口为 1,048,576 Token。两者记录的牌价均为每百万 Token 输入 3 美元、输出 15 美元、缓存命中 0.15 美元，没有促销。
 
-OpenAI 分组以 `gpt-6.3-astra`、OpenRouter 分组以 `openai/gpt-6.3-astra` 预置了 GPT-6.3 Astra，支持图像输入，上下文窗口为 1,050,000 Token。两个分组都记录 OpenAI 的牌价，与 GPT-6.2 Astra 相同：每百万 Token 输入 8 美元、输出 40 美元、缓存命中 0.40 美元、缓存写入 10 美元。两个条目还为音频输入定价：每百万 Token 8 美元，缓存命中 0.40 美元。聊天输入框目前不会把音频发给模型：附加的音频与其他附件一样保存为文件，由 Agent 用工具打开。
+OpenAI 分组以 `gpt-6.3-astra`、OpenRouter 分组以 `openai/gpt-6.3-astra` 预置了 GPT-6.3 Astra，支持图像输入，上下文窗口为 1,050,000 Token。两个分组都记录 OpenAI 的牌价，与 GPT-6.2 Astra 相同：每百万 Token 输入 8 美元、输出 40 美元、缓存命中 0.40 美元、缓存写入 10 美元。两个条目还为音频输入定价：每百万 Token 8 美元，缓存命中 0.40 美元。聊天输入框会把 WAV 和 MP3 音频直接发给它们。
 
 OpenAI 分组以 `gpt-6.2-astra` 与 `gpt-6.2-sol`、OpenRouter 分组以 `openai/gpt-6.2-astra` 与 `openai/gpt-6.2-sol` 预置了 GPT-6.2 Astra 与 GPT-6.2 Sol，支持图像输入，上下文窗口为 1,050,000 Token。两个分组都记录 OpenAI 的牌价：Astra 每百万 Token 输入 8 美元、输出 40 美元、缓存命中 0.40 美元、缓存写入 10 美元；Sol 分别为 2、10、0.10 与 2.50 美元。输入超过 272K Token 时 OpenAI 按更高档位计费，目录不记录该档位。
 
@@ -641,7 +655,7 @@ Gemini Nano Banana 3 是图像模型，Google 分组以 `gemini-nano-banana-3`�
 - **没有价格的条目。** 价格字段可以整体缺席，含义是「没人查过这家的价格」，而不是免费：这类条目在**模型库**页面不显示价格徽标，成本中心把它的用量报为未计价。目录里目前只有 ModelScope 的预置条目是这样——魔搭的 api-inference 是计费的，但它的模型页面是客户端渲染的，读不到费率。写成三个 0 反而更糟：那会被当作免费档，给一个计费网关打上「Free」徽标。
 - **仅记录基础档。** 供应商的价格随输入规模上调时，目录只记录基础档。MiniMax M3 记录的是 MiniMax 标准按量付费档在 512K 输入 Token 及以下的价格；超过后每项费率翻倍，priority 档为 1.5 倍，所以长上下文和 priority 用量的成本估算会偏低。OpenAI（272K 以上）、Gemini 3.1 Pro（200K 以上）和 Claude Haiku 5.5（100K 以上，每项费率为 5 倍）遵循同样的约定。
 - **DeepSeek 空闲时段。** 直连 DeepSeek 的条目记录官方高峰价格，并声明 DeepSeek 的空闲时段规则：工作日北京时间 9:00–12:00 和 14:00–18:00 以外的时段，三项价格全部减半。**模型库**页面在这些时段显示 `省 50%` 标签，成本中心也按这个费率计费。
-  - 十五条转售条目遵循同样的时段，因为各自的卖家沿用了 DeepSeek 的时间窗口：TokenDance 的 `deepseek-v4.1-flash`、`deepseek-v4.1-flash-1214`、`deepseek-flash-latest`、`deepseek-v4.1-flash-1017`、`deepseek-v4-flash-0731` 和 `deepseek-v4-pro-0813`，OpenRouter 的 `deepseek/deepseek-v4.1-flash`、`deepseek/deepseek-v4.1-flash-1214` 和 `deepseek/deepseek-v4.1-flash-1017`，Penguin Go 的 `deepseek-flash` 和 `deepseek-v4-pro`，以及 OpenCode Go 的 `deepseek-v4.1-flash`、`deepseek-v4-flash`、`deepseek-v4-flash-vision-exp` 和 `deepseek-v4-pro`。
+  - 以下转售条目遵循同样的时段，因为各自的卖家沿用了 DeepSeek 的时间窗口：TokenDance 的 `deepseek-v4.1-flash`、`deepseek-v4.1-flash-1214`、`deepseek-flash-latest`、`deepseek-v4.1-flash-1017`、`deepseek-v4-flash-0731` 和 `deepseek-v4-pro-0813`，OpenRouter 的 `deepseek/deepseek-v4.1-flash`、`deepseek/deepseek-v4.1-flash-1214` 和 `deepseek/deepseek-v4.1-flash-1017`，Penguin Go 的 `deepseek-flash` 和 `deepseek-v4-pro`，以及 OpenCode Go 的 `deepseek-v4.1-flash`、`deepseek-v4.1-flash-fast`、`deepseek-v4-flash`、`deepseek-v4-flash-vision-exp` 和 `deepseek-v4-pro`。
   - TokenDance 还对其中四条做促销：`deepseek-v4.1-flash` 全天 8 折，`deepseek-v4.1-flash-1017` 全天 75 折，`deepseek-v4-flash-0731` 和 `deepseek-v4-pro-0813` 仅高峰时段 8 折；`deepseek-v4.1-flash-1214` 与 `deepseek-flash-latest` 按牌价计费。前两条把促销与时段规则并列声明，卡片在空闲时段的半价之上叠加促销（`deepseek-v4.1-flash` 高峰时段显示 `省 20%`、空闲时段显示 `省 60%`），成本中心按 TokenDance 实收计费。仅在高峰时段生效的促销无法与时段规则并列表达，所以 0731 和 0813 两条的高峰时段按牌价计费，比 TokenDance 实收高 25%。
   - Qwen 转售的 DeepSeek 模型按它自己的时段计费：北京时间每天 22:00 至次日 8:00 半价。两个 Qwen 分组的 `deepseek-v4.1-flash` 和 Token Plan 的 `deepseek-v4-pro-0813` 声明的是这一套，折扣标签的悬停说明写的也是该条目所遵循时段的窗口。
   - 存储的价格始终是高峰价格，所以磁盘上的数值与 Project 创建或同步的时间无关。
@@ -649,7 +663,7 @@ Gemini Nano Banana 3 是图像模型，Google 分组以 `gemini-nano-banana-3`�
   - `ling-3.0-flash` 打 3.5 折
   - `hy4-flash`、`seed-2.1-pro`、`seed-2.1-turbo`、`seed-evolving` 打 5 折
   - `glm-5.2` 打 8 折
-  - `glm-5.3`、`glm-5.3-flash` 和 `qwen3.8-max` 打 9 折
+  - `glm-5.4`、`glm-5.3`、`glm-5.3-flash` 和 `qwen3.8-max` 打 9 折
 
   Gemini 4 Argon 在 Google 和 OpenRouter 上的首发 5 折持续至 2026-11-30：输入、输出和缓存命中的牌价分别为每百万 Token 4、20 和 0.20 美元，折后为 2、10 和 0.10 美元。Penguin Go 与平台目录一致，以 Google 的标准价 4、20 和 0.20 美元为牌价，促销由平台在连接或**同步模型**时下发。
 

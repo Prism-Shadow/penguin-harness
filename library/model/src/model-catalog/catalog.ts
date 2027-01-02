@@ -86,8 +86,8 @@
  * an unpinned gateway id would be placed by its own spelling — `deepseek-ai/DeepSeek-V4` would
  * reach DeepSeek's official client aimed at a gateway, and `openai/gpt-5.6-sol` would throw
  * outright (no known family begins with "openai/"). Gateway protocols are pinned:
- * - `openai-responses` for OpenRouter chat and hand-added models, with `openai-image`
- *   pinned on its dedicated image endpoint;
+ * - `openai-responses` by default for OpenRouter, with `moonshot-official` for Kimi K3.2 Flash
+ *   and `openai-image` for the dedicated image endpoint;
  * - `openai-chat` for the other OpenAI-compatible gateway rows (the generic Chat Completions
  *   client — the bare "openai" spelling is a deprecated upstream alias, see
  *   canonicalClientType);
@@ -246,13 +246,10 @@ export interface ModelProviderInfo {
    * and the default sequence below is what places it first for everyone else.
    */
   recommended?: boolean;
-  /**
-   * The model id, in this group, offered as a Project's default model when the group becomes
-   * connected: its first group key lands through the connect flow or the group settings, and the
-   * Project's default is outside the group (services/connect-default-offer.ts). Nothing is
-   * offered when the Project's table no longer holds that row.
-   */
+  /** The chat model this group offers as the Project default when the user saves a group key. */
   connectDefault?: string;
+  /** Tool binding keys and their model ids in this group, offered alongside the chat model. */
+  connectTools?: Readonly<Record<string, string>>;
 }
 
 /** A single built-in model's catalog entry (`modelId` is the upstream id; paired with `provider` it forms the catalog's unique key). */
@@ -429,6 +426,14 @@ export function fixedClientTypeRefuses(
 /** Provider id for the ModelScope group. */
 export const MODELSCOPE_PROVIDER_ID = "modelscope";
 
+/** Penguin Go and TokenDance use the same ids for DeepSeek tools, with different protocols. */
+const DEEPSEEK_CONNECT_TOOLS = {
+  s2t: "deepseek-asr",
+  t2s: "deepseek-tts",
+  search: "deepseek-search",
+  fetch: "deepseek-fetch",
+} as const;
+
 /**
  * Provider list (web model page groups in this order BY DEFAULT — a user's dragged
  * arrangement is stored per Project and wins over this sequence; see the web's
@@ -468,7 +473,8 @@ export const MODEL_PROVIDERS: ModelProviderInfo[] = [
     clientType: "openai-chat",
     addable: true,
     recommended: true,
-    connectDefault: "deepseek-v4.1-flash",
+    connectDefault: "deepseek-flash-latest",
+    connectTools: DEEPSEEK_CONNECT_TOOLS,
     // https://tokendance.space/docs/api-key-oauth
     oauth: {
       authorizeUrl: "https://tokendance.space/auth",
@@ -499,6 +505,7 @@ export const MODEL_PROVIDERS: ModelProviderInfo[] = [
       format: "penguin-go",
     },
     connectDefault: "deepseek-flash",
+    connectTools: DEEPSEEK_CONNECT_TOOLS,
   },
   {
     // One key serves the whole group, but its models sit on four protocols (see the group's
@@ -924,6 +931,10 @@ export function effectivePricing(
   return out;
 }
 
+// Keep Gemini chat requests below the 65,536-token limit reported by Penguin Go
+// for Argon. Use the same decimal 64K ceiling on the direct and gateway presets.
+const GEMINI_CHAT_MAX_OUTPUT_TOKENS = 64_000;
+
 /**
  * Built-in model catalog, clustered by provider. Within each provider, entries are in
  * dictionary order by model id, except that newer versions of the same series come first
@@ -1024,8 +1035,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // 2026-12-16 from the models API and the per-model endpoints API; each names the endpoint
   // whose price the models API quotes.
   //
-  // Chat presets inherit Responses from the group. Dedicated image presets pin their own
-  // client so MMSP sends the prompt to the Images endpoint at the same gateway base URL.
+  // Most chat presets inherit Responses from the group. Kimi K3.2 Flash uses Moonshot's
+  // Chat Completions client and dedicated image presets use the Images endpoint.
   //
   // Price buckets: cache_read stores the published input_cache_read
   // (falling back to the input price for the rows without one — the :free rows and the
@@ -1082,6 +1093,16 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    modelId: "anthropic/claude-opus-5.6",
+    displayName: "Claude Opus 5.6",
+    provider: "openrouter",
+    contextWindow: 1000000,
+    pricing: usd(0.2, 5, 20),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
     // $4 input / $5 cache write / $0.20 cache read / $20 output.
     modelId: "anthropic/claude-opus-5.5",
     displayName: "Claude Opus 5.5",
@@ -1118,6 +1139,16 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "openrouter",
     contextWindow: 1000000,
     pricing: usd(0.5, 6.25, 25),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
+    modelId: "anthropic/claude-sonnet-5.6",
+    displayName: "Claude Sonnet 5.6",
+    provider: "openrouter",
+    contextWindow: 1000000,
+    pricing: usd(0.1, 2.5, 10),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1284,6 +1315,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    modelId: "google/gemini-helium",
+    displayName: "Gemini Helium",
+    provider: "openrouter",
+    contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
+    pricing: usd(0.075, 1.5, 7.5),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
     // MMSP 0.5.12's registry (models API, read 2026-11-19): OpenRouter quotes Google AI
     // Studio's list rate with no discount, $3 input / $15 output / $0.15 cache hit. Implicit
     // caching only, so cache_write records input. Text and image input.
@@ -1291,6 +1333,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 4 Neon",
     provider: "openrouter",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 3, 15),
     supportsVision: true,
     clientType: "openai-responses",
@@ -1305,6 +1348,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 4 Argon",
     provider: "openrouter",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.2, 4, 20),
     supportsVision: true,
     clientType: "openai-responses",
@@ -1320,6 +1364,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.8 Flash",
     provider: "openrouter",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 7.5),
     discount: 0.5,
     supportsVision: true,
@@ -1339,6 +1384,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.6 Flash",
     provider: "openrouter",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 7.5),
     discount: 0.5,
     supportsVision: true,
@@ -1353,6 +1399,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.5 Flash",
     provider: "openrouter",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 9),
     supportsVision: true,
     clientType: "openai-responses",
@@ -1365,6 +1412,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.5 Flash-Lite",
     provider: "openrouter",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.03, 0.3, 2.5),
     supportsVision: true,
     clientType: "openai-responses",
@@ -1405,6 +1453,19 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: usd(0.06, 0.3, 1.2),
     supportsVision: true,
     clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
+    // Both OpenRouter endpoints list the same completion limit (2026-12-30).
+    // Moonshot's client forwards the thinking level on Chat Completions.
+    modelId: "moonshotai/kimi-k3.2-flash",
+    displayName: "Kimi K3.2 Flash",
+    provider: "openrouter",
+    contextWindow: 1048576,
+    maxOutputTokens: 943718,
+    pricing: usd(0.006, 0.3, 1.2),
+    supportsVision: true,
+    clientType: "moonshot-official",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
@@ -1648,6 +1709,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Prime Intellect lists a single text-only endpoint without a discount (2026-12-31).
+    modelId: "prime-intellect/intellect-4",
+    displayName: "INTELLECT-4",
+    provider: "openrouter",
+    contextWindow: 1048576,
+    pricing: usd(0.01, 0.1, 0.4),
+    supportsVision: false,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
     // OpenRouter's unified Free Models Router: each request is routed to a random free model
     // currently on OpenRouter, filtered by the features the request needs (tool calling,
     // structured outputs, ...). Routed targets vary, so the context window is a deliberately
@@ -1768,6 +1840,19 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "openrouter",
     contextWindow: 256000,
     pricing: usd(0.04, 0.2, 1.15),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
+    // OpenRouter quotes Tencent's discounted prices (endpoints API, 2026-12-30).
+    modelId: "tencent/hy4.1-flash",
+    displayName: "Hy4.1 Flash",
+    provider: "openrouter",
+    contextWindow: 1048576,
+    maxOutputTokens: 65536,
+    pricing: usd(0.003, 0.07, 0.281),
+    discount: 0.5,
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1954,26 +2039,42 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
-  // -- Fireworks AI (gateway, standard serverless USD pricing: cached input / uncached
-  // input / output from each model's page; API ids use the accounts/fireworks/models/<slug>
-  // form, where Fireworks spells a version's dot as `p`: deepseek-v4p1-flash, glm-5p3). The
-  // DeepSeek V4.1 Flash, DeepSeek V4 Pro 0813, GLM-5.3, GLM-5.3 Flash and Qwen 3.8 Max rows
-  // were added 2026-09-16 from their fireworks.ai/models pages. Fireworks publishes no context
-  // length for qwen3p8-max, so that row records the vendor's 1M window, as the other
-  // qwen3.8-max rows do. --
+  // -- Fireworks AI. Standard serverless rates and capabilities from each model page
+  // linked at https://fireworks.ai/models?deployment=serverless, checked 2026-12-31.
+  // On-demand models below retain their last serverless price. Kimi K3.2 Flash's
+  // description specifies one million tokens. Qwen 3.8 Max uses the vendor's 1M window. --
   {
-    // Fireworks' listing of the model DeepSeek serves directly as `deepseek-flash`: 1,048,576
-    // context, image input, and the single serverless price its page lists, so no schedule.
-    modelId: "accounts/fireworks/models/deepseek-v4p1-flash",
-    displayName: "DeepSeek V4.1 Flash",
+    modelId: "accounts/fireworks/models/deepseek-v4p1-flash-1214",
+    displayName: "DeepSeek V4.1 Flash 1214",
     provider: "fireworks",
     contextWindow: 1048576,
-    pricing: usd(0.007, 0.22, 0.66),
+    pricing: usd(0.003, 0.15, 0.6),
     supportsVision: true,
     clientType: "openai-chat",
     baseUrl: FIREWORKS_BASE_URL,
   },
   {
+    modelId: "accounts/fireworks/models/deepseek-v4p1-flash",
+    displayName: "DeepSeek V4.1 Flash",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.006, 0.3, 1.2),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/deepseek-v4p1-flash-1017",
+    displayName: "DeepSeek V4.1 Flash 1017",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.006, 0.3, 1.2),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    // On-demand only.
     modelId: "accounts/fireworks/models/deepseek-v4-flash-0731",
     displayName: "DeepSeek V4 Flash 0731",
     provider: "fireworks",
@@ -1984,6 +2085,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: FIREWORKS_BASE_URL,
   },
   {
+    // On-demand only.
     modelId: "accounts/fireworks/models/deepseek-v4-flash",
     displayName: "DeepSeek V4 Flash",
     provider: "fireworks",
@@ -1994,6 +2096,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: FIREWORKS_BASE_URL,
   },
   {
+    // On-demand only.
     modelId: "accounts/fireworks/models/deepseek-v4-pro-0813",
     displayName: "DeepSeek V4 Pro 0813",
     provider: "fireworks",
@@ -2004,12 +2107,33 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: FIREWORKS_BASE_URL,
   },
   {
+    // On-demand only.
     modelId: "accounts/fireworks/models/deepseek-v4-pro",
     displayName: "DeepSeek V4 Pro",
     provider: "fireworks",
     contextWindow: 1000000,
     pricing: usd(0.15, 1.74, 3.48),
     supportsVision: false,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/ember-1",
+    displayName: "Ember-1",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.3, 3, 15),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/glm-5p4",
+    displayName: "GLM-5.4",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.26, 1.4, 4.4),
+    supportsVision: true,
     clientType: "openai-chat",
     baseUrl: FIREWORKS_BASE_URL,
   },
@@ -2036,6 +2160,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: FIREWORKS_BASE_URL,
   },
   {
+    // On-demand only.
     modelId: "accounts/fireworks/models/glm-5p2",
     displayName: "GLM-5.2",
     provider: "fireworks",
@@ -2046,8 +2171,47 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: FIREWORKS_BASE_URL,
   },
   {
-    // Thinking Machines Lab's Inkling (released 2026-07-14): multimodal (image + audio
-    // input); specs and serverless pricing from its Fireworks model page (2026-08-06).
+    modelId: "accounts/fireworks/models/hy4p1-flash",
+    displayName: "HY4.1 Flash",
+    provider: "fireworks",
+    contextWindow: 524288,
+    pricing: usd(0.003, 0.07, 0.281),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/hy4-flash",
+    displayName: "HY4 Flash",
+    provider: "fireworks",
+    contextWindow: 524288,
+    pricing: usd(0.003, 0.07, 0.281),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/inkling-2-small",
+    displayName: "Inkling 2 Small",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.03, 0.3, 1),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/inkling-2-mini",
+    displayName: "Inkling 2 Mini",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.015, 0.15, 0.5),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    // On-demand only.
     modelId: "accounts/fireworks/models/inkling",
     displayName: "Inkling",
     provider: "fireworks",
@@ -2058,16 +2222,37 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: FIREWORKS_BASE_URL,
   },
   {
+    modelId: "accounts/fireworks/models/kimi-k3p2-flash",
+    displayName: "Kimi K3.2 Flash",
+    provider: "fireworks",
+    contextWindow: 1000000,
+    pricing: usd(0.006, 0.3, 1.2),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/kimi-k3p1-pro",
+    displayName: "Kimi K3.1 Pro",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.2, 2, 10),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
     modelId: "accounts/fireworks/models/kimi-k3",
     displayName: "Kimi K3",
     provider: "fireworks",
-    contextWindow: 1000000,
+    contextWindow: 1048576,
     pricing: usd(0.3, 3, 15),
     supportsVision: true,
     clientType: "openai-chat",
     baseUrl: FIREWORKS_BASE_URL,
   },
   {
+    // On-demand only.
     modelId: "accounts/fireworks/models/kimi-k2p7-code",
     displayName: "Kimi K2.7 Code",
     provider: "fireworks",
@@ -2078,11 +2263,81 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: FIREWORKS_BASE_URL,
   },
   {
+    modelId: "accounts/fireworks/models/minimax-m4",
+    displayName: "MiniMax M4",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.05, 0.8, 3.1),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/minimax-m3p1-flash",
+    displayName: "MiniMax M3.1 Flash",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.015, 0.15, 0.6),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
     modelId: "accounts/fireworks/models/minimax-m3",
     displayName: "MiniMax M3",
     provider: "fireworks",
-    contextWindow: 524288,
+    contextWindow: 512000,
     pricing: usd(0.06, 0.3, 1.2),
+    supportsVision: false,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/muse-spark-open",
+    displayName: "Muse Spark Open",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.15, 1.25, 4.25),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/nemotron-3p5-super-vl",
+    displayName: "NVIDIA Nemotron 3.5 Super VL",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.04, 0.2, 0.5),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+    displayName: "Nemotron Lightning 3.5 30B A3B",
+    provider: "fireworks",
+    contextWindow: 262144,
+    pricing: usd(0.01, 0.05, 0.2),
+    supportsVision: false,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/nemotron-3-ultra-nvfp4",
+    displayName: "NVIDIA Nemotron 3 Ultra NVFP4",
+    provider: "fireworks",
+    contextWindow: 262144,
+    pricing: usd(0.12, 0.6, 2.4),
+    supportsVision: false,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/qwen4-max",
+    displayName: "Qwen4 Max",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.075, 1.5, 4.5),
     supportsVision: true,
     clientType: "openai-chat",
     baseUrl: FIREWORKS_BASE_URL,
@@ -2171,6 +2426,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "siliconflow",
     contextWindow: 262144,
     pricing: cny(1.8, 1.8, 10.8),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: SILICONFLOW_BASE_URL,
+  },
+  {
+    // https://www.siliconflow.cn/models/tencent%2FHy4.1-flash (2026-12-31).
+    modelId: "tencent/Hy4.1-flash",
+    displayName: "Hy4.1 Flash",
+    provider: "siliconflow",
+    contextWindow: 1048576,
+    pricing: cny(0.02, 0.5, 2),
     supportsVision: true,
     clientType: "openai-chat",
     baseUrl: SILICONFLOW_BASE_URL,
@@ -2303,6 +2569,31 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     maxOutputTokens: 65536,
     pricing: usd(0.248, 0.248, 1.485),
     discount: 0.25,
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: ATLASCLOUD_BASE_URL,
+  },
+  // Atlas Cloud's pricing catalog (https://www.atlascloud.ai/pricing/models, 2026-12-31).
+  // The Chat Completions client carries the text and image inputs on both routes.
+  {
+    // As on the direct row, use the 30-minute cache-write rate for the short-context tier.
+    modelId: "openai/gpt-6.3-astra",
+    displayName: "GPT-6.3 Astra",
+    provider: "atlascloud",
+    contextWindow: 1050000,
+    maxOutputTokens: 131072,
+    pricing: usd(0.4, 10, 40),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: ATLASCLOUD_BASE_URL,
+  },
+  {
+    modelId: "zai-org/glm-5.4",
+    displayName: "GLM-5.4",
+    provider: "atlascloud",
+    contextWindow: 1048576,
+    maxOutputTokens: 131072,
+    pricing: usd(0.26, 1.4, 4.4),
     supportsVision: true,
     clientType: "openai-chat",
     baseUrl: ATLASCLOUD_BASE_URL,
@@ -2595,17 +2886,25 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
-    // TokenDance's 2026-11-25 listing: text and image input, list price with no promotion.
-    // Pinned to MMSP's Z.AI client on the gateway's Chat Completions path, as MMSP's registry
-    // pins it, so the thinking level reaches the model; the client forwards its images from
-    // MMSP 0.5.13.
+    // TokenDance's Chat Completions rates are 10% below its reference prices (2026-12-30).
     modelId: "glm-5.4",
     displayName: "GLM-5.4",
     provider: "tokendance",
     contextWindow: 1000000,
     pricing: cny(2, 8, 28),
+    discount: 0.1,
     supportsVision: true,
     clientType: "zai-official",
+    baseUrl: TOKENDANCE_BASE_URL,
+  },
+  {
+    modelId: "hy4.1-flash",
+    displayName: "Hy4.1 Flash",
+    provider: "tokendance",
+    contextWindow: 1000000,
+    pricing: cny(0.02, 0.5, 2),
+    supportsVision: true,
+    clientType: "openai-responses",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
@@ -2682,6 +2981,27 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
+    modelId: "kimi-k3.2-flash",
+    displayName: "Kimi K3.2 Flash",
+    provider: "tokendance",
+    contextWindow: 1000000,
+    pricing: cny(0.04, 2, 8),
+    supportsVision: true,
+    clientType: "moonshot-official",
+    baseUrl: TOKENDANCE_BASE_URL,
+  },
+  {
+    // TokenDance lists video too (2026-12-31). The Moonshot client sends text and images.
+    modelId: "kimi-k3.1-pro-highspeed",
+    displayName: "Kimi K3.1 Pro Highspeed",
+    provider: "tokendance",
+    contextWindow: 1000000,
+    pricing: cny(1.3, 26, 136),
+    supportsVision: true,
+    clientType: "moonshot-official",
+    baseUrl: TOKENDANCE_BASE_URL,
+  },
+  {
     // inclusionAI's Ling-3.0-flash: text only, with the 256,000-token window the listing gives
     // (the model's native length; its description says it extends to 1M). 65% off a CNY 0.4
     // input / 1.2 output / 0.08 cache hit list, so the gateway bills 0.14 / 0.42 / 0.028. The
@@ -2709,6 +3029,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: cny(0.4, 2, 6),
     discount: 0.75,
     supportsVision: false,
+    clientType: "ant-messages",
+    baseUrl: TOKENDANCE_MESSAGES_BASE_URL,
+  },
+  {
+    // Messages and Chat Completions have equal rates (2026-12-31). The client omits video.
+    modelId: "ling-3.2-flash",
+    displayName: "Ling-3.2-flash",
+    provider: "tokendance",
+    contextWindow: 1000000,
+    pricing: cny(0.4, 2, 6),
+    supportsVision: true,
     clientType: "ant-messages",
     baseUrl: TOKENDANCE_MESSAGES_BASE_URL,
   },
@@ -2752,10 +3083,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
-    // CNY 5 input / 20 output / 0.3 cache hit over a 1,000,000-token window, text and image
-    // input, undiscounted: the public catalog's Responses rate (read 2026-12-09). Pinned to
-    // MiniMax's own Responses client on the gateway, as the registry MMSP 0.5.13 is to ship pins
-    // it, so its tool calls are read the way MiniMax's endpoint streams them.
+    // TokenDance's Responses rate (2026-12-30). MiniMax's client handles the gateway's
+    // streamed tool calls.
     modelId: "minimax-m4",
     displayName: "MiniMax M4",
     provider: "tokendance",
@@ -2787,7 +3116,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // do: each row still follows its own seller.
     //
     // Its supported_protocols are openai:chat-completions, openai:responses and
-    // anthropic:messages; the Qwen rows here pin the Responses client, which carries the thinking
+    // anthropic:messages. This row pins the Responses client, which carries the thinking
     // level and image parts. Natively multimodal per the catalog entry.
     //
     // Undiscounted, so its list price and its billed rate coincide — unlike the
@@ -2799,6 +3128,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: cny(0.1, 0.8, 2.7),
     supportsVision: true,
     clientType: "openai-responses",
+    baseUrl: TOKENDANCE_BASE_URL,
+  },
+  {
+    // TokenDance lists only Chat Completions (2026-12-31). The client omits audio and video.
+    modelId: "qwen3.8-omni-flash",
+    displayName: "Qwen 3.8 Omni Flash",
+    provider: "tokendance",
+    contextWindow: 1000000,
+    pricing: cny(0.1, 0.8, 2.7),
+    supportsVision: true,
+    clientType: "openai-chat",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
@@ -2895,6 +3235,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 4 Hydrogen",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.075, 1.5, 7.5),
     supportsVision: true,
     clientType: "mmsp",
@@ -2908,6 +3249,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 4 Argon",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.2, 4, 20),
     supportsVision: true,
     clientType: "mmsp",
@@ -2918,6 +3260,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.8 Flash",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.075, 0.75, 3.75),
     supportsVision: true,
     clientType: "mmsp",
@@ -2928,6 +3271,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.6 Flash",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.075, 0.75, 3.75),
     supportsVision: true,
     clientType: "mmsp",
@@ -2938,6 +3282,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.5 Flash",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 9),
     supportsVision: true,
     clientType: "mmsp",
@@ -2948,6 +3293,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.5 Flash-Lite",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.03, 0.3, 2.5),
     supportsVision: true,
     clientType: "mmsp",
@@ -2958,6 +3304,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.1 Flash-Lite",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.025, 0.25, 1.5, { audio: { cacheRead: 0.05, cacheWrite: 0.5 } }),
     supportsVision: true,
     clientType: "mmsp",
@@ -2968,6 +3315,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.1 Pro (Preview)",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.2, 2, 12),
     supportsVision: true,
     clientType: "mmsp",
@@ -3083,12 +3431,14 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: PENGUIN_GO_BASE_URL,
   },
   // -- OpenCode Go. Each current model uses the native API recommended by
-  // https://opencode.ai/inference/go/v1/models (2026-11-23). Select the latest
+  // https://opencode.ai/inference/go/v1/models (2026-12-31). Select the latest
   // generation per tier; a Flash model does not replace Code, Pro, Plus or Max.
   // Prices measure subscription allowance consumed, not the monthly fee. Cache writes use
-  // the input price when no write premium is published. GPT Luna (>272K), Haiku (>100K),
-  // Grok (>200K) and Qwen Plus (>256K) store the base tier. DeepSeek stores its peak rates
-  // and DEEPSEEK_OFF_PEAK schedule. Allowance multipliers are not price discounts.
+  // the input price when no write premium is published and the shortest TTL when tiered.
+  // Hy4 and Iceman use the lower input limit for compaction.
+  // GPT Luna (>272K), Haiku (>100K), Grok (>200K) and Qwen Plus (>256K) store the base tier.
+  // DeepSeek stores its peak rates and DEEPSEEK_OFF_PEAK schedule.
+  // Allowance multipliers are not price discounts.
   // Superseded rows remain retired for saved Projects and historical off-peak pricing;
   // removal follows ModelCatalogEntry.retired and the backward-compatibility changelog.
   {
@@ -3118,6 +3468,18 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "opencode-go",
     contextWindow: 1000000,
     pricing: usd(0.006, 0.3, 1.2),
+    offPeakDiscount: DEEPSEEK_OFF_PEAK,
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: OPENCODE_GO_BASE_URL,
+  },
+  {
+    modelId: "deepseek-v4.1-flash-fast",
+    displayName: "DeepSeek V4.1 Flash Fast",
+    provider: "opencode-go",
+    contextWindow: 1000000,
+    maxOutputTokens: 384000,
+    pricing: usd(0.012, 0.6, 2.4),
     offPeakDiscount: DEEPSEEK_OFF_PEAK,
     supportsVision: true,
     clientType: "openai-chat",
@@ -3163,6 +3525,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 4 Argon",
     provider: "opencode-go",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.2, 4, 20),
     supportsVision: true,
     clientType: "google-official",
@@ -3173,11 +3536,23 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 4 Argon Contributor",
     provider: "opencode-go",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.2, 4, 20),
     supportsVision: true,
     retired: true,
     clientType: "google-genai",
     baseUrl: OPENCODE_GO_GOOGLE_BASE_URL,
+  },
+  {
+    modelId: "glm-5.4",
+    displayName: "GLM-5.4",
+    provider: "opencode-go",
+    contextWindow: 1000000,
+    maxOutputTokens: 131072,
+    pricing: usd(0.26, 1.4, 4.4),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: OPENCODE_GO_BASE_URL,
   },
   {
     modelId: "glm-5.3",
@@ -3264,6 +3639,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENCODE_GO_BASE_URL,
   },
   {
+    modelId: "hy4-flash",
+    displayName: "Hy4.1 Flash",
+    provider: "opencode-go",
+    contextWindow: 983040,
+    maxOutputTokens: 65536,
+    pricing: usd(0.003, 0.07, 0.281),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: OPENCODE_GO_BASE_URL,
+  },
+  {
     modelId: "hy4-flash-free",
     displayName: "Hy4 flash Free",
     provider: "opencode-go",
@@ -3277,7 +3663,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "hy4",
     displayName: "Hy4",
     provider: "opencode-go",
-    contextWindow: 983010,
+    contextWindow: 983040,
+    maxOutputTokens: 65536,
     pricing: usd(0.042, 0.834, 2.501),
     supportsVision: true,
     clientType: "openai-chat",
@@ -3305,6 +3692,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: usd(0.035, 0.14, 0.58),
     supportsVision: false,
     retired: true,
+    clientType: "openai-chat",
+    baseUrl: OPENCODE_GO_BASE_URL,
+  },
+  {
+    modelId: "kimi-k3.2-flash",
+    displayName: "Kimi K3.2 Flash",
+    provider: "opencode-go",
+    contextWindow: 1048576,
+    maxOutputTokens: 1048576,
+    pricing: usd(0.006, 0.3, 1.2),
+    supportsVision: true,
     clientType: "openai-chat",
     baseUrl: OPENCODE_GO_BASE_URL,
   },
@@ -3424,6 +3822,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENCODE_GO_BASE_URL,
   },
   {
+    modelId: "minimax-m4",
+    displayName: "MiniMax M4",
+    provider: "opencode-go",
+    contextWindow: 1000000,
+    maxOutputTokens: 262144,
+    pricing: usd(0.05, 0.8, 3.1),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: OPENCODE_GO_BASE_URL,
+  },
+  {
     modelId: "minimax-m3.1-flash",
     displayName: "MiniMax M3.1 Flash",
     provider: "opencode-go",
@@ -3480,7 +3889,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Qwen4 Max",
     provider: "opencode-go",
     contextWindow: 1000000,
-    pricing: usd(0.075, 1.5, 4.5),
+    pricing: usd(0.075, 1.875, 4.5),
     supportsVision: true,
     clientType: "ant-messages",
     baseUrl: OPENCODE_GO_MESSAGES_BASE_URL,
@@ -3551,6 +3960,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENCODE_GO_BASE_URL,
   },
   {
+    modelId: "step-5",
+    displayName: "Step 5",
+    provider: "opencode-go",
+    contextWindow: 1000000,
+    maxOutputTokens: 65536,
+    pricing: usd(0.1, 1, 2.7),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: OPENCODE_GO_BASE_URL,
+  },
+  {
     modelId: "step-5-preview",
     displayName: "Step 5 Preview",
     provider: "opencode-go",
@@ -3585,7 +4005,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "iceman-contributor-free",
     displayName: "Iceman Contributor Free",
     provider: "opencode-go",
-    contextWindow: 262144,
+    contextWindow: 917504,
+    maxOutputTokens: 131072,
     pricing: usd(0, 0, 0),
     supportsVision: false,
     clientType: "openai-chat",
@@ -3684,6 +4105,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: cny(0.2, 2, 8),
     offPeakDiscount: QWEN_OFF_PEAK,
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: QWEN_PAYG_BASE_URL,
+  },
+  {
+    // https://www.qianwenai.com/models/kimi%2Fkimi-k3.2-flash (2026-12-31).
+    modelId: "kimi/kimi-k3.2-flash",
+    displayName: "Kimi K3.2 Flash",
+    provider: "qwen-pay-as-you-go",
+    contextWindow: 1000000,
+    pricing: cny(0.04, 2, 8),
     supportsVision: true,
     clientType: "openai-chat",
     baseUrl: QWEN_PAYG_BASE_URL,
@@ -3902,6 +4334,15 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: true,
   },
   {
+    modelId: "gemini-helium",
+    displayName: "Gemini Helium",
+    provider: "google",
+    contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
+    pricing: usd(0.075, 1.5, 7.5),
+    supportsVision: true,
+  },
+  {
     // MMSP 0.5.12's registry, from aistudio.google.com/docs/pricing and
     // aistudio.google.com/docs/models/gemini-4-neon (read 2026-11-19): $3 input / $15 output /
     // $0.15 cache hit, no promotion. Implicit caching only, so cache_write is the input price.
@@ -3910,6 +4351,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 4 Neon",
     provider: "google",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 3, 15),
     supportsVision: true,
   },
@@ -3921,6 +4363,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 4 Argon",
     provider: "google",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.2, 4, 20),
     discount: 0.5,
     supportsVision: true,
@@ -3935,6 +4378,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.8 Flash",
     provider: "google",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 7.5),
     discount: 0.5,
     supportsVision: true,
@@ -3946,6 +4390,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.6 Flash",
     provider: "google",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 7.5),
     discount: 0.5,
     supportsVision: true,
@@ -3957,6 +4402,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.5 Flash",
     provider: "google",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 9),
     supportsVision: true,
   },
@@ -3965,6 +4411,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.5 Flash-Lite",
     provider: "google",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.03, 0.3, 2.5),
     supportsVision: true,
   },
@@ -3973,6 +4420,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.1 Flash-Lite",
     provider: "google",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.025, 0.25, 1.5, { audio: { cacheRead: 0.05, cacheWrite: 0.5 } }),
     supportsVision: true,
   },
@@ -3982,6 +4430,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.1 Pro (Preview)",
     provider: "google",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.2, 2, 12),
     supportsVision: true,
   },
@@ -3990,6 +4439,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3 Flash (Preview)",
     provider: "google",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.05, 0.5, 3, { audio: { cacheRead: 0.1, cacheWrite: 1 } }),
     supportsVision: true,
   },
@@ -3999,8 +4449,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // carries (llmsdk_docs/claude5_5/docs/pricing.md). Sonnet 5's $2 input / $10 output is its
   // standard rate rather than an introductory one, so it prices below Sonnet 4.6 — that
   // inversion is Anthropic's list, not a transcription slip. The cache-hit multiplier is no
-  // longer one figure: 0.025x input on Fable 5.1, 0.05x on Opus 5.5 and Sonnet 5.5, 0.1x on
-  // every other row. Anthropic bills the full 1M window at a single rate on every row but
+  // longer one figure: 0.025x input on Fable 5.1, 0.05x on Opus and Sonnet 5.5 and 5.6,
+  // 0.1x on every other row. Anthropic bills the full 1M window at a single rate on every row but
   // Haiku 5.5, which the file header's tier list names; and the fast-mode premium on Opus 5.5
   // ($8 input / $40 output) and Opus 5 / Opus 4.8 ($10 / $50) is a separate tier these rows do
   // not record. Every row takes image input over a 1,000,000-token window. --
@@ -4036,6 +4486,15 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: true,
   },
   {
+    // As on OpenRouter, the five-minute write costs $5 on $4 input.
+    modelId: "claude-opus-5-6",
+    displayName: "Claude Opus 5.6",
+    provider: "anthropic",
+    contextWindow: 1000000,
+    pricing: usd(0.2, 5, 20),
+    supportsVision: true,
+  },
+  {
     // $4 input / $5 cache write / $0.20 cache hit / $20 output.
     modelId: "claude-opus-5-5",
     displayName: "Claude Opus 5.5",
@@ -4066,6 +4525,15 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "anthropic",
     contextWindow: 1000000,
     pricing: usd(0.5, 6.25, 25),
+    supportsVision: true,
+  },
+  {
+    // As on OpenRouter, the five-minute write costs $2.50 on $2 input.
+    modelId: "claude-sonnet-5-6",
+    displayName: "Claude Sonnet 5.6",
+    provider: "anthropic",
+    contextWindow: 1000000,
+    pricing: usd(0.1, 2.5, 10),
     supportsVision: true,
   },
   {
@@ -4329,6 +4797,15 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: false,
   },
   // -- Moonshot (Kimi) (official CNY pricing) --
+  {
+    // Moonshot requires separate access to this model.
+    modelId: "kimi-k3.2-flash",
+    displayName: "Kimi K3.2 Flash",
+    provider: "moonshot",
+    contextWindow: 1048576,
+    pricing: cny(0.04, 2, 8),
+    supportsVision: true,
+  },
   {
     // Moonshot's list (pricing page, read 2026-10-23 for MMSP 0.5.6's registry): CNY 13 input /
     // 68 output / 1.3 cache hit over a 1,048,576-token window, image input. The default
@@ -4743,7 +5220,7 @@ export function providerInfo(providerId: string): ModelProviderInfo | undefined 
  * undefined when the group pins none — an unknown id (a user-defined group) included.
  *
  * Six groups pin: vLLM, whose models are served by the user's own vLLM adapter,
- * OpenRouter, whose chat models speak the Responses API at its preset base
+ * OpenRouter, whose chat models default to the Responses API at its preset base
  * URL, and TokenDance, SiliconFlow, Atlas Cloud and Runcrate, whose models all speak Chat
  * Completions (TokenDance's presets pin their own client where the gateway serves one that
  * carries the thinking level).

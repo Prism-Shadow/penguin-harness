@@ -86,6 +86,7 @@ import type {
 } from "../interfaces/index.js";
 import { DEFAULT_MAX_TURN_ATTEMPTS, isInterruptedToolCall } from "../interfaces/llm.js";
 import { MergeQueue } from "../internal/merge-queue.js";
+import { abortCodeOf } from "../internal/server-lifecycle.js";
 import { reconnectDelayMs, startWait } from "./backoff.js";
 import type { Wait } from "./backoff.js";
 import {
@@ -413,6 +414,8 @@ export class ContextEngine {
 
   /** Whether a `run` is in flight. Gates `steer`; a compaction outside a run does not count. */
   private taskRunning = false;
+  /** The in-flight run's abort signal: its reason tells a user's stop from a server shutdown. */
+  private runSignal: AbortSignal | undefined;
   /**
    * User messages sent mid-run (`steer`), delivered with the next turn's input. Dropped when
    * the run exits: the abort or the Task's end already hands control back to the user, and
@@ -574,6 +577,7 @@ export class ContextEngine {
     // The steering window is open exactly while this generator is driven. The `finally` covers
     // every exit, a consumer that stops pulling included.
     this.taskRunning = true;
+    this.runSignal = opts?.signal;
     try {
       const task: Task = {
         signal: opts?.signal,
@@ -689,6 +693,7 @@ export class ContextEngine {
       }
     } finally {
       this.taskRunning = false;
+      this.runSignal = undefined;
       this.steeringQueue = [];
     }
   }
@@ -889,9 +894,11 @@ export class ContextEngine {
    * touched again.
    */
   private async *abortRun(
-    errorCode: "user_abort" | "backoff_interrupted" | "compaction_interrupted" | "max_turns",
+    cause: "user_abort" | "backoff_interrupted" | "compaction_interrupted" | "max_turns",
     errorMessage?: string,
   ): AsyncGenerator<AmspRecord, RunCutoff> {
+    // A stop the host made for a server shutdown is recorded as such, whatever phase it hit.
+    const errorCode = cause === "max_turns" ? cause : abortCodeOf(this.runSignal, cause);
     yield* this.emit(abortEvent(errorCode, errorMessage));
     if (errorCode !== "max_turns") return { kind: "abort", errorCode };
     return {

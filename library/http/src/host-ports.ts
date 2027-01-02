@@ -18,13 +18,9 @@
  */
 import { Interface, Opaque } from "@prismshadow/penguin-core/kernel";
 import type { HmrHost } from "@prismshadow/penguin-hmr";
-import { Db } from "@prismshadow/penguin-library-db";
-
-export {
-  /** Re-exported: the repos' `@Use() db!: Db` fields name this class, and the port
-   * file is where every capability consumer imports it from. */
-  Db,
-};
+/** Re-exported as type: the repos' `@Use() db!: Db` fields name this interface, without
+ * pulling `@prismshadow/penguin-library-db` into `library/http` at runtime. */
+export type { Db } from "@prismshadow/penguin-library-db";
 
 /**
  * A numbered channel event; `id` is `<epoch>-<seq>`, `data` is serialized single-line JSON.
@@ -267,20 +263,10 @@ export abstract class ResourceGroups {
   abstract adoptable(group: string): boolean;
 }
 
-/** A clock every node reads time through; a test replaces it with a frozen one. */
-@Interface()
-export abstract class Clock {
-  abstract now(): Date;
-}
-
 /** Where the data lives — what most nodes actually want from the config. */
 @Interface()
 export abstract class Paths {
   abstract root: string;
 }
 
-/** The process log; a test replaces it with a sink. */
-@Interface()
-export abstract class Log {
-  abstract line(text: string): void;
-}
+export type { StreamControlEvent } from "./types.js";

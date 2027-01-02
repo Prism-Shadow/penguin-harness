@@ -10,7 +10,7 @@
  * unknown, so it marks nothing, and the step back from it to a known level counts as that level
  * being stated again.
  */
-import type { RequestSpan } from "@prismshadow/penguin-server/api";
+import type { RequestSpan } from "@prismshadow/penguin-library-trace/types";
 
 /** One change point: the level before (null where the file states its first) and the level after. */
 export interface LevelChange {

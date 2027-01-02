@@ -23,11 +23,16 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseOrgTriggerMessage, saveProjectConfig } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { PROJECTS_SCHEMA } from "@prismshadow/penguin-library-project";
+import { SCOPE_SCHEMA, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
+import { ORGANIZATION_SCHEMA } from "../src/schema.js";
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
 import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
+import { UsersRepo } from "@prismshadow/penguin-library-principal";
 import { OrgStore } from "@prismshadow/penguin-library-organization/store";
 import {
   parseChannelConfig,
@@ -48,7 +53,8 @@ import { ProjectConfigService } from "@prismshadow/penguin-library-project/proje
 import { SEMANTIC_ID_RULES } from "@prismshadow/penguin-library-project/semantic-id";
 import { suggestSemanticId } from "@prismshadow/penguin-library-project/semantic-id-suggest";
 import { isNewSemanticId } from "@prismshadow/penguin-library-http/ids";
-import type { ServerEvent, UtilityCompletion } from "@prismshadow/penguin-library-project";
+import type { CompanyServerEvent } from "../src/organization.js";
+import type { UtilityCompletion } from "@prismshadow/penguin-library-project";
 import { makeTempRoot } from "./org-harness.js";
 
 const P = "p1";
@@ -103,7 +109,7 @@ describe("organization runtime", () => {
   let agentsCreated: Array<{ agentId: string; plugins: readonly string[] }>;
   let briefs: Map<string, string>;
   let costs: Map<string, number>;
-  let events: ServerEvent[];
+  let events: CompanyServerEvent[];
   let errors: ErrorRecordArgs[];
   let logs: string[];
   let companyMode: boolean;
@@ -138,7 +144,15 @@ describe("organization runtime", () => {
       default_model: { provider: "custom", model_id: "m-bench" },
       models: [{ provider: "custom", model_id: "m-bench" }],
     });
-    db = openDatabase(":memory:");
+    db = openDatabase(":memory:", [
+      AUTH_SCHEMA,
+      PROJECTS_SCHEMA,
+      SCOPE_SCHEMA,
+      SESSION_SCHEMA,
+      ORGANIZATION_SCHEMA,
+    ]);
+    const scopeNodes = wire(ScopeNodesRepo, { db });
+    scopeNodes.setup();
     wire(UsersRepo, { db }).insert({
       userId: "alice",
       passwordHash: "x",
@@ -148,7 +162,7 @@ describe("organization runtime", () => {
       avatar: null,
       createdAt: "2026-08-01T00:00:00Z",
     });
-    const projects = wire(ProjectsRepo, { db });
+    const projects = wire(ProjectsRepo, { db, scopeNodes });
     projects.insert({ projectId: P, ownerUserId: "alice", createdAt: "2026-08-01T00:00:00Z" });
     sessions = wire(SessionsRepo, { db });
     cache = wire(OrgCacheRepo, { db });
@@ -269,7 +283,7 @@ describe("organization runtime", () => {
       errors: { record: (e) => void errors.push(e) },
       notifyProject: (_p, event) => void events.push(event),
       companyModeEnabled: () => companyMode,
-      now: () => nowMs,
+      clock: { now: () => new Date(nowMs) },
       log: (line: string) => logs.push(line),
       // The semantic-id vocabulary is the server's own; bound exactly as the boot binds it
       // (src/runtime/organization/module.ts), with the test's completion queue feeding it.
@@ -1953,6 +1967,8 @@ describe("organization runtime", () => {
       ]);
       // The desk's cost is now the ticket's cost too — that is what the booking is for.
       costs.set(desk.sessionId, 4);
+      // Spend is kept for three seconds: move past the window so the write is what is read.
+      nowMs += 4_000;
       expect((await service.ticket(P, ORG, t.ticketId)).cost).toBe(4);
       const finance = await service.finance(P, ORG);
       expect(finance.tickets.find((x) => x.ticketId === t.ticketId)?.cost).toBe(4);
@@ -2778,6 +2794,8 @@ describe("organization runtime", () => {
       events.length = 0;
 
       costs.set(desk.sessionId, 9);
+      // Spend is kept for three seconds: move past the window so the write is what is read.
+      nowMs += 4_000;
       await scheduler.tickOnce();
       expect(
         events.filter((e) => e.type === "org_budget").map((e) => (e as { state: string }).state),
@@ -2896,6 +2914,8 @@ describe("organization runtime", () => {
       });
       const desk = await service.desk(P, ORG, HR, {});
       costs.set(desk.sessionId, 3);
+      // Spend is kept for three seconds: move past the window so the write is what is read.
+      nowMs += 4_000;
       // Zero is a budget everything is already over, so the marks written against it and the
       // meter the row carries have to agree: a `ratio` missing beside warned and paused is a
       // paused employee the finance page cannot explain.

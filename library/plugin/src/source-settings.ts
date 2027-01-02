@@ -73,7 +73,6 @@ export function npmRegistryOf(value: unknown): string | undefined {
       },
     ],
   },
-  key: "@prismshadow/penguin-server#PluginSourceSettings",
 })
 export class PluginSourceSettings {
   @Use() private readonly pluginConfig!: PluginConfig;

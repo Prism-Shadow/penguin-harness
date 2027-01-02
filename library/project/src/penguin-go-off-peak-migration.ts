@@ -27,6 +27,7 @@ import {
   catalogEntryFor,
 } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import type { ModelOffPeak, ModelOffPeakSchedules } from "@prismshadow/penguin-library-model";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 
 type RawTable = Record<string, unknown>;
@@ -72,24 +73,25 @@ export interface PenguinGoOffPeakMigrationDeps {
   projectId: string;
   /** The Project's parsed config as read; null when it has none. */
   table: RawTable | null;
-  now: () => string;
+  clock?: Clock;
 }
 
 /** Migrates one Project unless the ledger records it finished. */
 export function migratePenguinGoOffPeakOnce(deps: PenguinGoOffPeakMigrationDeps): void {
-  const { ledger, schedules, projectId, now } = deps;
+  const { ledger, schedules, projectId } = deps;
+  const clock = deps.clock ?? systemClock;
   const progress = ledger.get(PENGUIN_GO_OFF_PEAK_MIGRATION, projectId);
   if (progress !== null && progress.finishedAt !== null) return;
   if (deps.table !== null) {
     const stored = schedules.list(projectId);
     const missing = missingPenguinGoSchedules(deps.table, stored);
     if (missing.length > 0) {
-      ledger.begin(PENGUIN_GO_OFF_PEAK_MIGRATION, projectId, now());
+      ledger.begin(PENGUIN_GO_OFF_PEAK_MIGRATION, projectId, clock.now().toISOString());
       schedules.replaceProvider(projectId, PENGUIN_GO, [
         ...stored.filter((s) => s.provider === PENGUIN_GO),
         ...missing,
       ]);
     }
   }
-  ledger.finish(PENGUIN_GO_OFF_PEAK_MIGRATION, projectId, now());
+  ledger.finish(PENGUIN_GO_OFF_PEAK_MIGRATION, projectId, clock.now().toISOString());
 }

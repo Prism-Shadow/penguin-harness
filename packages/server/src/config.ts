@@ -12,7 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_SERVER_PORT, resolveRoot } from "@prismshadow/penguin-core";
+import { resolveListenOptions } from "./hmr/listen-options.js";
 import { PENGUIN_GO_BASE_URL } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { offeredCli, type CliLaunch } from "./services/cli-shim.js";
 import { resolvePluginMarketUrl } from "@prismshadow/penguin-library-plugin/market";
@@ -168,7 +168,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * - `<this package>/../web/dist`: monorepo layout (resolves the same whether running
  *   from src or dist), also the fallback when neither exists.
  */
-function defaultWebDist(): string {
+export function defaultWebDist(): string {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const bundled = path.resolve(here, "..", "web-dist");
   if (fs.existsSync(bundled)) return bundled;
@@ -226,14 +226,7 @@ import {
 
 /** Parses server config from environment variables (PORT / PENGUIN_DEV_APP_PORT / HOST / PENGUIN_HOME / PENGUIN_WEB_DIST / PENGUIN_WEB_DB / PENGUIN_PREVIEW_ORIGIN / PENGUIN_GO_ORIGIN / MODELSCOPE_BRIDGE_URL / PENGUIN_SEED_ADMIN_PASSWORD / PENGUIN_DESKTOP_TOKEN / PENGUIN_PORT_FILE / PENGUIN_TRUST_PROXY / PENGUIN_CLI_ENTRY). */
 export function resolveServerConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
-  const root = env.PENGUIN_HOME ?? resolveRoot();
-  // An empty PORT string is treated as unset (the common `.env` case of an empty
-  // `PORT=`): Number("") === 0 would pass the range check and bind to a random
-  // port; this matches the CLI's resolvePort convention.
-  const port = Number(env.PORT || DEFAULT_SERVER_PORT);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) {
-    throw new Error(`Invalid port configuration PORT=${env.PORT}`);
-  }
+  const { root, host, port } = resolveListenOptions(env);
   // Same reading as PORT, except that 0 means nothing here: a link needs a real port.
   const devAppPort = env.PENGUIN_DEV_APP_PORT ? Number(env.PENGUIN_DEV_APP_PORT) : undefined;
   if (
@@ -242,7 +235,6 @@ export function resolveServerConfig(env: NodeJS.ProcessEnv = process.env): Serve
   ) {
     throw new Error(`Invalid port configuration PENGUIN_DEV_APP_PORT=${env.PENGUIN_DEV_APP_PORT}`);
   }
-  const host = env.HOST ?? "127.0.0.1";
   const cli = cliLaunchFor(env);
   return {
     root,

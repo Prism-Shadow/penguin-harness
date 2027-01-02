@@ -17,7 +17,7 @@ import { PluginConfig } from "./config.js";
 /** The group's name (its contribution id), the key its document is stored under. */
 export const PLUGIN_INDEX_GROUP = "plugin-index";
 
-@Interface("@prismshadow/penguin-server#IndexSources")
+@Interface()
 export abstract class IndexSources {
   /** The configured source URLs in the order written; empty = builtin entries only. */
   abstract urls(): string[];
@@ -59,12 +59,11 @@ export function indexUrlsOf(doc: Record<string, unknown>): string[] {
       },
     ],
   },
-  key: "@prismshadow/penguin-server#PluginIndexSettings",
 })
 export class PluginIndexSettings {}
 
 /** The `IndexSources` reader: the group read per call, so a save answers the next read at once. */
-@Component({ key: "@prismshadow/penguin-server#StoredIndexSources" })
+@Component()
 export class StoredIndexSources implements IndexSources {
   @Use() private readonly pluginConfig!: PluginConfig;
   urls(): string[] {

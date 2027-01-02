@@ -13,7 +13,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { AgentAvatarResponse } from "../types.js";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { AgentConfig } from "../contract.js";
 import type { Access } from "@prismshadow/penguin-library-project";
 import { parseAvatarDataUrl } from "../avatar-file.js";

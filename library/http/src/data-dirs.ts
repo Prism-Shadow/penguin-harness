@@ -26,7 +26,9 @@ import {
   agentAppDir,
   agentDir,
   agentRunDir,
+  isWindowsReservedName,
   machineAppDir,
+  PLUGIN_NAME_PATTERN,
   projectDir,
   runDir,
   serverAppDir,
@@ -106,6 +108,16 @@ export function ensureDir(base: string, dir: string, call: string): void {
   }
 }
 
+function isPlainName(name: string): boolean {
+  return (
+    typeof name === "string" &&
+    name !== "" &&
+    name !== "." &&
+    name !== ".." &&
+    !/[/\\\0]/.test(name)
+  );
+}
+
 /**
  * Where a workbench listens on `name`: a file in its state folder, or on Windows, where a local
  * socket is a named pipe and no path on disk, `\\.\pipe\penguin-<16 hex>-<name>` (the hex names
@@ -118,13 +130,7 @@ export function socketPathIn(
   name: string,
   platform: NodeJS.Platform = process.platform,
 ): string {
-  if (
-    typeof name !== "string" ||
-    name === "" ||
-    name === "." ||
-    name === ".." ||
-    /[/\\\0]/.test(name)
-  ) {
+  if (!isPlainName(name)) {
     throw new WorkbenchDirError(`socketPath: ${JSON.stringify(name)} is not a plain file name`);
   }
   if (platform === "win32") {
@@ -180,6 +186,30 @@ function refuseProjectLink(root: string, dir: string, call: string): void {
   }
 }
 
+function serverPaths(root: string, owner: string, id: string, call: string): WorkbenchDataPaths {
+  refuseProjectLink(root, runDir(root), call);
+  refuseProjectLink(root, serverAppDir(root), call);
+  return sharedWorkbenchDirs(serverAppDir(root), path.join(runDir(root), "server"), owner, id);
+}
+
+/** A trusted plugin owns one server-wide namespace, with a separate folder per instance. */
+export function pluginDataPaths(root: string, owner: string, id: string): WorkbenchDataPaths {
+  if (
+    typeof owner !== "string" ||
+    !PLUGIN_NAME_PATTERN.test(owner) ||
+    isWindowsReservedName(owner)
+  ) {
+    throw new WorkbenchDirError("pluginDataPaths: expected a plugin short name");
+  }
+  if (!isPlainName(id) || id.includes(":") || isWindowsReservedName(id)) {
+    throw new WorkbenchDirError("pluginDataPaths: expected a single instance name");
+  }
+  fsSync.mkdirSync(root, { recursive: true, mode: 0o700 });
+  const paths = serverPaths(root, owner, id, "pluginDataPaths");
+  for (const dir of Object.values(paths)) ensureDir(root, dir, "pluginDataPaths");
+  return paths;
+}
+
 /**
  * A level's three folders for one workbench, and the trusted base each is made below. Throws for
  * a level that is none of the three, for a shared level of a workbench made in place, and where
@@ -199,9 +229,8 @@ export function levelFolders(
   const { root, projectId, agentId, workbenchId, plugin } = at;
   // The agent and server levels keep their state under `<root>/run`, the server level its data
   // and cache under `<root>/app`; the machine level is outside the data root.
-  if (chosen !== "machine") refuseProjectLink(root, runDir(root), call);
-  if (chosen === "server") refuseProjectLink(root, serverAppDir(root), call);
   if (chosen === "agent") {
+    refuseProjectLink(root, runDir(root), call);
     const agent = agentDir(root, projectId, agentId);
     return {
       paths: {
@@ -220,12 +249,7 @@ export function levelFolders(
   }
   if (chosen === "server") {
     return {
-      paths: sharedWorkbenchDirs(
-        serverAppDir(root),
-        path.join(runDir(root), "server"),
-        plugin,
-        workbenchId,
-      ),
+      paths: serverPaths(root, plugin, workbenchId, call),
       bases: { dataDir: root, cacheDir: root, stateDir: root },
     };
   }

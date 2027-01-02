@@ -11,6 +11,7 @@ import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { commandRoutes } from "@prismshadow/penguin-library-setting/command-routes";
+import type { Commands } from "../../commands/module.js";
 import type { Desktop } from "../../hmr/capabilities.js";
 
 export {
@@ -32,8 +33,12 @@ export {
 })
 export class CommandRoutes {
   @Use() private readonly desktop!: Desktop;
+  @Use() private readonly commands!: Commands;
   @Bind("CommandRoutes.routes") routes!: Hono<AppEnv>;
   setup() {
-    this.routes = commandRoutes({ shell: () => this.desktop.shell() });
+    this.routes = commandRoutes({
+      shell: () => this.desktop.shell(),
+      commands: this.commands,
+    });
   }
 }
