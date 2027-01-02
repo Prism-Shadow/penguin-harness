@@ -119,7 +119,7 @@ import {
   migrateWorkbenches,
   serializeAgentWorkbenches,
 } from "@prismshadow/penguin-library-workbench/migrate";
-import type { AgentStateEngines } from "@prismshadow/penguin-library-workbench/engines";
+import type { AgentStateHistory } from "@prismshadow/penguin-library-agent-state";
 import type { PluginLibrary } from "../library-module.js";
 import { pluginPartsOn, uninstallAgentPlugin } from "../plugin-uninstall.js";
 import { pluginDataOn } from "../plugin-data.js";
@@ -142,8 +142,9 @@ export interface PluginsRouteDeps {
   library: PluginLibrary;
   /** An uninstall removes the plugin's workbenches the way a single removal does. */
   workbenches: PluginUninstallWorkbenches;
-  /** Which engine records Agent State versions, once an older layout has moved into it; absent in standalone route tests. */
-  engines?: Pick<AgentStateEngines, "current">;
+  reloadIfLive(projectId: string, agentId: string, id: string): Promise<void>;
+  /** Agent State history for legacy versions; absent in standalone route tests. */
+  historyStore?: AgentStateHistory;
   /** A plugin's server modules, brought along by an install (PRFC-0031); absent in tests that build these routes alone. */
   modules?: PluginModules;
   /** Refuses an install on the system Agent (409 `system_agent_closed`); the server binds it over its own AgentConfig. */
@@ -273,7 +274,6 @@ export function pluginLibraryRoutes(library: PluginLibrary): Hono<AppEnv> {
 /** /api/projects/:p/agents/:a/plugins: install is a Project-member operation. */
 export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
-  const engineGetter = deps.engines !== undefined ? () => deps.engines!.current() : undefined;
   const actorOf = (c: { var: AppEnv["Variables"] }): ModuleActor => ({
     userId: c.var.user.userId,
     isAdmin: c.var.user.isAdmin,
@@ -288,7 +288,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     await deps.agentConfigService.requireExists(projectId, agentId);
     const root = deps.config.root;
     // Workbenches in the layout before Agent State are listed from where they move to.
-    await migrateWorkbenches(agentDir(root, projectId, agentId), engineGetter);
+    await migrateWorkbenches(agentDir(root, projectId, agentId), deps.historyStore);
     const [skills, hooks, servers, workbenches] = await Promise.all([
       listInstalledSkills(root, projectId, agentId),
       listInstalledHooks(root, projectId, agentId),
@@ -324,7 +324,10 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     // Before the install: hold the per-Agent workbench barrier through migration, existence
     // checks, and plugin writes so concurrent uploads cannot race newly installed workbenches.
     await serializeAgentWorkbenches(agentDir(root, projectId, agentId), async () => {
-      const pending = await migrateWorkbenches(agentDir(root, projectId, agentId), engineGetter);
+      const pending = await migrateWorkbenches(
+        agentDir(root, projectId, agentId),
+        deps.historyStore,
+      );
       if (pending.length > 0) {
         const pendingLower = new Set(pending.map((id) => id.toLowerCase()));
         const conflict = plugins
@@ -344,6 +347,11 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
         for (const plugin of plugins) await installPlugin(root, projectId, agentId, plugin);
       });
     });
+    for (const plugin of plugins) {
+      for (const item of plugin.workbenches ?? []) {
+        await deps.reloadIfLive(projectId, agentId, item.name);
+      }
+    }
     // Core reads hook packages when a model context opens: a conversation that is running
     // would keep the old set — or none — until its next compaction. Rebuilding the runtime
     // re-reads them on its next idle access, so the plugin works from the next Task. MCP
@@ -399,7 +407,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     const name = pluginNameOf(c);
     await deps.agentConfigService.requireExists(projectId, agentId);
     const root = deps.config.root;
-    await migrateWorkbenches(agentDir(root, projectId, agentId), engineGetter);
+    await migrateWorkbenches(agentDir(root, projectId, agentId), deps.historyStore);
     const { workbenches } = await pluginPartsOn(
       { root, library: deps.library },
       projectId,
@@ -423,7 +431,10 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     const root = deps.config.root;
     const result = await serializeAgentWorkbenches(agentDir(root, projectId, agentId), async () => {
       // Workbenches in the layout before Agent State are found where they move to.
-      const pending = await migrateWorkbenches(agentDir(root, projectId, agentId), engineGetter);
+      const pending = await migrateWorkbenches(
+        agentDir(root, projectId, agentId),
+        deps.historyStore,
+      );
       if (pending.length > 0) {
         const legacyBase = path.join(agentDir(root, projectId, agentId), "workbenches");
         const ownedPending: string[] = [];

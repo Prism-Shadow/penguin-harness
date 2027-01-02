@@ -145,7 +145,7 @@ export interface WorkbenchEnabledRequest {
  * from the Project's package.
  */
 export type WorkbenchServerEvent =
-  /** A load of a workbench's files has started (the watcher saw an edit, or a list or reload asked for it). */
+  /** A load of a workbench's files has started. */
   | { type: "workbench_building"; projectId: string; agentId: string; workbenchId: string }
   /**
    * A workbench of the Agent was (re)loaded — its folder changed, a reload was requested, or

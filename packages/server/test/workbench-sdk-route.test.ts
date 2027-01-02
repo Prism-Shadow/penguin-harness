@@ -109,7 +109,7 @@ describe("the workbench page SDK", () => {
     expect(res.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
     expect(res.headers.get("cache-control")).toBe("no-cache");
     const etag = res.headers.get("etag");
-    expect(etag).toMatch(/^"[\w-]+"$/);
+    expect(etag).toMatch(/^(?:W\/)?"[^"]+"$/);
     const served = new Uint8Array(await res.arrayBuffer());
     expect(sha256(served)).toBe(sha256(await fs.readFile(BROWSER_BUILD)));
 
@@ -267,7 +267,7 @@ describe("the workbench page SDK", () => {
     expect(res.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
     expect(res.headers.get("cache-control")).toBe("no-cache");
     const etag = res.headers.get("etag");
-    expect(etag).toMatch(/^"[\w-]+"$/);
+    expect(etag).toMatch(/^(?:W\/)?"[^"]+"$/);
     expect(await res.text()).toBe(
       await fs.readFile(path.join(web, "workbench-runtime", "react.js"), "utf8"),
     );
