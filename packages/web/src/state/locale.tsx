@@ -50,7 +50,7 @@ export function documentLangFor(locale: Locale): string {
 
 /**
  * The least of the DOM applyDocumentLang touches, so the node-environment unit suite can record
- * the write without a DOM — the same parametrized-document shape as lib/workbench-theme.ts.
+ * the write without a DOM — the same parametrized-document shape as lib/frame-theme.ts.
  */
 interface DocumentLike {
   documentElement: { setAttribute(name: string, value: string): void } | null;

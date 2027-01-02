@@ -28,7 +28,7 @@ import {
   useReads,
 } from "@prismshadow/penguin-web/internal";
 import type { ReadStore } from "@prismshadow/penguin-web/internal";
-import type { AgentInstalls, InstalledMap } from "./plugin-status";
+import { installsOf, type AgentInstalls, type InstalledMap } from "./plugin-status";
 
 /** The part of a key that says which kind of read it is (see `readKey`). */
 const KIND = "installs";
@@ -100,16 +100,6 @@ export async function readNewAgentInstalls(
   const key = installsKey(projectId, machineId, agentId);
   agentInstalls.forget(key);
   await agentInstalls.read(key, readInstalls(projectId, machineId, agentId));
-}
-
-/** An install response's three lists (and its workbenches), folded into one Agent's snapshot entry. */
-export function installsOf(res: AgentPluginsInstallResponse): AgentInstalls {
-  return {
-    workbenches: new Map((res.workbenches ?? []).map((w) => [w.name, w])),
-    skills: new Map(res.skills.map((s) => [s.name, s.version])),
-    hooks: new Map(res.hooks.map((h) => [h.name, h.version])),
-    mcp: new Map(res.mcpServers.map((server) => [server.name, server])),
-  };
 }
 
 /**

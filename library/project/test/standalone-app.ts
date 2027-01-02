@@ -12,7 +12,7 @@ import fsSync from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import fs from "node:fs/promises";
 import { Hono } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import { Amr, type AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
@@ -338,7 +338,12 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
       app.onError(handleError);
       app.use("*", async (c, next) => {
         c.set("user", user);
-        c.set("sessionVia", "password");
+        c.set("authContext", {
+          principalId: user.userId,
+          isAdmin: user.isAdmin,
+          amr: Amr.PASSWORD.values,
+        });
+        c.set("amr", Amr.PASSWORD);
         await next();
       });
       for (const [prefix, routes] of [...routeGroups, ...extra]) app.route(prefix, routes);

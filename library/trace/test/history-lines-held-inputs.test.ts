@@ -23,7 +23,7 @@ import {
   userText,
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { HistoryLinesWindow } from "../src/index.js";
 import { historyLinesRoutes } from "../src/routes.js";

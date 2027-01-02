@@ -16,9 +16,10 @@
  * where they lie on each request, so a new Web App build is picked up without a restart.
  */
 import fs from "node:fs";
+import { containedFile } from "@prismshadow/penguin-library-sys/files";
 import type { FileHandle } from "node:fs/promises";
 import path from "node:path";
-import { HARNESS_DIR } from "./compile.js";
+import { HARNESS_DIR } from "./harness-types.js";
 import { etagOf } from "./page-sdk.js";
 import { isSafeRelPath } from "./store.js";
 
@@ -153,7 +154,8 @@ function dirRuntime(root: string, manifest: UiRuntimeManifest): UiRuntime {
     manifest,
     async file(rel) {
       if (!servable(manifest, rel)) return null;
-      const abs = path.join(root, ...rel.split("/"));
+      const abs = await containedFile(root, rel);
+      if (abs === null) return null;
       let handle: FileHandle;
       try {
         handle = await fs.promises.open(abs, "r");

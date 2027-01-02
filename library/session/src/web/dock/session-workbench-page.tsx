@@ -10,23 +10,25 @@ import {
   SearchInput,
 } from "@prismshadow/penguin-ui";
 import {
+  type SessionWorkbenchKind,
+  isSessionWorkbenchKind,
+  parseSessionWorkbenchPage,
+  sessionWorkbenchEntries,
+  sessionWorkbenchPage,
+} from "./session-workbenches";
+import {
   S,
   closeSessionResources,
   getSession,
-  isSessionWorkbenchKind,
   listSessionResourceCounts,
   listSessions,
   machineLink,
   mixAgents,
-  parseSessionWorkbenchPage,
-  sessionWorkbenchEntries,
-  sessionWorkbenchPage,
   useMachineAgents,
   useMachines,
   usePageWorkspace,
   useProject,
 } from "@prismshadow/penguin-web/internal";
-import type { SessionWorkbenchKind } from "@prismshadow/penguin-web/internal";
 
 import { useSessionWorkbenchPanels } from "./panel-registry";
 

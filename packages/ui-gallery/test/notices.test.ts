@@ -11,6 +11,7 @@
  * - Given a public embedded demo, its Agents and plugins are current, the error history is empty
  *   and visitors can browse the ready apps. Standalone gallery boards retain diagnostic examples.
  */
+import { getAppCenter } from "@prismshadow/penguin-library-workbench/web/api";
 import { afterEach, describe, expect, it } from "vitest";
 import * as api from "../../web/src/api/endpoints";
 import { modelWindowBelowCompactionLimit } from "../../web/src/lib/context";
@@ -51,7 +52,7 @@ describe("the demo's notices", () => {
         api.listAgents(IDS.project, null),
         api.getUsageErrors(IDS.project, { offset: 0, limit: 1 }),
         api.getInstalledPlugins(IDS.project, null),
-        api.getAppCenter(IDS.project),
+        getAppCenter(IDS.project),
       ]);
       expect(agents.some((agent) => agent.kernelOutdated)).toBe(!embedded);
       expect(agents.some((agent) => agent.pluginUpdates.length > 0)).toBe(!embedded);

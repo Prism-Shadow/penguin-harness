@@ -6,33 +6,33 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
+import { Amr, assertValidAmrTag, isAmrTag } from "../app-env.js";
 import type { AuthSessions } from "../auth.js";
+
+export { assertValidAmrTag };
 
 /** Legacy single-value session origins (still valid AMR tags). */
 export type SessionViaValue = "password" | "desktop" | "setup" | "cli" | "remote";
 
-function isAmrTag(tag: unknown): tag is string {
-  return typeof tag === "string" && /^[a-z0-9][a-z0-9._-]*$/.test(tag);
-}
-
-export function assertValidAmrTag(tag: unknown): string {
-  if (!isAmrTag(tag)) throw new Error("Invalid AMR identifier.");
-  return tag;
-}
-
 // Keep single tags in the old format for desktop/CLI and existing Home databases.
 function encodeSessionAmr(amr: readonly string[]): string {
-  const tags = [...new Set(amr.map(assertValidAmrTag))];
-  if (tags.length === 0) throw new Error("Session AMR must be non-empty.");
-  return tags.length === 1 ? tags[0]! : JSON.stringify(tags);
+  const parsed = Amr.from(amr);
+  if (parsed.values.length === 0) throw new Error("Session AMR must be non-empty.");
+  if (parsed.isToken) throw new Error("API token AMR cannot be stored in a cookie session.");
+  return parsed.values.length === 1 ? parsed.values[0]! : JSON.stringify(parsed.values);
 }
 
 function decodeSessionAmr(via: string | null): readonly string[] {
-  if (via === null) return ["password"];
-  if (isAmrTag(via)) return [via];
+  if (via === null) return Amr.PASSWORD.values;
+  if (isAmrTag(via)) {
+    const parsed = Amr.of(via);
+    return parsed.isToken ? [] : parsed.values;
+  }
   try {
-    const tags: unknown = JSON.parse(via);
-    return Array.isArray(tags) && tags.every(isAmrTag) ? tags : [];
+    const parsedJson: unknown = JSON.parse(via);
+    if (!Array.isArray(parsedJson)) return [];
+    const parsed = Amr.from(parsedJson as readonly string[]);
+    return parsed.values.length === 0 || parsed.isToken ? [] : parsed.values;
   } catch {
     return [];
   }

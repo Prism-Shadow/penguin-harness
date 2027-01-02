@@ -13,7 +13,6 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { unzipSync } from "fflate";
 import { parseTraceFileName } from "@prismshadow/penguin-core";
 import type { ParsedTraceFileName } from "@prismshadow/penguin-core";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http";
@@ -22,7 +21,8 @@ import { assertSafeEntryPath } from "@prismshadow/penguin-library-http/skill-imp
 import {
   assertDistinctPaths,
   CONTROL_CHARACTER,
-  specialEntries,
+  readZipEntries,
+  zipFirstTopDirectory,
 } from "@prismshadow/penguin-library-http/zip-entries";
 
 /** An Agent package's caps: the upload, what it unpacks to, and its entries. An export stays within them. */
@@ -56,19 +56,8 @@ export const isAgentImport = (method: string, apiPath: string): boolean =>
 export const isZip = (bytes: Uint8Array): boolean => bytes[0] === 0x50 && bytes[1] === 0x4b;
 
 /** The top-level folder of a zip's first entry: the id the package names. Nothing is inflated. */
-export function zipTopDirectory(bytes: Uint8Array): string | undefined {
-  let top: string | undefined;
-  try {
-    unzipSync(bytes, {
-      filter: ({ name }) => {
-        if (top === undefined && name.indexOf("/") > 0) top = name.slice(0, name.indexOf("/"));
-        return false;
-      },
-    });
-  } catch {
-    // Not a zip after all: the unpack says so.
-  }
-  return top;
+export async function zipTopDirectory(bytes: Uint8Array): Promise<string | undefined> {
+  return zipFirstTopDirectory(bytes, MAX_ENTRIES);
 }
 
 /**
@@ -89,10 +78,17 @@ export async function unpackAgentZip(
   const names: string[] = [];
   let files: Record<string, Uint8Array>;
   try {
-    files = unzipSync(bytes, {
-      filter: ({ name, originalSize }) => {
+    files = await readZipEntries(bytes, {
+      maxEntries: MAX_ENTRIES,
+      maxFiles: MAX_ENTRIES,
+      maxFileBytes: MAX_UNPACKED_BYTES,
+      maxTotalBytes: MAX_UNPACKED_BYTES,
+      tooLarge: (msg) => refuse(msg),
+      rejectSpecial: (name) => refuse(`the package holds a link or a special file: ${name}`),
+      rejectBackslash: false,
+      filter: ({ name, uncompressedSize }) => {
         entries += 1;
-        declared += originalSize;
+        declared += uncompressedSize;
         if (entries > MAX_ENTRIES) throw refuse(`the package has over ${MAX_ENTRIES} entries.`);
         if (declared > MAX_UNPACKED_BYTES) throw refuse("the package unpacks to over 512MB.");
         assertSafeEntryPath(name);
@@ -120,8 +116,6 @@ export async function unpackAgentZip(
     if (err instanceof HttpError) throw err;
     throw refuse("not a zip or a tar.gz snapshot package.");
   }
-  const special = specialEntries(bytes);
-  if (special.length > 0) throw refuse(`the package holds a link or a special file: ${special[0]}`);
   assertDistinctPaths(names, badRequest);
   for (const [name, data] of Object.entries(files)) {
     const file = path.join(dir, name.slice(top!.length + 1));

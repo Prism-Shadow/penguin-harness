@@ -26,7 +26,6 @@ import {
 import {
   CONTROL_CHARACTER,
   assertDistinctPaths,
-  specialEntries,
 } from "@prismshadow/penguin-library-http/zip-entries";
 
 /**
@@ -91,14 +90,23 @@ export function zipMemoryArchive(files: Map<string, Uint8Array>): Uint8Array {
  * a folder's files sit at any depth under it, every segment a plain name. Anything else — a file
  * at the root that is no topic, a dot entry, a link — refuses the whole zip.
  */
-export function parseMemoryArchive(archive: Uint8Array, rules: MemoryNameRules): MemoryImportSet {
+export async function parseMemoryArchive(
+  archive: Uint8Array,
+  rules: MemoryNameRules,
+): Promise<MemoryImportSet> {
   if (archive.byteLength === 0) throw badRequest("The zip archive is empty.");
   if (archive.byteLength > MAX_ARCHIVE_BYTES) {
     throw badRequest(`The zip archive exceeds the ${MAX_ARCHIVE_BYTES / (1024 * 1024)}MB limit.`);
   }
   let entries: Record<string, Uint8Array>;
   try {
-    entries = unzipBounded(archive, { maxFiles: MAX_MEMORY_ARCHIVE_FILES });
+    entries = await unzipBounded(archive, {
+      maxFiles: MAX_MEMORY_ARCHIVE_FILES,
+      rejectSpecial: (name) =>
+        badRequest(
+          `A memory group holds regular files only; this entry is a link or a special file: ${name}`,
+        ),
+    });
   } catch (err) {
     if (err instanceof HttpError) throw err;
     throw badRequest("dataBase64 is not a valid zip archive.");
@@ -108,12 +116,6 @@ export function parseMemoryArchive(archive: Uint8Array, rules: MemoryNameRules):
     if (CONTROL_CHARACTER.test(name)) {
       throw badRequest(`Invalid zip entry path (control character): ${JSON.stringify(name)}`);
     }
-  }
-  const special = specialEntries(archive);
-  if (special.length > 0) {
-    throw badRequest(
-      `A memory group holds regular files only; this entry is a link or a special file: ${special[0]}`,
-    );
   }
   assertDistinctPaths(Object.keys(entries), badRequest);
 

@@ -7,14 +7,15 @@
  * - Given a list is shown, when a burst of workbench news makes the page read again and that read
  *   fails, then the burst is one read and the list stays.
  */
+import {
+  WORKBENCH_NEWS_SETTLE_MS,
+  WORKBENCH_UPDATED_EVENT,
+} from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-tabs";
 import { afterEach, expect, it } from "vitest";
 import { createElement as h } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import { useProjectApps } from "@prismshadow/penguin-library-session/web";
-import {
-  WORKBENCH_NEWS_SETTLE_MS,
-  WORKBENCH_UPDATED_EVENT,
-} from "@prismshadow/penguin-web/internal";
+
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { mount, run, settle, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 

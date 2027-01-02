@@ -34,7 +34,7 @@ import { assertWorkspaceAllowed } from "@prismshadow/penguin-library-workspace/w
 import type { Context } from "hono";
 import type { AgentApiKeyCreateResponse, AgentApiResponse } from "../types.js";
 import { requireHuman } from "@prismshadow/penguin-library-auth/middleware";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { refuseSystemAgentSessions } from "../system-agent.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
