@@ -986,15 +986,20 @@ export async function loadRootPluginHost(
   root: string,
   specifiers: readonly string[],
   assetsDir?: string | null,
-  options: { required?: readonly string[]; dependencies?: object } = {},
+  options: {
+    required?: readonly string[];
+    requiredEntries?: readonly LoadedPlugin[];
+    dependencies?: object;
+  } = {},
 ): Promise<PluginHost> {
   const reuse = reuseMapFrom(resources);
   const pushedAssets = assetsDir === undefined ? await committedAssetsDir(root) : assetsDir;
   const rootBase = rootPluginBase(root);
   const required = options.required ?? [];
-  const requiredSet = new Set(required);
+  const supplied = options.requiredEntries ?? [];
+  const requiredSet = new Set([...required, ...supplied.map((entry) => entry.specifier)]);
   const host = new PluginHost(requiredSet);
-  if (required.length > 0) {
+  if (requiredSet.size > 0) {
     const requiredResult = await loadPluginSpecifiers(required, [rootBase], {
       dependencies: options.dependencies,
       assetsDir: pushedAssets,
@@ -1007,7 +1012,7 @@ export async function loadRootPluginHost(
         .join("; ");
       throw new Error(`App plugin failed to load: ${details}`);
     }
-    for (const entry of requiredResult.loaded) {
+    for (const entry of [...requiredResult.loaded, ...supplied]) {
       if (entry.replaces.length > 0) {
         throw new Error(
           `App plugin '${entry.specifier}' must provide modules directly, not replacements`,

@@ -25,6 +25,8 @@ import type { HttpBindings } from "@hono/node-server";
 import { bodyLimit } from "hono/body-limit";
 import {
   bodyLimitBytes,
+  DEFAULT_ATTACHMENT_MAX_MB,
+  DEFAULT_ATTACHMENT_TOTAL_MB,
   toAttachmentLimits,
 } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { isAgentImport, MAX_PACKAGE_BYTES } from "@prismshadow/penguin-library-agent/agent-zip";
@@ -115,6 +117,7 @@ import {
   APP_PLUGINS_DIR_RESOURCE_ID,
   packagedPlatform,
   readAppPluginNames,
+  tryTreeApi,
 } from "./hmr/platform.js";
 import { serverPackageDir } from "./plugin/library-host.js";
 import { platformHttpSeam } from "./hmr/http-seam.js";
@@ -229,6 +232,10 @@ export async function bootAppDeps(
   host?: ServerHmrHost,
   control?: Hmr<PlatformApi>,
   appPluginsDir?: string,
+  appPluginsOptions?: Pick<
+    AppPluginsRoot,
+    "required" | "allowCoreBoot" | "coreOnly" | "onboardingPlugins"
+  >,
 ): Promise<ServerBoot> {
   const db = openBareDatabase(config.dbPath);
   const ownedHmr = host === undefined;
@@ -360,8 +367,13 @@ export async function bootAppDeps(
     }
     const hostAppPluginsDir = defaultAppPluginsDir();
     const appPlugins: AppPluginsRoot = {
+      ...appPluginsOptions,
       dir: appPluginsDir ?? hostAppPluginsDir,
-      required: readAppPluginNames(hostAppPluginsDir),
+      required:
+        appPluginsOptions?.required ??
+        (fs.existsSync(path.join(hostAppPluginsDir, "package.json"))
+          ? readAppPluginNames(hostAppPluginsDir)
+          : []),
     };
     unregisters.push(activeHmr.resources.register(APP_PLUGINS_DIR_RESOURCE_ID, appPlugins));
 
@@ -458,9 +470,9 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
       return last;
     };
   };
-  const errors = current(() => boot.tree.api<Errors>("ObservabilityModule", "Errors"));
+  const errors = () => tryTreeApi<Errors>(boot.tree, "ObservabilityModule", "Errors");
   const log = platformLog(boot.hmr);
-  const settings = current(() => boot.tree.api<Settings>("SettingsModule", "Settings"));
+  const settings = () => tryTreeApi<Settings>(boot.tree, "SettingsModule", "Settings");
   const http = current(() => {
     const surface = lookupHttpSurface<Partial<Pick<Http, "ownOrigin">>>(boot.tree);
     if (surface === null) throw new Error("no Http surface on HttpCoreModule or ApiModule");
@@ -477,7 +489,7 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   // Outer shell errors run before platform auth and routing (no user or :projectId route param),
   // so they always record unattributed; HttpModule owns Project-attributed error recording.
   app.onError((err, c) => {
-    errors().record({ source: "http", err });
+    errors()?.record({ source: "http", err });
     return handleError(err, c);
   });
   app.notFound((c) => c.json(errorBody("not_found", "Endpoint does not exist."), 404));
@@ -554,7 +566,12 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
     // An Agent package is uploaded raw, under the package cap rather than the attachment budget.
     const size = isAgentImport(c.req.method, c.req.path)
       ? MAX_PACKAGE_BYTES
-      : bodyLimitBytes(settings().getAttachmentLimitsMb());
+      : bodyLimitBytes(
+          settings()?.getAttachmentLimitsMb() ?? {
+            attachmentMaxMb: DEFAULT_ATTACHMENT_MAX_MB,
+            attachmentTotalMb: DEFAULT_ATTACHMENT_TOTAL_MB,
+          },
+        );
     if (capped === null || capped.size !== size) {
       capped = {
         size,
