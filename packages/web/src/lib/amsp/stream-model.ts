@@ -109,7 +109,7 @@ import {
 } from "./memory-changes";
 import { compactionDegraded } from "./compaction-summary";
 import { contextOpeningOf, type ContextOpening } from "./context-opening";
-import { hookChangeOf, type HookChange } from "./hook-change";
+import { hookChangeOf, rememberedOf, type HookChange, type Remembered } from "./hook-change";
 
 // ---------------------------------------------------------------------------
 // View model types
@@ -336,13 +336,13 @@ export interface SubagentItem {
 }
 
 /**
- * One line a stop hook has for the user: what a background agent found (`output.notice`), or
- * what it changed in the way the Agent works (hook-change.ts).
+ * One line a stop hook has for the user: what a background agent found (`output.notice`),
+ * what it put into the Agent's Memory, or what it changed in the way the Agent works (hook-change.ts).
  */
 export interface HookNoteItem {
   kind: "hook_note";
   id: number;
-  said: string | HookChange;
+  said: string | Remembered | HookChange;
 }
 
 export interface AbortItem {
@@ -2051,7 +2051,7 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       if (p.hook === "stop") {
         const notice = p.output?.notice;
         const found = typeof notice === "string" ? notice.trim() : "";
-        for (const said of [found, hookChangeOf(p.output)]) {
+        for (const said of [found, rememberedOf(p.output), hookChangeOf(p.output)]) {
           if (said) model.items.push({ kind: "hook_note", id: nextId(model), said });
         }
       }

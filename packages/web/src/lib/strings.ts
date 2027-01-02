@@ -5868,6 +5868,10 @@ export const zh = {
     harnessInjected: "由 harness 注入",
     /** The fixed phrase before the one line a stop hook has for the user. */
     hookNote: "后台发现",
+    /** The fixed phrase before the habits a background agent put into the Agent's Memory, on a line that opens it. */
+    remembered: "后台记住了",
+    rememberedOpen: "在记忆中查看或删除",
+    rememberedName: (what: string): string => `后台记住了：${what}。在记忆中查看或删除。`,
     /** The fixed phrase before the hooks a background agent changed, on a line that opens them. */
     hooksChanged: "后台改动了钩子",
     /** Above a tool call that waits for the person in an agent a hook started. */

@@ -182,6 +182,10 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
             navigate(
               agentSettingsPath(selected.agentId, machineForSession(selected.sessionId), "hooks"),
             ),
+          onManageMemory: () =>
+            navigate(
+              agentSettingsPath(selected.agentId, machineForSession(selected.sessionId), "memory"),
+            ),
         }
       : {}),
     onOpenMemory: () => {

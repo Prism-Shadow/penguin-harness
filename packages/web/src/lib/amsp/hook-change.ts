@@ -11,16 +11,29 @@ export interface HookChange {
   every?: { now: number; before: number };
 }
 
+/** Each line of a text a hook gave, without the closing full stop. */
+const linesOf = (text: unknown): string[] =>
+  typeof text === "string"
+    ? text
+        .split("\n")
+        .map((line) => line.trim().replace(/[.。]$/, ""))
+        .filter(Boolean)
+    : [];
+
+/** What a background agent put into the Agent's Memory: `remembered`, one a line. */
+export interface Remembered {
+  remembered: string[];
+}
+
+export function rememberedOf(output: Record<string, unknown> | undefined): Remembered | null {
+  const remembered = linesOf(output?.remembered);
+  return remembered.length > 0 ? { remembered } : null;
+}
+
 export function hookChangeOf(output: Record<string, unknown> | undefined): HookChange | null {
   const { hooks_changed: hooks, every_rounds: now, every_rounds_before: before } = output ?? {};
   const change: HookChange = {
-    hooks:
-      typeof hooks === "string"
-        ? hooks
-            .split("\n")
-            .map((line) => line.trim().replace(/[.。]$/, ""))
-            .filter(Boolean)
-        : [],
+    hooks: linesOf(hooks),
     ...(typeof now === "number" && typeof before === "number" ? { every: { now, before } } : {}),
   };
   return change.hooks.length > 0 || change.every ? change : null;

@@ -45,7 +45,7 @@ const LOOK_AGAIN_S = 45;
  * - `prompt({ dir, command, rule, meta, today, told })`: what its agent is told; `rule` holds for
  *   its arguments, `told` are the notes of the looks before it;
  * - `folders(meta)`: folders it may read and write besides its own, and those closed to it;
- * - `changes(look, agentDir, sessionId)`: what a finished look changed, for the line to the user.
+ * - `changes(look, dir, agentDir, sessionId)`: what a finished look changed, for the line to the user.
  */
 export function afterTask(kind) {
   const input = readInput();
@@ -67,9 +67,10 @@ export function afterTask(kind) {
   if (state.shown < state.looks && !waiting) {
     state.shown = state.looks;
     const notice = resultOf(home, state.looks)?.headline;
-    const look = readJson(path.join(lookDir(home, state.looks), "look.json"));
+    const dir = lookDir(home, state.looks);
+    const look = readJson(path.join(dir, "look.json"));
     const changed =
-      look && kind.changes ? kind.changes(look, agentDir, spawnedFor(state.looks)) : {};
+      look && kind.changes ? kind.changes(look, dir, agentDir, spawnedFor(state.looks)) : {};
     if (notice || Object.keys(changed).length > 0) {
       answer.output = { [kind.name]: state.looks, ...(notice ? { notice } : {}), ...changed };
     }

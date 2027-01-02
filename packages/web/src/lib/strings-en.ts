@@ -5568,6 +5568,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The fixed phrase before the one line a stop hook has for the user. */
     hookNote: "Found in the background",
     /** The fixed phrase before the hooks a background agent changed, on a line that opens them. */
+    remembered: "Remembered in the background",
+    rememberedOpen: "See or delete it in Memory",
+    rememberedName: (what: string): string =>
+      `Remembered in the background: ${what}. See or delete it in Memory.`,
     hooksChanged: "Hook changed in the background",
     /** Above a tool call that waits for the person in an agent a hook started. */
     backgroundApproval: "A background agent asks for approval",

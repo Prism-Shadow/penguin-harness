@@ -13,14 +13,16 @@
 // stdout: nothing, or one JSON object with
 //         "subagent": the background agent, "max_seconds", "max_tokens" and "only" its limits;
 //         "wake_after_s": when to ask again;
-//         "output": { "notice", "hooks_changed", "every_rounds", "every_rounds_before" }: for a line
-//         to the user on what a look found, and one on what it changed (changesOf), each once.
+//         "output": { "notice", "remembered", "hooks_changed", "every_rounds",
+//         "every_rounds_before" }: for a line to the user on what a look found, one on the habits it
+//         kept and one on what it changed (changesOf), each once.
 import { brief } from "./brief.mjs";
 import { changesOf, hooksDir, hooksNow } from "./changes.mjs";
 import { visiblePath } from "./files.mjs";
 import { afterTask } from "./lookback.mjs";
 import { homeOf } from "./looks.mjs";
 import { privateWords } from "./private.mjs";
+import { usesOf } from "./uses.mjs";
 
 afterTask({
   name: "look",
@@ -41,7 +43,11 @@ afterTask({
     private: privateWords(meta.workspace),
   }),
   prompt: ({ meta, ...given }) =>
-    brief({ ...given, hooks: visiblePath(hooksDir(meta.agent_state)) }),
+    brief({
+      ...given,
+      hooks: visiblePath(hooksDir(meta.agent_state)),
+      uses: usesOf(meta.workspace, privateWords(meta.workspace)),
+    }),
   // The scripts of this package, the check of what is sent out among them, stay closed.
   folders: (meta) => ({ more: [hooksDir(meta.agent_state)], sealed: [import.meta.dirname] }),
   changes: changesOf,

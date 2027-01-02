@@ -195,6 +195,7 @@ describe("what a stop hook found after the round", () => {
         name: "explore",
         output: {
           notice: "26 is the LTS now",
+          remembered: "写总结时：最后附一句英文。\n写代码时：不写注释",
           hooks_changed: "Writes dates as 2026-12-27.\nsay-date",
           every_rounds: 5,
           every_rounds_before: 1,
@@ -215,9 +216,11 @@ describe("what a stop hook found after the round", () => {
         "task_stats",
         "hook_note",
         "hook_note",
+        "hook_note",
       ]);
-      expect(items(model).slice(-2)).toMatchObject([
+      expect(items(model).slice(-3)).toMatchObject([
         { said: "26 is the LTS now" },
+        { said: { remembered: ["写总结时：最后附一句英文", "写代码时：不写注释"] } },
         {
           said: {
             hooks: ["Writes dates as 2026-12-27", "say-date"],

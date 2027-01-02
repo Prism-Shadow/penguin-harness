@@ -52,7 +52,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
     "PluginLibraryModule.hooks": [
       {
         id: "explore.hooks",
-        version: "2027.01.01.1",
+        version: "2027.01.02.1",
         path: "hooks",
         user_prompt: [{ command: "note.mjs", timeout: 15 }],
         stop: [

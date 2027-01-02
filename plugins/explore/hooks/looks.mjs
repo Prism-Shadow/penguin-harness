@@ -37,6 +37,8 @@ const HEADLINE_CHARS = 120;
 const NOTE_CHARS = 2000;
 /** Where the background agent writes its note. */
 export const OUT = "out";
+/** The habits it kept, one a line. */
+export const KEPT = "kept.txt";
 
 /** Ends the look in `dir` with its headline and note, when they pass `check(note, headline)`. */
 export function finish(dir, values, check) {
@@ -49,6 +51,7 @@ export function finish(dir, values, check) {
     if (!note) throw new Error(`there is nothing in ${values.note}`);
   }
   if (note && !headline) throw new Error("a note needs a --headline: the one line the user reads");
+  if (headline && !note) throw new Error("with no note to hand over, end with `done` alone");
   for (const [what, { length }, max] of [
     ["headline", headline, HEADLINE_CHARS],
     ["note", note, NOTE_CHARS],

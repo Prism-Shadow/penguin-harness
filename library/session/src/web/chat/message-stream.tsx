@@ -144,6 +144,8 @@ export interface StreamRenderContext {
   listedSubagents?: ReadonlyMap<string, boolean>;
   /** Opens the Agent's hooks in its settings (the line that says a background agent changed one); the line is no button if this isn't wired up. */
   onOpenHooks?: () => void;
+  /** Opens the Agent's Memory in its settings, where a memory can be read, changed and deleted. */
+  onManageMemory?: () => void;
   /** Opens the Memory panel on its list (memory-changes card header); the button doesn't render if this isn't wired up. */
   onOpenMemory?: () => void;
   /** Opens the Memory panel on this row's memory content (memory-changes card row click); rows render inert if this isn't wired up. */

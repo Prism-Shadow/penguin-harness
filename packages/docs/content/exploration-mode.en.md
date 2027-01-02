@@ -34,9 +34,13 @@ A look costs a subagent's tokens. It ends after ten minutes or 300,000 new token
 
 ## Your habits
 
-Habits are kept in the agent's Memory, in `memory/user/habits.md`. Each entry names the messages it comes from. One remark is not a habit: an entry needs two of your messages, or one in which you state a rule, such as "always answer in German".
+A habit is one short sentence in the language you write in: what to do, and for which requests. Your agent has it in front of it at the start of every new conversation. One remark is not a habit: it takes two of your messages, or one in which you state a rule, such as "always answer in German".
 
-You can read, change and delete the file in the agent's settings under **Memory**. What you say later counts more than what the file says. Keys, health, politics, religion and money are left out.
+When one is noted, a line in the conversation says so: "Remembered in the background: …". Select it to open the agent's **Memory**.
+
+To change or delete a habit, open the agent's settings and select **Memory**. Each habit is a memory of its own, and the change holds from the next new conversation on. What you say in a conversation counts more than a habit. Keys, health, politics, religion and money are left out.
+
+An agent follows habits often, not always. If one matters, say it again in your request.
 
 ## On your machine
 
@@ -56,11 +60,11 @@ Good to know:
 - It looks only where the machine is yours: the server has one account, and you are signed in to it. On a server with several accounts it never looks, because the server cannot tell whose files they are. The same holds for messages from a chat app or through the API.
 - On macOS it leaves Desktop, Documents and Downloads out, unless your Workspace is in one of them.
 - It follows the approval mode of the conversation and stays in the agent's [sandbox](/settings#sandbox). On **Deny everything** it reads nothing.
-- What it finds stays out of the mode's own web searches: the agent with the web sees your messages and never your agent's answers. Your agent itself is told not to search for it, but nothing stops it.
+- What it finds stays out of the mode's own web searches: the agent with the web sees your messages and the public packages your project uses, and never your agent's answers. Your agent itself is told not to search for it, but nothing stops it.
 
 ## What it looks up
 
-- **Versions.** The background agent looks up the libraries and products your task names in npm, PyPI, crates.io, endoflife.date and GitHub, and reads their release notes. This needs no key.
+- **Versions.** The background agent looks up what your task depends on: the libraries and products you name, and those your project is built with. It asks npm, PyPI, crates.io, endoflife.date and GitHub and reads their release notes. This needs no key.
 - **Pages.** It opens documentation and announcements, each from its own site.
 - **Web search.** It searches the web only when your Project has a web search model. Bind one in the model settings if your work rests on more than software versions, such as rules, prices or research. Without one, the mode keeps to your habits and to the two points above.
 

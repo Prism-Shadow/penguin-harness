@@ -611,6 +611,26 @@ export function MessageItem({
             className={row}
           />
         );
+      if ("remembered" in said) {
+        const what = S.chat.changesJoined(said.remembered);
+        return (
+          <TranscriptNote
+            mark={ICONS.brain}
+            label={S.chat.remembered}
+            subject={what}
+            {...(ctx.onManageMemory
+              ? {
+                  action: {
+                    onClick: ctx.onManageMemory,
+                    hint: S.chat.rememberedOpen,
+                    name: S.chat.rememberedName(what),
+                  },
+                }
+              : {})}
+            className={row}
+          />
+        );
+      }
       const { hooks, every } = said;
       const what = S.chat.changesJoined([
         ...hooks,

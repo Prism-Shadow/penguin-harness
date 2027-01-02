@@ -8,7 +8,9 @@
  * - What a look found reaches the user as one line, once, and the Agent once, with the next message,
  *   also when another look has started meanwhile.
  * - What a look changed in the Agent's hooks reaches the user as one line too, read off the disk.
- * - A habit takes two messages of the user or a rule they state; nothing personal is kept.
+ * - A habit takes two messages of the user or a rule they state, and is in their language; the
+ *   index every conversation starts with has it whole, and the user is told. Nothing personal is kept.
+ * - The look with the web is told what the project is built with, by public names only.
  * - A search that names the user, their work or their words does not go out, and an address of
  *   this machine or its network is not read.
  * - A note has to cite pages that were seen.
@@ -101,11 +103,13 @@ const seen = (n: number, ...urls: string[]) =>
   );
 
 /** A conversation that was just compacted, with look 1 under way. */
-function compacted(...said: string[]): void {
+function compacted(...said: string[]): ReturnType<typeof stop> {
   task(1, "first");
   stop(1);
   for (const text of said) task(2, text);
-  expect(stop(2).subagent).toBeDefined();
+  const answer = stop(2);
+  expect(answer.subagent).toBeDefined();
+  return answer;
 }
 
 beforeEach(() => {
@@ -219,6 +223,7 @@ describe("what becomes of a look", () => {
     write(path.join(root, "note.md"), `WAL needs a local disk. ${page}`);
     const file = path.join(root, "note.md");
     expect(look(1, "done", "--headline", "WAL", "--note", file).ok).toBe(false);
+    expect(look(1, "done", "--headline", "WAL").ok).toBe(false);
   });
 });
 
@@ -364,43 +369,121 @@ describe("a change to how the Agent works", () => {
 });
 
 describe("habits", () => {
-  const kept = () => {
-    const file = path.join(agent, "agent_state", "memory", "user", "habits.md");
-    return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
-  };
+  const memory = (file: string) => path.join(agent, "agent_state", "memory", "user", file);
+  const text = (file: string) =>
+    fs.existsSync(memory(file)) ? fs.readFileSync(memory(file), "utf8") : "";
+  const habit = (rule: string, when: string, from: string) =>
+    look(1, "habit", rule, "--when", when, "--from", from);
 
-  it("keeps what was seen in two messages, with where it was seen, and lists it in the index", () => {
+  it("puts what was seen in two messages into the index, with when to do it, as a memory of its own", () => {
     compacted("shorter please", "too long again, shorter");
-    expect(look(1, "habit", "Likes answers of a few sentences.", "--from", "m3").ok).toBe(true);
-    expect(kept()).toBe("");
-    expect(look(1, "habit", "Likes answers of a few sentences.", "--from", "m3,m5").ok).toBe(true);
-    expect(kept()).toMatch(/- Likes answers of a few sentences\. \(seen in .*m3 .*m5 /);
-    const index = path.join(agent, "agent_state", "memory", "user", "MEMORY.md");
-    expect(fs.readFileSync(index, "utf8")).toContain("(habits.md)");
+    write(memory("MEMORY.md"), "- [Team](team.md) — who is who");
+    expect(habit("Keep it to a few sentences.", "When answering a question", "m3").ok).toBe(true);
+    expect(text("habit-1.md")).toBe("");
+
+    expect(habit("Keep it to a few sentences.", "When answering a question", "m3,m5").ok).toBe(
+      true,
+    );
+    expect(text("MEMORY.md").split("\n")).toEqual([
+      "- [Team](team.md) — who is who",
+      "- [When answering a question](habit-1.md) — Keep it to a few sentences",
+      "",
+    ]);
+    expect(text("habit-1.md")).toContain(
+      "description: When answering a question: Keep it to a few sentences\n",
+    );
+    expect(text("habit-1.md")).toMatch(/m3 .*m5 /);
 
     expect(look(1, "drop-habit", "1").ok).toBe(true);
-    expect(kept()).not.toContain("few sentences");
+    expect(text("habit-1.md")).toBe("");
+    expect(text("MEMORY.md")).toBe("- [Team](team.md) — who is who\n");
   });
 
   it("takes a rule the user states from one message, and the Agent's words from none", () => {
     compacted("From now on always write tests first");
-    expect(look(1, "habit", "Writes tests first.", "--from", "m4").ok).toBe(false);
-    expect(look(1, "habit", "Writes tests first.", "--from", "m3").ok).toBe(true);
-    expect(kept()).toContain("Writes tests first.");
+    expect(habit("Write tests first", "When changing code", "m4").ok).toBe(false);
+    expect(habit("Write tests first", "When changing code", "m3").ok).toBe(true);
+    expect(text("MEMORY.md")).toContain("Write tests first");
+  });
+
+  it("keeps a habit in the language the user writes in", () => {
+    compacted("总结一下 README.md，最后附一句英文", "把 server.js 也总结一下，同样附一句英文");
+    expect(habit("End with one English sentence", "When summarising", "m3,m5").ok).toBe(false);
+    expect(habit("最后附一句英文总结", "When summarising", "m3,m5").ok).toBe(false);
+    expect(habit("最后附一句英文总结。", "写总结时", "m3,m5").ok).toBe(true);
+    expect(text("MEMORY.md")).toBe("- [写总结时](habit-1.md) — 最后附一句英文总结\n");
   });
 
   it("keeps nothing personal, and nothing for an Agent without a Memory", () => {
     compacted("always", "always");
-    for (const text of [
-      "The API key is abc.",
-      "Is treated for depression.",
-      "用户的工资是两万。",
-    ]) {
-      expect(look(1, "habit", text, "--from", "m3,m5").ok, text).toBe(false);
+    for (const rule of ["The API key is abc", "Is treated for depression", "用户的工资是两万"]) {
+      expect(habit(rule, "Always", "m3,m5").ok, rule).toBe(false);
     }
     write(path.join(agent, "agent_state", "system_config.yaml"), "memory:\n  enabled: false\n");
-    look(1, "habit", "Writes tests first.", "--from", "m3,m5");
-    expect(kept()).toBe("");
+    habit("Write tests first", "When changing code", "m3,m5");
+    expect(text("habit-1.md")).toBe("");
+  });
+
+  it("tells the user once what was remembered, and not of what is gone again", () => {
+    compacted("shorter please", "too long again, shorter");
+    habit("Keep it to a few sentences", "When answering", "m3,m5");
+    habit("Use no tables", "When comparing", "m3,m5");
+    look(1, "drop-habit", "2");
+    expect(look(1, "done").ok).toBe(true);
+    expect(stop(2, { wake: true }).output).toEqual({
+      look: 1,
+      remembered: "When answering: Keep it to a few sentences",
+    });
+    expect(stop(2, { wake: true })).toBeUndefined();
+  });
+});
+
+describe("what the project is built with", () => {
+  const prompt = (files: Record<string, string>): string => {
+    for (const [file, content] of Object.entries(files)) write(path.join(workspace, file), content);
+    return compacted("which version should we take?").subagent.prompt;
+  };
+  const named = (files: Record<string, string>) =>
+    /\*\*The project is built with\*\*[^:]*: (.*)\.\n/.exec(prompt(files))?.[1]?.split(", ");
+
+  it("names the public packages of the manifest with their versions", () => {
+    expect(
+      named({
+        "package.json": JSON.stringify({
+          name: "acme-billing",
+          engines: { node: ">=24" },
+          dependencies: { sharp: "^0.34.2", "acme-billing-client": "1.0.0" },
+          devDependencies: { vitest: "~4.1.0", "@acme/rules": "2.1.0", tools: "file:../tools" },
+        }),
+        Dockerfile: "FROM node:24-alpine AS build\nFROM registry.acme.example/base:3\n",
+      }),
+    ).toEqual(["Node.js >=24", "sharp ^0.34.2", "vitest ~4.1.0", "node image 24-alpine"]);
+  });
+
+  it("reads Python, Rust and Go too", () => {
+    expect(
+      named({
+        "pyproject.toml": `[project]\nrequires-python = ">=3.12"\ndependencies = [\n  "fastapi[all]>=0.110",\n  "ours @ https://acme.example/x.whl",\n]\n`,
+        "Cargo.toml": `[dependencies]\nserde = { version = "1.0", features = ["derive"] }\ntokio = "1.40"\n\n[dev-dependencies]\n`,
+        "go.mod": "module acme.example/x\n\ngo 1.24\n\nrequire acme.example/private v1.0.0\n",
+      }),
+    ).toEqual([
+      "Node.js",
+      "Python >=3.12",
+      "fastapi >=0.110",
+      "Rust",
+      "serde 1.0",
+      "tokio 1.40",
+      "Go 1.24",
+    ]);
+  });
+
+  it("names no package where they come from a registry of the user's own", () => {
+    const files = {
+      "package.json": JSON.stringify({ dependencies: { left: "1.0.0" } }),
+      ".npmrc": "registry=https://npm.acme.example/\n",
+    };
+    expect(named(files)).toEqual(["Node.js"]);
   });
 });
 
