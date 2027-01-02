@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import path from "node:path";
 import { Command } from "commander";
 import {
   DEFAULT_HOST,
@@ -7,7 +6,6 @@ import {
   browserCommand,
   appPagePath,
   browserUrl,
-  cliEntryFor,
   describeReadinessFailure,
   registerServerCommand,
   registerWebCommand,
@@ -79,23 +77,6 @@ describe("registerServerCommand / registerWebCommand (command registration)", ()
   });
 });
 
-describe("cliEntryFor (the entry advertised for the web self-update)", () => {
-  it("advertises only entries plain node can re-run (.js/.mjs/.cjs), resolved absolute", () => {
-    // Expectations go through path.resolve too: on win32 an absolute POSIX-style input
-    // gains a drive prefix and backslashes, and the contract is "resolved", not a literal.
-    expect(cliEntryFor("/opt/penguin/lib/dist/index.js")).toBe(
-      path.resolve("/opt/penguin/lib/dist/index.js"),
-    );
-    expect(cliEntryFor("/x/cli.MJS")).toBe(path.resolve("/x/cli.MJS"));
-    expect(cliEntryFor("/x/cli.cjs")).toBe(path.resolve("/x/cli.cjs"));
-  });
-  it("refuses a tsx dev entry and a missing argv[1] (the endpoint then reports unsupported)", () => {
-    expect(cliEntryFor("/repo/packages/cli/src/index.ts")).toBeNull();
-    expect(cliEntryFor(undefined)).toBeNull();
-    expect(cliEntryFor("")).toBeNull();
-  });
-});
-
 describe("supervisorDecision (the service child's exit → respawn or exit)", () => {
   it("relaunches the service only on the restart code, and only while not stopping", () => {
     expect(supervisorDecision({ code: 75, signal: null }, false)).toEqual({ action: "respawn" });
@@ -131,12 +112,14 @@ describe("readiness probe diagnostics", () => {
     vi.restoreAllMocks();
   });
 
-  it("reports a successful HTTP response as ready regardless of its status", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 503 }));
-
-    await expect(waitForReady("http://127.0.0.1:7364/", 0, 0)).resolves.toEqual({
-      ready: true,
-    });
+  it("waits for startup but stops on an unavailable platform", async () => {
+    const probe = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(null, { status: 503, headers: { "Retry-After": "1" } }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValue(new Response(null, { status: 200 }));
+    expect((await waitForReady("http://127.0.0.1:7364/", 5000, 0)).ready).toBe(false);
+    expect(probe).toHaveBeenCalledTimes(2);
   });
 
   it("keeps polling after failed probes and reports ready once a response arrives", async () => {

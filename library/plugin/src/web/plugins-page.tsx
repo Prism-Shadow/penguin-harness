@@ -50,6 +50,7 @@
  * failed, or a machine dropped out of reach. Until this server has answered at least once, the
  * card's status and "used by" are placeholders (plugin-card.tsx).
  */
+import { appWindowPath } from "@prismshadow/penguin-library-workbench/web/lib/app-center-path";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
@@ -114,9 +115,9 @@ import {
   useRead,
   localizedText,
   toneInk,
-  appWindowPath,
   notifyPluginsChanged,
   toastInstall,
+  requestSettings,
   useOnPluginModulesChanged,
   usePluginModuleRequests,
   toastApiError,
@@ -136,7 +137,6 @@ import {
   rowTargets,
 } from "./market-rows";
 import { viewedMachine } from "./viewed-machine";
-import { SettingsDialog } from "@prismshadow/penguin-library-setting/web";
 import { ModuleApplyBody, PluginCard, libraryQuickStart } from "./plugin-card";
 import type { InstallTarget, PluginCardProps, QuietWrite } from "./plugin-card";
 import type { InstallFailure } from "./plugin-install-flow";
@@ -396,10 +396,6 @@ export function PluginsPage() {
   const serverUninstallReload = useRef<(() => void) | null>(null);
   const isAdmin = user?.isAdmin === true;
   const isOwner = currentProject?.role === "owner";
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  /** The Settings page the dialog opens on: plugin sources from the header, the requests from their notice. */
-  const [settingsSection, setSettingsSection] = useState<"plugins" | "moduleRequests">("plugins");
-  const [settingsMachine, setSettingsMachine] = useState<string | null>(null);
   /** The administrator's requests to run plugins' server modules on this server, for the notice. */
   const moduleRequests = usePluginModuleRequests(null, isAdmin);
   /** The import dialog (admin) is open. */
@@ -1528,8 +1524,7 @@ export function PluginsPage() {
         if (row.module !== undefined) failInstall(row.module.specifier, null);
       },
       onOpenSources: () => {
-        setSettingsSection("plugins");
-        setSettingsOpen(true);
+        requestSettings({ section: "plugins" });
       },
       onConfigureWithAi: () => {
         const spec = row.module?.specifier ?? row.name;
@@ -1718,8 +1713,7 @@ export function PluginsPage() {
                 {...(isAdmin
                   ? {
                       onOpenSources: () => {
-                        setSettingsSection("plugins");
-                        setSettingsOpen(true);
+                        requestSettings({ section: "plugins" });
                       },
                     }
                   : {})}
@@ -1788,20 +1782,10 @@ export function PluginsPage() {
         <ModuleRequestsNotice
           waiting={isAdmin ? (moduleRequests.value?.pending ?? 0) : 0}
           onView={() => {
-            setSettingsSection("moduleRequests");
-            setSettingsOpen(true);
+            requestSettings({ section: "moduleRequests" });
           }}
         />
       </PageHeader>
-      <SettingsDialog
-        open={settingsOpen}
-        onClose={() => {
-          setSettingsOpen(false);
-          setSettingsMachine(null);
-        }}
-        section={settingsSection}
-        pluginMachine={settingsMachine}
-      />
       {isAdmin && projectId !== null && (
         // The import goes into the library of the machine in view; "All machines" and "This
         // server" are this server's own library.
@@ -2174,13 +2158,12 @@ export function PluginsPage() {
             return { loadError: installedRow?.error, loading: next.loading === true };
           }}
           onOpenSources={(failed) => {
-            const failedMachine = failed.find((f) => f.machineId !== undefined)?.machineId;
-            setSettingsMachine(
-              failedMachine !== undefined && failedMachine !== selfId ? failedMachine : null,
-            );
+            const failedScope = failed.find((f) => f.machineId !== undefined)?.machineId;
             setBatchModal(null);
-            setSettingsSection("plugins");
-            setSettingsOpen(true);
+            requestSettings({
+              section: "plugins",
+              scopeId: failedScope !== undefined && failedScope !== selfId ? failedScope : null,
+            });
           }}
           onConfigureWithAi={(failed) => {
             if (configureSourcesWithAi(failed)) {

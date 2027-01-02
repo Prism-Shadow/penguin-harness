@@ -1,3 +1,7 @@
+export { useWorkbenchActions, useWorkbenchPaletteActions } from "./workbench-actions";
+export { workbenchLoadFailure } from "./workbench-load-failure";
+export type { LoadFailedActions } from "./workbench-actions";
+export type { FailedWorkbench, WorkbenchLoadError } from "./workbench-load-failure";
 export { WorkbenchFrame } from "./workbench-frame";
 
 export { useAppPageTab } from "./use-app-page-tab";
@@ -6,21 +10,31 @@ export { WorkbenchExitBall } from "./exit-ball";
 
 export type { AppPageTabQuery } from "./use-app-page-tab";
 
-// The workbench operations and load-failure report live in the host's `lib/` — the features that
-// manage workbenches outside the half share them — and reach the half through the host seam.
-export {
-  useWorkbenchActions,
-  useWorkbenchPaletteActions,
-  workbenchLoadFailure,
-} from "@prismshadow/penguin-web/internal";
-
-export type {
-  LoadFailedActions,
-  FailedWorkbench,
-  WorkbenchLoadError,
-} from "@prismshadow/penguin-web/internal";
-
 export { WorkbenchPageStatus } from "./workbench-page-status";
+export {
+  CHAT_MODEL_MESSAGE,
+  CHAT_MODEL_REPLY,
+  FILL_APP_MESSAGE,
+  MAIN_MANIFEST_HREF,
+  OPEN_MODEL_SETTINGS_MESSAGE,
+  WORKBENCH_BUILDING_EVENT,
+  WORKBENCH_NEWS_SETTLE_MS,
+  WORKBENCH_UPDATED_EVENT,
+  appPageTab,
+  onWorkbenchUpdate,
+  runningWorkbenches,
+  useInstallManifest,
+  workbenchManifestHref,
+  workbenchTabsOf,
+  workbenchUiUrl,
+} from "./workbench-tabs";
+export type {
+  WorkbenchBuildingDetail,
+  WorkbenchTab,
+  WorkbenchUpdatedDetail,
+} from "./workbench-tabs";
+export { useAgentWorkbenches } from "./use-agent-workbenches";
+export { useFilePreview } from "./file-preview";
 export {
   WorkbenchRepairButton,
   useWorkbenchRepair,

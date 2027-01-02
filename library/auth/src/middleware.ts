@@ -14,11 +14,10 @@
  * CSRF: SameSite=Lax plus a Content-Type an HTML form cannot forge (see jsonOnlyWrites).
  * That guard stays for Bearer requests too — the CLI always sends application/json.
  */
-import type { Authenticator } from "./authenticator.js";
+import { projectSessionVia, type Authenticator } from "./authenticator.js";
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { parse } from "hono/utils/cookie";
-import { AMSP_PREFIX } from "@prismshadow/penguin-library-agent-api/agent-api";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { mediaType } from "@prismshadow/penguin-library-http/media-type";
 import {
@@ -30,7 +29,7 @@ import {
 } from "@prismshadow/penguin-library-http/public-origin";
 import type { OriginRule } from "@prismshadow/penguin-library-http/public-origin";
 import type { UserRow } from "@prismshadow/penguin-library-principal";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import { Amr, createAuthContext, type AppEnv } from "./app-env.js";
 import { SESSION_COOKIE } from "./cookie-name.js";
 
 /** The session cookie's name, as every non-browser client spells it (the API contract's value). */
@@ -97,7 +96,7 @@ export function cookieOptions(
  * sides speak it, so it lives beside the pieces they share; the middleware that fills
  * these variables stays here.
  */
-export type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+export type { AppEnv } from "./app-env.js";
 
 /** Gets the current user (available after authMiddleware). */
 export function currentUser(c: { var: { user: UserRow } }): UserRow {
@@ -106,8 +105,7 @@ export function currentUser(c: { var: { user: UserRow } }): UserRow {
 
 /**
  * Inbound HTTP gate powered by {@link Authenticator}: verifies the local API token or session
- * cookies, slides renewable session cookies, and populates `AppEnv` (`user`, `sessionVia`,
- * `authContext`).
+ * cookies, slides renewable session cookies, and populates `AppEnv` (`user`, `authContext`, `amr`).
  */
 export function authMiddleware(
   authenticator: Authenticator,
@@ -138,6 +136,22 @@ export function authMiddleware(
       }
       throw new HttpError(401, "unauthorized", "Not signed in or the sign-in has expired.");
     }
+    let amr: Amr;
+    try {
+      amr = Amr.from(verified.context.amr);
+    } catch {
+      throw new HttpError(401, "unauthorized", "Invalid authentication evidence.");
+    }
+    if (amr.values.length === 0) {
+      throw new HttpError(401, "unauthorized", "Invalid authentication evidence.");
+    }
+    if (options.apiTokenOnly && (bearer === null || bearer.length === 0 || !amr.isToken)) {
+      throw new HttpError(401, "unauthorized", "Invalid API token.");
+    }
+    const derivedVia = projectSessionVia(amr);
+    if (verified.via !== derivedVia) {
+      throw new HttpError(401, "unauthorized", "Inconsistent authentication evidence.");
+    }
     if (verified.renewed) {
       setCookie(
         c,
@@ -146,9 +160,14 @@ export function authMiddleware(
         cookieOptions(c, verified.renewed.ttlMs, trustProxy),
       );
     }
-    c.set("user", verified.user);
-    c.set("sessionVia", verified.via);
-    c.set("authContext", verified.context);
+    const context = createAuthContext(verified.context.principalId, verified.context.isAdmin, amr);
+    c.set("user", Object.freeze({ ...verified.user }));
+    c.set("authContext", context);
+    c.set("amr", amr);
+    // Runtime compatibility for pre-existing third-party plugin bundles whose inlined
+    // requireHuman still checks c.var.sessionVia === "token"; omitted from AppEnv so new
+    // code reads c.var.amr instead.
+    (c as unknown as { set(key: string, value: unknown): void }).set("sessionVia", derivedVia);
     await next();
   };
 }
@@ -176,6 +195,8 @@ const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
  * below — inside the exact prefix boundary and with a parseable Bearer — while a cookie-bearing
  * or credential-less write is still held to the same-origin rule.
  */
+const AMSP_PREFIX = "/api/amsp/v1";
+
 function isAmspKeyedWrite(c: Context): boolean {
   const path = c.req.path;
   if (path !== AMSP_PREFIX && !path.startsWith(`${AMSP_PREFIX}/`)) return false;

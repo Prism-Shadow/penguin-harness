@@ -10,16 +10,12 @@
  * and the folder to the default Agent (library/workbench/src/web/workbenches/workbench-repair.tsx). The full page has
  * none — it sits outside the shell, with no Project to open a chat in.
  */
+import { useWorkbenchActions } from "./workbench-actions";
+import { workbenchLoadFailure, type FailedWorkbench } from "./workbench-load-failure";
 import { useMemo, type ReactNode } from "react";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import { Button, FailureText } from "@prismshadow/penguin-ui";
-import {
-  toldFailure,
-  S,
-  useWorkbenchActions,
-  workbenchLoadFailure,
-  type FailedWorkbench,
-} from "@prismshadow/penguin-web/internal";
+import { toldFailure, S } from "@prismshadow/penguin-web/internal";
 
 export function WorkbenchPageStatus({
   projectId,

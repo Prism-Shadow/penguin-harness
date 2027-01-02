@@ -127,6 +127,17 @@ export async function requestClientInstall(): Promise<void> {
 }
 
 /**
+ * Turns the shell's automatic release check on or off. The shell's own push follows a beat after
+ * the answer, so the snapshot takes the new value here rather than showing the old one until the
+ * next read. Rejects when the PUT fails.
+ */
+export async function requestClientAutoCheck(enabled: boolean): Promise<void> {
+  await api.setDesktopUpdateAutoCheck(enabled);
+  if (statusCache !== null) statusCache = { ...statusCache, autoCheck: enabled ? "on" : "off" };
+  notifyAll();
+}
+
+/**
  * The snapshot, plus whether a row-initiated check is still unsettled (the flow spins on
  * it before the shell's `checking` frame lands). `enabled` is client mode; `wanted` is a
  * surface being open (the modal, the menu) — polling also runs on its own while a check or

@@ -33,7 +33,7 @@ import type {
   PluginItem,
   PluginModuleRequest,
   PluginModuleRequestsResponse,
-} from "@prismshadow/penguin-library-plugin/types";
+} from "@prismshadow/penguin-server/api";
 import {
   Button,
   ConfirmModal,

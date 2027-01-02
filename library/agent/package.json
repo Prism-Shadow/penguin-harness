@@ -29,6 +29,8 @@
     "./web/agents/api-tab": "./src/web/agents/api-tab.tsx",
     "./web/agents/api-try-log": "./src/web/agents/api-try-log.ts",
     "./web/agents/api-try-panel": "./src/web/agents/api-try-panel.tsx",
+    "./web/agents/chat-or-zip-import-dialog": "./src/web/agents/chat-or-zip-import-dialog.tsx",
+    "./web/agents/part-files-dialog": "./src/web/agents/part-files-dialog.tsx",
     "./web/agents/create-agent-dialog": "./src/web/agents/create-agent-dialog.tsx",
     "./web/agents/hook-import": "./src/web/agents/hook-import.ts",
     "./web/agents/kernel-labels": "./src/web/agents/kernel-labels.ts",
@@ -42,7 +44,6 @@
     "./web/agents/runtime-form": "./src/web/agents/runtime-form.ts",
     "./web/agents/skill-import-source": "./src/web/agents/skill-import-source.ts",
     "./web/agents/vault-tab": "./src/web/agents/vault-tab.tsx",
-    "./web/agents/workbench-import": "./src/web/agents/workbench-import.ts",
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"

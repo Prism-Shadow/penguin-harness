@@ -26,7 +26,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import { WECHAT_API_BASE } from "../src/wechat-api.js";
 import type { WeChatScanPollResult, WeChatScanTransport } from "../src/wechat-scan.js";

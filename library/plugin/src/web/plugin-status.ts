@@ -28,10 +28,21 @@
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type {
   AgentMcpServerItem,
+  AgentPluginsInstallResponse,
   PluginItem,
   PluginMcpServerItem,
   PluginModuleStatus,
 } from "@prismshadow/penguin-library-plugin/types";
+
+/** An install response's three lists (and its workbenches), folded into one Agent's snapshot entry. */
+export function installsOf(res: AgentPluginsInstallResponse): AgentInstalls {
+  return {
+    workbenches: new Map((res.workbenches ?? []).map((w) => [w.name, w])),
+    skills: new Map(res.skills.map((s) => [s.name, s.version])),
+    hooks: new Map(res.hooks.map((h) => [h.name, h.version])),
+    mcp: new Map(res.mcpServers.map((server) => [server.name, server])),
+  };
+}
 
 /**
  * What one Agent has installed, the three lists a plugin is spread over: its skills and its

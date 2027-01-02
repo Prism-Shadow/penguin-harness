@@ -2,14 +2,12 @@
  * Current-user routes: GET /api/me, PUT /api/me/password, PUT /api/me/profile,
  * GET|PUT /api/me/prefs, GET|PATCH /api/me/drafts, GET|PUT /api/me/background-image.
  *
- * The group moved to the auth domain library
- * (@prismshadow/penguin-library-auth/me-routes, services+routes restack S14) — it speaks
- * the library's vocabulary and structural ports, and its cross-domain values (the workspace
- * validators and bounds, the setting domain's keybinding validator and attachment caps, and
- * the server's preview-target resolver) arrive injected on `MeRouteDeps`. This file keeps
- * the @Component that binds the group into the platform tree (it reaches the HMR layer's
- * `Config` capability handle, which a library cannot name) and does that
- * wiring, then re-exports the moved shapes for the server's own import paths.
+ * Composes three domain route groups behind the user auth middleware at /api/me:
+ * - @prismshadow/penguin-library-auth/me-routes (GET /, PUT /password, PUT /profile)
+ * - @prismshadow/penguin-library-setting/account-prefs-routes (GET|PUT /prefs, GET|PUT /background-image)
+ * - @prismshadow/penguin-library-workspace/drafts-routes (GET|PATCH /drafts)
+ *
+ * Re-exports the moved shapes so existing server import paths remain unchanged.
  */
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
@@ -22,40 +20,41 @@ import {
   MAX_ATTACHMENT_MB,
   MIN_ATTACHMENT_MB,
 } from "@prismshadow/penguin-library-setting/attachment-limits";
-import { validateKeybindings } from "@prismshadow/penguin-library-setting/keybindings";
-import {
-  DRAFTS_MAX_COUNT,
-  DRAFTS_MAX_TOTAL_CHARS,
-  parseDraftsPatch,
-} from "@prismshadow/penguin-library-workspace/user-drafts";
+import { draftsRoutes, type UserDraftsStore } from "@prismshadow/penguin-library-workspace";
 import { validateDraftShortcuts } from "@prismshadow/penguin-library-workspace/draft-shortcuts";
 import { resolvePreviewTarget } from "@prismshadow/penguin-library-platform/preview-token";
-import type {
-  Auth,
-  BackgroundImageStore,
-  UserDraftsStore,
-} from "@prismshadow/penguin-library-auth";
+import type { Auth } from "@prismshadow/penguin-library-auth";
 import type { Users } from "@prismshadow/penguin-library-principal";
-import type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
+import type {
+  BackgroundImageStore,
+  Settings,
+  UiPrefsStore,
+} from "@prismshadow/penguin-library-setting";
+import {
+  accountPrefsRoutes,
+  type OwnedPref,
+} from "@prismshadow/penguin-library-setting/account-prefs-routes";
 import { meRoutes } from "@prismshadow/penguin-library-auth/me-routes";
-import type { OwnedPref } from "@prismshadow/penguin-library-auth/me-routes";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 
 export {
   meRoutes,
-  BACKGROUND_IMAGE_MAX_CHARS,
   type MeResponse,
   type MeRouteDeps,
-  type OwnedPref,
-  type PrefsResponse,
-  type DraftsResponse,
-  type BackgroundImageResponse,
-  type BackgroundImagePutResponse,
   type UpdateProfileRequest,
   type UpdateProfileResponse,
   type UploadLimits,
-  type UiPrefs,
 } from "@prismshadow/penguin-library-auth/me-routes";
+export {
+  accountPrefsRoutes,
+  BACKGROUND_IMAGE_MAX_CHARS,
+  type AccountPrefsRouteDeps,
+  type OwnedPref,
+  type BackgroundImageResponse,
+  type BackgroundImagePutResponse,
+} from "@prismshadow/penguin-library-setting/account-prefs-routes";
+export type { PrefsResponse, UiPrefs } from "../../api/types.js";
+export type { DraftsResponse } from "@prismshadow/penguin-library-workspace/drafts";
 
 /** The slots MeRoutes reads at setup: the ui_prefs keys the contributing modules own. */
 export interface MeRoutesSlots {
@@ -89,20 +88,11 @@ export class MeRoutes {
       key: c.data.key as string,
       message: c.data.message as string,
     }));
-    this.routes = meRoutes({
+    const app = meRoutes({
       authService: this.auth,
       config: this.config,
-      prefsRepo: this.prefs,
-      draftsRepo: this.drafts,
-      backgroundImages: this.backgroundImages,
       serverSettingsRepo: this.settings,
       usersRepo: this.users,
-      ownedPrefs,
-      validateDraftShortcuts,
-      validateKeybindings,
-      parseDraftsPatch,
-      draftsMaxCount: DRAFTS_MAX_COUNT,
-      draftsMaxTotalChars: DRAFTS_MAX_TOTAL_CHARS,
       fixedUploadLimits: {
         attachmentMaxCount: MAX_ATTACHMENT_COUNT,
         imageMaxMb: INLINE_IMAGE_MAX_MB,
@@ -112,5 +102,16 @@ export class MeRoutes {
       },
       resolvePreviewTarget,
     });
+    app.route(
+      "/",
+      accountPrefsRoutes({
+        prefsRepo: this.prefs,
+        backgroundImages: this.backgroundImages,
+        ownedPrefs,
+        validateDraftShortcuts,
+      }),
+    );
+    app.route("/drafts", draftsRoutes({ draftsRepo: this.drafts }));
+    this.routes = app;
   }
 }

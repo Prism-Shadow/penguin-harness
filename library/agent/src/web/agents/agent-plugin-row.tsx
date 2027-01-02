@@ -27,7 +27,7 @@
  * A part's puzzle on another sub-page lands here: the plugin's row is marked for a moment.
  */
 import type { ReactNode } from "react";
-import type { PluginModuleStatus } from "@prismshadow/penguin-library-plugin/types";
+import type { PluginModuleStatus } from "@prismshadow/penguin-server/api";
 import {
   Button,
   EntityCardAction,

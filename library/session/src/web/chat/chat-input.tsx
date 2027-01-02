@@ -100,9 +100,10 @@ import type {
   RecalledMessageResponse,
   SessionSandbox,
   SessionStatus,
+  SkillMetadataItem,
   SteerRequest,
 } from "@prismshadow/penguin-server/api";
-import type { SkillMetadataItem, TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
+import type { TaskInputPart } from "../../contract";
 import {
   AgentAvatar,
   AttachmentAudio,

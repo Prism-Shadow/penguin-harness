@@ -23,7 +23,7 @@
  */
 import { useState } from "react";
 import type { ReactNode } from "react";
-import type { HookItem } from "@prismshadow/penguin-library-plugin/types";
+import type { HookItem } from "@prismshadow/penguin-server/api";
 import {
   Badge,
   ConfirmModal,
@@ -114,7 +114,13 @@ export function useHookRows({
   const row = (hook: HookItem) => {
     const description = localizedText(locale, hook.description, hook.descriptionZh);
     const source = sourceOf(hook.name);
-    const open = () => onOpenFiles({ kind: "hook", name: hook.name, title: hook.name });
+    const open = () =>
+      onOpenFiles({
+        folder: "hooks",
+        lead: ["README.md", "hooks.json"],
+        name: hook.name,
+        title: hook.name,
+      });
     return (
       <ListRow
         key={`hook:${hook.name}`}

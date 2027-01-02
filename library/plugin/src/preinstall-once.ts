@@ -39,10 +39,8 @@
  * after 1.0 should still reach existing Projects (PRFC-0030's open question). See
  * changelog/0.2.19/2026-11-19-backward-compatibility.md.
  */
-import type {
-  PluginModulePreinstalls,
-  PluginModuleRequests,
-} from "@prismshadow/penguin-library-setting";
+import type { PluginModulePreinstalls } from "./plugin-module-preinstalls.js";
+import type { PluginModuleRequests } from "./plugin-module-requests.js";
 import { listProjectIds, type PluginBase } from "./loader.js";
 import { preinstalledModules, type PreinstalledModule } from "./preinstall.js";
 import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";

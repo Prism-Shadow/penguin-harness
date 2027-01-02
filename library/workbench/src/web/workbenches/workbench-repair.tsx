@@ -3,9 +3,10 @@
  * happen, then triggers the `"session.openAiChat"` command for the default Agent in a temporary
  * Workspace with the repair prompt in its composer, never sent on the user's behalf.
  */
+import type { FailedWorkbench } from "./workbench-load-failure";
 import { useEffect, useState, type ReactNode } from "react";
 
-import type { AgentSummary } from "@prismshadow/penguin-server/api";
+import type { AgentSummary } from "@prismshadow/penguin-library-agent/types";
 import { Button, ConfirmModal, GlyphIcon, ICONS, toastError } from "@prismshadow/penguin-ui";
 import {
   apiErrorText,
@@ -18,9 +19,7 @@ import {
   toldFailure,
   useMachineInfo,
   useProject,
-  type FailedWorkbench,
 } from "@prismshadow/penguin-web/internal";
-
 export interface WorkbenchRepairRequest {
   agentId: string;
   text: string;

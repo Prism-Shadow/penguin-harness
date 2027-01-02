@@ -1,5 +1,7 @@
 import {
   DataRootModule,
+  ScopeIdsRepo,
+  ScopeSchema,
   ServerIdentity,
   ServerIdentityModule,
 } from "@prismshadow/penguin-library-scope";
@@ -40,7 +42,6 @@ import {
   ResourceGroups,
 } from "./hmr/capabilities.js";
 import { AppInitializersHostModule } from "./runtime/app-initializers.js";
-import type { AppInitializerFn } from "@prismshadow/penguin-library-platform/app-initializers";
 import { ScryptHasher, PasswordHasher } from "@prismshadow/penguin-library-auth/password";
 import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import { Messaging, MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
@@ -56,6 +57,7 @@ import { QQScanTransportProvider } from "@prismshadow/penguin-library-messaging/
 import { WeChatTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-connector";
 import { WeChatScanTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import { PluginConfig, PluginConfigProvider } from "@prismshadow/penguin-library-plugin/config";
+import type { PluginSettingsStore } from "@prismshadow/penguin-library-plugin/ports";
 import {
   PluginConfigAdmin,
   PluginConfigPage,
@@ -193,21 +195,30 @@ import {
   SessionIndex,
   SessionOrigins,
 } from "@prismshadow/penguin-library-session/session";
-import { Workbenches } from "@prismshadow/penguin-library-workbench/mechanism";
-import { migrateToRsiWorkbench } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
-import { WorkbenchService } from "@prismshadow/penguin-library-workbench/service";
 import {
-  AgentStateHistorySettings,
-  AgentStateHistorySettingsStatus,
-} from "./workbenches/settings.js";
-import { WorkbenchPlatformTableProvider, WorkbenchRoutes } from "./workbenches/routes.js";
+  WorkbenchFrameOrigin,
+  WorkbenchesModule,
+} from "@prismshadow/penguin-library-workbench/full";
+import { WorkbenchModule } from "@prismshadow/penguin-library-workbench/page";
+import { WorkbenchPlatformTable } from "@prismshadow/penguin-library-workbench/ports";
+import { AgentStateHistorySettingsModule } from "@prismshadow/penguin-library-agent-state/settings";
+import {
+  WorkbenchFrameOriginProvider,
+  WorkbenchPlatformTableProvider,
+} from "./plugin/platform-ports.js";
 import { ThemeRoutes } from "./http/routes/themes.js";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import { TraceIndex, Traces } from "@prismshadow/penguin-library-trace/trace";
 import { AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import { FileReveal } from "./mechanisms/workspace.js";
-import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
-import { Auth, AuthSessions, Authenticator, Authorizer } from "@prismshadow/penguin-library-auth";
+import type { ProjectDataMigrations, Settings } from "@prismshadow/penguin-library-setting";
+import {
+  Auth,
+  AuthSchema,
+  AuthSessions,
+  Authenticator,
+  Authorizer,
+} from "@prismshadow/penguin-library-auth";
 import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
 import { Http, HttpModule, type HttpErrorSink } from "./http/app.js";
 import type { ProjectAccessProbe } from "@prismshadow/penguin-library-http/attribution";
@@ -284,6 +295,8 @@ export class RuntimeDocsBundleLocator implements DocsBundleLocator {
     SystemClock,
     ConfigPaths,
     RootDataLayout,
+    WorkbenchPlatformTableProvider,
+    WorkbenchFrameOriginProvider,
   ],
   exports: [
     Config,
@@ -301,11 +314,13 @@ export class RuntimeDocsBundleLocator implements DocsBundleLocator {
     Clock,
     Paths,
     DataLayout,
+    WorkbenchPlatformTable,
+    WorkbenchFrameOrigin,
   ],
 })
 export class RuntimeModule {}
 
-/** User identity, password hashing, auth sessions, live streams, and admin/auth/remote routes. */
+/** User identity, password hashing, auth sessions, live streams, and auth routes. */
 @Module({
   children: [
     UsersRepo,
@@ -315,20 +330,9 @@ export class RuntimeModule {}
     AuthorizerService,
     PasswordFactorProvider,
     AuthServiceProvider,
-    AdminService,
-    AdminRoutes,
     AuthRoutes,
   ],
-  exports: [
-    Users,
-    AuthSessions,
-    Auth,
-    Authenticator,
-    Authorizer,
-    Admin,
-    PasswordHasher,
-    LiveStreams,
-  ],
+  exports: [Users, AuthSessions, Auth, Authenticator, Authorizer, PasswordHasher, LiveStreams],
 })
 export class IdentityModule {}
 
@@ -346,6 +350,8 @@ export class IdentityModule {}
     ModelScopeAuthProvider,
     ProjectsRoutes,
     ProjectAdminRoutes,
+    AdminService,
+    AdminRoutes,
   ],
   exports: [
     Access,
@@ -358,6 +364,7 @@ export class IdentityModule {}
     ProjectEvents,
     AppData,
     AppSeeds,
+    Admin,
   ],
 })
 export class ProjectsModule {}
@@ -398,13 +405,23 @@ export class ProjectsModule {}
 })
 export class SessionRuntimeModule {}
 
+/** Bridges the server's `Settings` capability onto the plugin domain's `PluginSettingsStore` port. */
+@Module()
+class PluginSettingsStoreAdapter {
+  @Use() private readonly settings!: Settings;
+  @Provide() store!: PluginSettingsStore;
+  setup() {
+    this.store = this.settings;
+  }
+}
+
 /**
  * Plugin configuration as a group of its own, beside the settings it is stored in: a plugin
  * that stands in for the settings group replaces the store, not the schema-and-watch layer
  * over it, and a plugin's manifest names this module as where `PluginConfig` comes from.
  */
 @Module({
-  children: [PluginConfigProvider, PluginConfigPage],
+  children: [PluginSettingsStoreAdapter, PluginConfigProvider, PluginConfigPage],
   exports: [PluginConfig, PluginConfigAdmin],
 })
 export class PluginConfigModule {}
@@ -419,13 +436,6 @@ export class PluginConfigModule {}
   exports: [],
 })
 export class PluginSourceSettingsModule {}
-
-/** Agent State Git engine preference settings group and live engine status reporter. */
-@Module({
-  children: [AgentStateHistorySettings, AgentStateHistorySettingsStatus],
-  exports: [],
-})
-export class AgentStateHistorySettingsModule {}
 
 /** Session trace indexing and trace history read services over the Trace plugin's store. */
 @Module({
@@ -587,42 +597,6 @@ export class DesktopBridgeModule {}
 export class PluginMarketModule {}
 
 /**
- * Runs the one-time RSI workbench migration once `DbModule` initializes schema and before
- * post-boot workbenches load.
- */
-@Component({
-  contributes: {
-    "AppInitializersModule.init": [{ id: "workbenches.rsi-migration" }],
-  },
-})
-export class RsiWorkbenchMigrationInitializer {
-  @Use() private readonly paths!: Paths;
-  @Use() private readonly dataMigrations!: ProjectDataMigrations;
-  @Bind("workbenches.rsi-migration") migrate!: AppInitializerFn;
-
-  setup(): void {
-    this.migrate = () =>
-      migrateToRsiWorkbench({
-        ledger: this.dataMigrations,
-        root: this.paths.root,
-        log: (line) => console.log(line),
-      });
-  }
-}
-
-/** Agent-owned Workbenches runtime and workbench HTTP routes over the Workbench plugin's AgentStateHistoryModule engines. */
-@Module({
-  children: [
-    RsiWorkbenchMigrationInitializer,
-    WorkbenchPlatformTableProvider,
-    WorkbenchService,
-    WorkbenchRoutes,
-  ],
-  exports: [Workbenches],
-})
-export class WorkbenchesModule {}
-
-/**
  * What a plugin's model tools stand on: the bindings plugins declare, and requests to a Project
  * model outside a chat turn. A group of its own, above the Projects, Sessions and usage it reads
  * and the machines its bindings travel to; no operation is named here — those are the plugins'.
@@ -655,6 +629,38 @@ export class ThemesModule {}
   exports: [PluginModules],
 })
 export class PluginModulesModule {}
+
+@Component()
+export class CoreInitialProjectProvisioner implements InitialProjectProvisioner {
+  readonly deferred = true;
+
+  async provisionInitialProject(): Promise<void> {
+    throw new Error("Project provisioning requires the full platform");
+  }
+}
+
+/**
+ * Minimal real Harness core: boots with ONLY `@prismshadow/penguin-library-db` installed
+ * (before the other 20 domain libraries arrive), serving real Auth (/api/auth/claim),
+ * real HttpModule, real HMR (/api/hmr/*), and standard plugins loaded via PluginHost.
+ * Once the remaining libraries land on disk, `reassemble()` promotes in-place to PlatformModule.
+ */
+@Module({
+  children: [
+    RuntimeModule,
+    AppInitializersHostModule,
+    ScopeSchema,
+    ScopeIdsRepo,
+    WorkbenchModule,
+    AuthSchema,
+    IdentityModule,
+    CoreInitialProjectProvisioner,
+    HttpCoreModule,
+    ApiModuleAliasModule,
+    PluginLibraryModule,
+  ],
+})
+export class CorePlatformModule {}
 
 /** The root: provides nothing and requires nothing; it exists so the groups have a scope to see each other in. */
 @Module({
@@ -717,6 +723,8 @@ export function platformDef(
   },
   /** Nodes the previous App hands over, booted as they are in place of fresh ones (hmr/platform.ts: the Agent state). */
   inherited: ReadonlyMap<ModuleClass, object> = new Map(),
+  /** When true, boot the minimal core (`CorePlatformModule`) instead of full `PlatformModule`. */
+  coreOnly = false,
 ): ModuleDef {
   // The plugin library's reader lives in the library package's own copy of core, so the
   // three places its boot named on the server's copy (hmr/platform.ts) are named here on
@@ -749,7 +757,7 @@ export function platformDef(
   ]);
   for (const [cls, instance] of inherited) instances.set(cls, instance);
   for (const [cls, instance] of caps.replacements) instances.set(cls, instance);
-  return moduleDefOf(PlatformModule, {
+  return moduleDefOf(coreOnly ? CorePlatformModule : PlatformModule, {
     manifests: table.modules as ManifestTable,
     instances,
     extra: [...plugins],

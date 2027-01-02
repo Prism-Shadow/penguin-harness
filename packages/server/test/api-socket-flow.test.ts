@@ -22,6 +22,10 @@
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WebSocket } from "ws";
+import { DatabaseSync } from "node:sqlite";
+import { wire } from "@prismshadow/penguin-core/kernel";
+import { AuthService } from "@prismshadow/penguin-library-auth/service";
+import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { serveApiSocket } from "../src/socket/serve.js";
 import type { StreamAnswer } from "@prismshadow/penguin-library-http/socket-stream-answer";
 
@@ -34,7 +38,9 @@ class StandInSocket extends EventEmitter {
     this.sent.push(JSON.parse(data) as Record<string, unknown>);
   }
   ping() {}
-  close() {
+  closedWith: { code?: number; reason?: string } | null = null;
+  close(code?: number, reason?: string) {
+    this.closedWith = { code, reason };
     this.readyState = 3;
     this.emit("close");
   }
@@ -284,4 +290,55 @@ describe("acknowledged flow on the API socket", () => {
       ws.close();
     },
   );
+
+  it("closes an open API socket when its session AMR becomes invalid", async () => {
+    const tamperedVia = '["remote","setup"]';
+    const db = new DatabaseSync(":memory:");
+    db.exec(
+      "CREATE TABLE auth_sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, via TEXT)",
+    );
+    const now = new Date("2026-09-21T00:00:00.000Z");
+    const clock = { now: () => now };
+    const authSessions = wire(AuthSessionsRepo, { db });
+    const authService = wire(AuthService, {
+      authSessions,
+      clock,
+      config: { authSessionTtlMs: 3_600_000 },
+    });
+    const { token } = authSessions.issue({
+      userId: "admin",
+      amr: ["password"],
+      now,
+      ttlMs: 3_600_000,
+    });
+
+    const ws = new StandInSocket();
+    let fetches = 0;
+    serveApiSocket(ws as unknown as WebSocket, {
+      sessionIsLive: () => authService.sessionIsLive(token),
+      fetch: async () => {
+        fetches += 1;
+        return Response.json({ ok: true });
+      },
+      fetchStream: () => {
+        throw new Error("no stream call");
+      },
+      origin: "http://localhost:7364",
+      log: () => undefined,
+    });
+
+    ws.frame({ id: 1, call: { method: "GET", path: "/api/me" } });
+    await flush();
+    expect(fetches).toBe(1);
+    expect(ws.sent.find((f) => f.id === 1 && f.status === 200)).toBeDefined();
+
+    // Tamper the session's AMR while the socket stays open: next call must close 1008.
+    db.prepare("UPDATE auth_sessions SET via = ?").run(tamperedVia);
+    ws.frame({ id: 2, call: { method: "GET", path: "/api/me" } });
+    await flush();
+    expect(fetches).toBe(1);
+    expect(ws.sent.filter((f) => f.id === 2)).toEqual([]);
+    expect(ws.closedWith).toEqual({ code: 1008, reason: "login expired or revoked" });
+    db.close();
+  });
 });

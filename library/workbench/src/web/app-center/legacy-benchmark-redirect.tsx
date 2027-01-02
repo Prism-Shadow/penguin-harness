@@ -16,22 +16,22 @@
  * Compatibility for addresses made before the move: it stays until 1.0, and whoever prepares 1.0
  * removes this module, its page in module.ts and the offer in app-center-page.tsx.
  */
+import { APP_CENTER_PATH, locatedAppKey } from "../lib/app-center-path";
+import { windowAddress } from "../lib/app-window-address";
+import { launchApp } from "../lib/running-apps";
+import { getAppCenter } from "../api";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import { Notice } from "@prismshadow/penguin-ui";
 import {
   api,
-  APP_CENTER_PATH,
-  locatedAppKey,
-  windowAddress,
-  launchApp,
   S,
   toastApiError,
   useProject,
   DEFAULT_AGENT_ID,
 } from "@prismshadow/penguin-web/internal";
-import { installOnAgent } from "@prismshadow/penguin-library-plugin/web";
+import { installOnAgent } from "@prismshadow/penguin-web/internal-hub";
 
 /** The plugin that ships the workbench, and the workbench's folder on each Agent that has it. */
 const PLUGIN = "rsi-workbench";
@@ -78,12 +78,10 @@ export function LegacyBenchmarkRedirect() {
       });
     void (async () => {
       try {
-        const shown = legacyBenchmarkApp((await api.getAppCenter(projectId)).shortcuts);
+        const shown = legacyBenchmarkApp((await getAppCenter(projectId)).shortcuts);
         if (!current) return;
         if (shown !== null) return open(shown);
-        const hidden = legacyBenchmarkApp(
-          (await api.getAppCenter(projectId, null, true)).shortcuts,
-        );
+        const hidden = legacyBenchmarkApp((await getAppCenter(projectId, null, true)).shortcuts);
         if (!current) return;
         if (hidden !== null) {
           // No tile opens it: it runs with its own shortcut, which the window is drawn from.

@@ -11,7 +11,7 @@ export const ADMIN_USER_ID = "admin";
 /** Users: the durable user directory contract implemented by {@link UsersRepo}. */
 @Interface()
 export abstract class Users {
-  abstract insert(row: UserRow): void;
+  abstract insert(row: UserRow, initialProjectPending?: boolean): void;
   abstract findById(userId: string): UserRow | null;
   abstract list(): UserRow[];
   abstract count(): number;

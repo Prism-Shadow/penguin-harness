@@ -29,7 +29,7 @@ import {
   requireString,
   requireValidId,
 } from "@prismshadow/penguin-library-http/validate";
-import type { AppEnv } from "@prismshadow/penguin-library-http";
+import type { Amr, AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { Schedules, Scheduling } from "./session.js";
 import type { ScheduleStateRow } from "./repos/schedules.js";
 import {
@@ -342,8 +342,8 @@ export function scheduleRoutes(deps: SchedulesRouteDeps): Hono<AppEnv> {
  * Who a save vouches for: the signed-in person, or null for the local API token — the credential
  * every Agent's shell holds, so an Agent's save makes nobody the schedule's creator.
  */
-function personOf(c: { var: { user: { userId: string }; sessionVia: string } }): string | null {
-  return c.var.sessionVia === "token" ? null : c.var.user.userId;
+function personOf(c: { var: { user: { userId: string }; amr?: Amr } }): string | null {
+  return c.var.amr?.isHuman ? c.var.user.userId : null;
 }
 
 /**

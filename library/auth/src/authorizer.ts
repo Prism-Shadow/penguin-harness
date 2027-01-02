@@ -1,4 +1,5 @@
 import { Component, Interface } from "@prismshadow/penguin-core/kernel";
+import { Amr } from "./app-env.js";
 import type { AuthContext } from "./authenticator.js";
 
 export type AuthRequirement =
@@ -25,7 +26,21 @@ function denied(code: string, message: string): AuthzDecision {
 
 @Component()
 export class AuthorizerService implements Authorizer {
-  check({ isAdmin, amr }: AuthContext, requirement: AuthRequirement): AuthzDecision {
+  check(context: AuthContext, requirement: AuthRequirement): AuthzDecision {
+    let isAdmin: boolean;
+    let parsed: Amr;
+    try {
+      if (context === null || typeof context !== "object") {
+        return denied("invalid_auth_context", "Authentication context is missing.");
+      }
+      isAdmin = context.isAdmin === true;
+      parsed = Amr.from(context.amr);
+    } catch {
+      return denied("invalid_auth_context", "Authentication context has invalid AMR evidence.");
+    }
+    if (parsed.values.length === 0) {
+      return denied("invalid_auth_context", "Authentication context is missing AMR evidence.");
+    }
     if (requirement.kind === "admin") {
       return isAdmin
         ? { allowed: true }
@@ -33,14 +48,14 @@ export class AuthorizerService implements Authorizer {
     }
     const { factor } = requirement;
     if (factor === "human") {
-      return amr.length > 0 && !amr.includes("token")
+      return parsed.isHuman
         ? { allowed: true }
         : denied(
             "human_required",
             "This takes a person's sign-in; the local API token cannot do it.",
           );
     }
-    return amr.includes(factor)
+    return parsed.has(factor)
       ? { allowed: true }
       : denied("factor_required", `This operation requires "${factor}" authentication.`);
   }

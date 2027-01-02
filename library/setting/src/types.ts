@@ -204,7 +204,16 @@ export interface DesktopUpdateStatus {
   message?: string;
   /** Why this install form cannot update itself (`unsupported`): dev run, or a Linux install that is not an AppImage (e.g. .deb — the system package manager owns it). */
   reason?: "dev" | "linux-not-appimage";
+  /**
+   * Whether the shell looks for releases on its own: the user's switch, or off because the
+   * environment says so (`PENGUIN_UPDATE_CHECK=off`), which the switch cannot undo. Absent from
+   * a shell older than the switch and from an install that cannot update itself; the page then
+   * offers no switch.
+   */
+  autoCheck?: DesktopUpdateAutoCheck;
 }
+
+export type DesktopUpdateAutoCheck = "on" | "off" | "off-by-env";
 
 /**
  * GET /api/desktop/update (desktop-shell sessions only): the latest shell snapshot.
@@ -234,6 +243,16 @@ export interface DesktopUpdaterStatusMessage {
 export interface DesktopUpdaterCommandMessage {
   type: "desktop-updater-command";
   action: "check" | "download" | "install";
+}
+
+/** PUT /api/desktop/update/auto-check: the switch for the shell's automatic release check. */
+export interface DesktopUpdateAutoCheckRequest {
+  enabled: boolean;
+}
+
+/** Server → shell command over the desktop link (relayed from PUT /api/desktop/update/auto-check). The shell answers with a status push. */
+export interface DesktopUpdateAutoCheckMessage extends DesktopUpdateAutoCheckRequest {
+  type: "desktop-update-auto-check";
 }
 
 // Desktop tray icon (over the desktop link)
@@ -767,3 +786,41 @@ export const UPDATE_REFUSAL_MARKERS: readonly string[] = [
   "does not run on Windows", // windowsUnsupported
   "cannot run your package manager for you", // windowsGlobalInstall
 ];
+
+// ---------------------------------------------------------------------------
+// Account preferences and custom background image
+// ---------------------------------------------------------------------------
+
+/** The cap enforced for a background image, in characters of the data URL. */
+export const BACKGROUND_IMAGE_MAX_CHARS = 1024 * 1024;
+
+/** The custom background's display settings, as the Web App stores them. */
+export interface BackgroundSettingsDto {
+  /** 0–100: how much of the page colour shows through the image. */
+  transparency: number;
+  mode: string;
+  position: string;
+}
+
+/** A group balance pinned beside the user name: which Project's key reads which group's balance. */
+export interface PinnedBalance {
+  projectId: string;
+  provider: string;
+}
+
+/** GET /api/me/background-image. */
+export interface BackgroundImageResponse {
+  /** A PNG / JPEG / WebP data URL, or null when the account holds no image. */
+  image: string | null;
+  imageId: string | null;
+}
+
+/** PUT /api/me/background-image: the image to keep, or null to remove it. */
+export interface BackgroundImageRequest {
+  image: string | null;
+}
+
+/** PUT /api/me/background-image's answer: the id the image is now known by (null once removed). */
+export interface BackgroundImagePutResponse {
+  imageId: string | null;
+}
