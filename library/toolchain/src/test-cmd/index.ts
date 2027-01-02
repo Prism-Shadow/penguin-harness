@@ -324,18 +324,35 @@ export function planTestRun(
 }
 
 function defaultRunStep(step: PlannedTestStep): number {
-  const npmExec = step.command === "pnpm" ? process.env.npm_execpath : undefined;
-  const res =
-    npmExec !== undefined && /\.[cm]?js$/i.test(npmExec)
-      ? spawnSync(process.execPath, [npmExec, ...step.args], {
-          cwd: step.cwd,
-          stdio: "inherit",
-        })
-      : spawnSync(step.command, [...step.args], {
-          cwd: step.cwd,
-          stdio: "inherit",
-        });
-  return res.status ?? 1;
+  const spawn = (command: string, args: readonly string[]): number => {
+    const res = spawnSync(command, [...args], {
+      cwd: step.cwd,
+      stdio: "inherit",
+    });
+    if (res.error) {
+      throw new Error(`Failed to run '${command}': ${res.error.message}`);
+    }
+    return res.status ?? 1;
+  };
+  if (step.command !== "pnpm") return spawn(step.command, step.args);
+
+  const npmExec = process.env.npm_execpath;
+  if (npmExec !== undefined && /\.[cm]?js$/i.test(npmExec)) {
+    return spawn(process.execPath, [npmExec, ...step.args]);
+  }
+  if (process.platform === "win32") {
+    const pathDirs = (process.env.PATH ?? "").split(";").filter(Boolean);
+    for (const dir of pathDirs) {
+      const exe = join(dir, "pnpm.exe");
+      if (existsSync(exe)) return spawn(exe, step.args);
+      const cjs = join(dir, "node_modules", "pnpm", "bin", "pnpm.cjs");
+      if (existsSync(cjs)) return spawn(process.execPath, [cjs, ...step.args]);
+    }
+    throw new Error(
+      "Cannot locate pnpm executable or bin/pnpm.cjs without a shell. Invoke 'pek test' via pnpm.",
+    );
+  }
+  return spawn(step.command, step.args);
 }
 
 /** Register the `test` subcommand on a `penguin-kit` (`pek`) Commander program. */

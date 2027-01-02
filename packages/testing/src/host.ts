@@ -428,7 +428,7 @@ export async function composeLiftChain<Opts = Record<string, unknown>>(
   const graph = readWorkspaceGraph(repoRoot);
   // Fold explicit TestEnricher.deps edges into the graph as well.
   const allTestModules = collectTestModuleClasses(testModules, env);
-  const moduleDomains = new Map<string, string>();
+  const moduleDomains = new Map<string, Set<string>>();
   for (const mod of allTestModules) {
     const meta = metaOf(mod);
     if (meta === undefined) continue;
@@ -436,16 +436,24 @@ export async function composeLiftChain<Opts = Record<string, unknown>>(
     for (const [field, fEnv] of fieldsOf(mod).bind.entries()) {
       if (fEnv !== env) continue;
       const bound = inst[field] as TestEnricher | undefined;
-      if (bound?.domain !== undefined) moduleDomains.set(meta.name, bound.domain);
+      if (bound?.domain !== undefined) {
+        let domains = moduleDomains.get(meta.name);
+        if (domains === undefined) {
+          domains = new Set();
+          moduleDomains.set(meta.name, domains);
+        }
+        domains.add(bound.domain);
+      }
     }
   }
   for (const enricher of matched) {
     if (!graph.deps.has(enricher.domain)) graph.deps.set(enricher.domain, new Set());
     for (const depCls of enricher.deps ?? []) {
       const depMeta = moduleMetaOf(depCls);
-      const depDomain = moduleDomains.get(depMeta.name);
-      if (depDomain !== undefined && depDomain !== enricher.domain) {
-        graph.deps.get(enricher.domain)!.add(depDomain);
+      for (const depDomain of moduleDomains.get(depMeta.name) ?? []) {
+        if (depDomain !== enricher.domain) {
+          graph.deps.get(enricher.domain)!.add(depDomain);
+        }
       }
     }
   }
@@ -523,7 +531,7 @@ export function withEnv<Opts = Record<string, unknown>>(
   return test.extend<{
     liftChain: LiftChain<Opts>;
     tempRoot: LazyTempRoot;
-    edgeReplacements: ReadonlyArray<NodeReplacement>;
+    edgeReplacements: (overrides?: Partial<Opts>) => ReadonlyArray<NodeReplacement>;
   }>({
     liftChain: [
       async ({}, use) => {
@@ -553,9 +561,12 @@ export function withEnv<Opts = Record<string, unknown>>(
     ],
     edgeReplacements: [
       async ({ liftChain, tempRoot }, use) => {
-        const opts = (options.defaults ?? {}) as Opts;
-        const ctx = tempRoot.current !== null ? { root: tempRoot.current } : {};
-        await use(collectEdgeReplacements(liftChain, opts, ctx));
+        const base = (options.defaults ?? {}) as Opts;
+        await use((overrides?: Partial<Opts>) => {
+          const opts = overrides !== undefined ? ({ ...base, ...overrides } as Opts) : base;
+          const ctx = tempRoot.current !== null ? { root: tempRoot.current } : {};
+          return collectEdgeReplacements(liftChain, opts, ctx);
+        });
       },
       { scope },
     ],
