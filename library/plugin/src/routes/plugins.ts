@@ -142,6 +142,7 @@ export interface PluginsRouteDeps {
   library: PluginLibrary;
   /** An uninstall removes the plugin's workbenches the way a single removal does. */
   workbenches: PluginUninstallWorkbenches;
+  reloadIfLive(projectId: string, agentId: string, id: string): Promise<void>;
   /** Agent State history for legacy versions; absent in standalone route tests. */
   historyStore?: AgentStateHistory;
   /** A plugin's server modules, brought along by an install (PRFC-0031); absent in tests that build these routes alone. */
@@ -346,6 +347,11 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
         for (const plugin of plugins) await installPlugin(root, projectId, agentId, plugin);
       });
     });
+    for (const plugin of plugins) {
+      for (const item of plugin.workbenches ?? []) {
+        await deps.reloadIfLive(projectId, agentId, item.name);
+      }
+    }
     // Core reads hook packages when a model context opens: a conversation that is running
     // would keep the old set — or none — until its next compaction. Rebuilding the runtime
     // re-reads them on its next idle access, so the plugin works from the next Task. MCP

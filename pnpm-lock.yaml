@@ -347,6 +347,9 @@ importers:
         specifier: ^3.4.0
         version: 3.4.0
     devDependencies:
+      '@prismshadow/penguin-library-toolchain':
+        specifier: workspace:*
+        version: link:../toolchain
       '@types/ws':
         specifier: ^8.18.1
         version: 8.18.1
@@ -1503,6 +1506,9 @@ importers:
       '@penguinharness/agent-state-gitcl':
         specifier: workspace:*
         version: link:../../plugins/agent-state-gitcl
+      '@prismshadow/penguin-library-toolchain':
+        specifier: workspace:*
+        version: link:../toolchain
       '@types/react':
         specifier: ^19.1.0
         version: 19.2.17

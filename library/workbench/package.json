@@ -41,14 +41,6 @@
       "types": "./dist/archive.d.ts",
       "import": "./dist/archive.js"
     },
-    "./compile": {
-      "types": "./dist/compile.d.ts",
-      "import": "./dist/compile.js"
-    },
-    "./compile-ui": {
-      "types": "./dist/compile-ui.d.ts",
-      "import": "./dist/compile-ui.js"
-    },
     "./data-dirs": {
       "types": "./dist/data-dirs.d.ts",
       "import": "./dist/data-dirs.js"
@@ -173,6 +165,7 @@
   },
   "devDependencies": {
     "@penguinharness/agent-state-gitcl": "workspace:*",
+    "@prismshadow/penguin-library-toolchain": "workspace:*",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "tsup": "^8.3.0",

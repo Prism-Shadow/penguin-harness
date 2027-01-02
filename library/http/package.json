@@ -43,10 +43,6 @@
       "types": "./dist/data-dirs.d.ts",
       "import": "./dist/data-dirs.js"
     },
-    "./declaration-files": {
-      "types": "./dist/declaration-files.d.ts",
-      "import": "./dist/declaration-files.js"
-    },
     "./errors": {
       "types": "./dist/errors.d.ts",
       "import": "./dist/errors.js"
@@ -196,6 +192,7 @@
     "yauzl": "^3.4.0"
   },
   "devDependencies": {
+    "@prismshadow/penguin-library-toolchain": "workspace:*",
     "@types/ws": "^8.18.1",
     "@types/yauzl": "^3.4.0",
     "fflate": "^0.8.3",

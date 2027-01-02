@@ -13,7 +13,7 @@
  *   POST   /archive {dataBase64, overwrite?}  import one workbench's source from a zip, then load it
  *   GET    /:id/archive            the workbench's source as a zip, which imports back unchanged
  *   PUT    /:id/enabled {enabled}  one workbench's own switch (owner only): off unloads it
- *   POST   /:id/reload             re-import the folder now (the watcher does this on change too)
+ *   POST   /:id/reload             re-import the folder now
  *   GET    /:id/history            the versions that loaded, newest first
  *   POST   /:id/rollback {revision} restore that version's files and reload
  *   PATCH  /:id/sidebar {show}     write or remove this installation's `.hidden-from-sidebar`
@@ -96,32 +96,12 @@ import {
 import { migrateWorkbenches, serializeAgentWorkbenches } from "./migrate.js";
 import type { AgentStateHistory } from "@prismshadow/penguin-library-agent-state";
 import { withUiRuntime } from "./page-html.js";
-import { etagMatches, isPageSdkName, PAGE_SDK_CONTENT_TYPE, pageSdkFile } from "./page-sdk.js";
+import { serveFile } from "@prismshadow/penguin-library-http/static-files";
+import { isPageSdkName, pageSdkFile } from "./page-sdk.js";
 import { contributedAppIcon, WorkbenchNotFound } from "./service.js";
 import { workbenchManifest } from "./manifest.js";
 import type { WorkbenchPage } from "./page.js";
 import { isWorkbenchId, readFolder, workbenchesDir } from "./store.js";
-
-const MIME: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
-  ".htm": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".webp": "image/webp",
-  ".mp3": "audio/mpeg",
-  ".ico": "image/x-icon",
-  ".txt": "text/plain; charset=utf-8",
-  ".map": "application/json; charset=utf-8",
-  ".woff": "font/woff",
-  ".woff2": "font/woff2",
-};
 
 /** The largest request body a workbench's handler is handed. */
 const MAX_BODY_BYTES = 50 * 1024 * 1024;
@@ -389,7 +369,7 @@ export const withMachineInStartUrl = async (
  * The install manifest on its own, auth-less gate: a browser fetching a manifest for
  * install carries no session for another host than the page's. It answers from the
  * workbench's own folder — its name, version, tabs and icon — nothing per-user, and it runs
- * no lifecycle: the read is `describe` (no migrate, no watcher, no compile/boot), so an
+ * no lifecycle: the read is `describe` (no migrate, no compile/boot), so an
  * anonymous request can only look at a package.json, and its 404 for a missing workbench
  * says no more than the session-gated routes do.
  *
@@ -709,19 +689,15 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
       decoded === null ? null : await deps.workbenches.uiFile(projectId, agentId, id, decoded);
     if (file === null)
       throw new HttpError(404, "not_found", "No such file in the workbench's ui/.");
-    const body = await fs.readFile(file.path);
-    const headers = {
-      "content-type": MIME[path.extname(file.path).toLowerCase()] ?? "application/octet-stream",
-      "cache-control": "no-cache",
-    };
-    if (!isHtmlFile(file.path)) return c.body(body, 200, headers);
+    const headers = { "Cache-Control": "no-cache" };
+    if (!isHtmlFile(file.path)) return serveFile(c, file.path, { headers });
     // Every page, and every frame inside one, carries the audio script first, ahead of the
     // page's own scripts: what lets the app show its sound and mute it (page-audio.ts).
-    let html = body.toString("utf8");
+    let html = await fs.readFile(file.path, "utf8");
     // The page's own folder depth as the browser sees it: the path segments it was asked by.
     const depth = rel.split("/").length - 1;
     if (file.compiled !== null) html = withUiRuntime(html, depth, file.compiled);
-    return c.body(withPageAudio(html), 200, headers);
+    return serveFile(c, { bytes: Buffer.from(withPageAudio(html)), name: file.path }, { headers });
   });
 
   // This server's page runtime, under a workbench that exists — what a compiled page's import
@@ -737,13 +713,14 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
         : await deps.workbenches.uiRuntimeFile(projectId, agentId, id, decoded);
     if (file === null)
       throw new HttpError(404, "not_found", "No such workbench, or no such file in its sdk/ui/.");
-    const headers = {
-      "content-type": MIME[path.extname(rel).toLowerCase()] ?? "application/octet-stream",
-      "cache-control": "no-cache",
-      etag: file.etag,
-    };
-    if (etagMatches(c.req.header("if-none-match"), file.etag)) return c.body(null, 304, headers);
-    return new Response(file.body, { status: 200, headers });
+    return serveFile(
+      c,
+      { bytes: Buffer.from(file.body), name: rel },
+      {
+        revalidate: true,
+        headers: { "Cache-Control": "no-cache" },
+      },
+    );
   });
 
   // The install manifest is served by the auth-less gate mounted ahead of this one
@@ -760,10 +737,15 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const name = c.req.param("file");
     if (!isPageSdkName(name) || !(await deps.workbenches.exists(projectId, agentId, id)))
       throw new HttpError(404, "not_found", "No such workbench, or no such file in its sdk/.");
-    const { body, etag } = await pageSdkFile(name);
-    const headers = { "content-type": PAGE_SDK_CONTENT_TYPE, "cache-control": "no-cache", etag };
-    if (etagMatches(c.req.header("if-none-match"), etag)) return c.body(null, 304, headers);
-    return c.body(body, 200, headers);
+    const { body } = await pageSdkFile(name);
+    return serveFile(
+      c,
+      { bytes: Buffer.from(body), name },
+      {
+        revalidate: true,
+        headers: { "Cache-Control": "no-cache" },
+      },
+    );
   });
 
   app.all("/:id/api/*", async (c) => {

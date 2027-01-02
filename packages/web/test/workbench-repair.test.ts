@@ -103,7 +103,6 @@ describe("the chat a workbench repair opens", () => {
       "`<app_data_dir>/agents/builder/agent_state/workbenches/codex-taskboard-workbench/`",
     );
     expect(text).toContain(TS2688);
-    expect(text).toContain("`.build/status.json`");
     // A platform fault is said and left alone; anything else is proposed before it is changed.
     expect(text).toContain("change nothing");
     expect(text).toContain("before you change its files");

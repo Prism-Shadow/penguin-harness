@@ -236,14 +236,15 @@ describe("built-in support workbench", { timeout: 30000 }, () => {
     expect(await (await admin.get(`${agent}/plugins`)).json()).toMatchObject({
       workbenches: [{ name: "support", plugin: "penguin-support" }],
     });
-    const list = await admin.get(`${agent}/workbenches`);
-    expect(await list.json()).toMatchObject({
-      workbenches: [{ error: null, tabs: [{ key: "support" }] }],
-    });
     const disk = path.join(
       t.root,
       "projects/default_project/agents/plugin_support/agent_state/workbenches/support",
     );
+    await expect(fs.stat(path.join(disk, ".build"))).rejects.toMatchObject({ code: "ENOENT" });
+    const list = await admin.get(`${agent}/workbenches`);
+    expect(await list.json()).toMatchObject({
+      workbenches: [{ error: null, tabs: [{ key: "support" }] }],
+    });
     const state = JSON.stringify({
       tickets: [{ id: "saved", title: "Keep", status: "resolved", messages: [] }],
     });
@@ -261,8 +262,7 @@ describe("built-in support workbench", { timeout: 30000 }, () => {
     await fs.writeFile(path.join(disk, "ui/app.js"), "local edit");
     const reload = await admin.post(`${agent}/workbenches/support/reload`);
     expect(await reload.json()).toMatchObject({ workbench: { error: null } });
-    // A list request can compile the current revision while the update is in progress.
-    // Let it do so with the old types still present, as a file watcher can on a slower disk.
+    // A concurrent list must not compile against stale types. Installation requests the reload.
     const originalRm = fs.rm.bind(fs);
     const rm = vi.spyOn(fs, "rm").mockImplementation(async (target, options) => {
       if (target === path.join(disk, ".harness")) await admin.get(`${agent}/workbenches`);

@@ -1,8 +1,7 @@
 /**
- * Declaration files parsed once per process, for every program the server builds.
+ * Reuse parsed declarations across TypeScript programs.
  *
- * Each workbench load builds up to three programs (its server code, ./compile.ts in the
- * workbench library; its TSX pages, compile-ui.ts; the interface check, ./iface-check.ts), and
+ * Each workbench load builds up to three programs (handler, TSX pages and interface check), and
  * every one of them parses the same declarations again: the compiler's default libraries
  * (`lib.dom.d.ts` alone is megabytes), Node's types, React's. Listing an Agent's workbenches
  * right after a start loads every one of them, so that parse was most of the wait. A compiler
@@ -23,7 +22,7 @@
  * gets one.
  */
 import { statSync } from "node:fs";
-import type { TypeScript } from "./typescript.js";
+type TypeScript = typeof import("typescript");
 
 type CompilerHost = import("typescript").CompilerHost;
 type CompilerOptions = import("typescript").CompilerOptions;

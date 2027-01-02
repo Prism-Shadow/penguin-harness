@@ -9,7 +9,6 @@ export default defineConfig({
     "src/errors.ts",
     "src/heartbeat.ts",
     "src/data-dirs.ts",
-    "src/declaration-files.ts",
     "src/host-ports.ts",
     "src/ids.ts",
     "src/icon-response.ts",

@@ -94,6 +94,7 @@ export class PluginRoutes {
       library: this.library,
       historyStore: this.historyStore,
       workbenches: pluginUninstallWorkbenches(this.workbenches),
+      reloadIfLive: this.workbenches.reloadIfLive.bind(this.workbenches),
       modules: this.pluginModules,
       docsSync: this.docsSync,
       refuseSystemAgentInstall: (projectId: string, agentId: string) =>

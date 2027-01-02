@@ -20,7 +20,9 @@
     "./workbench": "./src/gen-ifaces/workbenches.ts",
     "./gen-ifaces": "./src/gen-ifaces/index.ts",
     "./gen-docs": "./src/gen-docs/index.ts",
-    "./penguin-kit": "./src/penguin-kit.ts"
+    "./penguin-kit": "./src/penguin-kit.ts",
+    "./declaration-files": "./src/declaration-files.ts",
+    "./workbench-source": "./src/workbench/index.ts"
   },
   "files": [
     "src",
