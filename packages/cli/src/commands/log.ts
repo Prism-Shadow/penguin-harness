@@ -76,7 +76,8 @@ export function registerLogCommand(session: Command, t: Messages): void {
       );
       if (sessionId === null) return; // no session to show; the hint is already printed
 
-      const messages = await getSessionMessages(client, sessionId);
+      const replies = opts.json === true ? "written" : "plain";
+      const messages = await getSessionMessages(client, sessionId, replies);
 
       const out = process.stdout;
       if (opts.json === true) {
@@ -91,7 +92,7 @@ export function registerLogCommand(session: Command, t: Messages): void {
       // replay without Last-Event-ID); an in-flight message's early chunks may be
       // missing, and the complete message that follows converges the transcript —
       // the same orphan-delta rule every stream client applies.
-      const stream = new SessionStream(client, sessionId, t);
+      const stream = new SessionStream(client, sessionId, t, replies);
       const renderer = new StreamRenderer(out, t);
       renderer.followSession(sessionId);
       const deadlineMs = timeoutMs !== undefined ? Date.now() + timeoutMs : undefined;

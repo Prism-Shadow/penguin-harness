@@ -1039,6 +1039,8 @@ export interface MessagingBridgeDeps {
   /** One connector per channel; a stored binding whose channel has no connector is skipped with an error record. */
   connectors: readonly MessagingChannelConnector[];
   errors: ErrorSink;
+  /** A reply as the Markdown a chat can show: its interface, which a chat cannot draw, as text. */
+  plainReply: (text: string) => string;
   log?: (line: string) => void;
   clock?: Clock;
   /** Test hook: the pace between a per-line reply's messages (default MESSAGING_LINE_DELAY_MS; tests collapse it to zero). */
@@ -2044,7 +2046,7 @@ export class MessagingBridge {
     // person answers by number or in their own words. Only the outbound copy changes; the
     // stored message keeps the block. No language is passed, because the bridge has no locale
     // for an external chat: the fallback's few labels follow the language of the reply itself.
-    const body = toFallbackMarkdown(text).trim();
+    const body = this.deps.plainReply(toFallbackMarkdown(text)).trim();
     if (body === "") return;
     if (this.finalReplyOnly(entry)) {
       entry.heldReply = body;

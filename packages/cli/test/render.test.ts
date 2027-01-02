@@ -165,6 +165,14 @@ describe("StreamRenderer", () => {
     expect(stripAnsi(text())).toBe("Hello world\n");
   });
 
+  it("shows the text a reply ends with (what was held back until it was whole)", () => {
+    const { stream, text } = collector();
+    const r = new StreamRenderer(stream, t);
+    r.handle(partialText("start", "Rain."));
+    r.handle(partialText("stop", " Sun."));
+    expect(stripAnsi(text())).toBe("Rain. Sun.\n");
+  });
+
   it("streams partial_thinking (dim) and skips the complete thinking", () => {
     const { stream, text } = collector();
     const r = new StreamRenderer(stream, t);

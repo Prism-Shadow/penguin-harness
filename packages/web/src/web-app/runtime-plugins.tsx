@@ -7,8 +7,9 @@
  *   `@prismshadow/penguin-core/kernel`, `@prismshadow/penguin-web-plugin`) natively via the
  *   document's `<script type="importmap">`.
  * - Loaded plugin `{ modules }` are booted through the REAL `@prismshadow/penguin-core/kernel`
- *   (`defineModule`, `moduleDefOf`, `bootModules`, `tree.dispose()`) against a host
- *   `WebAppModule` bridge carrying the exact host `WebAppSlots` contract from `src/ifaces.json`.
+ *   (`defineModule`, `moduleDefOf`, `bootModules`, `tree.dispose()`) against host
+ *   bridges of `WebAppModule` and `ChatModule` carrying their slots' contracts from
+ *   `src/ifaces.json`; the chat's bridge takes `replyRenderers` alone.
  * - Any plugin whose manifest, `@Use`, or slot contribution fails kernel validation is cleanly
  *   rejected and reported in `unsatisfied` without taking down valid plugins or the host SPA.
  */
@@ -28,6 +29,9 @@ import {
   type Resources,
 } from "@prismshadow/penguin-core/kernel";
 import hostTable from "../ifaces.json";
+import { setRuntimeReplyRenderers } from "@prismshadow/penguin-library-session/web/chat/reply-renderers";
+import type { ReplyRendererEntry } from "@prismshadow/penguin-library-session/web/chat/reply-renderers";
+import type { ReplyRenderer } from "@prismshadow/penguin-web-plugin";
 import { setRuntimeServerModuleGates } from "../lib/module-gate";
 import type { WebAppLayer } from "./deps";
 import { gatedPagesOf, gatesOf, layersOf } from "./gated-slots";
@@ -68,6 +72,7 @@ export interface RuntimeWebPluginsState {
   readonly layers: readonly WebAppLayer[];
   readonly pages: readonly WebAppPage[];
   readonly gates: ReadonlyMap<string, readonly string[]>;
+  readonly replyRenderers: readonly ReplyRendererEntry[];
   readonly unsatisfied: ReadonlyArray<{ readonly specifier: string; readonly error: string }>;
 }
 
@@ -79,8 +84,15 @@ const EMPTY_STATE: RuntimeWebPluginsState = {
   layers: [],
   pages: [],
   gates: new Map(),
+  replyRenderers: [],
   unsatisfied: [],
 };
+
+/** Tells the slot owners outside the React tree what the loaded plugins contribute. */
+function publish(state: RuntimeWebPluginsState): void {
+  setRuntimeServerModuleGates(state.gates);
+  setRuntimeReplyRenderers(state.replyRenderers);
+}
 
 const NO_RESOURCES: Resources = {
   register: () => () => {},
@@ -176,6 +188,7 @@ function NoopBridgeRoot() {
 }
 
 const WEB_APP_IFACE_KEY = "@prismshadow/penguin-web#WebApp";
+const CHAT_IFACE_KEY = "penguin#Chat";
 
 function buildExternalWebRoot(
   plugins: readonly LoadedRuntimePlugin[],
@@ -240,6 +253,31 @@ function buildExternalWebRoot(
     },
   );
 
+  // The chat's slots a plugin loaded at run time reaches: who draws the replies.
+  const chatBridge = defineModule(
+    {
+      name: "ChatModule",
+      kind: "module",
+      requires: {},
+      provides: { chat: CHAT_IFACE_KEY },
+      contributes: {},
+      children: [],
+    },
+    {
+      create: ({ contributions }) => ({
+        api: {
+          chat: {
+            replyRenderers: (contributions.replyRenderers ?? []).map((c): ReplyRendererEntry => ({
+              renderer: c.code as ReplyRenderer,
+              from: c.from,
+              order: (c.data as { order: number }).order,
+            })),
+          },
+        },
+      }),
+    },
+  );
+
   const root = defineModule(
     {
       name: "ExternalWebRoot",
@@ -247,13 +285,13 @@ function buildExternalWebRoot(
       requires: {},
       provides: {},
       contributes: {},
-      children: ["WebAppModule", "*"],
+      children: ["WebAppModule", "ChatModule", "*"],
     },
     {
       create() {
         return { api: {} };
       },
-      children: [webAppBridge, ...extra],
+      children: [webAppBridge, chatBridge, ...extra],
     },
   );
 
@@ -320,8 +358,10 @@ export async function bootRuntimeWebPlugins(
     }
 
     const result = tree.api<BridgeResult>("WebAppModule", "webApp");
+    const chat = tree.api<Pick<RuntimeWebPluginsState, "replyRenderers">>("ChatModule", "chat");
     return {
       ...result,
+      replyRenderers: chat.replyRenderers,
       unsatisfied,
       dispose: () => tree.dispose(),
     };
@@ -346,7 +386,7 @@ export function useRuntimeWebPlugins(
 
   useEffect(() => {
     if (!enabled) {
-      setRuntimeServerModuleGates(new Map());
+      publish(EMPTY_STATE);
       setLoaded({ key: "", state: EMPTY_STATE });
       return;
     }
@@ -360,7 +400,7 @@ export function useRuntimeWebPlugins(
         const res = await fetch("/assets/modules.json", { cache: "no-cache" });
         if (!res.ok) {
           if (!cancelled) {
-            setRuntimeServerModuleGates(new Map());
+            publish(EMPTY_STATE);
             setLoaded({ key: effectiveKey, state: EMPTY_STATE });
           }
           return;
@@ -368,7 +408,7 @@ export function useRuntimeWebPlugins(
         manifest = (await res.json()) as RuntimePluginWebManifest;
       } catch {
         if (!cancelled) {
-          setRuntimeServerModuleGates(new Map());
+          publish(EMPTY_STATE);
           setLoaded({ key: effectiveKey, state: EMPTY_STATE });
         }
         return;
@@ -390,7 +430,7 @@ export function useRuntimeWebPlugins(
       }
 
       if (!manifest.modules || manifest.modules.length === 0) {
-        setRuntimeServerModuleGates(new Map());
+        publish(EMPTY_STATE);
         setLoaded({
           key: effectiveKey,
           state: { ...EMPTY_STATE, unsatisfied: manifest.unsatisfied ?? [] },
@@ -448,13 +488,14 @@ export function useRuntimeWebPlugins(
           `External web plugin "${bad.specifier}" rejected by kernel boot:\n${bad.error}`,
         );
       }
-      setRuntimeServerModuleGates(nextBooted.gates);
+      publish(nextBooted);
       setLoaded({
         key: effectiveKey,
         state: {
           layers: nextBooted.layers,
           pages: nextBooted.pages,
           gates: nextBooted.gates,
+          replyRenderers: nextBooted.replyRenderers,
           unsatisfied: [...loadFailures, ...nextBooted.unsatisfied],
         },
       });

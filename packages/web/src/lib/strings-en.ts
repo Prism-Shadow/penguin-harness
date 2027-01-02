@@ -4783,6 +4783,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     outlineNoText: "(image or attachment)",
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "Answering…",
+    /** Under a reply whose interface no running plugin draws. */
+    replyNeedsPlugin: "Part of this reply needs a plugin to be shown.",
     inputPlaceholder: (send: string, newline: string) =>
       `Type a message or paste an image. ${send} to send, ${newline} for a new line`,
     resizeDraft: "Alt+Shift+Up shortens the input. Alt+Shift+Down makes it taller.",

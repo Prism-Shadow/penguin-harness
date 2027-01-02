@@ -1,5 +1,6 @@
 /**
- * Session package code plugin (`@prismshadow/penguin-library-session`) providing `AgentOpenerModule`.
+ * Session package code plugin (`@prismshadow/penguin-library-session`) providing `AgentOpenerModule`
+ * and `ReplyTextModule`.
  */
 import path from "node:path";
 import { Component, Module } from "@prismshadow/penguin-core/plugin";
@@ -10,6 +11,7 @@ import {
   type AgentOpenOptions,
   type AgentSessions,
 } from "./agent.js";
+import { ReplyTextModule } from "./reply-text.js";
 import { SessionSchema } from "./schema.js";
 
 /**
@@ -62,4 +64,4 @@ export class DirectoryAgentOpener implements AgentOpener {
 })
 export class AgentOpenerModule {}
 
-export default { modules: [SessionSchema, AgentOpenerModule] } satisfies Plugin;
+export default { modules: [SessionSchema, AgentOpenerModule, ReplyTextModule] } satisfies Plugin;

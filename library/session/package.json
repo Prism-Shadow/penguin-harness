@@ -15,6 +15,7 @@
   "files": [
     "dist",
     "ifaces.json",
+    "src/plain-reply.ts",
     "LICENSE"
   ],
   "type": "module",
@@ -52,6 +53,15 @@
     "./ports": {
       "types": "./dist/ports.d.ts",
       "import": "./dist/ports.js"
+    },
+    "./plain-reply": {
+      "types": "./dist/plain-reply.d.ts",
+      "browser": "./src/plain-reply.ts",
+      "import": "./dist/plain-reply.js"
+    },
+    "./reply-text": {
+      "types": "./dist/reply-text.d.ts",
+      "import": "./dist/reply-text.js"
     },
     "./runtime-port": {
       "types": "./dist/runtime-port.d.ts",
@@ -248,6 +258,8 @@
     "./web/chat/recall-draft": "./src/web/chat/recall-draft.ts",
     "./web/chat/reference-chip": "./src/web/chat/reference-chip.tsx",
     "./web/chat/refused-handoff-notice": "./src/web/chat/refused-handoff-notice.tsx",
+    "./web/chat/reply-keys": "./src/web/chat/reply-keys.ts",
+    "./web/chat/reply-renderers": "./src/web/chat/reply-renderers.tsx",
     "./web/chat/request-failure-dialog": "./src/web/chat/request-failure-dialog.tsx",
     "./web/chat/request-failure-report": "./src/web/chat/request-failure-report.ts",
     "./web/chat/request-notice": "./src/web/chat/request-notice.ts",

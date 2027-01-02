@@ -21,6 +21,7 @@ import type { MessagesResponse, SessionStatus } from "@prismshadow/penguin-serve
 import type { ServerClient, Messages } from "@prismshadow/penguin-server/cli";
 
 import type { StreamRenderer } from "./render.js";
+import { repliesUrl } from "./server-session.js";
 import { SessionStream, watchTask } from "./server-task.js";
 
 /** What a join found: the history to print, and how the run under way (if any) came back. */
@@ -78,12 +79,12 @@ export class SessionView {
    * caller prints `messages`, then calls start() to draw the run under way and follow on.
    */
   static async join(opts: SessionViewOptions): Promise<{ view: SessionView; joined: SessionJoin }> {
-    const stream = new SessionStream(opts.client, opts.sessionId, opts.t);
+    const stream = new SessionStream(opts.client, opts.sessionId, opts.t, "plain");
     try {
       await stream.waitReady();
       const res = await opts.client.request<MessagesResponse>(
         "GET",
-        `/api/sessions/${encodeURIComponent(opts.sessionId)}/messages?live=run`,
+        `${repliesUrl(opts.sessionId, "messages", "plain")}&live=run`,
       );
       const view = new SessionView(opts, stream);
       const live = res.live;

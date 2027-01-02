@@ -1193,7 +1193,8 @@ export class StreamRenderer {
     // stays quiet — the Web banner is where the streamed text shows.
     if (this.compactionActive) return;
     if (p.event_type === "stop") {
-      this.writeReply(this.replyBlocks.flush());
+      // A reply read as text ends here with what was held back until it was whole.
+      this.writeReply(this.replyBlocks.push(p.text ?? "") + this.replyBlocks.flush());
       this.finishLine();
       return;
     }

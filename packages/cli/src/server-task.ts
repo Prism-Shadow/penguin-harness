@@ -20,6 +20,7 @@ import { isHookContinue, isHookInput, isModelMessage } from "@prismshadow/pengui
 import type { GoalServerEvent, SseFrame, Messages } from "@prismshadow/penguin-server/cli";
 import { ServerClient, humanizeTokens } from "@prismshadow/penguin-server/cli";
 
+import { repliesUrl, type Replies } from "./server-session.js";
 import type { StreamRenderer } from "./render.js";
 import { dim } from "./render.js";
 import { TaskOutcome, type TaskEnd } from "./task-outcome.js";
@@ -79,6 +80,8 @@ export class SessionStream {
     private readonly client: ServerClient,
     private readonly sessionId: string,
     private readonly t: Messages,
+    /** `plain`: replies as text a terminal can print, their interface included. */
+    private readonly replies: Replies = "written",
   ) {}
 
   close(): void {
@@ -116,7 +119,7 @@ export class SessionStream {
     for (;;) {
       if (this.closed) return null;
       if (this.iterator === null) {
-        this.iterator = this.client.sse(`/api/sessions/${this.sessionId}/stream`, {
+        this.iterator = this.client.sse(repliesUrl(this.sessionId, "stream", this.replies), {
           ...(this.lastEventId !== undefined ? { lastEventId: this.lastEventId } : {}),
           signal: this.abort.signal,
         });

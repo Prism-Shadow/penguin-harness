@@ -254,7 +254,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
 
       // Subscribe BEFORE posting so no early frame is missed; the first task_state is
       // the authoritative snapshot.
-      const stream = new SessionStream(client, session.sessionId, t);
+      const stream = new SessionStream(client, session.sessionId, t, json ? "written" : "plain");
       const renderer = json ? undefined : new StreamRenderer(out, t);
       const texts: string[] = [];
       let interrupted = false;

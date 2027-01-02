@@ -133,7 +133,8 @@ export function registerInputCommand(session: Command, t: Messages): void {
             stream.close();
           }
         }
-        const text = latestAssistantText(await getSessionMessages(client, sessionId));
+        const replies = json ? "written" : "plain";
+        const text = latestAssistantText(await getSessionMessages(client, sessionId, replies));
         if (json) {
           out.write(`${JSON.stringify({ sessionId, status, text: text ?? "" })}\n`);
         } else {
@@ -168,7 +169,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
         return;
       }
 
-      const stream = new SessionStream(client, sessionId, t);
+      const stream = new SessionStream(client, sessionId, t, json ? "written" : "plain");
       const renderer = json ? undefined : new StreamRenderer(out, t);
       const texts: string[] = [];
       let interrupted = false;

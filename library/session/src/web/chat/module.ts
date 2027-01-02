@@ -3,7 +3,7 @@ import { mainPanelDefinition as mainPanelagents } from "./main-agents-panel";
 /**
  * The chat page: the conversation, its draft and Session views; what other modules move when a
  * conversation takes a new id (`sessionHandovers`, iface.ts) and the rows they add to a web
- * link's menu (`linkActions`); its drafts for the surfaces that start and list them; and the two
+ * link's menu (`linkActions`); who draws the replies (`replyRenderers`); its drafts for the surfaces that start and list them; and the two
  * dock panels that show the conversation itself: its subagents and its memory (panels/).
  */
 import type { ComponentType } from "react";
@@ -14,12 +14,18 @@ import {
   type ClassCtx,
   type Contributed,
 } from "@prismshadow/penguin-core/kernel";
-import type { LinkAction, Ordered, SessionHandover } from "@prismshadow/penguin-web-plugin";
+import type {
+  LinkAction,
+  Ordered,
+  ReplyRenderer,
+  SessionHandover,
+} from "@prismshadow/penguin-web-plugin";
 
 import { ChatPage } from "./chat-page";
 import { chatDrafts } from "./chat-drafts";
 import type { Chat, ChatDrafts } from "./iface";
 import { setLinkActions } from "./link-actions";
+import { setReplyRenderers } from "./reply-renderers";
 import { setSessionHandovers } from "./session-handover";
 
 /** A slot's contributions by `order`. */
@@ -76,6 +82,13 @@ export class ChatModule {
       byOrder(contributions.linkActions).map((c) => ({
         action: c.code as LinkAction,
         from: c.from,
+      })),
+    );
+    setReplyRenderers(
+      byOrder(contributions.replyRenderers).map((c) => ({
+        renderer: c.code as ReplyRenderer,
+        from: c.from,
+        order: (c.data as unknown as Ordered).order,
       })),
     );
     this.page = ChatPage;

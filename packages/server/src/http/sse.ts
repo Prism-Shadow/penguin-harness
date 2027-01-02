@@ -33,6 +33,7 @@ import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { streamSSE } from "hono/streaming";
 import type { ServerEvent } from "../api/types.js";
+import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { ChannelEvent } from "@prismshadow/penguin-library-session";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type {
@@ -101,10 +102,19 @@ export interface SseEndpointOptions {
    * Every other stream of a channel writes its records as published.
    */
   imageLinks?: { images: Pick<StreamImages, "linkedData">; sessionId: string };
+  /** Rewrites this stream's records, each once and in order (`?replies=plain`). */
+  rewriteRecord?: (record: AmspRecord) => AmspRecord;
 }
 
-/** A channel event's data as this stream writes it. */
+/** A channel event's data as this stream writes it. Called once for each event, in order. */
 function writtenData(evt: ChannelEvent, opts: SseEndpointOptions): string {
+  const data = recordData(evt, opts);
+  return opts.rewriteRecord === undefined || evt.event !== undefined
+    ? data
+    : JSON.stringify(opts.rewriteRecord(JSON.parse(data) as AmspRecord));
+}
+
+function recordData(evt: ChannelEvent, opts: SseEndpointOptions): string {
   if (opts.amsp === true && opts.amspData) return opts.amspData(evt.data);
   const links = opts.imageLinks;
   return links === undefined ? evt.data : links.images.linkedData(evt, links.sessionId);

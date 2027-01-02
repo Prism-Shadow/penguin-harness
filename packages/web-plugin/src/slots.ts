@@ -178,6 +178,35 @@ export interface LinkAction {
   open?(href: string): boolean;
 }
 
+/** What the component that draws a reply is handed. */
+export interface ReplyBodyProps {
+  /** The reply so far, as the model wrote it. */
+  text: string;
+  /** More of it may come, or its last words are still fading in. */
+  streaming: boolean;
+  /** Where the words that have just arrived start in `text` and when they came, for a theme that fades them in (`Md` takes them). */
+  arrivals?: readonly { readonly start: number; readonly at: number }[];
+  /** The interface language, `zh` or `en`. */
+  lang: string;
+  /** Names the reply, the same after a reload: for what the contributor keeps of it. */
+  replyKey: string;
+  /** The reader can answer now: this is the main conversation's last reply and nothing was said since. */
+  canAnswer: boolean;
+  /** Puts text in the message box; sending it is the reader's. */
+  fill: (text: string) => void;
+}
+
+/**
+ * `ChatModule.replyRenderers`, code half: draws whole replies, prose included (the app's own
+ * Markdown is `Md` of the UI package, in a box of the class `md-body`). The first contributor in `order` whose server module runs
+ * draws them all; a `Body` that throws leaves the reply to the app.
+ */
+export interface ReplyRenderer {
+  Body: ComponentType<ReplyBodyProps>;
+  /** The reply as Markdown without a tag, for copy, read aloud and the outline. Takes the beginning of a reply too. */
+  plain(text: string, lang: string): string;
+}
+
 // ------------------------------------------------------------------ SessionsModule
 
 /** `SessionsModule.userEvents`, code half: a feature's share of the user event stream. */

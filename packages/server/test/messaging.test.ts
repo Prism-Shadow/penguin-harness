@@ -263,6 +263,7 @@ describe("messaging binding routes and bridge", () => {
       runner,
       connectors: [new FeishuConnector(fake)],
       errors: t.deps.errors,
+      plainReply: (text) => text,
       inboundQuietMs: 0,
     });
 
@@ -3324,6 +3325,7 @@ describe("a message carrying several files", () => {
       runner: t.deps.manager,
       connectors: [connector],
       errors: t.deps.errors,
+      plainReply: (text) => text,
       inboundQuietMs: 0,
     });
     await bridge.start();
