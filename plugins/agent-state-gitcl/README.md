@@ -1,9 +1,9 @@
 # Git CLI for Agent State
 
-Private workspace-internal engine plugin that records an Agent's workbench versions using the
-host's `git` command line via pure plumbing commands. Its commits are byte-identical to
-`@penguinharness/agent-state-gix`, so it serves as the reference oracle in repository tests and
-as an optional local development engine.
+Engine plugin that records an Agent's workbench versions using the host's `git` command line via
+pure plumbing commands. It is optional: `@penguinharness/agent-state-gix` is the default engine,
+and an administrator picks this one under **Agent State Engine** in Settings → General. Its
+commits are byte-identical to that engine's, so repository tests also use it as the reference.
 
 ## What it does
 
@@ -14,8 +14,8 @@ index file. Nothing is downloaded and `GIT_EXEC_PATH` is left untouched.
 
 ## Build and test
 
-This package is marked `private: true` and is not published to npm or bundled into release
-artifacts. Build and test inside this repository:
+The package ships with every PenguinHarness install and is published to npm with each release.
+Build and test inside this repository:
 
 ```sh
 pnpm --filter @penguinharness/agent-state-gitcl build

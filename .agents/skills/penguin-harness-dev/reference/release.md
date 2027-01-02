@@ -95,9 +95,16 @@ credential, by design.
 2. Copy the root `LICENSE` into the package's directory, as the release does.
 3. `pnpm --filter <name> publish --access public --no-git-checks` — never `npm publish`, which
    leaves `workspace:*` unrewritten. It publishes the version the manifest carries; the next tag
-   publishes the release's version over it.
+   publishes the release's version over it. A plugin that its own tag already released
+   (`agent-state-gix/v<x.y.z>`) has that tarball on the monthly pre-release: publish the file
+   instead, `npm publish ./<file>.tgz --access public`, so npm serves the bytes whose hash the
+   plugin index pins.
 4. On npmjs.com, the package's settings → Trusted Publisher: GitHub Actions,
-   `Prism-Shadow/penguin-harness`, workflow `release.yml`, environment `npm`.
+   `Prism-Shadow/penguin-harness`, workflow `release.yml`, environment `npm`, with `npm publish`
+   allowed. A new trusted publisher expires unless it publishes within two days
+   ([npm's rule](https://docs.npmjs.com/trusted-publishers/)), so do this step on the day of the
+   tag. No check sees a missing or expired one: the npm job stops at that package, and after the
+   fix a rerun of the job goes on from there under the same tag.
 5. Before the tag: `node scripts/check-publishable.mjs --registry --strict` passes.
 
 A name that is not ready to be public is marked `"private": true` instead. The release skips it,
