@@ -228,23 +228,45 @@ const USER_SETTINGS = new Set([
  * work at all; the rest of the parent environment is inherited so the shell behaves like the
  * user's own (PATH, proxies, language) — less the harness's own variables (inheritedByTerminal).
  */
-function buildTerminalEnv(
+export function buildTerminalEnv(
   extra: Record<string, string> | undefined,
   cwd: string,
   keepDataRoot: boolean,
+  baseEnv: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
 ): Record<string, string> {
   const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (typeof value === "string" && inheritedByTerminal(key, keepDataRoot)) env[key] = value;
+  const keyByUpper = new Map<string, string>();
+  const setEntry = (key: string, value: string): void => {
+    if (platform === "win32") {
+      const upper = key.toUpperCase();
+      const prev = keyByUpper.get(upper);
+      if (prev !== undefined && prev !== key) delete env[prev];
+      keyByUpper.set(upper, key);
+    }
+    env[key] = value;
+  };
+  for (const [key, value] of Object.entries(baseEnv)) {
+    if (typeof value === "string" && inheritedByTerminal(key, keepDataRoot)) {
+      setEntry(key, value);
+    }
   }
-  Object.assign(env, extra ?? {});
-  env.TERM = "xterm-256color";
-  env.COLORTERM = "truecolor";
-  env.PENGUIN_TERMINAL = "1";
-  env.PWD = cwd;
+  for (const [key, value] of Object.entries(extra ?? {})) {
+    setEntry(key, value);
+  }
+  setEntry("TERM", "xterm-256color");
+  setEntry("COLORTERM", "truecolor");
+  setEntry("PENGUIN_TERMINAL", "1");
+  setEntry("PWD", cwd);
   // Inherited from the server process; a pty is not that server and these would point the
   // shell (and anything it starts) at the wrong runtime.
-  delete env.NODE_OPTIONS;
+  if (platform === "win32") {
+    for (const key of Object.keys(env)) {
+      if (key.toUpperCase() === "NODE_OPTIONS") delete env[key];
+    }
+  } else {
+    delete env.NODE_OPTIONS;
+  }
   return env;
 }
 
@@ -506,7 +528,7 @@ export class TerminalSession {
   kill(signal?: string): void {
     if (!this.alive) return;
     try {
-      this.ptyProcess.kill(signal);
+      killPtyProcess(this.ptyProcess, signal);
     } catch {
       // Already gone.
     }
@@ -536,6 +558,20 @@ export class TerminalSession {
   }
 }
 
+/**
+ * Terminates a node-pty process. On Windows, `WindowsTerminal.kill(signal)` throws whenever
+ * `signal` is truthy because ConPTY has no POSIX signals, so we invoke `kill()` with no
+ * signal argument there.
+ */
+export function killPtyProcess(
+  pty: { kill(signal?: string): void },
+  signal?: string,
+  platform: NodeJS.Platform = process.platform,
+): void {
+  if (platform === "win32") pty.kill();
+  else pty.kill(signal);
+}
+
 function clampDimension(value: number | undefined, fallback: number, max: number): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
   return Math.min(Math.max(Math.trunc(value), 1), max);
@@ -562,8 +598,14 @@ function safely(fn: () => void): void {
 }
 
 /** Home-directory expansion for the API's `cwd` (the UI sends `~`). */
-export function expandHomePath(input: string): string {
+export function expandHomePath(
+  input: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
   if (input === "~") return os.homedir();
   if (input.startsWith("~/")) return path.join(os.homedir(), input.slice(2));
+  if (platform === "win32" && input.startsWith("~\\")) {
+    return path.win32.join(os.homedir(), input.slice(2));
+  }
   return input;
 }

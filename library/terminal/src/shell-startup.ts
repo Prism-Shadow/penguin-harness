@@ -186,13 +186,21 @@ function withPathFirst(
   platform: NodeJS.Platform,
 ): Record<string, string> {
   const delimiter = platform === "win32" ? ";" : ":";
-  const key =
-    platform === "win32"
-      ? (Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH")
-      : "PATH";
-  const current = env[key];
+  if (platform !== "win32") {
+    const current = env.PATH;
+    const lead = dirs.join(delimiter);
+    return { ...env, PATH: current ? `${lead}${delimiter}${current}` : lead };
+  }
+  const next: Record<string, string> = { ...env };
+  const matches = Object.keys(next).filter((k) => k.toUpperCase() === "PATH");
+  const key = matches.at(-1) ?? "PATH";
+  const current = next[key];
+  for (const k of matches) {
+    if (k !== key) delete next[k];
+  }
   const lead = dirs.join(delimiter);
-  return { ...env, [key]: current ? `${lead}${delimiter}${current}` : lead };
+  next[key] = current ? `${lead}${delimiter}${current}` : lead;
+  return next;
 }
 
 /** A string as one POSIX shell word: single-quoted, with each embedded quote spliced as `'\''`. */
