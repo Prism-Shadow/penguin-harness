@@ -33,10 +33,16 @@ export default defineConfig([
       "src/llm/context-limits.ts",
       // Hot-update kernel: zero-dependency subpath so web can bundle it directly.
       "src/kernel/index.ts",
+      // Symmetric command registry and contracts: zero-dependency subpath shared by web, server, and harnesses.
+      "src/commands/index.ts",
       // Minimal Node-only runtime defaults shared by CLI and server pre-bind paths.
       "src/runtime-env.ts",
       // Narrow Node-only plugin host / library discovery surface (shares singleton state with root).
       "src/plugin/host.ts",
+      // Agent state, config, vault, and directory layout helpers without Agent/Session/MCP runtime.
+      "src/state/index.ts",
+      // Model capability registry helpers over MMSP without full LLM client/MCP runtime.
+      "src/llm/model-registry.ts",
       // Zero-SDK atomic file/stream replacement writer.
       "src/internal/atomic-write.ts",
       // Zero-import SDK version identity and User-Agent helper.

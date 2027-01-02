@@ -15,7 +15,7 @@
 import http from "node:http";
 import { Readable } from "node:stream";
 import { buffer } from "node:stream/consumers";
-import { ADOPTED_AT_HEADER } from "@prismshadow/penguin-library-trace/listing";
+import { ADOPTED_AT_HEADER } from "@prismshadow/penguin-library-session/listing";
 import { answerOf } from "@prismshadow/penguin-library-http/socket-stream-answer";
 import { MachineAnswers, keepable, keptResponse } from "./answer-cache.js";
 import type { AnswerReader, KeptAnswer } from "./answer-cache.js";
@@ -281,7 +281,15 @@ export function proxyThroughSession(
       );
     });
     if (request.body !== null) {
-      Readable.fromWeb(request.body as import("node:stream/web").ReadableStream).pipe(upstream);
+      const body = Readable.fromWeb(request.body as import("node:stream/web").ReadableStream);
+      // The caller's upload stopped halfway: nothing whole can reach the machine any more, so the
+      // forward ends with it, whatever is being written. That is no word about the machine either.
+      body.on("error", () => {
+        cancelled = true;
+        upstream.destroy();
+        resolve(cancelledResponse());
+      });
+      body.pipe(upstream);
     } else {
       upstream.end();
     }

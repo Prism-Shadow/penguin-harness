@@ -6,17 +6,45 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
+import { Amr, assertValidAmrTag, isAmrTag } from "../app-env.js";
 import type { AuthSessions } from "../auth.js";
 
-/** How a session was established, as stored. NULL on rows formed before the column existed. */
+export { assertValidAmrTag };
+
+/** Legacy single-value session origins (still valid AMR tags). */
 export type SessionViaValue = "password" | "desktop" | "setup" | "cli" | "remote";
+
+// Keep single tags in the old format for desktop/CLI and existing Home databases.
+function encodeSessionAmr(amr: readonly string[]): string {
+  const parsed = Amr.from(amr);
+  if (parsed.values.length === 0) throw new Error("Session AMR must be non-empty.");
+  if (parsed.isToken) throw new Error("API token AMR cannot be stored in a cookie session.");
+  return parsed.values.length === 1 ? parsed.values[0]! : JSON.stringify(parsed.values);
+}
+
+function decodeSessionAmr(via: string | null): readonly string[] {
+  if (via === null) return Amr.PASSWORD.values;
+  if (isAmrTag(via)) {
+    const parsed = Amr.of(via);
+    return parsed.isToken ? [] : parsed.values;
+  }
+  try {
+    const parsedJson: unknown = JSON.parse(via);
+    if (!Array.isArray(parsedJson)) return [];
+    const parsed = Amr.from(parsedJson as readonly string[]);
+    return parsed.values.length === 0 || parsed.isToken ? [] : parsed.values;
+  } catch {
+    return [];
+  }
+}
 
 export interface AuthSessionRow {
   tokenHash: string;
   userId: string;
   createdAt: string;
   expiresAt: string;
-  via: SessionViaValue | null;
+  /** Authentication Methods References (RFC 8176) recorded on the session. */
+  amr: readonly string[];
 }
 
 /** sha256 hex of a raw session token — the only form the database ever holds. */
@@ -30,13 +58,11 @@ export class AuthSessionsRepo implements AuthSessions {
 
   /**
    * Mints a session and returns the raw token for a cookie or the terminal. `maxTtlMs` caps a
-   * caller-supplied lifetime (`--ttl-seconds`): one longer than an ordinary session would make
-   * a leaked token file outlive every other credential, sliding forever. Expired rows are
-   * swept here too, so a cron that only mints does not accumulate them.
+   * caller-supplied lifetime (CLI `--ttl`).
    */
   issue(opts: {
     userId: string;
-    via: SessionViaValue;
+    amr: readonly string[];
     now: Date;
     ttlMs: number;
     maxTtlMs?: number;
@@ -51,7 +77,7 @@ export class AuthSessionsRepo implements AuthSessions {
       userId: opts.userId,
       createdAt,
       expiresAt,
-      via: opts.via,
+      amr: opts.amr,
     });
     return { token, expiresAt };
   }
@@ -61,22 +87,26 @@ export class AuthSessionsRepo implements AuthSessions {
       .prepare(
         "INSERT INTO auth_sessions (token_hash, user_id, created_at, expires_at, via) VALUES (?, ?, ?, ?, ?)",
       )
-      .run(row.tokenHash, row.userId, row.createdAt, row.expiresAt, row.via);
+      .run(row.tokenHash, row.userId, row.createdAt, row.expiresAt, encodeSessionAmr(row.amr));
   }
 
   findByTokenHash(tokenHash: string): AuthSessionRow | null {
-    const r = this.db.prepare("SELECT * FROM auth_sessions WHERE token_hash = ?").get(tokenHash);
+    const r = this.db
+      .prepare(
+        "SELECT token_hash, user_id, created_at, expires_at, via FROM auth_sessions WHERE token_hash = ?",
+      )
+      .get(tokenHash);
     if (!r) return null;
     return {
       tokenHash: r.token_hash as string,
       userId: r.user_id as string,
       createdAt: r.created_at as string,
       expiresAt: r.expires_at as string,
-      via: (r.via as SessionViaValue | null) ?? null,
+      amr: decodeSessionAmr((r.via as string | null) ?? null),
     };
   }
 
-  /** Sliding renewal: update the expiration time. */
+  /** Sliding renewal: extends a session's expiry in place without changing its token. */
   touch(tokenHash: string, expiresAt: string): void {
     this.db
       .prepare("UPDATE auth_sessions SET expires_at = ? WHERE token_hash = ?")
@@ -87,9 +117,9 @@ export class AuthSessionsRepo implements AuthSessions {
     this.db.prepare("DELETE FROM auth_sessions WHERE token_hash = ?").run(tokenHash);
   }
 
-  /** Opportunistically clean up expired sessions (called during login/validation). */
+  /** Opportunistically clean up expired sessions (called during boot and issue). */
   deleteExpired(nowIso: string): void {
-    this.db.prepare("DELETE FROM auth_sessions WHERE expires_at < ?").run(nowIso);
+    this.db.prepare("DELETE FROM auth_sessions WHERE expires_at <= ?").run(nowIso);
   }
 
   /** Clear all sessions for a user (forces re-login after an admin resets the password). */
@@ -97,12 +127,17 @@ export class AuthSessionsRepo implements AuthSessions {
     this.db.prepare("DELETE FROM auth_sessions WHERE user_id = ?").run(userId);
   }
 
-  /**
-   * Clear a user's sessions of one kind. Used to end EVERY first-login session when a password
-   * is set: an earlier boot's link may still be live in someone's scrollback, and a `setup`
-   * session may change the password without knowing the old one.
-   */
-  deleteByUserAndVia(userId: string, via: SessionViaValue): void {
-    this.db.prepare("DELETE FROM auth_sessions WHERE user_id = ? AND via = ?").run(userId, via);
+  /** Clear a user's sessions containing an exact AMR tag (including legacy NULL -> "password"). */
+  deleteByUserAndAmr(userId: string, factor: string): void {
+    this.db
+      .prepare(
+        `DELETE FROM auth_sessions WHERE user_id = ? AND EXISTS (
+          SELECT 1 FROM json_each(
+            CASE WHEN substr(via, 1, 1) = '[' AND json_valid(via) THEN via
+                 ELSE json_array(COALESCE(via, 'password')) END
+          ) WHERE value = ?
+        )`,
+      )
+      .run(userId, assertValidAmrTag(factor));
   }
 }

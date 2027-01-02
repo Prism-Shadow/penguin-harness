@@ -1,6 +1,6 @@
 /**
- * The harness history moved to the trace domain package
- * (@prismshadow/penguin-library-trace/harness-history, services+http+cli restack S12) — it
+ * The harness history lives in the hard-embedded rescue domain package
+ * (@prismshadow/penguin-library-rescue/harness-history) — it
  * speaks library vocabulary and structural ports. This file keeps the assembly: the provider
  * binds the store's ports to the server's capabilities (paths, clock, log, the runtime's
  * upgrade channel, the channel hub, the hmr build readers, the platform's own interface
@@ -16,12 +16,12 @@ import table from "../ifaces.json" with { type: "json" };
 import {
   HarnessHistoryIface,
   HarnessHistoryStore,
-} from "@prismshadow/penguin-library-trace/harness-history";
+} from "@prismshadow/penguin-library-rescue/harness-history";
 import type {
   HarnessHistoryBuilds,
   HarnessHistoryRuntime,
   HarnessTable,
-} from "@prismshadow/penguin-library-trace/ports";
+} from "@prismshadow/penguin-library-rescue/harness-history";
 
 export {
   HarnessHistoryStore,
@@ -29,7 +29,7 @@ export {
   HISTORY_KEEP,
   KEEP_VERSIONS,
   versionId,
-} from "@prismshadow/penguin-library-trace/harness-history";
+} from "@prismshadow/penguin-library-rescue/harness-history";
 export type { HarnessInfo } from "@prismshadow/penguin-core";
 
 /** The harness-history assembly: binds the store's ports to the server's capabilities. */

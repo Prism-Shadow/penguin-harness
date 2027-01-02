@@ -5,7 +5,14 @@
  * props, and its own handled-once request guard is what the conversation-switch e2e covers — so
  * both branches below render the same element, which carries over from draft to conversation.
  */
-import { DraftPanelEmpty, useChatSession, S } from "@prismshadow/penguin-web/internal";
+import {
+  DraftPanelEmpty,
+  useChatSession,
+  S,
+  filesApi,
+  filesScopeKey,
+} from "@prismshadow/penguin-web/internal";
+import { useFilePreview } from "@prismshadow/penguin-library-workbench/web";
 import { WorkspaceBrowser } from "./workspace-browser";
 
 export function WorkspacePanel({ active }: { active: boolean }) {
@@ -18,6 +25,7 @@ export function WorkspacePanel({ active }: { active: boolean }) {
     settledTurnSignal,
     addComposerReference,
   } = useChatSession();
+  const pages = useSessionPreview(selected);
   if (!selected && draft && projectId) {
     return draftWorkspace !== null ? (
       <WorkspaceBrowser
@@ -38,11 +46,28 @@ export function WorkspacePanel({ active }: { active: boolean }) {
   return (
     <WorkspaceBrowser
       scope={{ kind: "session", sessionId: selected.sessionId }}
+      pages={pages}
       workspacePath={selected.workspace}
       openRequest={fileOpenRequest}
       active={active}
       reloadSignal={settledTurnSignal}
       onAddReference={addComposerReference}
     />
+  );
+}
+
+export function useSessionPreview(
+  selected: ReturnType<typeof useChatSession>["selected"],
+  machineId?: string | null,
+) {
+  const scope = selected
+    ? { kind: "session" as const, sessionId: selected.sessionId, machineId }
+    : null;
+  const files = scope && filesApi(scope);
+  return useFilePreview(
+    selected && files?.isolatablePreviews ? selected : undefined,
+    files?.machineId ?? null,
+    scope ? filesScopeKey(scope) : "",
+    (path) => files!.fileUrl(path),
   );
 }

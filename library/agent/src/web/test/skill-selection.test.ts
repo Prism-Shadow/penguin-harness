@@ -4,11 +4,7 @@
  * names the search box currently leaves visible rather than on the whole library.
  */
 import { describe, expect, it } from "vitest";
-import {
-  addSkillNames,
-  removeSkillNames,
-  toggleSkillName,
-} from "@prismshadow/penguin-library-agent/web/skills/skill-selection";
+import { addSkillNames, removeSkillNames, toggleSkillName } from "@prismshadow/penguin-ui";
 
 describe("skill selection arithmetic", () => {
   it("toggle adds an absent name at the end and drops a present one, keeping the rest in order", () => {

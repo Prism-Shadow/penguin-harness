@@ -7,20 +7,29 @@
  */
 
 /**
- * One workbench as the server holds it. One that does not run (its own switch or the Agent-wide
- * one is off) is listed from its folder alone, never loaded for the listing: `revision` and
- * `uiRev` are its source's as it stands on disk (so history still marks the current version),
- * `tabs` and `hints` are empty, `error` is null (nothing was tried) and `loadedAt` is null;
- * `appCenter` and `icon` are read from its package.json as for one that runs.
+ * Descriptor and runtime status of one workbench as the server holds it.
+ *
+ * A workbench that does not run (its own switch or the Agent-wide one is off) is read as a
+ * folder descriptor alone, never booted for the query: `revision` and `uiRev` are its source's
+ * as it stands on disk (so history still marks the current version), `tabs` and `hints` are
+ * empty, `error` is null (nothing was tried), `loadedAt` is null, and `appCenter` and `icon`
+ * are read from its `package.json` as for one that runs. Such a descriptor omits `pageId`.
  */
 export interface WorkbenchInfo {
   id: string;
   name: string;
   version: string | null;
   /**
-   * The page id this workbench's Sessions record as their source (`PageSource`):
-   * `page-YYYY-MM-DD-HH-mm-ss-<8 hex>`, assigned by the server in memory and exposed on the
-   * workbench's module `ctx` and `WorkbenchHost`. Absent only from a server that predates page ids.
+   * Server-allocated ID of this workbench's live Page; omitted when no live Page is running.
+   *
+   * Distinct from the workbench installation `id`, recorded as the `source` (`PageSource`) of
+   * Sessions opened from this workbench, and exposed to running code on `WorkbenchHost.pageId`
+   * and module `ctx.pageId`. Formatted as `page-YYYY-MM-DD-<14-char Base58>` (local calendar
+   * date plus a server-scoped suffix durably reserved in `web.db` so IDs are never recycled).
+   * Absent on disabled or never-booted descriptors, failed initial boots, and servers predating
+   * page IDs. Once booted, retained in-process across queries and reloads while live; disable
+   * (its own switch or the Agent-wide switch), uninstall, observed folder removal, Agent release,
+   * or server restart drops the binding so the next successful boot reserves a fresh ID.
    */
   pageId?: string;
   /** git's tree id (12 hex) of the folder's source: what history records. */
@@ -29,6 +38,7 @@ export interface WorkbenchInfo {
   uiRev: string | null;
   /** The tabs of the instance that is SERVING — the previous one's while `error` is set. */
   tabs: WorkbenchTab[];
+  filePreviews?: { tab: string; extensions: string[] }[];
   /**
    * When the serving instance (or the failed attempt, with none serving) was loaded; null while
    * the workbench does not run.
@@ -97,6 +107,7 @@ export interface WorkbenchTabIcon {
 }
 
 export interface WorkbenchTab {
+  isolated?: true;
   id: string;
   /** Unique within the workbench; the tab's stable name (it appears in the full-page URL). */
   key: string;
@@ -171,18 +182,30 @@ export interface AppCenterShortcut {
    * plugin in the market.
    */
   plugin?: string;
+  /**
+   * That plugin is linked from its author's directory on this server, not downloaded: the app is
+   * still its author's to publish. Absent otherwise.
+   */
+  pluginLinked?: true;
   /** The full page the tile opens: /app/<projectId>/<agentId>/<workbenchId>[/<tab>]. */
   path: string;
   /** The tab the shortcut opens when the declaration names one; else the workbench's first. */
   tab?: string;
   /**
    * Where its build stands on this server: "building" while a load of its files is under way or
-   * queued, "failed" when the last load recorded in `.build/status.json` failed, else "ready"
+   * queued, "failed" when the last load in this process failed, else "ready"
    * (a workbench this process has not loaded yet is ready: opening it loads it).
    */
   build: "ready" | "building" | "failed";
-  /** With build "failed": the load error `.build/status.json` records. */
+  /** With build "failed": the last load error. */
   error?: string;
+  /**
+   * Server-allocated ID of this workbench's live Page (`WorkbenchInfo.pageId`), when one is
+   * already running in this process; omitted for unopened workbenches and failed initial boots.
+   * With `build: "failed"`, its presence distinguishes a failed reload whose prior Page is still
+   * serving from a failure with no live Page.
+   */
+  pageId?: string;
   /**
    * Whether the installation is listed in its Agent's sidebar (`WorkbenchInfo.showInSidebar`):
    * what a tile's checkable "Show in the sidebar" reads. Absent from a server that predates the

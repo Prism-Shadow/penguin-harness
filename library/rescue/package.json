@@ -1,0 +1,70 @@
+{
+  "name": "@prismshadow/penguin-library-rescue",
+  "version": "0.2.23",
+  "description": "Hard-embedded rescue and harness-history domain: platform version history and rollback store plus the Web App's out-of-tree rescue surface. Not a plugin; compiled directly into packages/server and packages/web.",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "library/rescue"
+  },
+  "files": [
+    "dist",
+    "ifaces.json",
+    "LICENSE"
+  ],
+  "type": "module",
+  "main": "./dist/index.js",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./harness-history": {
+      "types": "./dist/harness-history.d.ts",
+      "import": "./dist/harness-history.js"
+    },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
+    },
+    "./web": "./src/web/index.ts",
+    "./web/error-boundary": "./src/web/error-boundary.tsx",
+    "./web/harness-history-overlay": "./src/web/harness-history-overlay.tsx",
+    "./web/module-tree-view": "./src/web/module-tree-view.tsx",
+    "./web/palette": "./src/web/palette.tsx",
+    "./web/rescue-panel": "./src/web/rescue-panel.tsx",
+    "./web/safe-mode": "./src/web/safe-mode.ts",
+    "./web/safe-mode-marker": "./src/web/safe-mode-marker.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
+  },
+  "dependencies": {
+    "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-hmr": "workspace:*",
+    "@prismshadow/penguin-library-log": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
+    "@prismshadow/penguin-ui": "workspace:*",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "tsup": "^8.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "private": true
+}

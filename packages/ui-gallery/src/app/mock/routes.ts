@@ -32,6 +32,7 @@ import type {
   ArchivedSessionsResponse,
   AuthResponse,
   BrowserBackendResponse,
+  BrowserExtensionDownloadResponse,
   BrowserExtensionPairingResponse,
   BrowserExtensionsResponse,
   BrowserUserInputResponse,
@@ -3026,6 +3027,7 @@ router
   .post("/api/desktop/update/check", () => notFound("Desktop updater"))
   .post("/api/desktop/update/download", () => notFound("Desktop updater"))
   .post("/api/desktop/update/install", () => notFound("Desktop updater"))
+  .put("/api/desktop/update/auto-check", () => notFound("Desktop updater"))
   .get("/api/desktop/tray", (): DesktopTrayStatusResponse => ({ status: null }))
   .put("/api/desktop/tray", () => empty())
   .post("/api/desktop/privacy-settings", () => notFound("Desktop mode"))
@@ -3085,6 +3087,9 @@ router
     code: DEMO_PAIRING_CODE.slice(0, 43),
     expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
     origin: null,
+  }))
+  .get("/api/builtin-browser/extension/download", (): BrowserExtensionDownloadResponse => ({
+    mirror: null,
   }))
   .get("/api/builtin-browser/extension", (): BrowserExtensionsResponse => ({
     paired: [],

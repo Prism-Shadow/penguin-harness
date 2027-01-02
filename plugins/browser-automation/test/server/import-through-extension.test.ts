@@ -26,6 +26,7 @@ import type {
   ChromeExtensionCookie,
   DesktopBrowserCommand,
 } from "@prismshadow/penguin-server/api";
+import { Amr } from "@prismshadow/penguin-server/plugin";
 import type { AppEnv } from "@prismshadow/penguin-server/plugin";
 import { ExtensionPairing } from "../../src/server/extension-pairing.js";
 import { builtinBrowserRoutes } from "../../src/server/routes.js";
@@ -33,8 +34,10 @@ import { BuiltinBrowser } from "../../src/server/service.js";
 import type { Importer } from "../../src/server/service.js";
 import { handleError } from "./host.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { MACHINE_SCHEMA } from "@prismshadow/penguin-library-machine";
 import { BrowserExtensionsRepo } from "@prismshadow/penguin-library-machine/browser-extensions";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 import { FakeChrome } from "./fake-chrome.js";
 import { FakeShell } from "./fake-shell.js";
 
@@ -68,7 +71,7 @@ let db: DatabaseSync;
 const browsers: BuiltinBrowser[] = [];
 beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-bb-import-ext-"));
-  db = openDatabase(":memory:");
+  db = openDatabase(":memory:", [AUTH_SCHEMA, MACHINE_SCHEMA]);
   db.exec(
     "INSERT INTO users (user_id, password_hash, is_admin, created_at) VALUES ('admin', 'h', 1, '2026-11-19T00:00:00.000Z')",
   );
@@ -107,7 +110,9 @@ function mount() {
   app.onError((err, c) => handleError(err, c));
   app.use("*", async (c, next) => {
     c.set("user", { userId: "admin", isAdmin: true } as UserRow);
-    c.set("sessionVia", "desktop");
+    const amr = Amr.DESKTOP;
+    c.set("authContext", { principalId: "admin", isAdmin: true, amr: amr.values });
+    c.set("amr", amr);
     await next();
   });
   app.route("/api/builtin-browser", builtinBrowserRoutes(browser, { pairing }));

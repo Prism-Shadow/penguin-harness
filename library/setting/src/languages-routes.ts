@@ -9,8 +9,8 @@
  * per App — so it carries a long cache header and the App fetches each grammar at most once.
  */
 import { Hono } from "hono";
-import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import { Bind, Component, Use } from "@prismshadow/penguin-core/plugin";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { LanguageIndexResponse, Languages } from "./languages-service.js";
 
 export function languageRoutes(languages: () => Languages): Hono<AppEnv> {

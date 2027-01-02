@@ -52,7 +52,7 @@ import type {
 } from "../src/api/types.js";
 import { agentDir } from "@prismshadow/penguin-core";
 import { workbenchesDir } from "@prismshadow/penguin-library-workbench/store";
-import { apiClient, createTestApp, provisionUser } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, testGitEnginePlugins } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const MANIFEST = {
@@ -166,7 +166,7 @@ describe("workbench archives", { timeout: 30_000 }, () => {
 
   // Every case works on an Agent of its own, so one app serves them all.
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({ plugins: await testGitEnginePlugins() });
     const a = await provisionUser(t.app, "owner_wa");
     const b = await provisionUser(t.app, "member_wa");
     const c = await provisionUser(t.app, "outsider_wa");
@@ -409,13 +409,14 @@ describe("workbench archives", { timeout: 30_000 }, () => {
     expect(workbench).toMatchObject({ id: "todo", version: "1.2.0", error: null });
     expect(workbench.tabs.map((tab) => tab.key)).toEqual(["board"]);
     const files = await filesUnder(dir);
-    expect(files.filter((rel) => !rel.startsWith("."))).toEqual(
-      [...Object.keys(SOURCE), "state.json"].sort(),
-    );
+    expect(files.filter((rel) => !rel.startsWith("."))).toEqual(Object.keys(SOURCE).sort());
     await expect(fs.stat(path.join(dir, "lib"))).rejects.toThrow();
-    expect(await fs.readFile(path.join(dir, "state.json"), "utf8")).toBe(
-      SERVER_FILES["state.json"],
-    );
+    expect(
+      await fs.readFile(
+        path.join(agentDir(t.root, projectId, "over_agent"), "app/data/todo/state.json"),
+        "utf8",
+      ),
+    ).toBe(SERVER_FILES["state.json"]);
     expect(await fs.readFile(path.join(dir, ".plugin.json"), "utf8")).toBe(
       SERVER_FILES[".plugin.json"],
     );

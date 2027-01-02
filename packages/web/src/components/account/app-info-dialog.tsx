@@ -41,7 +41,7 @@ import {
   Spinner,
   TextAction,
 } from "@prismshadow/penguin-ui";
-import { PENGUIN_LOGO_URL } from "../../lib/brand-logo";
+import { PENGUIN_LOGO_ON_LIGHT_URL, PENGUIN_LOGO_URL } from "../../lib/brand-logo";
 import { S } from "../../lib/strings";
 import { stripAnsi } from "../../lib/strip-ansi";
 import { toneInk } from "../../lib/tone";
@@ -205,10 +205,11 @@ function Identity({
     <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3">
       <PenguinLogo
         src={PENGUIN_LOGO_URL}
+        srcOnLight={PENGUIN_LOGO_ON_LIGHT_URL}
         className="h-14 w-14 shrink-0 rounded-2xl sm:row-span-2"
       />
       <div className="min-w-0">
-        <p className="text-lg font-semibold">{S.appName}</p>
+        <p className="site-ui-brand-name text-xl">{S.appName}</p>
         {currentVersion !== null && (
           <p className="text-sm text-fg-muted">
             <VersionStamp version={currentVersion} buildDate={buildDate} locale={locale} />

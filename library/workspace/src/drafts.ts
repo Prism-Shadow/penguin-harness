@@ -16,6 +16,15 @@
  * (`session:<sessionId>`); `a2ui` — a reply's form answers in progress
  * (`a2ui:<sessionId>:<block>`).
  */
+/**
+ * Route id for a draft chat (`/chat/new`): the Session hasn't been persisted yet — the user may
+ * still want to change the model or configure a key first. The actual Session is only created
+ * once **the first message is sent**. Real session ids always start with `session-`, so there's
+ * no collision; nor with parked draft conversations, whose route ids start with `draft-`.
+ * Shared so the desktop tray's "New Session" opens the same draft route the Web App uses.
+ */
+export const DRAFT_SESSION_ID = "new";
+
 export const DRAFT_KINDS = ["chat", "parked", "org", "channel", "session", "a2ui"] as const;
 export type DraftKind = (typeof DRAFT_KINDS)[number];
 
@@ -36,4 +45,18 @@ export interface DraftShortcut {
   id: string;
   title: string;
   prompt: string;
+}
+
+/** GET /api/me/drafts: every draft the account keeps, by key, as the JSON each was written with. */
+export interface DraftsResponse {
+  drafts: Record<string, unknown>;
+}
+
+/**
+ * PATCH /api/me/drafts: drafts to write, by key; `null` removes one. Applied together. When the
+ * account then holds more than its bound, its least recently written drafts outside this patch
+ * are dropped.
+ */
+export interface DraftsPatchRequest {
+  drafts: Record<string, unknown>;
 }

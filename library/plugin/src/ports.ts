@@ -7,7 +7,6 @@
  * alongside the route-level agent/session ports.
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
-import type { AgentConfigView } from "@prismshadow/penguin-library-agent/types";
 
 export {
   bindOwnTableListing,
@@ -16,17 +15,31 @@ export {
   pluginPlatformPorts,
   PluginChannel,
   PluginChannels,
-  PluginClock,
   PluginHmr,
-  PluginLog,
   PluginProcessConfig,
-  PluginUninstallWorkbenches,
 } from "@prismshadow/penguin-library-http/plugin-ports";
 export type {
   OwnTableListingPort,
   PluginPlatformPorts,
+  PluginUninstallWorkbenches,
   ReassemblyChange,
 } from "@prismshadow/penguin-library-http/plugin-ports";
+
+/** This server's machine identity (the server's `MachinesRepo` satisfies it structurally): the id minted on the data root's first boot, stable ever after. `plugin-modules` writes its own `[plugins.<machineId>]` table with it — the server owns where the id lives, the plugin domain only reads it through this face. */
+@Interface()
+export abstract class PluginMachineId {
+  abstract ownId(): string;
+}
+
+/**
+ * Minimal key-value settings store for plugin configuration persistence (the server's
+ * `Settings` capability satisfies it structurally via `PluginSettingsStoreAdapter`).
+ */
+@Interface()
+export abstract class PluginSettingsStore {
+  abstract get(key: string): string | null;
+  abstract set(key: string, value: string): void;
+}
 
 /**
  * An Agent's config service, as far as the plugin domain's routes read it: that an Agent
@@ -40,7 +53,7 @@ export abstract class PluginAgentConfig {
     projectId: string,
     agentId: string,
     feature: "vault" | "skills" | "schedules",
-  ): Promise<AgentConfigView>;
+  ): Promise<{ config: { skills: unknown } }>;
 }
 
 /**
@@ -51,4 +64,14 @@ export abstract class PluginAgentConfig {
 @Interface()
 export abstract class PluginSessions {
   abstract invalidateAgentRuntimes(projectId: string, agentId: string): void;
+}
+
+/** Minimal session-driver lookup for `session-driver` CLI plugin commands (satisfied structurally by `SessionDrivers`). */
+export interface PluginSessionDrivers {
+  runDriverOf(sessionId: string): string | null;
+}
+
+/** Minimal session lookup for CLI plugin command execution (satisfied structurally by `SessionIndex`). */
+export interface PluginSessionIndex {
+  findById(sessionId: string): { projectId: string; agentId: string } | null;
 }

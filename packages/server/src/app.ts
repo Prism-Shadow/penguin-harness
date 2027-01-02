@@ -13,19 +13,19 @@
  * version rather than with this build. Swap semantics for anything the platform holds that
  * is not parked is a HARD STOP: approvals deny, runs abort, the scheduler dies with its App.
  */
-import type { Access } from "@prismshadow/penguin-library-project";
-import { createHash } from "node:crypto";
-import zlib from "node:zlib";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Hono } from "hono";
-import type { Context, MiddlewareHandler } from "hono";
+import type { MiddlewareHandler } from "hono";
 import type { HttpBindings } from "@hono/node-server";
 import { bodyLimit } from "hono/body-limit";
+import { compress } from "hono/compress";
 import {
   bodyLimitBytes,
+  DEFAULT_ATTACHMENT_MAX_MB,
+  DEFAULT_ATTACHMENT_TOTAL_MB,
   toAttachmentLimits,
 } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { isAgentImport, MAX_PACKAGE_BYTES } from "@prismshadow/penguin-library-agent/agent-zip";
@@ -57,32 +57,26 @@ import {
   type ProxyControl,
 } from "./hmr/capabilities.js";
 import { ensureCliShim, resolveCli, shimFromResolution } from "./services/cli-shim.js";
-import { openDatabase } from "@prismshadow/penguin-library-db";
+import { openBareDatabase } from "@prismshadow/penguin-library-db";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
-import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
-import {
-  authMiddleware,
-  jsonOnlyWrites,
-  sameOriginWrites,
-} from "@prismshadow/penguin-library-auth/middleware";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
+import { jsonOnlyWrites, sameOriginWrites } from "@prismshadow/penguin-library-auth/middleware";
 import type { Http } from "./http/app.js";
 import { legacyOwnOrigin } from "./hmr/legacy-browser.js";
+import { lookupHttpSurface } from "./hmr/upgrade-seam.js";
+import { isFrameHost } from "./workbenches/frame-origin.js";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { WEB_APP_CSP } from "@prismshadow/penguin-library-http/page-csp";
+import { serveFile } from "@prismshadow/penguin-library-http/static-files";
+import type { WebFiles } from "@prismshadow/penguin-library-http/ui-runtime";
 import { AMSP_PREFIX, amspAllowOrigin } from "./amsp/cors.js";
 import { mintApiToken, storeApiToken } from "@prismshadow/penguin-library-auth/api-token";
 import type { Identity } from "@prismshadow/penguin-library-terminal/identity";
 import { terminalRoutes } from "@prismshadow/penguin-library-terminal/routes";
 import type { TerminalManager } from "./terminal/manager.js";
-import {
-  PLUGINS_RESOURCE_ID,
-  pluginHostFrom,
-  type PluginHost,
-} from "@prismshadow/penguin-library-plugin/host";
+import { pluginHostFrom, type PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import {
   getCachedPluginWebState,
   MODULES_MANIFEST_PATH,
@@ -96,22 +90,17 @@ import { newAuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-s
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { ensureInstallId } from "@prismshadow/penguin-library-setting/install-id";
 import { handleError, HttpError, errorBody } from "@prismshadow/penguin-library-http/errors";
-import { attributedProjectId } from "@prismshadow/penguin-library-http/attribution";
 import { STREAM_IDLE_MS } from "./http/sse.js";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
-import { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import {
-  createCoreSessionLoader,
   SessionLoader,
   SessionManager,
 } from "@prismshadow/penguin-library-platform/session-manager";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
-import { Scheduler } from "@prismshadow/penguin-library-platform/scheduler";
 import {
   TitleGenerator,
   TitleNotifier,
 } from "@prismshadow/penguin-library-session/runtime/title-generator";
-import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
 import { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import { DesktopLink, publishDesktopLink } from "@prismshadow/penguin-library-setting/desktop-link";
 import { wireShellUpdatePort } from "@prismshadow/penguin-library-setting/desktop-update-port";
@@ -130,6 +119,7 @@ import {
   APP_PLUGINS_DIR_RESOURCE_ID,
   packagedPlatform,
   readAppPluginNames,
+  tryTreeApi,
 } from "./hmr/platform.js";
 import { serverPackageDir } from "./plugin/library-host.js";
 import { platformHttpSeam } from "./hmr/http-seam.js";
@@ -143,12 +133,6 @@ import type { PreviewTokenSigner } from "@prismshadow/penguin-library-platform/p
 
 import type { ControlEnvContext, ProxyEnvPolicy, SpawnConfiner } from "@prismshadow/penguin-core";
 import { declined } from "./hmr/hono-seam.js";
-import { AgentsRepo } from "@prismshadow/penguin-library-project/repos/agents";
-import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
-import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
-import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
-import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
-import { adminUsersRoutes } from "./http/routes/admin.js";
 import { meRoutes } from "./http/routes/me.js";
 import { eventsRoutes, userChannelKey } from "./http/routes/events.js";
 import { projectsRoutes } from "@prismshadow/penguin-library-project/projects-routes";
@@ -171,16 +155,13 @@ import { dirsRoutes } from "@prismshadow/penguin-library-workspace/dirs-routes";
 import { directorySkillsRoutes } from "@prismshadow/penguin-library-workspace/directory-skills-routes";
 import { agentConfigRoutes } from "@prismshadow/penguin-library-agent/routes/agent-config";
 import { agentTracesRoutes } from "@prismshadow/penguin-library-trace/routes";
-import { usageRoutes } from "@prismshadow/penguin-library-observability/usage-routes";
 import { agentSessionsRoutes, sessionsRoutes } from "./http/routes/sessions.js";
 import { machinesRoutes } from "@prismshadow/penguin-library-machine/routes";
-import { UsageRecorder } from "@prismshadow/penguin-library-observability/usage-recorder";
 import { previewRoutes } from "./http/routes/preview.js";
 import { MachinesService } from "./machines/service.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { Errors } from "@prismshadow/penguin-library-observability";
-import type { Auth } from "@prismshadow/penguin-library-auth";
 
 /**
  * What the runtime process holds after boot: the capabilities it owns for the process
@@ -233,29 +214,15 @@ function liveTree(boot: Omit<ServerBoot, "tree">, initial: ModuleTree): ServerBo
  * the business surface — see app.ts), and return the merged view. Shared
  * by production and tests; tests pass dbPath=":memory:" and a temp root.
  *
- * `plugins` is what index.ts's loadPlugins shim imported — handed in rather than registered
- * by the caller because the platform boots inside this function, and everything it claims has
- * to be in the registry first. The platform builds its own host from the Projects' closure
- * either way (loadPluginHost); this only lets it reuse objects already imported, and lets a
- * platform older than that move find a host at all.
- *
- * `testPlugins` is the other half of that: entries a TEST stands up in process, which no
- * closure could name because they were never on disk. Kept apart from the line above so the
- * production path stays "what the Projects ask for, imported", with no way for a fake to
- * enter it.
+ * The platform loads installed plugins after recovering the prefix. Tests may also inject
+ * in-process entries that have no package on disk.
  */
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 
-/** Installed `app-plugins/` directory owned by this host (`dist/` when packaged, checkout staging in `src/`). */
-function defaultAppPluginsDir(): string {
+/** Installed `app-plugins/` directory owned by this host (`dist/app-plugins/`). */
+export function defaultAppPluginsDir(): string {
   const serverDir = serverPackageDir();
-  if (serverDir !== null) {
-    const rel = path.relative(path.resolve(serverDir), path.resolve(APP_DIR));
-    const packaged = rel === "dist" || rel.startsWith(`dist${path.sep}`);
-    if (packaged) return path.join(serverDir, "dist", APP_PLUGINS_DIR);
-    const devDir = path.join(serverDir, "plugins", APP_PLUGINS_DIR);
-    return fs.existsSync(devDir) ? devDir : path.join(serverDir, "dist", APP_PLUGINS_DIR);
-  }
+  if (serverDir !== null) return path.join(serverDir, "dist", APP_PLUGINS_DIR);
   const sibling = path.join(APP_DIR, APP_PLUGINS_DIR);
   return fs.existsSync(sibling) ? sibling : path.join(APP_DIR, "..", "plugins", APP_PLUGINS_DIR);
 }
@@ -263,22 +230,22 @@ function defaultAppPluginsDir(): string {
 export async function bootAppDeps(
   config: ServerConfig,
   replacements: Replacements = [],
-  plugins?: PluginHost,
   testPlugins?: PluginHost,
   host?: ServerHmrHost,
   control?: Hmr<PlatformApi>,
   appPluginsDir?: string,
+  appPluginsOptions?: Pick<
+    AppPluginsRoot,
+    "required" | "allowCoreBoot" | "coreOnly" | "onboardingPlugins"
+  >,
 ): Promise<ServerBoot> {
-  const db = openDatabase(config.dbPath);
+  const db = openBareDatabase(config.dbPath);
   const ownedHmr = host === undefined;
   let hmr: ServerHmrHost | undefined = host;
   let channels: ChannelHub | undefined;
   const unregisters: Array<() => void> = [];
-  let pluginsCommitted = false;
 
   try {
-    const usersRepo = wire(UsersRepo, { db: db });
-
     // Hoisted above the services so its registry can be populated before anything boots
     // against it. index.ts builds both and hands them in (hmrMain owns them there); a test
     // that boots without an entry gets the same pair here.
@@ -327,7 +294,7 @@ export async function bootAppDeps(
     // Pre-boot, so the Log mechanism is not up yet: a ConsoleLog replacement (the double a
     // test hands the tree) is honoured here too, and the process's own console otherwise.
     const logDouble = replacements.find(([cls]) => cls === ConsoleLog)?.[1] as Log | undefined;
-    const shimLog = (line: string): void => (logDouble ?? new ConsoleLog()).line(line);
+    const shimLog = (line: string): void => (logDouble ?? new ConsoleLog()).info(line);
     // Which entry `penguin` is, answered once by the shared procedure rather than privately
     // here: this server's own entry — the record decides only whether a pushed bundle rides
     // with it. Asked pre-boot for the same reason the shim is written pre-boot — it describes
@@ -397,25 +364,25 @@ export async function bootAppDeps(
     // linking or leaving later is the link's business.
     wireShellUpdatePort(desktop, desktopLink, shellFrames);
     publishDesktopLink(desktopLink);
-    // The registry sweep only STARTS plugin disposal (its disposers are sync) — the
-    // fallback for exit paths that skip the graceful shutdown. The graceful path awaits
-    // host.dispose() itself, bounded (index.ts); dispose is idempotent, so both may fire.
-    // Guarded by `pluginsCommitted` so a failed boot never disposes a borrowed PluginHost.
-    if (plugins !== undefined) {
-      unregisters.push(
-        activeHmr.resources.register(PLUGINS_RESOURCE_ID, plugins, () => {
-          if (pluginsCommitted) void plugins.dispose();
-        }),
-      );
-    }
     if (testPlugins !== undefined) {
       unregisters.push(activeHmr.resources.register(HMR_TEST_PLUGINS_RESOURCE_ID, testPlugins));
     }
     const hostAppPluginsDir = defaultAppPluginsDir();
-    const appPlugins: AppPluginsRoot = {
-      dir: appPluginsDir ?? hostAppPluginsDir,
-      required: readAppPluginNames(hostAppPluginsDir),
-    };
+    const dir = appPluginsDir ?? hostAppPluginsDir;
+    const appPlugins: AppPluginsRoot = appPluginsOptions
+      ? {
+          dir,
+          ...appPluginsOptions,
+          get required() {
+            return appPluginsOptions.required;
+          },
+        }
+      : {
+          dir,
+          required: fs.existsSync(path.join(hostAppPluginsDir, "package.json"))
+            ? readAppPluginNames(hostAppPluginsDir)
+            : [],
+        };
     unregisters.push(activeHmr.resources.register(APP_PLUGINS_DIR_RESOURCE_ID, appPlugins));
 
     // Boot the platform now rather than on the first request: the business surface —
@@ -444,7 +411,6 @@ export async function bootAppDeps(
       },
       tree,
     );
-    pluginsCommitted = true;
     return booted;
   } catch (err) {
     if (ownedHmr && hmr !== undefined) {
@@ -497,57 +463,25 @@ export function platformLog(hmr: ServerHmrHost): (line: string) => void {
 
 /** Assembles the Hono app (does not listen on a port). */
 export function createApp(boot: ServerBoot): Hono<AppEnv> {
-  // Resolved on use, from the CURRENT generation's tree — the entry's replace hook points
-  // `boot.tree` at each new one — so a node is never the first generation's for the life
-  // of the process. A generation that has no tree to resolve from (a pushed fixture, a
-  // bare kernel, a tree mid-dispose) keeps the last one resolved, as a captured node did.
-  const current = <T>(resolve: () => T): (() => T) => {
-    let last = resolve();
-    return () => {
-      try {
-        last = resolve();
-      } catch {
-        // The tree is mid-swap or belongs to a generation without one: the last node stands.
-      }
-      return last;
-    };
-  };
-  const errors = current(() => boot.tree.api<Errors>("ObservabilityModule", "Errors"));
+  const errors = () => tryTreeApi<Errors>(boot.tree, "ObservabilityModule", "Errors");
   const log = platformLog(boot.hmr);
-  const settings = current(() => boot.tree.api<Settings>("SettingsModule", "Settings"));
-  const access = current(() => boot.tree.api<Access>("ProjectsModule", "Access"));
-  const authService = current(() => boot.tree.api<Auth>("IdentityModule", "Auth"));
-  const http = current(() => boot.tree.api<Partial<Pick<Http, "ownOrigin">>>("ApiModule", "Http"));
+  const settings = () => tryTreeApi<Settings>(boot.tree, "SettingsModule", "Settings");
+  // Keep the origin rule across swaps, not the HTTP surface and all its routes.
+  const surface = () => lookupHttpSurface<Partial<Pick<Http, "ownOrigin">>>(boot.tree);
+  const initial = surface();
+  if (!initial) throw new Error("no Http surface on HttpCoreModule or ApiModule");
+  let rule = initial.ownOrigin ?? legacyOwnOrigin;
   const ownOrigin = (path: string): boolean => {
-    const surface = http();
-    return typeof surface.ownOrigin === "function"
-      ? surface.ownOrigin(path)
-      : legacyOwnOrigin(path);
-  };
-  const deps = {
-    config: boot.config,
-    desktop: boot.desktop,
-    shellFrames: boot.shellFrames,
-    get authService() {
-      return authService();
-    },
-    hmr: boot.hmr,
-    control: boot.control,
-    channels: boot.channels,
+    const http = surface();
+    if (http) rule = http.ownOrigin ?? legacyOwnOrigin;
+    return rule(path);
   };
   const app = new Hono<AppEnv>();
 
-  // Error recording is layered in a lambda wrapping onError: handleError stays a
-  // pure function with unchanged behavior (HttpError is mapped as-is, unknown
-  // exceptions are logged with a stack trace and collapsed to 500), and recording
-  // to the DB is just a side-effect layered on top.
+  // Outer shell errors run before platform auth and routing (no user or :projectId route param),
+  // so they always record unattributed; HttpModule owns Project-attributed error recording.
   app.onError((err, c) => {
-    const projectId = attributedProjectId(c, { access: access() });
-    errors().record({
-      source: "http",
-      err,
-      ...(projectId !== undefined ? { ctx: { projectId } } : {}),
-    });
+    errors()?.record({ source: "http", err });
     return handleError(err, c);
   });
   app.notFound((c) => c.json(errorBody("not_found", "Endpoint does not exist."), 404));
@@ -557,7 +491,9 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
     const start = performance.now();
     await next();
     const ms = Math.round(performance.now() - start);
-    log(`${c.req.method} ${c.req.path} ${c.res.status} ${ms}ms`);
+    // Frame paths carry a short-lived asset ticket.
+    const path = c.req.path.startsWith("/workbench-frame/") ? "/workbench-frame/…" : c.req.path;
+    log(`${c.req.method} ${path} ${c.res.status} ${ms}ms`);
   });
 
   // An event stream's socket that sends nothing for STREAM_IDLE_MS is destroyed (Node lets the
@@ -574,6 +510,15 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
     }
   });
 
+  // Dedicated workbench sites have no app, session endpoints or workspace HTML.
+  // The asset route also authenticates its exact audience before serving anything.
+  app.use("*", async (c, next) => {
+    const host = hostOnly(requestAuthority(c.req.url, c.req.header("host"))).toLowerCase();
+    if (isFrameHost(host, boot.config.previewOrigin) !== c.req.path.startsWith("/workbench-frame/"))
+      return c.notFound();
+    await next();
+  });
+
   // Canonical-host guard (loopback binds only): the App is served on one loopback name and
   // previews on its counterpart, but the SAME process answers on both. Without this, Agent-
   // written preview HTML on the preview host could call /api same-origin and — if a session
@@ -584,7 +529,7 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   // use that origin rather than the loopback counterpart, so 127.0.0.1 is an ordinary App
   // access point and must not be locked down — deployments enforce the equivalent at the
   // reverse proxy (route only /preview/* to the App on the preview origin).
-  const previewRoles = deps.config.previewOrigin ? null : loopbackHostRoles(deps.config.host);
+  const previewRoles = boot.config.previewOrigin ? null : loopbackHostRoles(boot.config.host);
   if (previewRoles) {
     app.use("*", async (c, next) => {
       const host = hostOnly(requestAuthority(c.req.url, c.req.header("host"))).toLowerCase();
@@ -624,7 +569,12 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
     // An Agent package is uploaded raw, under the package cap rather than the attachment budget.
     const size = isAgentImport(c.req.method, c.req.path)
       ? MAX_PACKAGE_BYTES
-      : bodyLimitBytes(settings().getAttachmentLimitsMb());
+      : bodyLimitBytes(
+          settings()?.getAttachmentLimitsMb() ?? {
+            attachmentMaxMb: DEFAULT_ATTACHMENT_MAX_MB,
+            attachmentTotalMb: DEFAULT_ATTACHMENT_TOTAL_MB,
+          },
+        );
     if (capped === null || capped.size !== size) {
       capped = {
         size,
@@ -647,15 +597,15 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   // The route groups that judge their callers' origin themselves are the current generation's
   // to name (`origin: "own"`, Http.ownOrigin); one pushed before it could name them has the
   // pairing route exempted by its path, as before (hmr/legacy-browser.ts).
-  app.use("/api/*", sameOriginWrites(originRule(deps.config), ownOrigin));
-  app.use("/api/*", jsonOnlyWrites(originRule(deps.config)));
+  app.use("/api/*", sameOriginWrites(originRule(boot.config), ownOrigin));
+  app.use("/api/*", jsonOnlyWrites(originRule(boot.config)));
 
   // THE seam: every route is one the platform may take over by push — the upgrade channel
   // included, which the platform declares and contributes like any other group
   // (hmr/routes.ts; a generation without it is refused before commit, see packages/hmr's
   // admitsUpgradeRoute). Declining costs one property read and lands on the layer's own
   // tail below, which is what a platform without an `http` handler does.
-  app.use("*", platformHttpSeam(deps.control));
+  app.use("*", platformHttpSeam(boot.control));
 
   // Every route but /api/hmr is the platform's, served through the seam above. What follows
   // is the layer's own tail: static hosting and the SPA fallback.
@@ -669,208 +619,121 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   // triggers — without this, a request landing right after a restart (before any
   // /api/hmr/* call warms the host up) would miss a restored version entirely and
   // silently fall back to the packaged webDist.
-  registerStaticRoutes(
-    app,
-    async () => {
-      await deps.hmr.ensure();
-      return deps.hmr.resolveWebSource() ?? { kind: "dir", dir: deps.config.webDist };
-    },
-    () => pluginHostFrom(deps.hmr.resources),
-    path.join(deps.config.root, ".cache", "plugin-web"),
-  );
+  const resolveWeb = async (): Promise<WebSource> => {
+    await boot.hmr.ensure();
+    return boot.hmr.resolveWebSource() ?? { kind: "dir", dir: boot.config.webDist };
+  };
+  const pluginWebCacheDir = path.join(boot.config.root, ".cache", "plugin-web");
+
+  app.use("*", compress());
+  app.get(MODULES_MANIFEST_PATH, async (c) => {
+    const state = await getCachedPluginWebState(
+      pluginHostFrom(boot.hmr.resources),
+      await resolveWeb(),
+      pluginWebCacheDir,
+    );
+    return serveFile(
+      c,
+      { bytes: Buffer.from(JSON.stringify(state.manifest), "utf8"), name: "assets/modules.json" },
+      { revalidate: true, headers: { "Cache-Control": "no-cache", Vary: "Accept-Encoding" } },
+    );
+  });
+  app.get(`${MODULES_STATIC_PREFIX}/*`, async (c) => {
+    const reqPath = safeDecodePath(c.req.path);
+    const parsed = reqPath === null ? null : parsePluginStaticPath(reqPath);
+    if (parsed === null) return c.json(errorBody("not_found", "Resource does not exist."), 404);
+    const assetFile = await resolveStaticModuleFile(
+      pluginHostFrom(boot.hmr.resources),
+      await resolveWeb(),
+      pluginWebCacheDir,
+      parsed.specifier,
+      parsed.hash,
+      parsed.relPath,
+    );
+    if (assetFile === null) return c.json(errorBody("not_found", "Resource does not exist."), 404);
+    return serveFile(c, assetFile, {
+      revalidate: true,
+      headers: {
+        "Cache-Control": "public, max-age=31536000, immutable",
+        Vary: "Accept-Encoding",
+      },
+    });
+  });
+  app.get("*", async (c) => {
+    const reqPath = safeDecodePath(c.req.path);
+    if (reqPath === null) return c.json(errorBody("not_found", "Resource does not exist."), 404);
+    if (reqPath.startsWith("/api/")) {
+      return c.json(errorBody("not_found", "Endpoint does not exist."), 404);
+    }
+    const source = await resolveWeb();
+    const rel = reqPath.replace(/^\/+/, "") || "index.html";
+    const resolved = await resolveWebAsset(source, rel);
+    if (resolved === null) return c.json(errorBody("not_found", "Resource does not exist."), 404);
+    const headers: Record<string, string> = {
+      "Cache-Control": resolved.servedPath.startsWith("assets/")
+        ? "public, max-age=31536000, immutable"
+        : "no-cache",
+      Vary: "Accept-Encoding",
+      ...(resolved.servedPath.toLowerCase().endsWith(".html")
+        ? { "Content-Security-Policy": WEB_APP_CSP }
+        : {}),
+    };
+    const machine = c.req.query("machine") || undefined;
+    if (resolved.servedPath === "index.html" && workbenchAppPage(reqPath, machine) !== null) {
+      const raw = "bytes" in resolved ? resolved.bytes : await fsp.readFile(resolved.path);
+      const html = withWorkbenchManifestLink(raw, reqPath, machine);
+      if (html !== raw) {
+        return serveFile(c, { bytes: html, name: "index.html" }, { revalidate: true, headers });
+      }
+    }
+    return serveFile(
+      c,
+      "bytes" in resolved ? { bytes: resolved.bytes, name: resolved.servedPath } : resolved.path,
+      { revalidate: true, headers },
+    );
+  });
 
   return app;
 }
 
-const CONTENT_TYPES: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json",
-  ".webmanifest": "application/manifest+json",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".ico": "image/x-icon",
-  ".map": "application/json",
-  ".txt": "text/plain; charset=utf-8",
-  ".woff2": "font/woff2",
-};
-
-/** Where registerStaticRoutes reads a request's bytes from, resolved fresh per request. */
-export type WebSource = { kind: "mem"; files: Map<string, Buffer> } | { kind: "dir"; dir: string };
-
-/**
- * The SPA's caching contract, without which a hot-pushed web is invisible to returning
- * clients until they happen to hard-refresh:
- *
- * - Vite's `assets/*` files are content-hashed, so their bytes can never change under
- *   their name → cache forever, never revalidate.
- * - Everything else — `index.html` above all, including every SPA-fallback answer — must
- *   revalidate on each navigation (`no-cache` means "store, but ask first"), and the ETag
- *   makes that ask a 304 instead of a re-download. A web push changes the ETag, so the
- *   very next load anywhere picks the new app up.
- */
-function cacheControlFor(servedPath: string): string {
-  if (servedPath === "assets/modules.json") return "no-cache";
-  return servedPath.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache";
-}
-
-/** Content ETags for the in-memory dist, computed once per Buffer (pushes swap the Buffers). */
-const memEtags = new WeakMap<Buffer, string>();
-
-function etagOfBuffer(content: Buffer): string {
-  let etag = memEtags.get(content);
-  if (etag === undefined) {
-    etag = `"${createHash("sha256").update(content).digest("base64url").slice(0, 16)}"`;
-    memEtags.set(content, etag);
+function safeDecodePath(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
   }
-  return etag;
 }
 
-/**
- * Whether `If-None-Match` claims this exact representation, per RFC 9110's rules rather than
- * by string equality — both of which a real deployment hits:
- *
- * - It is a LIST. A client holding several validators sends `"a", "b"`.
- * - Comparison is WEAK, so `W/"x"` and `"x"` are the same tag. A proxy that re-encodes a
- *   response (nginx's gzip module is the common one) downgrades a strong ETag to weak on the
- *   way out, and the client sends back what it was given.
- *
- * Getting this wrong costs only 304s — the bytes are still correct — which is exactly why it
- * would never be noticed, and why it is worth a few lines rather than a string compare.
- */
-function ifNoneMatchHits(header: string | undefined, etag: string): boolean {
-  if (header === undefined) return false;
-  const bare = (tag: string) => tag.trim().replace(/^W\//, "");
-  // `*` means "any current representation": for a resource that exists, that is a match.
-  if (header.trim() === "*") return true;
-  const want = bare(etag);
-  return header.split(",").some((tag) => bare(tag) === want);
-}
+/** Where static hosting reads a request's bytes from, resolved fresh per request. */
+export type WebSource = WebFiles;
 
-/**
- * Extensions worth compressing. Everything absent is either already compressed (png, woff2,
- * ico) or too small for the round trip to pay for the CPU — recompressing a PNG spends time
- * to make the response slightly larger.
- */
-const COMPRESSIBLE = new Set([".html", ".js", ".css", ".json", ".svg", ".map", ".txt"]);
-
-/**
- * Below this, compression is not worth doing: a few hundred bytes rarely shrink past the
- * gzip header, and the transfer was never the cost at that size.
- */
-const COMPRESS_MIN_BYTES = 1024;
-
-/**
- * The best encoding this client accepts, or null for none.
- *
- * Brotli first — on the app bundle it is meaningfully smaller than gzip, and everything that
- * speaks it also speaks gzip, so the fallback is free. Parsed rather than substring-matched
- * because `q=0` means REFUSED: a client that sends `gzip;q=0` is saying "not gzip", and a
- * naive `includes("gzip")` reads that as consent and returns bytes it cannot decode.
- */
-function pickEncoding(header: string | undefined): "br" | "gzip" | null {
-  if (header === undefined) return null;
-  const accepted = new Set<string>();
-  for (const part of header.split(",")) {
-    const [rawToken, ...params] = part.split(";");
-    const token = (rawToken ?? "").trim().toLowerCase();
-    const q = params.map((p) => /^\s*q=([0-9.]+)\s*$/i.exec(p)).find((m) => m !== null)?.[1];
-    if (q !== undefined && Number.parseFloat(q) === 0) continue;
-    accepted.add(token);
+async function resolveWebAsset(
+  source: WebSource,
+  rel: string,
+): Promise<{ servedPath: string; bytes: Buffer } | { servedPath: string; path: string } | null> {
+  if (source.kind === "mem") {
+    const servedPath = source.files.has(rel) ? rel : "index.html";
+    const bytes = source.files.get(servedPath);
+    return bytes === undefined ? null : { servedPath, bytes };
   }
-  if (accepted.has("br")) return "br";
-  if (accepted.has("gzip")) return "gzip";
+  const base = path.resolve(source.dir);
+  const resolved = path.resolve(base, rel);
+  const inside = resolved === base || resolved.startsWith(base + path.sep);
+  const candidates = inside
+    ? [resolved, path.join(resolved, "index.html"), path.join(base, "index.html")]
+    : [path.join(base, "index.html")];
+  for (const file of candidates) {
+    try {
+      if ((await fsp.stat(file)).isFile()) {
+        return { servedPath: path.relative(base, file).split(path.sep).join("/"), path: file };
+      }
+    } catch {
+      // try next candidate
+    }
+  }
   return null;
 }
 
-/**
- * Compressed bodies, keyed by `<encoding> <etag>` — the ETag already identifies one exact
- * representation, so it is the only key this needs, and it changes when the bytes do.
- *
- * Cached because the alternative is compressing the same 1.2 MB bundle on every page load.
- * Bounded and insertion-ordered (oldest evicted first): a dist is tens of files, but a hot
- * push replaces all of them, and nothing should grow without a ceiling across a long uptime.
- */
-const COMPRESSED_CACHE_ENTRIES = 128;
-const compressedCache = new Map<string, Buffer>();
-
-function compressedBody(content: Buffer, encoding: "br" | "gzip", etag: string): Buffer {
-  const key = `${encoding} ${etag}`;
-  const hit = compressedCache.get(key);
-  if (hit !== undefined) return hit;
-  const body =
-    encoding === "br"
-      ? zlib.brotliCompressSync(content, {
-          params: {
-            // Text mode and the real size let brotli pick its window; quality 5 is the knee
-            // of the curve — near-max ratio for a fraction of the time of 11, which on a
-            // megabyte is the difference between imperceptible and a visible stall.
-            [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT,
-            [zlib.constants.BROTLI_PARAM_QUALITY]: 5,
-            [zlib.constants.BROTLI_PARAM_SIZE_HINT]: content.byteLength,
-          },
-        })
-      : zlib.gzipSync(content, { level: 6 });
-  if (compressedCache.size >= COMPRESSED_CACHE_ENTRIES) {
-    const oldest = compressedCache.keys().next();
-    if (!oldest.done) compressedCache.delete(oldest.value);
-  }
-  compressedCache.set(key, body);
-  return body;
-}
-
-/** The static response for one resolved file: 304 on an ETag match, the bytes otherwise. */
-function staticResponse(
-  c: Context<AppEnv>,
-  content: Buffer,
-  servedPath: string,
-  etag: string,
-): Response {
-  const ext = path.extname(servedPath).toLowerCase();
-  const mayCompress = COMPRESSIBLE.has(ext) && content.byteLength >= COMPRESS_MIN_BYTES;
-  // Chosen BEFORE the 304, because it decides which representation is being talked about —
-  // and a 304 has to carry the validator of the one the client would have got.
-  const encoding = mayCompress ? pickEncoding(c.req.header("accept-encoding")) : null;
-  // Weakened when compressed, as a re-encoding proxy would: those bytes are a different
-  // representation of the same thing, and a weak validator is exactly the claim "equivalent,
-  // not identical". Revalidation matches either spelling — ifNoneMatchHits compares weakly.
-  const responseEtag = encoding !== null && !etag.startsWith("W/") ? `W/${etag}` : etag;
-  const headers: Record<string, string> = {
-    "Cache-Control": cacheControlFor(servedPath),
-    ETag: responseEtag,
-  };
-  // The page's own policy (@prismshadow/penguin-library-http/page-csp), on HTML only: a header governs the document it
-  // arrives with, and the scripts, stylesheets and fonts are not documents. On the 304 too: a
-  // revalidation updates the stored response's headers, so a shell cached before the policy
-  // existed picks it up without a re-download.
-  if (ext === ".html") headers["Content-Security-Policy"] = WEB_APP_CSP;
-  // Announced whenever the answer COULD have varied — on the 304 too, and even when this
-  // particular client took no encoding: a shared cache keys on what the header says, so
-  // leaving it off is how one client's gzip reaches another that cannot read it.
-  if (mayCompress) headers["Vary"] = "Accept-Encoding";
-  if (ifNoneMatchHits(c.req.header("if-none-match"), etag)) {
-    return new Response(null, { status: 304, headers });
-  }
-  headers["Content-Type"] = CONTENT_TYPES[ext] ?? "application/octet-stream";
-  if (encoding === null) {
-    return new Response(new Uint8Array(content), { status: 200, headers });
-  }
-  headers["Content-Encoding"] = encoding;
-  return new Response(new Uint8Array(compressedBody(content, encoding, etag)), {
-    status: 200,
-    headers,
-  });
-}
-
-/**
- * Minimal static file server (avoiding an extra dependency): path traversal
- * protection + SPA fallback, over either an in-memory pushed/restored dist (the
- * hot host's primary path — no filesystem at all) or the packaged webDist
- * directory on disk. Serves the caching contract above, so pushes take effect
- * on the next navigation and hashed assets stop re-downloading.
- */
 /**
  * A workbench's full-page route (`/app/<project>/<agent>/<workbench>[/<tabKey>]`) is its own
  * installable app: served through the SPA fallback (no such file exists), its index.html's
@@ -921,135 +784,6 @@ function withWorkbenchManifestLink(content: Buffer, reqPath: string, machineId?:
   const html = content.toString("utf8");
   const rewritten = html.replace('href="/manifest.webmanifest"', `href="${href}"`);
   return rewritten === html ? content : Buffer.from(rewritten, "utf8");
-}
-
-function registerStaticRoutes(
-  app: Hono<AppEnv>,
-  resolveSource: () => Promise<WebSource>,
-  resolvePluginHost?: () => PluginHost,
-  pluginWebCacheDir?: string,
-): void {
-  // The machine query rides the app page's URL (`/app/...?machine=<id>`) and must reach the
-  // manifest-link rewrite; the request path alone does not carry it.
-  const machineOf = (c: { req: { query(name: string): string | undefined } }) => {
-    const machine = c.req.query("machine");
-    return machine === undefined || machine === "" ? undefined : machine;
-  };
-  app.get("*", async (c) => {
-    const reqPath = decodeURIComponent(c.req.path);
-    if (reqPath.startsWith("/api/")) {
-      return c.json(errorBody("not_found", "Endpoint does not exist."), 404);
-    }
-    if (
-      resolvePluginHost !== undefined &&
-      pluginWebCacheDir !== undefined &&
-      (reqPath === MODULES_MANIFEST_PATH || reqPath.startsWith(`${MODULES_STATIC_PREFIX}/`))
-    ) {
-      const source = await resolveSource();
-      const host = resolvePluginHost();
-      if (reqPath === MODULES_MANIFEST_PATH) {
-        const state = await getCachedPluginWebState(host, source, pluginWebCacheDir);
-        const body = Buffer.from(JSON.stringify(state.manifest), "utf8");
-        return staticResponse(c, body, "assets/modules.json", etagOfBuffer(body));
-      }
-      const parsed = parsePluginStaticPath(reqPath);
-      if (parsed === null) {
-        return c.json(errorBody("not_found", "Resource does not exist."), 404);
-      }
-      const assetFile = await resolveStaticModuleFile(
-        host,
-        source,
-        pluginWebCacheDir,
-        parsed.specifier,
-        parsed.hash,
-        parsed.relPath,
-      );
-      if (assetFile === null) {
-        return c.json(errorBody("not_found", "Resource does not exist."), 404);
-      }
-      try {
-        const content = await fsp.readFile(assetFile);
-        return staticResponse(
-          c,
-          content,
-          `assets/modules/${parsed.specifier}/${parsed.hash}/${parsed.relPath}`,
-          `"${parsed.hash}:${parsed.relPath}"`,
-        );
-      } catch {
-        return c.json(errorBody("not_found", "Resource does not exist."), 404);
-      }
-    }
-    const rel = reqPath.replace(/^\/+/, "") || "index.html";
-    // Resolved per request: the hot host may retarget it between requests.
-    const source = await resolveSource();
-
-    if (source.kind === "mem") {
-      // No filesystem involved, so no traversal guard is needed: an unknown
-      // key simply isn't in the map, same as a missing file on disk.
-      const servedPath = source.files.has(rel) ? rel : "index.html"; // SPA fallback
-      const content = source.files.get(servedPath);
-      if (content === undefined) {
-        return c.json(errorBody("not_found", "Resource does not exist."), 404);
-      }
-      const served =
-        servedPath === "index.html"
-          ? withWorkbenchManifestLink(content, reqPath, machineOf(c))
-          : content;
-      return staticResponse(c, served, servedPath, etagOfBuffer(served));
-    }
-
-    const webDist = source.dir;
-    if (!fs.existsSync(webDist)) {
-      return c.json(errorBody("not_found", "Resource does not exist."), 404);
-    }
-    const resolved = path.resolve(webDist, rel);
-    // Guard against path traversal: once resolved, it must still be inside webDist.
-    const base = path.resolve(webDist);
-    const target =
-      resolved === base || resolved.startsWith(base + path.sep)
-        ? resolved
-        : path.join(base, "index.html");
-    let file = target;
-    try {
-      const stat = await fsp.stat(file);
-      if (stat.isDirectory()) file = path.join(file, "index.html");
-      await fsp.access(file);
-    } catch {
-      file = path.join(base, "index.html"); // SPA fallback
-    }
-    let content: Buffer;
-    let mtimeMs = 0;
-    try {
-      // ONE handle for both, not stat-then-read: a handle names an inode, so the validator
-      // is guaranteed to describe the bytes being sent. Read and stat as separate lookups
-      // can straddle a file replacement and tag old bytes with a new mtime — after which
-      // the client revalidates, matches, and keeps the stale copy indefinitely.
-      const handle = await fsp.open(file, "r");
-      try {
-        mtimeMs = (await handle.stat()).mtimeMs;
-        content = await handle.readFile();
-      } finally {
-        await handle.close();
-      }
-    } catch {
-      return c.json(errorBody("not_found", "Resource does not exist."), 404);
-    }
-    const served =
-      file === path.join(base, "index.html")
-        ? withWorkbenchManifestLink(content, reqPath, machineOf(c))
-        : content;
-    // A weak size+mtime validator, the classic disk-file shape — hashing every response
-    // would cost more than the 304s save. A rewritten page is where that shape lies: the
-    // rewrite retargets the manifest link per workbench and per tab, so equal-length
-    // rewrites of one file are different representations with the same size and mtime,
-    // and a validator held for one would wrongly 304 the other. Those carry a hash of
-    // the rewritten bytes instead (the same identity the in-memory branch hashes).
-    const etag =
-      served === content
-        ? `W/"${served.byteLength}-${Math.round(mtimeMs)}"`
-        : `W/"${createHash("sha256").update(served).digest("base64url").slice(0, 16)}"`;
-    return staticResponse(c, served, path.relative(base, file).split(path.sep).join("/"), etag);
-  });
 }
 
 // ---------------------------------------------------------------------------

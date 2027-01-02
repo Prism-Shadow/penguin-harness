@@ -19,7 +19,8 @@
  * Moved from the server (http/routes/agent-api.ts); the server's AgentRoutes component still
  * wires these and supplies the key mint and the approval modes (services/agent-routes.ts).
  */
-import { DEFAULT_API_CONCURRENT_RUNS } from "@prismshadow/penguin-library-agent-api";
+import { DEFAULT_API_CONCURRENT_RUNS } from "@prismshadow/penguin-library-agent-api/agent-api";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import type {
   ModelRefDto,
   AgentApi,
@@ -33,7 +34,7 @@ import { assertWorkspaceAllowed } from "@prismshadow/penguin-library-workspace/w
 import type { Context } from "hono";
 import type { AgentApiKeyCreateResponse, AgentApiResponse } from "../types.js";
 import { requireHuman } from "@prismshadow/penguin-library-auth/middleware";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { refuseSystemAgentSessions } from "../system-agent.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
@@ -67,7 +68,7 @@ export interface AgentApiRouteDeps {
   agentConfigService: Pick<AgentConfig, "requireExists" | "isSystemAgent" | "getConfig">;
   access: Pick<Access, "requireProjectAccess" | "requireProjectOwner">;
   settings: Pick<Settings, "getAgentApiEnabled">;
-  now: () => Date;
+  clock: Clock;
   /** Mints a key — the server's `mintAgentApiKey` (amsp/keys.ts); the secret is shown once, only its hash is stored. */
   mint: () => AgentApiKeyMint;
   /** The four approval modes, shared with the sessions routes' validation (the server's `APPROVAL_MODES`). */
@@ -199,7 +200,7 @@ export function agentApiRoutes(deps: AgentApiRouteDeps): Hono<AppEnv> {
         ...(workspace !== undefined ? { workspace } : {}),
         ...(maxConcurrentRuns !== undefined ? { maxConcurrentRuns } : {}),
       },
-      deps.now().toISOString(),
+      deps.clock.now().toISOString(),
     );
     return c.json(settings(projectId, agentId));
   });
@@ -218,7 +219,7 @@ export function agentApiRoutes(deps: AgentApiRouteDeps): Hono<AppEnv> {
       prefix: minted.prefix,
       name,
       createdBy: c.var.user.userId,
-      createdAt: deps.now().toISOString(),
+      createdAt: deps.clock.now().toISOString(),
       lastUsedAt: null,
     };
     deps.agentApi.insertKey({ ...row, tokenHash: minted.tokenHash });

@@ -16,7 +16,7 @@ import type {
   PluginConfigField,
   PluginConfigTableColumn,
   PluginConfigTableRow,
-} from "@prismshadow/penguin-library-plugin/types";
+} from "@prismshadow/penguin-server/api";
 import { InfoPopover, Switch } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import { EnumCell } from "./plugin-config-enum-cell";

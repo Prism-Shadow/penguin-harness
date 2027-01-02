@@ -915,6 +915,20 @@ penguin exec @penguinharness/sandbox-wsl:sandbox.wsl.restart   # id 撞名时
 
 插件标为 `access: "member"` 的命令，Project 的任何成员都能运行，不限管理员。一次运行带上调用方的 Project 与 Session：在 Agent 的 shell 里取其 `PENGUIN_PROJECT_ID` 与 `PENGUIN_SESSION_ID`；在 Agent 之外，这类命令缺省为 `default_project`。命令还可以声明指名本地文件的选项：每个 `read` 选项所指的文件由 CLI 相对当前目录读取、随运行发送，读不到即在发送任何内容之前停止。命令交回的文件保存到 `write` 选项所指的目录，缺省为当前目录，从不覆盖已有文件（改存为 `name-1.ext`），每个保存的路径都打印到 stderr。命令还可以只在 Project 启用了其插件时运行，也可以要求 Agent 的调用为该 Agent 所在 Session 此刻正在处理其消息的人运行，而不是为本机 API token 所代表的管理员运行；这类命令拒绝以 token 发出、却没有指明 Session 的调用（`session_required`），以及 Session 中没有已登录的人发起的运行正在进行的调用（`driver_unknown`）。
 
+## penguin kit run
+
+```sh
+penguin kit run <directory> [--no-open]
+```
+
+在可信工作台的上级目录执行 `penguin kit run ./workbench`。工作台需声明 `type: module` 和 `main: ./dist/index.js`。Kit 将 `index.ts` 编译到自己的缓存并打开本地界面，源码目录的 `dist/` 只由 `pek build` 写入。按 Ctrl+C 停止预览，开发稿会保留。
+
+Kit 使用当前 Penguin 数据根目录（可用 `PENGUIN_HOME` 指定）。例如，`penguin kit run ./slides` 将开发稿保存在该目录下的 `app/data/kit/slides-dev/`，与已安装应用的文档分开。同一 Home 中，实际目录同名的工作台共用开发稿。若旧版预览留下了 `.harness/kit/`，请先将它移到工作台之外。要沿用旧稿，请将其中 `data/` 的内容复制到空的开发稿目录。
+
+传入工作台目录，而不是插件根目录。使用 `--no-open` 只打印本机地址，不打开浏览器。
+
+只打开可信目录。处理器以当前用户的权限在本机运行。此命令不启动完整的 Penguin 服务，不提供 Agent、会话、模型或语音服务。参见 [Workbench 插件](/skills#workbench-plugins)。
+
 ## penguin server / penguin web
 
 同一个服务进程的两个入口。`server` 以无界面方式运行服务。`web` 还会等服务就绪，打印 URL 并打开浏览器。
@@ -932,7 +946,7 @@ penguin web [--port <port>] [--host <host>] [--no-open]
 
 端口和主机按以下顺序确定：命令行选项，然后是 `PORT` / `HOST` 环境变量（包括来自 `.env` 的），最后是默认值。
 
-如果这个数据根目录上已经有服务在运行，`penguin server` 会说明情况并以退出码 1 退出；`penguin web` 则打印正在运行实例的 URL 并打开它（除非指定 `--no-open`），不会启动第二个实例。
+如果已有服务占用这个数据根目录，两条命令都不会再启动服务子进程。能连上已有服务时，`penguin server` 打印服务地址并以退出码 1 退出。`penguin web` 打印同一地址并在浏览器里打开，指定 `--no-open` 则只打印地址。连不上时，两条命令都会提示数据根目录已被占用，并以退出码 1 退出。
 
 两个命令都把服务作为子进程运行，并以托管进程的身份守在它前面。终端里的 Ctrl+C 会传达给服务，命令以服务的退出码退出。当服务请求重启时——例如 `penguin update` 替换安装之后，Web App 的**重启并更新**就会发出这种请求——托管进程会在新版本上重新启动服务，并打印一行文字说明。通过 `tsx` 运行的开发版无法由普通 Node 重新拉起，因此服务改为在当前进程内运行，此时 Web App 会提示管理员手动重启。
 

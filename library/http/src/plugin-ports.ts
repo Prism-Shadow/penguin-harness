@@ -46,18 +46,6 @@ export abstract class PluginChannels {
   abstract peekUser(userId: string): PluginChannel | undefined;
 }
 
-/** The plugin domain's log surface: one line at a time (the server's `Log` satisfies it). */
-@Interface()
-export abstract class PluginLog {
-  abstract line(text: string): void;
-}
-
-/** The plugin domain's clock (the server's `Clock` satisfies it). */
-@Interface()
-export abstract class PluginClock {
-  abstract now(): Date;
-}
-
 /**
  * The server's own platform facts the plugin loader reads: where a pushed bundle's assets are
  * unpacked (the server's `unpackedAssetsDir`), and the platform's own interface table
@@ -87,20 +75,19 @@ export function pluginPlatformPorts(): PluginPlatformPorts {
 }
 
 /**
- * The workbench service, as far as a plugin's uninstall reads it (the server's `Workbenches`
- * satisfies this structurally). `remove` throws when the workbench is gone; `notFound` tells
- * such an error from a real failure, so a part already removed is not reported as one. With
- * `keepData`, the workbench's data folder stays where it is for a later install to find.
+ * The workbench service's uninstall half, as far as the plugin domain's uninstall paths read it:
+ * `remove` throws when the workbench is gone; `notFound` tells such an error from a real failure,
+ * so a part already removed is not reported as one. With `keepData`, the workbench's data folder
+ * stays where it is for a later install to find.
  */
-@Interface()
-export abstract class PluginUninstallWorkbenches {
-  abstract remove(
+export interface PluginUninstallWorkbenches {
+  remove(
     projectId: string,
     agentId: string,
     workbenchId: string,
     options?: { keepData?: boolean },
   ): Promise<void>;
-  abstract notFound(err: unknown): boolean;
+  notFound(err: unknown): boolean;
 }
 
 /**

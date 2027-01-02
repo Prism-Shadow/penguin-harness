@@ -24,10 +24,11 @@ import {
   DEFAULT_APP_GLYPH,
   ICONS,
   MARK_TILES,
+  SkillIcon,
+  SkillTile,
   pluginArtOf,
 } from "@prismshadow/penguin-ui";
 import type { IconRef } from "@prismshadow/penguin-server/api";
-import { SkillIcon, SkillTile } from "@prismshadow/penguin-library-agent/web/skills";
 import { BOOK_ICON } from "@prismshadow/penguin-web/internal";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 

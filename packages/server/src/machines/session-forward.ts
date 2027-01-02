@@ -7,7 +7,7 @@
  */
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Hono } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import {
@@ -15,7 +15,7 @@ import {
   type MachineSessionForward,
 } from "@prismshadow/penguin-library-machine/session-forward";
 import type { Auth } from "@prismshadow/penguin-library-auth";
-import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
+import type { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import { streamRevocation } from "../http/sse.js";
 
 @Component({

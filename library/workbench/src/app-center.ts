@@ -9,8 +9,7 @@
  * Every workbench is shown unless it says `show: false`: one with no `appCenter`, or one without
  * `show`, is shown (SHOWN_UNLESS_SAID), so an app an Agent wrote without the key is found.
  *
- * The files are the truth. The shortcut list is read from the manifests, each folder's last load
- * status (`.build/status.json`) and whether a load of it is under way, never by loading a
+ * Read declarations from disk and load outcomes from the running service, never by loading a
  * workbench, so opening the App Center compiles nothing. The settings switch rewrites the one key
  * in the file; the load that follows records the edit as a version like any other.
  *
@@ -42,7 +41,6 @@ import type {
   WorkbenchAppCenter,
 } from "./workbench.js";
 import { iconRev } from "@prismshadow/penguin-library-http/icon-response";
-import { readLoadStatus } from "./compile.js";
 import {
   HIDDEN_FROM_SIDEBAR,
   isSafeRelPath,
@@ -289,20 +287,6 @@ export async function readAppCenterColorIcon(dir: string, id: string): Promise<I
   return (await readDeclaration(dir, id)).colorIcon;
 }
 
-/**
- * Where a folder's build stands: a load under way (or about to start) wins over what the last
- * one recorded, and a folder this process has never loaded is ready unless its status says not.
- */
-async function buildOf(
-  dir: string,
-  building: boolean,
-): Promise<Pick<AppCenterShortcut, "build" | "error">> {
-  if (building) return { build: "building" };
-  const status = await readLoadStatus(dir);
-  if (status?.failed !== true) return { build: "ready" };
-  return { build: "failed", ...(status.error !== null ? { error: status.error } : {}) };
-}
-
 const segment = encodeURIComponent;
 
 /**
@@ -350,6 +334,7 @@ function shortcutOf(
   manifest: AppCenterManifest,
   build: Pick<AppCenterShortcut, "build" | "error">,
   showInSidebar: boolean,
+  pageId?: string,
 ): AppCenterShortcut {
   const { appCenter, tabs } = manifest;
   const first = tabs[0];
@@ -378,6 +363,7 @@ function shortcutOf(
       : {}),
     path: appCenter?.tab !== undefined ? `${page}/${segment(appCenter.tab)}` : page,
     ...(tab !== undefined ? { tab } : {}),
+    ...(pageId !== undefined ? { pageId } : {}),
     ...build,
     showInSidebar,
   };
@@ -403,17 +389,17 @@ async function inView(view: ShortcutView, dir: string, manifest: AppCenterManife
 /**
  * One Agent's shortcuts, by title: every folder under `base` with a package.json whose
  * declaration holds up and is shown (not `show: false`), and whose own switch is on (one turned off serves
- * nothing, so it has no tile; the caller leaves out an Agent whose Agent-wide switch is off). `building` says whether a load of a folder is under
- * way or queued in this process; the caller keeps that, this module keeps no state.
+ * nothing, so it has no tile). The caller supplies the current load state.
  */
 export async function agentShortcuts(
   projectId: string,
   agent: { agentId: string; agentName: string },
   base: string,
-  building: (workbenchId: string) => boolean,
+  buildOf: (workbenchId: string) => Pick<AppCenterShortcut, "build" | "error">,
   /** Which filter: the App Center's, or the sidebar's ({@link inView}); the reading is the same. */
   view: ShortcutView = "appCenter",
   unavailable?: AppCenterUnavailable,
+  livePageId?: (workbenchId: string) => string | undefined,
 ): Promise<AppCenterShortcut[]> {
   const entries = await fs
     .readdir(base, { withFileTypes: true })
@@ -432,10 +418,20 @@ export async function agentShortcuts(
       }
       continue;
     }
-    const build = await buildOf(dir, building(entry.name));
+    const build = buildOf(entry.name);
     // The sidebar lists only what is shown there; a tile carries the setting for its menu.
     const showInSidebar = view === "sidebar" || !(await isSwitchedOff(dir, HIDDEN_FROM_SIDEBAR));
-    out.push(shortcutOf(projectId, agent, entry.name, manifest, build, showInSidebar));
+    out.push(
+      shortcutOf(
+        projectId,
+        agent,
+        entry.name,
+        manifest,
+        build,
+        showInSidebar,
+        livePageId?.(entry.name),
+      ),
+    );
   }
   return out.sort(
     (a, b) => a.title.localeCompare(b.title) || a.workbenchId.localeCompare(b.workbenchId),
@@ -446,7 +442,7 @@ export async function agentShortcuts(
  * Sets `penguin.appCenter.show` in the folder's package.json and changes nothing else: the other
  * keys keep their values and order, an `appCenter` object keeps its other fields, and a missing
  * or malformed one becomes `{ "show": … }`. Written as 2-space JSON with a final newline, through
- * a staged file the watcher does not read as an edit, so the rename is the one change it sees.
+ * a staged file so readers never see partial JSON.
  */
 export async function writeAppCenterShow(dir: string, show: boolean): Promise<void> {
   const file = path.join(dir, "package.json");

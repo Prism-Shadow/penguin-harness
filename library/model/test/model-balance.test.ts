@@ -20,7 +20,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import {
   BALANCE_CACHE_MS,
   ModelBalances,
@@ -106,7 +106,7 @@ describe("ModelBalances", () => {
         calls += 1;
         return json(200, TOKENDANCE_REPLY);
       },
-      now: () => now,
+      clock: { now: () => new Date(now) },
     });
     await balances.read("p1", "tokendance");
     now += BALANCE_CACHE_MS - 1;
@@ -156,7 +156,7 @@ describe("ModelBalances", () => {
         asked.push(groupKey);
         return json(200, TOKENDANCE_REPLY);
       },
-      now: () => now,
+      clock: { now: () => new Date(now) },
     });
     const first = await balances.read("p1", "tokendance");
     const second = await balances.read("p1", "tokendance");

@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-setting",
   "version": "0.2.23",
-  "description": "The settings domain: the Settings and UiPrefsStore mechanisms, the attachment size arithmetic those settings govern, the languages plugins contribute and the CLI's language persistence, and the repos that store them. A library package \u2014 the server imports it; nothing here imports the server.",
+  "description": "The settings domain: the Settings, UiPrefsStore and BackgroundImageStore mechanisms, the attachment size arithmetic those settings govern, the account preferences and background-image routes, the languages plugins contribute and the CLI’s language persistence, and the repos that store them. A library package — the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -16,6 +16,8 @@
     "LICENSE",
     "dist",
     "ifaces.json",
+    "src/account-prefs-routes.ts",
+    "src/account-settings.ts",
     "src/admin-settings-routes.ts",
     "src/app-data.ts",
     "src/cli",
@@ -41,6 +43,14 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./account-prefs-routes": {
+      "types": "./dist/account-prefs-routes.d.ts",
+      "import": "./dist/account-prefs-routes.js"
+    },
+    "./account-settings": {
+      "types": "./dist/account-settings.d.ts",
+      "import": "./dist/account-settings.js"
+    },
     "./admin-settings-routes": {
       "types": "./dist/admin-settings-routes.d.ts",
       "import": "./dist/admin-settings-routes.js"
@@ -61,13 +71,13 @@
       "types": "./dist/command-routes.d.ts",
       "import": "./dist/command-routes.js"
     },
-    "./desktop-routes": {
-      "types": "./dist/desktop-routes.d.ts",
-      "import": "./dist/desktop-routes.js"
-    },
     "./desktop-link": {
       "types": "./dist/desktop-link.d.ts",
       "import": "./dist/desktop-link.js"
+    },
+    "./desktop-routes": {
+      "types": "./dist/desktop-routes.d.ts",
+      "import": "./dist/desktop-routes.js"
     },
     "./desktop-service": {
       "types": "./dist/desktop-service.d.ts",
@@ -98,20 +108,13 @@
       "import": "./dist/languages-service.js"
     },
     "./package.json": "./package.json",
-    "./plugin": {
-      "import": "./dist/plugin.js"
-    },
-    "./plugin-module-preinstalls": {
-      "types": "./dist/plugin-module-preinstalls.d.ts",
-      "import": "./dist/plugin-module-preinstalls.js"
-    },
-    "./plugin-module-requests": {
-      "types": "./dist/plugin-module-requests.d.ts",
-      "import": "./dist/plugin-module-requests.js"
-    },
     "./project-data-migrations": {
       "types": "./dist/project-data-migrations.d.ts",
       "import": "./dist/project-data-migrations.js"
+    },
+    "./release-mirror": {
+      "types": "./dist/release-mirror.d.ts",
+      "import": "./dist/release-mirror.js"
     },
     "./remote-routes": {
       "types": "./dist/remote-routes.d.ts",
@@ -121,13 +124,9 @@
       "types": "./dist/repos/index.d.ts",
       "import": "./dist/repos/index.js"
     },
-    "./repos/plugin-module-preinstalls": {
-      "types": "./dist/repos/plugin-module-preinstalls.d.ts",
-      "import": "./dist/repos/plugin-module-preinstalls.js"
-    },
-    "./repos/plugin-module-requests": {
-      "types": "./dist/repos/plugin-module-requests.d.ts",
-      "import": "./dist/repos/plugin-module-requests.js"
+    "./repos/background-images": {
+      "types": "./dist/repos/background-images.d.ts",
+      "import": "./dist/repos/background-images.js"
     },
     "./repos/project-data-migrations": {
       "types": "./dist/repos/project-data-migrations.d.ts",
@@ -143,6 +142,7 @@
     },
     "./resource-limits": {
       "types": "./dist/resource-limits.d.ts",
+      "browser": "./src/resource-limits.ts",
       "import": "./dist/resource-limits.js"
     },
     "./setting": {
@@ -204,12 +204,13 @@
     "./web/shortcuts-section": "./src/web/shortcuts-section.tsx",
     "./web/theme-packs-section": "./src/web/theme-packs-section.tsx",
     "./web/trace-import-row": "./src/web/trace-import-row.tsx",
+    "./web/update-check-row": "./src/web/update-check-row.tsx",
     "./web/uploads-section": "./src/web/uploads-section.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup && node ../../scripts/lib/app-plugins.mjs ."
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",
@@ -218,10 +219,13 @@
     "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-rescue": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-theme-pack": "workspace:*",
     "hono": "4.13.24"
   },
   "devDependencies": {
+    "@prismshadow/penguin-library-principal": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "@prismshadow/penguin-web-plugin": "workspace:*",
     "@types/node": "^24",

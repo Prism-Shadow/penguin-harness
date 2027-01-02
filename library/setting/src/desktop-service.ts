@@ -94,6 +94,20 @@ export class DesktopService {
     return true;
   }
 
+  private autoCheckSender: ((enabled: boolean) => void) | null = null;
+
+  /** index.ts registers the message-port sender; wired once, at startup, to the desktop link. */
+  onUpdateAutoCheck(sender: (enabled: boolean) => void): void {
+    this.autoCheckSender = sender;
+  }
+
+  /** Invoked by the auto-check route; false while no shell is linked. */
+  requestUpdateAutoCheck(enabled: boolean): boolean {
+    if (!this.linkedShell || !this.autoCheckSender) return false;
+    this.autoCheckSender(enabled);
+    return true;
+  }
+
   // --- tray-icon relay -------------------------------------------------------
 
   private trayStatus: DesktopTrayStatus | null = null;

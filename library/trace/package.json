@@ -14,6 +14,7 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
@@ -39,6 +40,10 @@
       "types": "./dist/trace.d.ts",
       "import": "./dist/trace.js"
     },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
+    },
     "./ports": {
       "types": "./dist/ports.d.ts",
       "import": "./dist/ports.js"
@@ -62,18 +67,6 @@
     "./dates": {
       "types": "./dist/dates.d.ts",
       "import": "./dist/dates.js"
-    },
-    "./session-id": {
-      "types": "./dist/session-id.d.ts",
-      "import": "./dist/session-id.js"
-    },
-    "./titles": {
-      "types": "./dist/titles.d.ts",
-      "import": "./dist/titles.js"
-    },
-    "./listing": {
-      "types": "./dist/listing.d.ts",
-      "import": "./dist/listing.js"
     },
     "./trace-prompt-label": {
       "types": "./dist/trace-prompt-label.d.ts",
@@ -130,26 +123,24 @@
     "./history-stream": {
       "types": "./dist/history-stream.d.ts",
       "import": "./dist/history-stream.js"
-    },
-    "./harness-history": {
-      "types": "./dist/harness-history.d.ts",
-      "import": "./dist/harness-history.js"
     }
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
-    "@prismshadow/penguin-core": "workspace:*",
-    "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/amsp": "workspace:*",
-    "@prismshadow/penguin-library-session": "workspace:*",
+    "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-auth": "workspace:*",
+    "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
-    "hono": "^4.13.24",
+    "@prismshadow/penguin-library-session": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
+    "hono": "^4.13.24",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-markdown": "^10.1.0"

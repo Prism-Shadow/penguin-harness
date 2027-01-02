@@ -55,11 +55,10 @@ import {
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { TraceFileRow, TraceSessionRow } from "./repos/trace-index.js";
-import { TraceIndexRepo } from "./repos/trace-index.js";
 import { cacheable } from "@prismshadow/penguin-library-session/mtime-gate";
 import { traceFilePath } from "@prismshadow/penguin-library-session/trace-file-path";
 import { readTraceHead } from "./trace-head.js";
-import { fallbackTitle } from "./titles.js";
+import { fallbackTitle } from "@prismshadow/penguin-library-session/runtime/fallback-title";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { TracePaths } from "./ports.js";
 import type { TraceIndex, TraceIndexStore } from "./trace.js";

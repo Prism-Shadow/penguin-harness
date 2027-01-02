@@ -9,7 +9,7 @@
  * line is actually cut off.
  */
 import { StatChip } from "@prismshadow/penguin-ui";
-import type { TraceTaskStats } from "@prismshadow/penguin-server/api";
+import type { TraceTaskStats } from "@prismshadow/penguin-library-trace/types";
 import {
   S,
   cacheHitRate,

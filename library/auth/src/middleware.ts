@@ -14,11 +14,10 @@
  * CSRF: SameSite=Lax plus a Content-Type an HTML form cannot forge (see jsonOnlyWrites).
  * That guard stays for Bearer requests too — the CLI always sends application/json.
  */
-import type { SessionVia, Auth } from "./auth.js";
+import { projectSessionVia, type Authenticator } from "./authenticator.js";
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { parse } from "hono/utils/cookie";
-import { AMSP_PREFIX } from "@prismshadow/penguin-library-agent-api";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { mediaType } from "@prismshadow/penguin-library-http/media-type";
 import {
@@ -29,8 +28,8 @@ import {
   sameOriginSite,
 } from "@prismshadow/penguin-library-http/public-origin";
 import type { OriginRule } from "@prismshadow/penguin-library-http/public-origin";
-import type { UserRow } from "./repos/users.js";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
+import { Amr, createAuthContext, type AppEnv } from "./app-env.js";
 import { SESSION_COOKIE } from "./cookie-name.js";
 
 /** The session cookie's name, as every non-browser client spells it (the API contract's value). */
@@ -97,36 +96,38 @@ export function cookieOptions(
  * sides speak it, so it lives beside the pieces they share; the middleware that fills
  * these variables stays here.
  */
-export type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+export type { AppEnv } from "./app-env.js";
 
 /** Gets the current user (available after authMiddleware). */
 export function currentUser(c: { var: { user: UserRow } }): UserRow {
   return c.var.user;
 }
 
+/**
+ * Inbound HTTP gate powered by {@link Authenticator}: verifies the local API token or session
+ * cookies, slides renewable session cookies, and populates `AppEnv` (`user`, `authContext`, `amr`).
+ */
 export function authMiddleware(
-  auth: Auth,
+  authenticator: Authenticator,
   trustProxy: boolean,
   options: { apiTokenOnly?: boolean } = {},
 ): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    // Bearer first: an explicit credential on the request outranks ambient cookies, and
-    // a wrong one is an error, never a silent fallback (see the module doc).
-    const bearer = bearerToken(c.req.header("authorization"));
-    if (bearer !== null) {
-      const viaToken = auth.authenticateApiToken(bearer);
-      if (!viaToken) {
+    const authHeader = c.req.header("authorization");
+    const bearer = bearerToken(authHeader);
+    const explicitEmptyBearer =
+      bearer === null && authHeader !== undefined && authHeader.trim().toLowerCase() === "bearer";
+    const cookies = sessionCookies(getCookie(c), c.req.url);
+    const verified = authenticator.verifyRequest({
+      bearer: explicitEmptyBearer ? "" : bearer,
+      cookies,
+      ...(options.apiTokenOnly ? { apiTokenOnly: true } : {}),
+    });
+    if (!verified) {
+      if (bearer !== null || explicitEmptyBearer) {
         throw new HttpError(401, "unauthorized", "Invalid API token.");
       }
-      c.set("user", viaToken.user);
-      c.set("sessionVia", viaToken.via);
-      await next();
-      return;
-    }
-    const cookies = sessionCookies(getCookie(c), c.req.url);
-    // Classify a refused cookie without renewing its session or setting a response cookie.
-    if (options.apiTokenOnly) {
-      if (cookies.some((cookie) => auth.sessionIsLive(cookie.token))) {
+      if (options.apiTokenOnly && authenticator.verifyRequest({ cookies, renew: false }) !== null) {
         throw new HttpError(
           403,
           "local_api_token_required",
@@ -135,26 +136,38 @@ export function authMiddleware(
       }
       throw new HttpError(401, "unauthorized", "Not signed in or the sign-in has expired.");
     }
-    let held: { name: string; token: string } | undefined;
-    let authed: ReturnType<Auth["authenticateWithMeta"]> = null;
-    for (const cookie of cookies) {
-      authed = auth.authenticateWithMeta(cookie.token);
-      if (authed) {
-        held = cookie;
-        break;
-      }
+    let amr: Amr;
+    try {
+      amr = Amr.from(verified.context.amr);
+    } catch {
+      throw new HttpError(401, "unauthorized", "Invalid authentication evidence.");
     }
-    if (!authed) {
-      throw new HttpError(401, "unauthorized", "Not signed in or the sign-in has expired.");
+    if (amr.values.length === 0) {
+      throw new HttpError(401, "unauthorized", "Invalid authentication evidence.");
     }
-    // Sliding renewal: the session's expiry was topped up in place, so refresh the cookie's
-    // own max-age to match. The token value is unchanged — same session, longer life.
-    if (authed.renewed && held) {
-      // Under the name it arrived under: a renewal is the same cookie, longer-lived.
-      setCookie(c, held.name, held.token, cookieOptions(c, auth.sessionTtlMs, trustProxy));
+    if (options.apiTokenOnly && (bearer === null || bearer.length === 0 || !amr.isToken)) {
+      throw new HttpError(401, "unauthorized", "Invalid API token.");
     }
-    c.set("user", authed.user);
-    c.set("sessionVia", authed.via);
+    const derivedVia = projectSessionVia(amr);
+    if (verified.via !== derivedVia) {
+      throw new HttpError(401, "unauthorized", "Inconsistent authentication evidence.");
+    }
+    if (verified.renewed) {
+      setCookie(
+        c,
+        verified.renewed.cookie.name,
+        verified.renewed.cookie.token,
+        cookieOptions(c, verified.renewed.ttlMs, trustProxy),
+      );
+    }
+    const context = createAuthContext(verified.context.principalId, verified.context.isAdmin, amr);
+    c.set("user", Object.freeze({ ...verified.user }));
+    c.set("authContext", context);
+    c.set("amr", amr);
+    // Runtime compatibility for pre-existing third-party plugin bundles whose inlined
+    // requireHuman still checks c.var.sessionVia === "token"; omitted from AppEnv so new
+    // code reads c.var.amr instead.
+    (c as unknown as { set(key: string, value: unknown): void }).set("sessionVia", derivedVia);
     await next();
   };
 }
@@ -182,6 +195,8 @@ const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
  * below — inside the exact prefix boundary and with a parseable Bearer — while a cookie-bearing
  * or credential-less write is still held to the same-origin rule.
  */
+const AMSP_PREFIX = "/api/amsp/v1";
+
 function isAmspKeyedWrite(c: Context): boolean {
   const path = c.req.path;
   if (path !== AMSP_PREFIX && !path.startsWith(`${AMSP_PREFIX}/`)) return false;

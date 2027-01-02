@@ -26,12 +26,15 @@ import type {
   ProjectConfigStore,
   ProjectEvents,
 } from "@prismshadow/penguin-library-project";
-import type { UserDraftsStore, Auth } from "@prismshadow/penguin-library-auth";
+import type { Auth } from "@prismshadow/penguin-library-auth";
+import type { UserDraftsStore } from "@prismshadow/penguin-library-workspace";
 import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
+import { systemClock } from "@prismshadow/penguin-library-sys";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Hono } from "hono";
 import type { Context } from "hono";
+import { serveFile } from "@prismshadow/penguin-library-http/static-files";
 import {
   CHAT_APPROVAL_MODES,
   THINKING_LEVEL_NAMES,
@@ -93,7 +96,7 @@ import { isGoalOutcome } from "@prismshadow/penguin-library-session/runtime/goal
 import { deleteSessionTree } from "@prismshadow/penguin-library-session/session-deletion";
 import type { SessionDeletionDeps } from "@prismshadow/penguin-library-session/session-deletion";
 import { archiveWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-archive";
-import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, isHttpError } from "@prismshadow/penguin-library-http/errors";
 import { sseEndpoint, streamRevocation } from "../sse.js";
 import {
   badRequest,
@@ -113,10 +116,12 @@ import {
 import type { ServerConfig } from "../../config.js";
 import { normalizePenguinGoOrigin } from "../../config.js";
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
-import type { MessagingBridge } from "@prismshadow/penguin-library-messaging/bridge";
+import type { Messaging, MessagingBridge } from "@prismshadow/penguin-library-messaging/bridge";
 import type {
   SessionManager,
   RecallStore,
+  Sessions as ManagerIface,
+  SessionServiceIface,
 } from "@prismshadow/penguin-library-platform/session-manager";
 import type { PreviewTokenSigner } from "@prismshadow/penguin-library-platform/preview-token";
 import type {
@@ -158,6 +163,8 @@ export interface SessionsRouteDeps {
   uploads: UploadStaging;
   /** Where a deletion that left files on disk is recorded. */
   errors: ErrorSink;
+  /** Wall clock used for archive marks. */
+  clock?: Clock;
 }
 import {
   assertAttachmentBudget,
@@ -176,12 +183,7 @@ import {
 import type { AttachmentLimits } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import { Channels, Config } from "../../hmr/capabilities.js";
-import {
-  Sessions as ManagerIface,
-  SessionServiceIface,
-} from "@prismshadow/penguin-library-platform/session-manager";
-import { Messaging } from "@prismshadow/penguin-library-messaging/bridge";
+import { Channels, Clock, Config } from "../../hmr/capabilities.js";
 
 import {
   agentDeletionsRoutes,
@@ -218,7 +220,7 @@ import type { FileReveal, WorkspaceFiles } from "../../mechanisms/workspace.js";
 import type { Machines } from "../../machines/service.js";
 import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import type { Settings } from "@prismshadow/penguin-library-setting";
-import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
+import type { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import type { OrgService } from "@prismshadow/penguin-library-organization/runtime/service";
@@ -758,7 +760,7 @@ export function sessionsBatchRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         results.push({
           agentId,
           ok: false,
-          reason: err instanceof HttpError && err.status === 404 ? "absent" : "error",
+          reason: isHttpError(err) && err.status === 404 ? "absent" : "error",
         });
       }
     }
@@ -790,6 +792,7 @@ export function sessionsArchiveRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         sessions: deps.sessionsRepo,
         activeRows: (p, agentId, view) => deps.sessionService.activeRows(p, agentId, view),
         notifyProjectUsers: (p, event) => deps.projectEvents.notifyProjectUsers(p, event),
+        ...(deps.clock !== undefined ? { clock: deps.clock } : {}),
       },
       projectId,
       workspaceGroup,
@@ -1032,7 +1035,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     if (archived !== undefined) {
       // Archiving clears the keep mark and unarchiving writes it: a background Session the user
       // unarchived stays in the sidebar through every later run.
-      const at = new Date().toISOString();
+      const at = (deps.clock ?? systemClock).now().toISOString();
       deps.sessionsRepo.setListing([row.sessionId], archived ? "archived" : "kept", at);
       updated = {
         ...updated,
@@ -1165,12 +1168,6 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     // reached through no link is served (containedFile), the same 404 otherwise.
     const filePath = resolveScratchpadFile(dir, fileName) && (await containedFile(dir, fileName));
     if (!filePath) throw new HttpError(404, "file_not_found", "File does not exist.");
-    let bytes: Buffer;
-    try {
-      bytes = await fs.readFile(filePath);
-    } catch {
-      throw new HttpError(404, "file_not_found", "File does not exist.");
-    }
     // SECURITY BOUNDARY — do not extend casually. This map is an allowlist of types that are
     // safe to hand a browser inline from the App's own origin, and it is the only reason the
     // bytes below (arbitrary user uploads and Agent-written temp files) cannot become stored
@@ -1195,23 +1192,20 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       ".webm": "audio/webm",
     };
     const mime = MIME_BY_EXT[path.extname(fileName).toLowerCase()];
-    return c.body(new Uint8Array(bytes), 200, {
-      "content-type": mime ?? "application/octet-stream",
-      // nosniff: the composer's file attachments land in this same directory, so the bytes
-      // here are arbitrary user content served from the App's own origin — without it a
-      // browser could sniff an `application/octet-stream` upload back into HTML and run it
-      // same-origin (the same defense workspace file reads apply).
-      "x-content-type-options": "nosniff",
-      // Second, independent layer for everything that fell off the allowlist: the only reason
-      // this endpoint is fetched inline is the conversation's <img> and <audio> tags, so anything that is
-      // not one of those images is served as a download and never renders as a document —
-      // nosniff alone would be the whole defense otherwise.
-      ...(mime === undefined
-        ? {
-            "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
-          }
-        : {}),
-      "cache-control": "private, max-age=31536000, immutable",
+    return serveFile(c, filePath, {
+      onNotFound: () => {
+        throw new HttpError(404, "file_not_found", "File does not exist.");
+      },
+      headers: {
+        "Content-Type": mime ?? "application/octet-stream",
+        "X-Content-Type-Options": "nosniff",
+        ...(mime === undefined
+          ? {
+              "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+            }
+          : {}),
+        "Cache-Control": "private, max-age=31536000, immutable",
+      },
     });
   });
 
@@ -1340,7 +1334,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     }
     // A person starting a run is who it acts for; the API token is an agent (or a tool) on
     // somebody's behalf, and leaves the Session's driver as it was.
-    const driver = c.var.sessionVia === "token" ? null : c.var.user.userId;
+    const driver = c.var.amr?.isHuman ? c.var.user.userId : null;
     // Resolved per request from the admin settings, so a limit change applies to the very next
     // upload rather than at the next restart.
     const limits = toAttachmentLimits(deps.serverSettingsRepo.getAttachmentLimitsMb());
@@ -1488,7 +1482,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         row.sessionId,
         input,
         recallStore(text, images, files, written, (body.audio as string[] | undefined) ?? []),
-        c.var.sessionVia === "token" ? undefined : c.var.user.userId,
+        c.var.amr?.isHuman ? c.var.user.userId : undefined,
       );
     } catch (err) {
       // 409 (not running) or any other refusal: the files must not stay behind — the
@@ -1802,7 +1796,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // nothing_to_retry when nothing is held: a later message already resent that input.
   app.post("/:sessionId/retry", async (c) => {
     const row = resolveSession(c);
-    const driver = c.var.sessionVia === "token" ? null : c.var.user.userId;
+    const driver = c.var.amr?.isHuman ? c.var.user.userId : null;
     if (driver !== null) deps.drivers?.note(row.sessionId, driver);
     const { sessionId } = await deps.manager.retryTask(row.sessionId, driver ?? undefined);
     if (driver !== null && sessionId !== row.sessionId) deps.drivers?.note(sessionId, driver);
@@ -2143,6 +2137,7 @@ export class SessionApiRoutes {
   @Use() private readonly orgService!: OrgService;
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly drafts!: UserDraftsStore;
+  @Use() private readonly clock!: Clock;
   /** Optional for trees without the model tools group: every model then gets the chat probe. */
   @Use() private readonly toolModelBindings?: ToolModelBindings;
   @Bind("session-api.model-oauth-callback") modelOauthCallbackRoutes!: Hono<AppEnv>;
@@ -2196,6 +2191,7 @@ export class SessionApiRoutes {
       drafts: this.drafts,
       uploads,
       errors: this.errors,
+      clock: this.clock,
     };
     const modelOAuthDeps = {
       config: this.config,
@@ -2218,6 +2214,7 @@ export class SessionApiRoutes {
     this.modelOauthCallbackRoutes = modelOAuthCallbackRoutes(modelOAuthDeps);
     this.modelsRoutes = modelsRoutes({
       ...modelDeps,
+      clock: this.clock,
       penguinGoOrigin: this.config.penguinGoOrigin ?? normalizePenguinGoOrigin(undefined),
       ...(this.toolModelBindings !== undefined
         ? { toolModelBindings: this.toolModelBindings }
@@ -2304,6 +2301,7 @@ export class SessionApiRoutes {
         statusOf: (sessionId) => manager.statusOf(sessionId),
         notifyProjectUsers: (projectId, event) =>
           projectEvents.notifyProjectUsers(projectId, event),
+        clock: this.clock,
         machines: async (projectId) =>
           (await machines.projectApis(projectId)).map(({ machineId, alias, api }) => ({
             machineId,

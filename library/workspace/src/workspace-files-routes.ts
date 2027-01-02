@@ -21,13 +21,13 @@
 import path from "node:path";
 import { Hono } from "hono";
 import type { Context } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
-import { MAX_UPLOAD_BYTES, streamsInline } from "./workspace-files-service.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
+import { MAX_UPLOAD_BYTES, streamsInline } from "./workspace-file-policy.js";
 import { assertWorkspaceAllowed } from "./workspace-guard.js";
 import type { WorkspaceFiles } from "./contract.js";
 import type { DirsAccess, WorkspaceFileReveal } from "./ports.js";
 import { HttpError, errorBody } from "@prismshadow/penguin-library-http/errors";
-import { resolveRange } from "./byte-range.js";
+import { resolveSingleByteRange } from "@prismshadow/penguin-library-http/static-files";
 import {
   badRequest,
   optionalString,
@@ -168,7 +168,7 @@ export function registerWorkspaceFileRoutes(
   app.post(at("/reveal"), async (c) => {
     const workspace = await resolve(c);
     const rel = c.req.query("path") ?? "";
-    if (c.var.sessionVia !== "desktop") {
+    if (!c.var.amr?.isDesktop) {
       throw new HttpError(
         403,
         "desktop_shell_only",
@@ -260,7 +260,7 @@ export async function fileContentResponse(
  * so it has no size cap and the process holds one chunk of it at a time. `Content-Length` lets
  * the client show a percentage (a stream gives the browser no length of its own), and
  * `Accept-Ranges` with a `206` for `Range: bytes=<n>-` lets a retry resume where a dropped
- * transfer stopped and a player seek to where the viewer dragged it (byte-range.ts). The headers
+ * transfer stopped and a player seek to where the viewer dragged it. The headers
  * a whole read carries stay: the file's real name and type under `disposition`, `nosniff`,
  * `no-store`, and the version as `ETag` — which a resuming client compares with the first
  * response's to tell that the file changed in between. Only real media types reach this inline,
@@ -278,11 +278,13 @@ async function streamFile(
     "Content-Type": file.contentType,
     "Content-Disposition": `${disposition}; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
     "X-Content-Type-Options": "nosniff",
-    "Cache-Control": "no-store",
+    // no-transform: streamed downloads and media are byte-addressed (`Accept-Ranges: bytes`),
+    // so compression middleware and proxies must not re-encode the body and break byte offsets.
+    "Cache-Control": "no-store, no-transform",
     ETag: file.version,
     "Accept-Ranges": "bytes",
   };
-  const range = resolveRange(rangeHeader, file.size);
+  const range = resolveSingleByteRange(rangeHeader, file.size);
   if (range.kind === "unsatisfiable") {
     await file.close();
     return Response.json(

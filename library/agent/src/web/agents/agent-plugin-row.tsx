@@ -27,7 +27,7 @@
  * A part's puzzle on another sub-page lands here: the plugin's row is marked for a moment.
  */
 import type { ReactNode } from "react";
-import type { PluginModuleStatus } from "@prismshadow/penguin-library-plugin/types";
+import type { PluginModuleStatus } from "@prismshadow/penguin-server/api";
 import {
   Button,
   EntityCardAction,
@@ -37,6 +37,7 @@ import {
   ICON_SIZE,
   IconButton,
   ListRow,
+  SkillTile,
   StatusMark,
 } from "@prismshadow/penguin-ui";
 import type { ToneName } from "@prismshadow/penguin-ui";
@@ -55,7 +56,6 @@ import {
   AgentPluginGroup,
   AgentPluginStatus,
   PluginRow,
-  SkillTile,
 } from "@prismshadow/penguin-web/internal-hub";
 import type { AgentPluginActions } from "./agent-plugin-actions";
 import { aheadVersionChange, rowMetaVersion } from "./agent-plugin-version";

@@ -51,9 +51,9 @@ import {
   blobOid,
   treeId,
   type SourceFile,
-} from "@prismshadow/penguin-library-workbench/repo";
+} from "../../../agent-state/src/repo.js";
 import { readFolder, readLoadedSource } from "@prismshadow/penguin-library-workbench/store";
-import type { IdentitySources } from "@prismshadow/penguin-library-workbench/git-identity";
+import type { IdentitySources } from "../../../agent-state/src/git-identity.js";
 
 export const REL = "workbenches/demo";
 export const T1 = new Date("2026-11-03T08:00:00.000Z");
@@ -129,7 +129,7 @@ function scenarios(t: TestApi, { engine }: ScenarioEngine): void {
   const open = (caps?: { versions?: number; commits?: number }, at = gitdir) =>
     new AgentStateRepo({
       gitdir: at,
-      now: () => now,
+      clock: { now: () => now },
       log: (line) => logged.push(line),
       caps,
       engine: engine(),

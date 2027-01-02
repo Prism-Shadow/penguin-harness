@@ -13,6 +13,9 @@
  * market document and plugin index (`hubData`, scripts/hub-plugin.ts); PENGUIN_BENCHMARK_REPO,
  * PENGUIN_MARKET_DOC and PENGUIN_PLUGIN_INDEX_DOC name local copies instead.
  *
+ * Under `/map-kit/` lies what an Agent makes a Harness Map of another project with
+ * (`mapKit`, scripts/map-kit-plugin.ts).
+ *
  * The home page frames the component gallery at `/gallery/`, which only the assembled site
  * serves. In dev, `/gallery/` is passed through to the gallery's own dev server, run under that
  * base beside this one (`BASE_PATH=/gallery/ pnpm dev:gallery`; see README).
@@ -22,11 +25,21 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 import { blogFrontmatter } from "./scripts/frontmatter-plugin";
 import { hubData } from "./scripts/hub-plugin";
+import { mapKit } from "./scripts/map-kit-plugin";
+import { harnessMap } from "./scripts/map-plugin";
 import { rfcPrStatus } from "./scripts/rfc-plugin";
 
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
-  plugins: [blogFrontmatter(), hubData(), rfcPrStatus(), react(), tailwindcss()],
+  plugins: [
+    blogFrontmatter(),
+    hubData(),
+    harnessMap(),
+    mapKit(),
+    rfcPrStatus(),
+    react(),
+    tailwindcss(),
+  ],
   // Fixed PenguinHarness dev ports (stand alone — only the main server default is
   // shared, as DEFAULT_SERVER_PORT in core; vite configs cannot import core TS): this
   // server's, and the gallery's, whose frames the home page shows.

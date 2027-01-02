@@ -5,6 +5,8 @@
  *
  * - The update status reads as null before the shell's first push, then as the pushed snapshot.
  * - check / download / install are forwarded to the shell and answered 202.
+ * - The automatic-check switch travels to the shell and the shell's answer is what the page reads
+ *   next; anything but a boolean, another session, or no linked shell is refused and sends nothing.
  * - A browser's password session against the same server gets 403, and nothing reaches the
  *   shell (install replaces the running app, so its gate is pinned every way); while no shell is
  *   linked a command answers 503 even with the relay wired, and nothing is sent; a layer with no
@@ -21,6 +23,7 @@
  */
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
+import { CommandError, CommandRegistry } from "@prismshadow/penguin-core/commands";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import { DesktopService } from "../src/desktop-service.js";
 import { desktopUpdateRoutes } from "../src/desktop-routes.js";
@@ -137,6 +140,42 @@ describe("GET /api/desktop/update", () => {
     expect(((await check.json()) as { error: { code: string } }).error.code).toBe(
       "shell_unreachable",
     );
+  });
+});
+
+describe("PUT /api/desktop/update/auto-check", () => {
+  const put = (body: string) => ({
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body,
+  });
+
+  it("carries the switch to the shell, whose next push says where it stands", async () => {
+    const { desktop, shell } = mount();
+    const port = new FakePort();
+    wireShellUpdatePort(desktop, port);
+    const res = await shell.request("/api/desktop/update/auto-check", put('{"enabled":false}'));
+    expect(res.status).toBe(202);
+    expect(port.sent).toEqual([{ type: "desktop-update-auto-check", enabled: false }]);
+
+    port.emit({ type: "desktop-updater-status", status: { ...STATUS, autoCheck: "off" } });
+    const read = await shell.request("/api/desktop/update");
+    expect(((await read.json()) as DesktopUpdateStatusResponse).status?.autoCheck).toBe("off");
+  });
+
+  it("refuses what is not a switch position, another session and an unlinked shell", async () => {
+    const { desktop, shell, password } = mount();
+    const port = new FakePort();
+    wireShellUpdatePort(desktop, port);
+    for (const body of ["{}", '{"enabled":"off"}', "not json"]) {
+      const res = await shell.request("/api/desktop/update/auto-check", put(body));
+      expect(res.status, body).toBe(400);
+    }
+    const on = put('{"enabled":true}');
+    expect((await password.request("/api/desktop/update/auto-check", on)).status).toBe(403);
+    desktop.setLinked(false);
+    expect((await shell.request("/api/desktop/update/auto-check", on)).status).toBe(503);
+    expect(port.sent).toEqual([]);
   });
 });
 
@@ -296,6 +335,58 @@ describe("/api/command", () => {
     expect(await listed.json()).toEqual({ commands: [], offers: [] });
     // An admin's alone: a command acts on the machine the server runs on.
     expect((await member.request("/api/command")).status).toBe(403);
+  });
+
+  it("merges server-contributed palette commands into offers and executes them with structured outcomes", async () => {
+    const commands = new CommandRegistry();
+    commands.register<{ name: string }, { greeting: string }>("server.greet", {
+      descriptor: { title: "Greet", titleZh: "问候", surface: "palette", auth: "admin" },
+      run: (input) => {
+        if (!input?.name) throw new CommandError("invalid_input", "missing_name", "name required");
+        return { greeting: `hi ${input.name}` };
+      },
+    });
+    commands.register("server.internalOnly", {
+      descriptor: { surface: "internal", auth: "admin" },
+      run: () => ({ ok: true }),
+    });
+
+    const app = new Hono();
+    app.onError(handleError);
+    app.use("*", asUser(userRow("admin", true), "password"));
+    app.route(
+      "/api/command",
+      commandRoutes({
+        shell: () => ({ hostCommands: null, post: null }),
+        commands,
+      }),
+    );
+
+    const listed = (await (await app.request("/api/command")).json()) as HostCommandsResponse;
+    expect(listed.offers).toEqual([{ command: "server.greet", label: "Greet", labelZh: "问候" }]);
+
+    const ok = await app.request("/api/command/server.greet", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ input: { name: "penguin" } }),
+    });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ status: "handled", output: { greeting: "hi penguin" } });
+
+    const invalid = await app.request("/api/command/server.greet", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ input: {} }),
+    });
+    expect(invalid.status).toBe(400);
+
+    const internal = await app.request("/api/command/server.internalOnly", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(internal.status).toBe(200);
+    expect(await internal.json()).toEqual({ status: "handled", output: { ok: true } });
   });
 });
 

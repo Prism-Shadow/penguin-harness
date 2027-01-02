@@ -104,7 +104,6 @@ import {
   cloneScanState,
   deserializePrefix,
   encodeCursor,
-  finalizeScan,
   initialScanState,
   mergedIntervalMs,
   scanMessages,
@@ -118,7 +117,7 @@ import {
   listingMarksOf,
   readRecordedSource,
 } from "@prismshadow/penguin-library-session/listing";
-import { TraceIndexService, traceFilePath } from "./trace-index.js";
+import { traceFilePath } from "./trace-index.js";
 import { TraceLineIndex } from "./trace-line-index.js";
 import type { TraceLineIndexEntry } from "./trace-line-index.js";
 import { fileIdentityOf } from "./history-wire.js";

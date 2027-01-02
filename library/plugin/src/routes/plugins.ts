@@ -82,7 +82,8 @@ import type {
   PluginLibraryResponse,
   PluginReadmeResponse,
 } from "../types.js";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { Clock } from "@prismshadow/penguin-library-sys";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { ModuleActor, PluginModules } from "../mechanisms.js";
 import type { Access } from "@prismshadow/penguin-library-project";
 import { filterMarketEntries } from "../feature-resolve.js";
@@ -107,17 +108,13 @@ import { indexMirrorRules } from "../mirror-settings.js";
 import type { OfflineArchive } from "../offline-archives.js";
 import {
   discoverBuiltinPlugins,
+  isShippedCopy,
   PACKAGE_NAME,
   resolvePluginPackage,
   type PluginBase,
 } from "../loader.js";
-import { installedPackageDir, prefixDependencies } from "../install.js";
+import { isBuiltinArchiveSpec, installedPackageDir, prefixDependencies } from "../install.js";
 import { pluginArchiveResponse, unscopedName, zipPluginPackage } from "../plugin-archive.js";
-import {
-  migrateWorkbenches,
-  serializeAgentWorkbenches,
-} from "@prismshadow/penguin-library-workbench/migrate";
-import type { AgentStateEngines } from "@prismshadow/penguin-library-workbench/engines";
 import type { PluginLibrary } from "../library-module.js";
 import { pluginPartsOn, uninstallAgentPlugin } from "../plugin-uninstall.js";
 import { pluginDataOn } from "../plugin-data.js";
@@ -138,10 +135,12 @@ export interface PluginsRouteDeps {
   /** Rebuilding the Agent's cached runtimes after a change. */
   manager: PluginSessions;
   library: PluginLibrary;
-  /** An uninstall removes the plugin's workbenches the way a single removal does. */
-  workbenches: PluginUninstallWorkbenches;
-  /** Which engine records Agent State versions, once an older layout has moved into it; absent in standalone route tests. */
-  engines?: Pick<AgentStateEngines, "current">;
+  /** Workbench uninstall, per-Agent serialization barrier, and legacy pre-Agent-State migration. */
+  workbenches: PluginUninstallWorkbenches & {
+    serialize<T>(agentDir: string, fn: () => Promise<T>): Promise<T>;
+    migrate(agentDir: string): Promise<readonly string[]>;
+  };
+  reloadIfLive(projectId: string, agentId: string, id: string): Promise<void>;
   /** A plugin's server modules, brought along by an install (PRFC-0031); absent in tests that build these routes alone. */
   modules?: PluginModules;
   /** Refuses an install on the system Agent (409 `system_agent_closed`); the server binds it over its own AgentConfig. */
@@ -271,7 +270,6 @@ export function pluginLibraryRoutes(library: PluginLibrary): Hono<AppEnv> {
 /** /api/projects/:p/agents/:a/plugins: install is a Project-member operation. */
 export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
-  const engineGetter = deps.engines !== undefined ? () => deps.engines!.current() : undefined;
   const actorOf = (c: { var: AppEnv["Variables"] }): ModuleActor => ({
     userId: c.var.user.userId,
     isAdmin: c.var.user.isAdmin,
@@ -286,7 +284,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     await deps.agentConfigService.requireExists(projectId, agentId);
     const root = deps.config.root;
     // Workbenches in the layout before Agent State are listed from where they move to.
-    await migrateWorkbenches(agentDir(root, projectId, agentId), engineGetter);
+    await deps.workbenches.migrate(agentDir(root, projectId, agentId));
     const [skills, hooks, servers, workbenches] = await Promise.all([
       listInstalledSkills(root, projectId, agentId),
       listInstalledHooks(root, projectId, agentId),
@@ -321,8 +319,8 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     const root = deps.config.root;
     // Before the install: hold the per-Agent workbench barrier through migration, existence
     // checks, and plugin writes so concurrent uploads cannot race newly installed workbenches.
-    await serializeAgentWorkbenches(agentDir(root, projectId, agentId), async () => {
-      const pending = await migrateWorkbenches(agentDir(root, projectId, agentId), engineGetter);
+    await deps.workbenches.serialize(agentDir(root, projectId, agentId), async () => {
+      const pending = await deps.workbenches.migrate(agentDir(root, projectId, agentId));
       if (pending.length > 0) {
         const pendingLower = new Set(pending.map((id) => id.toLowerCase()));
         const conflict = plugins
@@ -342,6 +340,11 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
         for (const plugin of plugins) await installPlugin(root, projectId, agentId, plugin);
       });
     });
+    for (const plugin of plugins) {
+      for (const item of plugin.workbenches ?? []) {
+        await deps.reloadIfLive(projectId, agentId, item.name);
+      }
+    }
     // Core reads hook packages when a model context opens: a conversation that is running
     // would keep the old set — or none — until its next compaction. Rebuilding the runtime
     // re-reads them on its next idle access, so the plugin works from the next Task. MCP
@@ -397,7 +400,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     const name = pluginNameOf(c);
     await deps.agentConfigService.requireExists(projectId, agentId);
     const root = deps.config.root;
-    await migrateWorkbenches(agentDir(root, projectId, agentId), engineGetter);
+    await deps.workbenches.migrate(agentDir(root, projectId, agentId));
     const { workbenches } = await pluginPartsOn(
       { root, library: deps.library },
       projectId,
@@ -419,32 +422,35 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     const deleteData = c.req.query("deleteData") === "1";
     await deps.agentConfigService.requireExists(projectId, agentId);
     const root = deps.config.root;
-    const result = await serializeAgentWorkbenches(agentDir(root, projectId, agentId), async () => {
-      // Workbenches in the layout before Agent State are found where they move to.
-      const pending = await migrateWorkbenches(agentDir(root, projectId, agentId), engineGetter);
-      if (pending.length > 0) {
-        const legacyBase = path.join(agentDir(root, projectId, agentId), "workbenches");
-        const ownedPending: string[] = [];
-        for (const id of pending) {
-          const from = await installedPlugin(path.join(legacyBase, id)).catch(() => null);
-          if (from === name) ownedPending.push(id);
+    const result = await deps.workbenches.serialize(
+      agentDir(root, projectId, agentId),
+      async () => {
+        // Workbenches in the layout before Agent State are found where they move to.
+        const pending = await deps.workbenches.migrate(agentDir(root, projectId, agentId));
+        if (pending.length > 0) {
+          const legacyBase = path.join(agentDir(root, projectId, agentId), "workbenches");
+          const ownedPending: string[] = [];
+          for (const id of pending) {
+            const from = await installedPlugin(path.join(legacyBase, id)).catch(() => null);
+            if (from === name) ownedPending.push(id);
+          }
+          if (ownedPending.length > 0) {
+            throw new HttpError(
+              503,
+              "workbench_migration_pending",
+              `Workbenches awaiting migration before uninstall: ${ownedPending.join(", ")}`,
+            );
+          }
         }
-        if (ownedPending.length > 0) {
-          throw new HttpError(
-            503,
-            "workbench_migration_pending",
-            `Workbenches awaiting migration before uninstall: ${ownedPending.join(", ")}`,
-          );
-        }
-      }
-      return uninstallAgentPlugin(
-        { root, library: deps.library, workbenches: deps.workbenches },
-        projectId,
-        agentId,
-        name,
-        { deleteData },
-      );
-    });
+        return uninstallAgentPlugin(
+          { root, library: deps.library, workbenches: deps.workbenches },
+          projectId,
+          agentId,
+          name,
+          { deleteData },
+        );
+      },
+    );
     if (result === null) {
       throw new HttpError(
         404,
@@ -505,6 +511,7 @@ export interface PluginRoutesOptions {
   /** Overrides the resolved source list entirely; tests pass registries directly. */
   registries?: readonly PluginRegistry[];
   fetchImpl?: typeof fetch;
+  clock?: Clock;
   /** The published index as the previous App last fetched it (see PluginRegistryRoutes.park). */
   seed?: IndexSnapshot | null;
   /** Receives the published index's cache and the URL it reads, so its document can be parked with its source. */
@@ -528,8 +535,10 @@ async function prefixEntries(
 ): Promise<IndexDocumentEntry[]> {
   if (prefix === null) return [];
   const entries: IndexDocumentEntry[] = [];
-  for (const name of Object.keys(await prefixDependencies(prefix)).sort()) {
-    if (listed.has(name) || !PACKAGE_NAME.test(name)) continue;
+  for (const [name, spec] of Object.entries(await prefixDependencies(prefix)).sort(([a], [b]) =>
+    a.localeCompare(b),
+  )) {
+    if (isBuiltinArchiveSpec(spec) || listed.has(name) || !PACKAGE_NAME.test(name)) continue;
     const dir = installedPackageDir(prefix, name);
     if (!libraryParts(dir).modules) continue;
     const entry = ownEntry(name, dir);
@@ -554,7 +563,7 @@ async function shippedEntries(
   for (const name of await discoverBuiltinPlugins(bases)) {
     if (listed.has(name) || !PACKAGE_NAME.test(name)) continue;
     const found = resolvePluginPackage(name, bases);
-    if (found === null || !found.base.builtin) continue;
+    if (found === null || !(await isShippedCopy(name, found.base))) continue;
     const parts = libraryParts(found.dir);
     if (!parts.modules || parts.skills || parts.hooks || parts.mcp || parts.workbenches) continue;
     const entry = ownEntry(name, found.dir);
@@ -903,6 +912,7 @@ function resolveRegistries(
       }),
       {
         mirrorsKey,
+        ...(options.clock !== undefined ? { clock: options.clock } : {}),
         // Only a snapshot the same URL and mirror policy fetched seeds this registry: a parked
         // document without its URL (v1 park) or from a changed mirror policy seeds nothing.
         seed: useSeed

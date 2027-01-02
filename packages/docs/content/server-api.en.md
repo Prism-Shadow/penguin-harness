@@ -386,12 +386,12 @@ These refusals are decided before any ssh command runs, and each has its own cod
 
 ## Version and Self-Update
 
-Report the running build, check GitHub for a newer release, and run the self-update.
+Report the running build, check for a newer release, and run the self-update.
 
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/api/version` | The running build's identity and this root's pushed harness |
-| GET | `/api/version/update-check` | Compares the newest GitHub release with the running version |
+| GET | `/api/version/update-check` | Compares the newest release with the running version |
 | GET | `/api/version/update` | Admin only. The self-update job's status |
 | POST | `/api/version/update` | Admin only. Starts the self-update job |
 | POST | `/api/version/restart` | Admin only. Restarts the process through its supervisor |
@@ -408,11 +408,13 @@ Returns the identity of the running build plus this root's pushed harness: `{ver
 
 ### GET /api/version/update-check
 
-Compares the newest GitHub release with the running version: `{currentVersion, latestVersion, updateAvailable, releaseUrl, publishedAt, checkedAt, disabled?, error?}`. `?force=1`, which the manual **Check for updates** action sends, bypasses the TTL cache, and the result is cached as usual.
+Compares the newest release with the running version: `{currentVersion, latestVersion, updateAvailable, releaseUrl, publishedAt, checkedAt, disabled?, error?}`. `?force=1`, which the manual **Check for updates** action sends, bypasses the TTL cache, and the result is cached as usual.
+
+GitHub is asked first. If it fails, or has not answered within 0.8 s, the release mirror is asked too, and the first valid answer is used. The mirror does not record publish dates, so `publishedAt` is null in its answer.
 
 The lookup fails softly:
 
-- A failed lookup still returns 200, with `error` set (`network`, `rate_limited` or `bad_response`) and `latestVersion: null`.
+- When both fail, the response is still 200, with `error` set to why GitHub failed (`network`, `rate_limited` or `bad_response`) and `latestVersion: null`.
 - Results are cached in memory: for 1 h after a success and 10 min after a failure.
 - `PENGUIN_UPDATE_CHECK=off` disables the lookup entirely: the response carries `disabled: true`, and no network call is made.
 
@@ -458,6 +460,7 @@ Projects, their members, and the Project-wide settings stored in `.project_confi
 | GET / PUT | `/api/projects/:projectId/command-policy` | Reads / replaces the sandbox command policy |
 | POST | `/api/projects/:projectId/suggest-id` | Proposes a semantic id for the display name of an object being created |
 
+- A Project whose `.project_config.toml` is not valid TOML is listed without a `name`, with `configFault: {file, line, column, reason}`: where the file stops being TOML and why. Until it is mended, every request that needs one of its settings returns `500` `project_config_unreadable` with the same fields in `details`. Neither quotes the file, which holds the API keys.
 - `PATCH /api/projects/:projectId` is owner only and changes only the display name (1–100 characters). The Project id names its directory and never changes.
 - `DELETE /api/projects/:projectId` is owner only. `default_project` is shared with the CLI and cannot be deleted: `409` `cannot_delete_default_project`.
 - Member writes are owner only.
@@ -1422,6 +1425,7 @@ The browser agents drive with `penguin browser`, under `/api/builtin-browser`. I
 | GET / DELETE | `/history?q=&limit=` | Built-in: searches or clears the history |
 | POST | `/clear-data` | Built-in: `{storages}`, any of `cookies`, `cache` and `storage` |
 | POST | `/extension/pairings` | A one-time pairing code for the signed-in user: `{code, expiresAt, origin}` |
+| GET | `/extension/download` | The extension's zip on the release mirror: `{mirror}`, null while the mirror is unreachable or its newest release carries no zip |
 | GET | `/extension` | The caller's paired Chromes: `{paired, connected?, enabled}` |
 | DELETE | `/extension/:id` | Revokes one; `204`. Its connection is closed with `4003` |
 | POST | `/extension/pair` | The extension trades a code for its token: `{code, name, version}` → `{extensionId, token, installId, user, serverVersion}` |
@@ -1464,6 +1468,7 @@ Routes that serve the desktop shell, hot updates and the Web App's own module sy
 | POST | `/api/desktop/shutdown` | Shuts the server down gracefully, at the desktop app's request; 202 |
 | GET | `/api/desktop/update` | The desktop app updater's status: `{status}` |
 | POST | `/api/desktop/update/check`, `/api/desktop/update/download`, `/api/desktop/update/install` | Relays the command to the desktop shell; 202 |
+| PUT | `/api/desktop/update/auto-check` | Relays the switch for the app's automatic update check: `{enabled}`; 202 |
 | GET / PUT | `/api/desktop/tray` | Reads the tray-icon preference: `{status}` / relays a change: `{showTrayIcon?, locale?}` → 202 |
 | POST | `/api/desktop/privacy-settings` | Has the shell open a macOS Privacy & Security pane: `{pane}` (`files` or `fullDisk`) → 202 |
 | POST | `/api/desktop/window` | Has the shell open another window of the desktop app on the App → 202 |
@@ -1475,7 +1480,7 @@ Routes that serve the desktop shell, hot updates and the Web App's own module sy
 - Every server serves these routes, whoever started it. What they check is the caller: a session the desktop app minted into the data root (`sessionVia: "desktop"`), which no sign-in form issues.
 - `GET /api/desktop/link` is a WebSocket upgrade for that session only (`401` without a session, `403` for any other). The app pushes its updater and tray state over it and receives the commands the routes below relay, one JSON message per frame. One app is linked at a time: a new link replaces the previous one, which is closed with code `4001`.
 - `POST /api/desktop/shutdown` needs an admin `desktop` session (`403` `desktop_shell_only` otherwise). It answers first and starts the graceful shutdown right after. The app uses it to stop the server it started when it quits, and to stop a server of its own installation before an update. `GET /api/desktop/work` needs the same session; the app reads it first and asks the user when any count is not zero.
-- The update, tray, privacy-settings and window routes answer only the desktop app's own window: any other session gets `403` `desktop_shell_only`. While no app is linked, they return `503` `shell_unreachable`. `PUT /api/desktop/tray` returns `400` `invalid_show_tray_icon` for a non-boolean `showTrayIcon`, `400` `invalid_locale` for a `locale` other than `zh` or `en`, and `400` `empty_tray_patch` when neither field is given. The PUT only acknowledges the change; read the result back with GET.
+- The update, tray, privacy-settings and window routes answer only the desktop app's own window: any other session gets `403` `desktop_shell_only`. While no app is linked, they return `503` `shell_unreachable`. `PUT /api/desktop/tray` returns `400` `invalid_show_tray_icon` for a non-boolean `showTrayIcon`, `400` `invalid_locale` for a `locale` other than `zh` or `en`, and `400` `empty_tray_patch` when neither field is given. `PUT /api/desktop/update/auto-check` returns `400` `invalid_auto_check` for a non-boolean `enabled`. Both PUTs only acknowledge the change; read the result back with GET: the updater's `status.autoCheck` is `on`, `off`, or `off-by-env` while `PENGUIN_UPDATE_CHECK=off` holds it off.
 - `POST /api/desktop/privacy-settings` returns `400` `invalid_privacy_pane` for a `pane` other than `files` (Files and Folders) or `fullDisk` (Full Disk Access). The shell opens the pane on macOS only.
 - The `/api/hmr` routes are admin only (`403` `forbidden`). On a non-loopback bind they also require HTTPS and otherwise return `403` `hmr_disabled`. `X-Forwarded-Proto` counts only when `PENGUIN_TRUST_PROXY=1`, and only as the single value `https`. A completed upgrade sends `web_updated` to every connected client, so they reload.
 

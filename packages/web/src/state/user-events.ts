@@ -23,7 +23,7 @@ export interface UserEventHandler {
    * The stream reconnected past its replay buffer (`resync_required`), on `source`: events were
    * lost, so whatever was derived from them must be read again.
    */
-  resync?(source: string | null): void;
+  resync?(source: string | null, projectId?: string | null, allMachines?: boolean): void;
 }
 
 /** The data half of a `userEvents` contribution. */

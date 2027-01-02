@@ -34,7 +34,7 @@ With interop on, a Windows program started inside bwrap is an ordinary host proc
 | Ubuntu 24.04 LTS (default) | 29 MB | 84 MB | glibc: what prebuilt binaries, native npm modules and pip wheels expect |
 | Alpine | 3.5 MB | 8.7 MB | musl: much smaller, and some prebuilt binaries and wheels do not run |
 
-The **Package mirror** setting points apt or apk at a mirror; the rootfs itself always comes from the distribution's own site.
+Nothing needs to be set where the distributions' own sites cannot be reached. The rootfs and its checksum come from cdimage.ubuntu.com or dl-cdn.alpinelinux.org, and from the [TUNA](https://mirrors.tuna.tsinghua.edu.cn/) mirror when that site fails or goes silent. The packages come from the official archive, then from TUNA. An address in the **Package mirror** setting is the only one the packages are fetched from. For Ubuntu use an `http://` address: the base rootfs has no CA certificates yet, and apt checks the packages' signatures itself.
 
 ## Limits
 

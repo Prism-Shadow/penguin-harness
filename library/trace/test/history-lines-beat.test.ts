@@ -10,7 +10,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { historyLinesRoutes } from "../src/routes.js";
 import type { HistoryLinesRouteDeps } from "../src/routes.js";

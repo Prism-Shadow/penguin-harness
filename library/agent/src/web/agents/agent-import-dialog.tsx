@@ -14,6 +14,7 @@ import {
   InfoPopover,
   Input,
   Modal,
+  PromptFold,
   Select,
   discardUnsaved,
   toastSuccess,
@@ -23,6 +24,7 @@ import {
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
+  executeCommand,
   toastInstall,
   S,
   SEMANTIC_ID_PATTERN,
@@ -32,7 +34,6 @@ import {
   useProject,
   pickDefaultAgent,
 } from "@prismshadow/penguin-web/internal";
-import { PromptFold, useAiBridge } from "@prismshadow/penguin-web/internal-hub";
 import { ARCHIVE_ACCEPT, ARCHIVE_BUTTON_CLASS, agentIdFromArchiveName } from "./archive-file";
 import {
   MIGRATION_SOURCES,
@@ -73,7 +74,6 @@ const normalize = (d: ImportDraft) => ({
 export function AgentImportDialog(props: AgentImportDialogProps) {
   const { projectId, replace, machineId, onClose, onImported } = props;
   const { currentProject, agents, reloadAgents } = useProject();
-  const { openAiChat } = useAiBridge();
   const form = useFormDraft<ImportDraft>(
     { framework: "claude-code", path: "", file: null, agentId: "" },
     { normalize },
@@ -112,7 +112,7 @@ export function AgentImportDialog(props: AgentImportDialogProps) {
         );
       }
       discardUnsaved(form.scope);
-      openAiChat({ agentId: chatAgent.agentId, text: prompt });
+      void executeCommand("session.openAiChat", { agentId: chatAgent.agentId, text: prompt });
       onClose();
     } catch (e) {
       toastApiError(e);
@@ -194,7 +194,11 @@ export function AgentImportDialog(props: AgentImportDialogProps) {
                 placeholder={home ?? ""}
                 onChange={(e) => form.patch({ path: e.target.value })}
               />
-              <PromptFold text={prompt ?? S.agent.migratePrompt(null, "…", projectId)} />
+              <PromptFold
+                text={prompt ?? S.agent.migratePrompt(null, "…", projectId)}
+                title={S.aiCreate.fullPrompt}
+                copyLabel={S.aiCreate.copyPrompt}
+              />
               <Button
                 size="sm"
                 variant="primary"

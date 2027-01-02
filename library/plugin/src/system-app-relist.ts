@@ -17,9 +17,10 @@
  * where it provided no system app yet — is enabled again by the system, built in, and that is a
  * log line too; a missing row is written the same way, so the administrator sees it.
  */
-import type { PluginModuleRequests } from "@prismshadow/penguin-library-setting/plugin-module-requests";
+import type { PluginModuleRequests } from "./plugin-module-requests.js";
 import { listProjectIds, type PluginBase } from "./loader.js";
 import { systemAppModules } from "./system-app-modules.js";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import { listInOwnTable } from "./own-table-listing.js";
 
 export interface SystemAppRelistDeps {
@@ -29,7 +30,7 @@ export interface SystemAppRelistDeps {
   bases: readonly PluginBase[];
   /** This server's own machine id: the `[plugins.<machineId>]` table that is its own. */
   machineId: string;
-  now: () => string;
+  clock?: Clock;
   log: (line: string) => void;
 }
 
@@ -38,7 +39,7 @@ export async function relistSystemAppModules(deps: SystemAppRelistDeps): Promise
   try {
     const modules = await systemAppModules(deps.bases);
     if (modules.length === 0) return;
-    const at = deps.now();
+    const at = (deps.clock ?? systemClock).now().toISOString();
     for (const { package: pkg, plugin } of modules) {
       const row = deps.ledger.get(pkg);
       if (row === null) {

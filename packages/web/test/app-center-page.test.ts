@@ -36,6 +36,14 @@
  *   focus back to its tile. A right-click outside the App Center keeps the browser's own menu.
  * - With nothing shown, the page says what a workbench is and offers to have one built.
  */
+import {
+  useRestoreApp,
+  useRunningApps,
+} from "@prismshadow/penguin-library-workbench/web/lib/running-apps";
+import {
+  WORKBENCH_BUILDING_EVENT,
+  WORKBENCH_UPDATED_EVENT,
+} from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-tabs";
 import { act, createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
 import type { AppCenterLayout, WorkbenchInfo } from "@prismshadow/penguin-server/api";
@@ -50,11 +58,11 @@ import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-ce
 import { draftKey, loadDraft } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
-import { useRestoreApp, useRunningApps } from "../src/lib/running-apps";
+
 import { useProject } from "../src/state/project";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../src/lib/workbench-tabs";
+
 import { ThemeProvider } from "../src/state/theme";
 import {
   AGENT_ID,
@@ -538,6 +546,28 @@ it("still opens a failed app, and its menu shows the recorded error", async () =
   expect(whereIs(router)).toBe(`/apps?app=${encodeURIComponent(key("board"))}`);
 });
 
+it("notes when a failed reload still has its previous live Page serving", async () => {
+  const { router } = await open([
+    workbench("board", {
+      pageId: "page-2026-12-26-11111111111111",
+      error: "reload boom",
+    }),
+  ]);
+  const trigger = tileButton(key("board"));
+  expect(trigger.getAttribute("aria-label")).toBe(
+    en.appCenter.tileName("Board", "Helper", en.appCenter.brokenServing),
+  );
+  expect(trigger.getAttribute("data-tooltip")).toBe(
+    en.appCenter.failedServingTip("Board", "Helper"),
+  );
+  await rightClick(trigger);
+  await click(menuItem(en.appCenter.menu.showError));
+  expect(topDialog().textContent).toContain("reload boom");
+  await click(button(en.common.close));
+  await click(trigger);
+  expect(whereIs(router)).toBe(`/apps?app=${encodeURIComponent(key("board"))}`);
+});
+
 it("offers the recorded error's report, and Fix with AI, which asks before it opens a chat", async () => {
   const error = "index.ts:1:1 TS1005 ';' expected";
   localStorage.clear();
@@ -785,4 +815,13 @@ it("with nothing shown, explains workbenches and offers to have one built for th
   await click(button(en.aiCreate.withAi));
   // The full prompt the dialog previews ends in the fixed request for an App Center workbench.
   expect(topDialog().textContent).toContain(en.appCenter.aiCreateTail);
+});
+
+it("opens one Agent's directory through the Apps route and returns to the grid", async () => {
+  const { router } = await open([workbench("board")]);
+  await run(() => router.navigate("/apps?workbenches=" + encodeURIComponent(AGENT_ID)));
+  await until(() => document.body.textContent?.includes("Board") === true);
+  expect(grid()).toBeNull();
+  await back(router);
+  await until(() => grid() !== null);
 });

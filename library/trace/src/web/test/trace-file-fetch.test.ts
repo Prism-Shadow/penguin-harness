@@ -9,7 +9,10 @@
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { HistoryProgress, TraceAnalysisResponse } from "@prismshadow/penguin-server/api";
+import type {
+  HistoryProgress,
+  TraceAnalysisResponse,
+} from "@prismshadow/penguin-library-trace/types";
 import { TraceFileView } from "@prismshadow/penguin-library-trace/web/traces/trace-file-view";
 import { ThemeProvider } from "@prismshadow/penguin-web/internal";
 import { mount, run, settle, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";

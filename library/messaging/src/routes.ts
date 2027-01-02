@@ -67,7 +67,7 @@ import type {
   WeChatBindingResponse,
   WeChatTestResponse,
 } from "./vocabulary.js";
-import type { AppEnv } from "@prismshadow/penguin-library-http";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { MessagingBindingRow } from "./repos/messaging-bindings.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { FEISHU_DEFAULT_DOMAIN, feishuConfigOf } from "./feishu-connector.js";
@@ -76,7 +76,6 @@ import { maskApiKey } from "./mask.js";
 import { HttpError } from "@prismshadow/penguin-library-http";
 import {
   badRequest,
-  optionalBoolean,
   optionalString,
   readJson,
   requireString,

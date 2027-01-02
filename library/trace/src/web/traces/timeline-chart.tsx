@@ -38,7 +38,7 @@ import type {
   TraceModelSegment,
   TraceOtherSpan,
   TraceToolSpan,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-trace/types";
 import {
   Pill,
   Dot,

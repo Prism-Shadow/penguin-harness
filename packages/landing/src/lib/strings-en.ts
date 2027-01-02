@@ -4,6 +4,7 @@
  * lowercase `agent`; preserve the established casing of Workspace, Token, Task, Skill, Trace,
  * and other terms.
  */
+import { mapWords } from "./map/words.ts";
 import type { Strings } from "./strings";
 
 export const en: Strings = {
@@ -27,6 +28,7 @@ export const en: Strings = {
     benchmarks: "Benchmarks",
     leaderboards: "Leaderboards",
     rfcs: "RFCs",
+    map: "Harness Map",
     amsp: "AMSP",
     docs: "Docs",
     gallery: "Theme Packs",
@@ -803,6 +805,54 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       results: "Search results",
       close: "Close search",
       keyboardHint: "Use the arrow keys to select, then press Enter to open",
+    },
+  },
+
+  map: {
+    ...mapWords.en,
+    title: "Harness Map",
+    description:
+      "The technical map of PenguinHarness: its modules, the code, data, commands and Skills each of them has, and what belongs in which repository. Let your Agent know the whole project in minutes.",
+    lead: "The technical map of PenguinHarness. Let your Agent know the whole project in minutes",
+    prompt: {
+      title: "Have your Agent explain how to maintain this project",
+      copy: "Copy for your Agent",
+      text: (url: string) =>
+        `Read all of ${url} . It is the technical overview of PenguinHarness: its modules, the project code, data files, CLI commands and Skills each of them has, the principle each follows, and what belongs in which repository. Then tell me:\n1. What each repository is for, and which repository and folder a change belongs in.\n2. Which Skill to read and which principle to keep before changing a module, and which scenario to check quality, cost and speed with afterwards.\n3. What takes the most of an Agent's context today, and what is best trimmed first.\nThen ask me what I want to change. To start work, follow its section "Set up for development".`,
+    },
+    replicate: {
+      title: "Make the same Harness Map of your project",
+      copy: "Copy for your Agent",
+      text: (url: string) =>
+        `Read all of ${url} and follow it to make a Harness Map of the current project: its modules with their code, data, commands and Skills, three to five north-star scenarios with quality, cost and speed, and the check of its documents. Let me confirm the modules, the scenarios and the metrics before you measure anything that costs money; write "not measured" for what was not measured, and do not commit. Then give me the path of the page and three findings: the largest overhead, the metrics to follow, and the most important gaps.`,
+    },
+    canvas: {
+      ...mapWords.en.canvas,
+      label: "Architecture canvas",
+    },
+    board: {
+      ...mapWords.en.board,
+      title: "PenguinHarness architecture",
+      engine: {
+        title: "Agent engine",
+        loop: ["Reason", "Call tools", "Return results"],
+      },
+      links: { talk: "tasks", extensions: "extend", manage: "reads and writes", tools: "calls" },
+      shipped: {
+        title: "Official plugins",
+        from: "included in the installation",
+        others: "All others come from the plugin market",
+        groups: {
+          "default-agent": "On the default Agent",
+          "system-agent": "System Agent",
+          "on-demand": "On demand",
+        },
+      },
+    },
+    scenarios: {
+      ...mapWords.en.scenarios,
+      how: (model) =>
+        `A script performs these steps in a real browser; the Agent runs on ${model}. Cost is at list price. For each version the chart shows quality over all runs, and the median cost and time.`,
     },
   },
 

@@ -52,6 +52,7 @@ import {
   ReaderFindBar,
   ReaderTools,
   Skeleton,
+  SkillTile,
   useMarkdownReader,
   type Failure,
   type FileBrowserPreview,
@@ -80,7 +81,6 @@ import {
   ApiError,
   failureOf,
 } from "@prismshadow/penguin-web/internal";
-import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import { linkSegments } from "./lib/link-segments";
 import { PluginMcpSection } from "./plugin-mcp";
 import { formatCompatibility } from "@prismshadow/penguin-core/plugin-index";

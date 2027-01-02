@@ -17,7 +17,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { AmspRecord } from "@prismshadow/amsp";
-import type { TraceEventsResponse } from "@prismshadow/penguin-server/api";
+import type { TraceEventsResponse } from "@prismshadow/penguin-library-trace/types";
 import {
   TRACE_EVENT_PAGE_SIZE,
   TRACE_ROUNDS_PAGE,

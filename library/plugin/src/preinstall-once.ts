@@ -39,12 +39,11 @@
  * after 1.0 should still reach existing Projects (PRFC-0030's open question). See
  * changelog/0.2.19/2026-11-19-backward-compatibility.md.
  */
-import type {
-  PluginModulePreinstalls,
-  PluginModuleRequests,
-} from "@prismshadow/penguin-library-setting";
+import type { PluginModulePreinstalls } from "./plugin-module-preinstalls.js";
+import type { PluginModuleRequests } from "./plugin-module-requests.js";
 import { listProjectIds, type PluginBase } from "./loader.js";
 import { preinstalledModules, type PreinstalledModule } from "./preinstall.js";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import { ownTableListing } from "./ports.js";
 
 export interface PreinstallOnceDeps {
@@ -55,7 +54,7 @@ export interface PreinstallOnceDeps {
   bases: readonly PluginBase[];
   /** This server's own machine id: the `[plugins.<machineId>]` table that is its own. */
   machineId: string;
-  now: () => string;
+  clock?: Clock;
   log: (line: string) => void;
 }
 
@@ -65,7 +64,7 @@ export async function listPreinstalledOnce(deps: PreinstallOnceDeps): Promise<vo
   try {
     const modules = await preinstalledModules(deps.bases, true);
     if (modules.length === 0) return;
-    const at = deps.now();
+    const at = (deps.clock ?? systemClock).now().toISOString();
     for (const module of modules) seedLedger(deps.ledger, module, at);
     const handled = new Map(
       modules.map((m) => [m.package, new Set(deps.preinstalls.projectsOf(m.package))]),
@@ -104,7 +103,9 @@ export async function listPreinstalledOnce(deps: PreinstallOnceDeps): Promise<vo
           `[plugins] ${projectId}: the preinstalled modules were not listed, its config is not valid TOML (${cause}); list them on the Plugins page once it is fixed`,
         );
       }
-      for (const pkg of pending) deps.preinstalls.record(pkg, [projectId], deps.now());
+      for (const pkg of pending) {
+        deps.preinstalls.record(pkg, [projectId], (deps.clock ?? systemClock).now().toISOString());
+      }
     }
   } catch (err) {
     deps.log(

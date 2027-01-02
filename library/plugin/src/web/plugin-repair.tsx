@@ -9,9 +9,14 @@ import { useState, type ReactNode } from "react";
 
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import { ConfirmModal, ICONS, toastError } from "@prismshadow/penguin-ui";
-import { S, pickDefaultAgent } from "@prismshadow/penguin-web/internal";
-import { useAiBridge } from "@prismshadow/penguin-web/internal-hub";
-import type { AiChatRequest } from "@prismshadow/penguin-web/internal-hub";
+import { S, executeCommand, pickDefaultAgent } from "@prismshadow/penguin-web/internal";
+
+export interface PluginRepairChatRequest {
+  agentId: string;
+  text: string;
+  workspace: string;
+  machineId?: string | null;
+}
 
 /** The plugin to repair, as its row has it. */
 export interface RepairTarget {
@@ -34,7 +39,7 @@ export interface RepairTarget {
 export function repairChatRequest(
   target: RepairTarget,
   agents: readonly AgentSummary[],
-): AiChatRequest | null {
+): PluginRepairChatRequest | null {
   const agent = pickDefaultAgent(agents);
   if (agent === null) return null;
   const machineId = target.machineId ?? null;
@@ -57,7 +62,6 @@ export function usePluginRepair(
   repair: (target: RepairTarget) => void;
   modal: ReactNode;
 } {
-  const { openAiChat } = useAiBridge();
   const [pending, setPending] = useState<RepairTarget | null>(null);
   const confirm = () => {
     if (pending === null) return;
@@ -68,7 +72,7 @@ export function usePluginRepair(
       toastError(S.plugins.repairNoAgent);
       return;
     }
-    openAiChat(request);
+    void executeCommand("session.openAiChat", request);
   };
   const modal =
     pending === null ? null : (

@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-auth",
   "version": "0.2.23",
-  "description": "The auth domain: the Users, AuthSessions, Auth and Admin mechanisms, the SessionVia vocabulary, the UserInfo view, the users/auth_sessions repos, and what an account keeps beside its preferences (the UserDraftsStore and BackgroundImageStore mechanisms and their repos). A library package - the server imports it; nothing here imports the server.",
+  "description": "The auth domain: the AuthSessions, Auth, Authenticator and Authorizer mechanisms, auth_sessions persistence, and auth/session HTTP routes. User identity and Admin live in @prismshadow/penguin-library-principal; UserDraftsStore lives in @prismshadow/penguin-library-workspace; UiPrefsStore and BackgroundImageStore live in @prismshadow/penguin-library-setting.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -14,6 +14,7 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
@@ -23,22 +24,6 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    },
-    "./account-data": {
-      "types": "./dist/account-data.d.ts",
-      "import": "./dist/account-data.js"
-    },
-    "./account-settings": {
-      "types": "./dist/account-settings.d.ts",
-      "import": "./dist/account-settings.js"
-    },
-    "./admin-routes": {
-      "types": "./dist/admin-routes.d.ts",
-      "import": "./dist/admin-routes.js"
-    },
-    "./admin-service": {
-      "types": "./dist/admin-service.d.ts",
-      "import": "./dist/admin-service.js"
     },
     "./auth-routes": {
       "types": "./dist/auth-routes.d.ts",
@@ -52,6 +37,22 @@
       "types": "./dist/auth.d.ts",
       "import": "./dist/auth.js"
     },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
+    },
+    "./authenticator": {
+      "types": "./dist/authenticator.d.ts",
+      "import": "./dist/authenticator.js"
+    },
+    "./authorizer": {
+      "types": "./dist/authorizer.d.ts",
+      "import": "./dist/authorizer.js"
+    },
+    "./factors/password": {
+      "types": "./dist/factors/password.d.ts",
+      "import": "./dist/factors/password.js"
+    },
     "./cli": {
       "types": "./dist/cli/index.d.ts",
       "import": "./dist/cli/index.js"
@@ -64,18 +65,6 @@
       "types": "./dist/repos/auth-sessions.d.ts",
       "import": "./dist/repos/auth-sessions.js"
     },
-    "./repos/background-images": {
-      "types": "./dist/repos/background-images.d.ts",
-      "import": "./dist/repos/background-images.js"
-    },
-    "./repos/user-drafts": {
-      "types": "./dist/repos/user-drafts.d.ts",
-      "import": "./dist/repos/user-drafts.js"
-    },
-    "./repos/users": {
-      "types": "./dist/repos/users.d.ts",
-      "import": "./dist/repos/users.js"
-    },
     "./repos": {
       "types": "./dist/repos/index.d.ts",
       "import": "./dist/repos/index.js"
@@ -83,10 +72,6 @@
     "./api-token": {
       "types": "./dist/api-token.d.ts",
       "import": "./dist/api-token.js"
-    },
-    "./live-streams": {
-      "types": "./dist/live-streams.d.ts",
-      "import": "./dist/live-streams.js"
     },
     "./middleware": {
       "types": "./dist/middleware.d.ts",
@@ -121,20 +106,28 @@
       "import": "./dist/reset-admin-password.js"
     },
     "./web": "./src/web/index.ts",
-    "./web/*": "./src/web/*"
+    "./web/*": "./src/web/*",
+    "./amr": {
+      "types": "./dist/amr.d.ts",
+      "import": "./dist/amr.js"
+    },
+    "./app-env": {
+      "types": "./dist/app-env.d.ts",
+      "import": "./dist/app-env.js"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
-    "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
-    "@prismshadow/penguin-library-trace": "workspace:*",
+    "@prismshadow/penguin-library-principal": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "hono": "^4.13.24"
   },
   "devDependencies": {

@@ -122,7 +122,7 @@ export function RsiInterface() {
                   width={24}
                   height={24}
                 />
-                PenguinHarness
+                <span className="site-ui-brand-name text-lg">PenguinHarness</span>
               </strong>
               <span>{c.iface}</span>
             </div>

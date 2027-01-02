@@ -458,7 +458,7 @@ Whether a fast tier exists depends on the MMSP client a model routes to, not on 
 | Anthropic protocol (`anthropic-official`, `ant-messages`) | sent as `speed: "fast"` plus the beta header |
 | `zai-official`, `moonshot-official`, `deepseek-official`, `google-genai`, OpenAI embeddings | rejected — no toggle |
 | `mmsp` | forwarded to the MMSP server, whose upstream client decides — no toggle |
-| `anthropic-official` on Bedrock, or a Claude 4.6, Sonnet 5.5, Haiku 5.5 or Fable 5.1 id | rejected — no toggle |
+| `anthropic-official` on Bedrock or with Claude 4.6, Sonnet 5.5, Haiku 5.5, Fable 5.1, Opus 5.6 or Sonnet 5.6 | rejected — no toggle |
 | `minimax-official` for a MiniMax M3.1 Flash or M4 id, which have no priority tier | rejected — no toggle |
 
 Routing follows the entry's `client_type`; when none is set, the vendor family its `model_id` begins with (`gpt-`, `text-embedding-`, `claude-`, `gemini-`, `glm-`, `kimi-`, `deepseek-`, `minimax-`) names the vendor's official client. The same upstream id can therefore land in different places. A Kimi model added under a gateway group (`client_type = "openai-chat"`) can use fast mode, while the same id routed to Moonshot's official client cannot. A custom model behind your own base URL keeps the switch: it speaks the OpenAI protocol and may well be OpenAI, but a third-party server is free to accept the parameter and serve the standard tier anyway.
@@ -530,7 +530,7 @@ The table below lists the built-in groups and, for the seven first-party groups,
 | opencode-go | — | OpenCode Go subscription gateway. Each model pins its own protocol: Chat Completions or Responses at `https://opencode.ai/inference/go/openai/v1`, Anthropic Messages at `https://opencode.ai/inference/go/anthropic`, and Google Interactions at `https://opencode.ai/inference/go/google`. See [The OpenCode Go group](#the-opencode-go-group) |
 | deepseek | `DEEPSEEK_API_KEY` | DeepSeek official |
 | openrouter | — | OpenAI-compatible gateway, preset base URL `https://openrouter.ai/api/v1` |
-| fireworks | — | Fireworks AI (OpenAI-compatible), preset base URL `https://api.fireworks.ai/inference/v1`; API model ids look like `accounts/fireworks/models/<slug>` |
+| fireworks | — | Fireworks AI (OpenAI-compatible), preset base URL `https://api.fireworks.ai/inference/v1`; API model ids look like `accounts/fireworks/models/<slug>`. Check the [Serverless catalog](https://fireworks.ai/models?deployment=serverless) for availability. Other models may require a dedicated deployment. |
 | google | `GEMINI_API_KEY` | |
 | openai | `OPENAI_API_KEY` | |
 | anthropic | `ANTHROPIC_API_KEY` | |
@@ -575,7 +575,7 @@ The platform quotes peak rates in USD per million Tokens. The group's DeepSeek r
 
 ### The OpenCode Go group
 
-The `opencode-go` group presets the latest generation of each tier, including Kimi Code and Pro, Qwen Max and Flash, and Gemini 4 Argon. The [Go model list](https://opencode.ai/inference/go/v1/models) gives the current model IDs and recommended APIs.
+In the `opencode-go` group, Kimi K3.2 Flash, GLM-5.4, Hy4.1 Flash, MiniMax M4, Step 5 and DeepSeek V4.1 Flash Fast use Chat Completions. The [Go model list](https://opencode.ai/inference/go/v1/models) gives the model IDs and recommended APIs.
 
 - **Protocols.** New Projects store `https://opencode.ai/inference/go/openai/v1` on the group for Chat Completions and Responses, and the native protocol on each model. Messages rows use `https://opencode.ai/inference/go/anthropic`; Gemini 4 Argon uses Google Interactions at `https://opencode.ai/inference/go/google/v1beta/interactions`. The endpoints share the group key.
 - **Prices.** Go is a monthly subscription whose usage limits are dollar amounts per model: a monthly allowance, of which at most 20% can be used in five hours and 50% in a week. The rows record the per-token rates a request draws from that allowance, so for this group the cost center shows how much of it you used, not a bill. `gpt-6-luna`, `claude-haiku-5-5`, `grok-4.7` and `qwen3.7-plus` record their base tier, which covers up to 272K, 100K, 200K and 256K input tokens respectively. The DeepSeek models follow DeepSeek's off-peak schedule; see [Prices and promotions](#prices-and-promotions).
@@ -615,6 +615,14 @@ The preset catalog includes, among others:
 
 The list is not exhaustive.
 
+Kimi K3.2 Flash accepts text and images. Moonshot and TokenDance use `kimi-k3.2-flash` and charge CNY 2 for input, CNY 8 for output and CNY 0.04 for cached input per million tokens. Only the direct Moonshot endpoint requires separate Moonshot approval. OpenRouter uses `moonshotai/kimi-k3.2-flash`. The context window is 1,000,000 tokens on TokenDance and 1,048,576 on Moonshot and OpenRouter. Qwen Pay-As-You-Go uses `kimi/kimi-k3.2-flash` and Fireworks Serverless uses `accounts/fireworks/models/kimi-k3p2-flash`. Both have a 1,000,000-token window. OpenCode Go uses `kimi-k3.2-flash` with a 1,048,576-token window.
+
+HY4.1 Flash accepts text and images on TokenDance (`hy4.1-flash`) and OpenRouter (`tencent/hy4.1-flash`). The OpenRouter preset applies a 50% discount to Tencent's list price.
+
+Claude Opus 5.6 and Sonnet 5.6 accept images and have a 1,000,000-token context window. Use `claude-opus-5-6` and `claude-sonnet-5-6` on Anthropic, or `anthropic/claude-opus-5.6` and `anthropic/claude-sonnet-5.6` on OpenRouter. Both groups use the five-minute cache write price for uncached input, $5 per million tokens for Opus and $2.50 for Sonnet.
+
+Gemini Helium accepts images and has a 1,048,576-token context window. Google and OpenRouter both list $1.50 for input, $7.50 for output and $0.075 for cached input per million tokens.
+
 Gemini 4 Argon is preset in Google, Penguin Go and OpenRouter, with a shared input/output context window of 1,048,576 tokens and image input. Google and Penguin Go use `gemini-4-argon`; OpenRouter uses `google/gemini-4-argon`. MMSP's synchronous stream supports up to 65,536 output tokens, including thinking; Google's longer background generation is outside this interface.
 
 Gemini 4 Neon is preset in Google as `gemini-4-neon` and in OpenRouter as `google/gemini-4-neon`, with a 1,048,576-token context window and image input. Both record list prices of $3 input, $15 output and $0.15 cached input per million tokens, with no promotion.
@@ -646,7 +654,7 @@ Gemini Nano Banana 3 is an image model, preset in Google as `gemini-nano-banana-
 - **Rows with no price.** The pricing block can be absent altogether, which records "nobody has looked this vendor's price up" rather than "free": such a row shows no price badge on the **Models** page, and the cost center reports its usage as uncosted. ModelScope's preset rows are the catalog's only ones — ModelScope bills for api-inference, but its model pages are client-rendered and carry no read-able rate. Three zeros would be worse than absent: they would read as the free tier and badge a billed gateway "Free".
 - **Base tier only.** Where a vendor's prices step up with input size, the catalog records the base tier. MiniMax M3 records MiniMax's standard pay-as-you-go tier at 512K input tokens or below; above that, every rate doubles, and the priority tier is 1.5x, so long-context and priority usage is underestimated. OpenAI (above 272K), Gemini 3.1 Pro (above 200K) and Claude Haiku 5.5 (above 100K, where every rate is 5x) follow the same convention.
 - **DeepSeek off-peak.** The direct DeepSeek rows record the official peak prices and declare DeepSeek's off-peak schedule: outside Beijing time 9:00–12:00 and 14:00–18:00 on weekdays, every bucket is halved. The **Models** page shows a `50% off` tag during those hours, and the cost center bills at that rate.
-  - Fifteen resold rows follow the same schedule because their sellers pass DeepSeek's windows through: TokenDance's `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1214`, `deepseek-flash-latest`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash-0731` and `deepseek-v4-pro-0813`, OpenRouter's `deepseek/deepseek-v4.1-flash`, `deepseek/deepseek-v4.1-flash-1214` and `deepseek/deepseek-v4.1-flash-1017`, Penguin Go's `deepseek-flash` and `deepseek-v4-pro`, and OpenCode Go's `deepseek-v4.1-flash`, `deepseek-v4-flash`, `deepseek-v4-flash-vision-exp` and `deepseek-v4-pro`.
+  - These gateway presets follow the same schedule because their sellers pass DeepSeek's windows through: TokenDance's `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1214`, `deepseek-flash-latest`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash-0731` and `deepseek-v4-pro-0813`, OpenRouter's `deepseek/deepseek-v4.1-flash`, `deepseek/deepseek-v4.1-flash-1214` and `deepseek/deepseek-v4.1-flash-1017`, Penguin Go's `deepseek-flash` and `deepseek-v4-pro`, and OpenCode Go's `deepseek-v4.1-flash`, `deepseek-v4.1-flash-fast`, `deepseek-v4-flash`, `deepseek-v4-flash-vision-exp` and `deepseek-v4-pro`.
   - TokenDance also runs promotions on four of its six: 20% off `deepseek-v4.1-flash` and 25% off `deepseek-v4.1-flash-1017` at every hour, and 20% off `deepseek-v4-flash-0731` and `deepseek-v4-pro-0813` at peak only; `deepseek-v4.1-flash-1214` and `deepseek-flash-latest` bill the list price. The first two declare the promotion beside their schedule, so their cards add it to the off-peak half (`deepseek-v4.1-flash` shows `20% off` at peak and `60% off` off-peak), and the cost center bills what TokenDance bills. A peak-only promotion cannot be expressed beside the schedule, so the 0731 and 0813 rows price their peak hours at the list rate, 25% above what TokenDance bills.
   - Qwen bills the DeepSeek models it resells on a schedule of its own, half price from 22:00 to 8:00 Beijing time every day. `deepseek-v4.1-flash` in both Qwen groups, and the Token Plan's `deepseek-v4-pro-0813`, declare that one instead, and the tag's tooltip names the windows of whichever schedule the row follows.
   - The stored price is always the peak price, so what is on disk does not depend on the hour a Project was created or synced.
@@ -654,7 +662,7 @@ Gemini Nano Banana 3 is an image model, preset in Google as `gemini-nano-banana-
   - `ling-3.0-flash` at 65% off
   - `hy4-flash`, `seed-2.1-pro`, `seed-2.1-turbo` and `seed-evolving` at 50%
   - `glm-5.2` at 20%
-  - `glm-5.3`, `glm-5.3-flash` and `qwen3.8-max` at 10%
+  - `glm-5.4`, `glm-5.3`, `glm-5.3-flash` and `qwen3.8-max` at 10%
 
   Gemini 4 Argon is 50% off in Google and OpenRouter through 2026-11-30: list prices of $4 input, $20 output and $0.20 cached input become $2, $10 and $0.10 per million tokens. Penguin Go records Google's standard $4, $20 and $0.20 as its list prices, as the platform's catalog does, with any promotion supplied by the platform on connection or **Sync models**.
 

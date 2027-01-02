@@ -12,7 +12,7 @@
  *   it switches.
  */
 import { describe, expect, it } from "vitest";
-import type { RequestSpan } from "@prismshadow/penguin-server/api";
+import type { RequestSpan } from "@prismshadow/penguin-library-trace/types";
 import {
   levelChangeText,
   thinkingLevelChanges,

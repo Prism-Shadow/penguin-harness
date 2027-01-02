@@ -21,8 +21,6 @@
  */
 import { createHash } from "node:crypto";
 
-export const PAGE_SDK_CONTENT_TYPE = "text/javascript; charset=utf-8";
-
 export interface PageSdkFile {
   body: Uint8Array<ArrayBuffer>;
   etag: string;
@@ -179,13 +177,4 @@ export function pageSdkFile(name: PageSdkName): Promise<PageSdkFile> {
     },
   );
   return amsp;
-}
-
-/** Whether an `If-None-Match` names `etag` (a weak match, as a conditional GET compares). */
-export function etagMatches(header: string | undefined, etag: string): boolean {
-  if (header === undefined) return false;
-  return header
-    .split(",")
-    .map((tag) => tag.trim().replace(/^W\//, ""))
-    .some((tag) => tag === "*" || tag === etag);
 }

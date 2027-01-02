@@ -12,11 +12,12 @@ import os from "node:os";
 import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { Hono } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import { Amr, type AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 import type { SessionVia } from "@prismshadow/penguin-library-auth";
 import type { SessionOrigins } from "@prismshadow/penguin-library-session";
+import { sinkLog } from "@prismshadow/penguin-library-log";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { createAgent as coreCreateAgent } from "@prismshadow/penguin-core";
 import type { LibraryPlugin } from "@prismshadow/penguin-core";
@@ -43,6 +44,12 @@ import type { Employment, UnreadableChart } from "../src/types.js";
 import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { openDatabase } from "../../db/src/index.js";
+import { AGENT_API_SCHEMA } from "@prismshadow/penguin-library-agent-api";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
+import { TRACE_SCHEMA } from "@prismshadow/penguin-library-trace";
+import { PROJECTS_SCHEMA } from "../../project/src/schema.js";
+import { SETTINGS_SCHEMA } from "../../setting/src/schema.js";
 
 // The library/db connection is reached by relative path on purpose: it is not a declared
 // dependency of this package, and a devDependency would move pnpm-lock.yaml, which this
@@ -218,7 +225,14 @@ export interface AgentWorldOpts {
  */
 export class AgentWorld {
   readonly root: string;
-  readonly db = openDatabase(":memory:");
+  readonly db = openDatabase(":memory:", [
+    AUTH_SCHEMA,
+    SETTINGS_SCHEMA,
+    PROJECTS_SCHEMA,
+    SESSION_SCHEMA,
+    AGENT_API_SCHEMA,
+    TRACE_SCHEMA,
+  ]);
   readonly access: TestAccess;
   readonly agentConfig: AgentConfigService;
   readonly snapshots: SnapshotService;
@@ -237,7 +251,7 @@ export class AgentWorld {
     this.agentConfig = wire(AgentConfigService, { paths: { root } });
     this.snapshots = wire(SnapshotService, {
       paths: { root },
-      log: { line: opts.log ?? (() => {}) },
+      log: sinkLog(opts.log ?? (() => {})),
       clock: { now: opts.now ?? (() => new Date()) },
     });
     this.memoryService = wire(MemoryService, {
@@ -334,8 +348,12 @@ export class AgentWorld {
     app.onError(handleError);
     app.use("*", async (c, next) => {
       const who = c.req.header("x-test-user");
-      c.set("user", userRow(who ?? "u1"));
-      c.set("sessionVia", (c.req.header("x-test-via") as SessionVia | undefined) ?? "password");
+      const user = userRow(who ?? "u1");
+      const via = (c.req.header("x-test-via") as SessionVia | undefined) ?? "password";
+      c.set("user", user);
+      const amr = Amr.of(via);
+      c.set("authContext", { principalId: user.userId, isAdmin: user.isAdmin, amr: amr.values });
+      c.set("amr", amr);
       await next();
     });
 
@@ -377,7 +395,7 @@ export class AgentWorld {
       sessionsRepo: this.sessionsRepo,
       traceIndex: this.traceIndex,
       workbenches,
-      drafts: rows,
+      drafts: { deleteBySessions: () => {} },
     };
     const archiveDeps: AgentArchiveRouteDeps = {
       root: this.root,
@@ -390,7 +408,7 @@ export class AgentWorld {
       snapshots: this.snapshots,
       traces: this.traces,
       workbenches,
-      now: opts.now ?? (() => new Date()),
+      clock: { now: opts.now ?? (() => new Date()) },
       migrateWorkbenches: async () => {},
       ensureWorkbenchLinkTarget: async () => {},
     };
@@ -409,7 +427,7 @@ export class AgentWorld {
         Settings,
         "getAgentApiEnabled"
       >,
-      now: () => new Date(),
+      clock: { now: () => new Date() },
       mint: mintAgentApiKey,
       approvalModes: ["always-ask", "read-only", "allow-all", "deny-all"],
     };

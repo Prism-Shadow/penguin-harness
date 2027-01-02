@@ -27,6 +27,7 @@ import type {
 import {
   Badge,
   ConfirmModal,
+  CreateButtons,
   Dropdown,
   GlyphIcon,
   ICONS,
@@ -50,7 +51,6 @@ import {
   useLocale,
   useProject,
 } from "@prismshadow/penguin-web/internal";
-import { AiCreateButtons } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { describeSchedule } from "./schedule-describe";
 import { ScheduleAiModal } from "./schedule-ai-modal";
 import { ScheduleFormModal } from "./schedule-form-modal";
@@ -259,8 +259,10 @@ export function SchedulePanel({
           </div>
           {/* The AI half is open to every member — asking the agent for a task is a message,
               not a write — while the form writes files and stays with the owner. */}
-          <AiCreateButtons
+          <CreateButtons
             size="sm"
+            aiLabel={S.aiCreate.withAi}
+            manualLabel={S.aiCreate.manual}
             onAi={() => openAi("")}
             {...(isOwner ? { onManual: () => setForm({ editing: null }) } : {})}
           />

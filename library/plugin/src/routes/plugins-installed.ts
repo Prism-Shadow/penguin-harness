@@ -72,7 +72,7 @@
 import { Hono } from "hono";
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type {
   InstalledPlugin,
   InstalledPluginsResponse,
@@ -95,6 +95,7 @@ import {
 } from "@prismshadow/penguin-core";
 import {
   discoverBuiltinPlugins,
+  isFormerBuiltin,
   PACKAGE_NAME,
   loadPlugins,
   PLUGINS_FILE,
@@ -107,6 +108,7 @@ import type { ModuleActor, PluginPackages } from "../mechanisms.js";
 import { pluginTableEdits } from "../plugin-tables.js";
 import { isSystemAppModule } from "../system-app-modules.js";
 import {
+  isBuiltinStagedInPrefix,
   installedPackageDir,
   linkedPackages,
   PluginInstallError,
@@ -120,7 +122,7 @@ import { vetPluginDirectory } from "../vet.js";
 import { parsePluginSource, type PluginSource } from "../source.js";
 import { parsePluginArchive } from "../plugin-archive.js";
 import { integrityOf, offlineArchiveFor, type OfflineArchive } from "../offline-archives.js";
-import { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
+import type { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { ReassemblyChange } from "../ports.js";
 import { withInstallSignal } from "../install-cancel.js";
 import {
@@ -476,6 +478,7 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     // one by design, so its missing files are not an error here.
     const plugins: InstalledPlugin[] = [];
     for (const specifier of names) {
+      if (isFormerBuiltin(specifier, bases) && !linkTable.has(specifier)) continue;
       const where = {
         everywhere: specifier in tables.all,
         machines: Object.entries(tables.machines)
@@ -1262,11 +1265,14 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       );
     }
     const prefix = pluginsPrefix(deps.root);
-    const current = await readInstalledVersion(prefix, archive.name);
-    const occupiedOnDisk = await fs.lstat(installedPackageDir(prefix, archive.name)).then(
-      () => true,
-      () => false,
-    );
+    const stagedBuiltin = await isBuiltinStagedInPrefix(prefix, archive.name);
+    const current = stagedBuiltin ? null : await readInstalledVersion(prefix, archive.name);
+    const occupiedOnDisk =
+      !stagedBuiltin &&
+      (await fs.lstat(installedPackageDir(prefix, archive.name)).then(
+        () => true,
+        () => false,
+      ));
     // The same version again is left as it is, unless the admin asks to overwrite a package of
     // content alone: an author editing a workbench re-uploads it without inventing a version.
     // Nothing loads such a package, so its files are simply replaced; a package with server

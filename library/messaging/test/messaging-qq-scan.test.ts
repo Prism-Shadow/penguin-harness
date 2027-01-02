@@ -26,7 +26,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCipheriv, randomBytes } from "node:crypto";
 import { Hono } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import {
   QQ_SCAN_TASK_TTL_MS,
@@ -245,7 +245,7 @@ describe("QQScanService", () => {
   it("expires a task by its own clock as well as by the platform's answer", async () => {
     let now = 1_000_000;
     const transport = new FakeScanTransport();
-    const service = new QQScanService(transport, { now: () => now });
+    const service = new QQScanService(transport, { clock: { now: () => new Date(now) } });
     const stale = await service.start(SID);
     now += 11 * 60_000;
     expect(await service.poll(SID, stale.taskId)).toEqual({ status: "expired" });
@@ -313,7 +313,9 @@ describe("QQScanService", () => {
     vi.useFakeTimers();
     try {
       let now = 1_000_000;
-      const service = new QQScanService(new FakeScanTransport(), { now: () => now });
+      const service = new QQScanService(new FakeScanTransport(), {
+        clock: { now: () => new Date(now) },
+      });
       const abandoned = await service.start(SID);
       now += QQ_SCAN_TASK_TTL_MS + 1;
       await vi.advanceTimersByTimeAsync(QQ_SCAN_TASK_TTL_MS + 1);

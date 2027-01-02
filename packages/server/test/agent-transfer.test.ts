@@ -20,7 +20,7 @@ import {
   AgentStateRepo,
   agentStateRepoDir,
   isGitName,
-} from "@prismshadow/penguin-library-workbench/repo";
+} from "../../../library/agent-state/src/repo.js";
 
 /** A gzipped tar holding exactly these entries under exactly these names, as a crafted package would. */
 function rawPackage(entries: Record<string, string>): Buffer {
@@ -55,7 +55,7 @@ import type {
   ProjectCreateResponse,
   VaultResponse,
 } from "../src/api/types.js";
-import { apiClient, createTestApp, provisionUser } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, testGitEnginePlugins } from "./helpers.js";
 import { gitEngineForTests } from "./helpers/agent-state-git-engine.js";
 import type { TestApp } from "./helpers.js";
 
@@ -75,7 +75,7 @@ describe("agent export/import", () => {
     new Uint8Array(await (await owner.get(`${base}/archive`)).arrayBuffer());
 
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({ plugins: await testGitEnginePlugins() });
     owner = apiClient(t.app, (await provisionUser(t.app, "owner_a")).cookie);
   });
   afterAll(async () => {
@@ -88,8 +88,7 @@ describe("agent export/import", () => {
   /** The default Agent's repository, holding one version of `demo` as a load records it. */
   async function recordedDemo(state: string) {
     const gitdir = agentStateRepoDir(path.dirname(state));
-    const repo = () =>
-      new AgentStateRepo({ gitdir, engine: testEngine!, now: () => new Date(), log: () => {} });
+    const repo = () => new AgentStateRepo({ gitdir, engine: testEngine!, log: () => {} });
     const files = { "package.json": '{"name":"demo"}', "index.ts": "export default {};" };
     await fs.mkdir(path.join(state, "workbenches", "demo"), { recursive: true });
     for (const [rel, text] of Object.entries(files)) {

@@ -55,16 +55,16 @@ import type {
   CliCommandSummary,
 } from "@prismshadow/penguin-core/cli";
 import { effectivePluginTable, isValidId } from "@prismshadow/penguin-core";
-import type { Users } from "@prismshadow/penguin-library-auth";
+import type { Users } from "@prismshadow/penguin-library-principal";
 import type { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
-import type { SessionDrivers, SessionIndex } from "@prismshadow/penguin-library-session";
+import type { PluginSessionDrivers, PluginSessionIndex } from "./ports.js";
 import type {
   PluginCliCommandOutputFile,
   PluginCliCommandRunRequest,
   PluginCliCommandRunResponse,
   PluginCliCommandsResponse,
 } from "./types.js";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import { resolveRequestAmr, type AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { badRequest, readJson, requireString } from "@prismshadow/penguin-library-http/validate";
 import { sessionDriverCaller } from "./cli-command-caller.js";
@@ -413,9 +413,9 @@ function parseInputFiles(value: unknown): Map<string, CliCommandFile> {
 export interface PluginCliCommandRouteDeps {
   commands: PluginCliCommands;
   access: Pick<Access, "requireProjectAccess" | "canAccess">;
-  sessions: Pick<SessionIndex, "findById">;
+  sessions: Pick<PluginSessionIndex, "findById">;
   users: Pick<Users, "findById">;
-  drivers: Pick<SessionDrivers, "runDriverOf">;
+  drivers: Pick<PluginSessionDrivers, "runDriverOf">;
 }
 
 export function pluginCliCommandRoutes(deps: PluginCliCommandRouteDeps): Hono<AppEnv> {
@@ -450,7 +450,11 @@ export function pluginCliCommandRoutes(deps: PluginCliCommandRouteDeps): Hono<Ap
     // member's own Project, which the administrator cannot open, still reaches its Agents.
     const own = deps.commands.list().filter((cmd) => cmd.package === pkg);
     const target = cliCommandNamedBy(own, args);
-    const asDriver = target?.tokenCaller === "session-driver" && c.var.sessionVia === "token";
+    const amr = resolveRequestAmr(c.var);
+    if (amr === null) {
+      throw new HttpError(401, "unauthorized", "Authentication context is missing.");
+    }
+    const asDriver = target?.tokenCaller === "session-driver" && amr.isToken;
     // The caller's context, checked here so a command can trust what it reads from ctx.caller.
     const caller: CliCommandCaller = { userId: user.userId, isAdmin: user.isAdmin };
     if (body.projectId !== undefined) {

@@ -6,12 +6,10 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { AiCreatePanel } from "@prismshadow/penguin-library-agent/web/ai-create/ai-create-panel";
-import { composeAiPrompt } from "@prismshadow/penguin-library-agent/web/ai-create/ai-create-prompt";
+import { AiCreatePanel, composeAiPrompt } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 
-const agents = [{ agentId: "default_agent", name: "Penguin" } as AgentSummary];
+const options = [{ id: "default_agent", label: "Penguin" }];
 const examples = [
   { key: "cli", label: "A CLI", description: "One command", prompt: "Build a CLI" },
   { key: "bot", label: "A bot", prompt: "Build a bot" },
@@ -25,8 +23,14 @@ function render(value: string) {
       onChange: () => undefined,
       examples,
       tail: TAIL,
-      agents,
-      agentId: "default_agent",
+      options,
+      selectedOptionId: "default_agent",
+      labels: {
+        byOption: S.aiCreate.byAgent,
+        examplesTitle: S.aiCreate.examplesTitle,
+        fullPromptTitle: S.aiCreate.fullPrompt,
+        copyPromptLabel: S.aiCreate.copyPrompt,
+      },
     }),
   );
 }

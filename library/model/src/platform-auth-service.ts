@@ -10,6 +10,7 @@
 import { randomBytes } from "node:crypto";
 import { PRICED_MODALITIES, userAgent, type BucketRates } from "@prismshadow/penguin-core";
 import { Interface } from "@prismshadow/penguin-core/kernel";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import { PENGUIN_GO_PROVIDER_ID, type OffPeakDiscount } from "./model-catalog/catalog.js";
 import { offPeakScheduleOf } from "./off-peak-schedule.js";
 import { HttpError } from "@prismshadow/penguin-library-http";
@@ -68,7 +69,7 @@ interface PlatformAuthDeps {
     applyKeyToExisting: boolean,
   ) => Promise<PlatformModelApplyResult>;
   fetchImpl?: typeof fetch;
-  now?: () => number;
+  clock?: Clock;
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -330,11 +331,15 @@ function retryAfterSeconds(value: unknown): number {
 export class PlatformAuthService {
   private readonly flows = new Map<string, Flow>();
   private readonly fetchImpl: typeof fetch;
-  private readonly now: () => number;
+  private readonly clock: Clock;
 
   constructor(private readonly deps: PlatformAuthDeps) {
     this.fetchImpl = deps.fetchImpl ?? ((...args) => fetch(...args));
-    this.now = deps.now ?? (() => Date.now());
+    this.clock = deps.clock ?? systemClock;
+  }
+
+  private now(): number {
+    return this.clock.now().getTime();
   }
 
   private url(path: string): string {

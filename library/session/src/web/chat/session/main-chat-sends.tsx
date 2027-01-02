@@ -5,7 +5,7 @@ import type {
   ModelRefDto,
   SteerRequest,
 } from "@prismshadow/penguin-server/api";
-import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
+import type { TaskInputPart } from "../../../contract";
 import {
   ApiError,
   S,

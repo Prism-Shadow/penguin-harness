@@ -1,3 +1,4 @@
+import { usePluginSection } from "./plugins-subpages";
 import { useState, type ReactNode } from "react";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import { AgentAvatar, GlyphIcon, ICON_SIZE, ICONS, PickerDialog } from "@prismshadow/penguin-ui";
@@ -25,6 +26,7 @@ export function AgentSelect({
   /** The machine `agents` lives on, for their pictures; null for this server. */
   machineId?: string | null;
 }) {
+  const section = usePluginSection();
   const avatarSrc = useAgentAvatarSrc();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -68,8 +70,8 @@ export function AgentSelect({
         isCurrent={(agent) => agent.agentId === selected?.agentId}
         query={query}
         onQueryChange={setQuery}
-        searchPlaceholder={S.workbenches.searchAgents}
-        emptyText={agents.length === 0 ? empty : S.workbenches.noMatches}
+        searchPlaceholder={S.agent.searchAgents}
+        emptyText={agents.length === 0 ? empty : S.agent.noMatches}
         groupLabel={(agent) => (isEmployee(agent) ? S.agent.employeesSection : null)}
         onPick={(agent) => {
           onSelect(agent);
@@ -108,15 +110,17 @@ export function AgentSelect({
               <GlyphIcon d={ICONS.bookOpen} size={ICON_SIZE.inlineGlyph} />
               <span aria-hidden>{agent.skillCount}</span>
             </span>
-            <span
-              className="flex shrink-0 items-center gap-1 text-xs tabular-nums text-fg-subtle"
-              aria-label={S.workbenches.count(agent.workbenchCount ?? 0)}
-              data-tooltip={S.workbenches.count(agent.workbenchCount ?? 0)}
-              data-tooltip-extra
-            >
-              <GlyphIcon d={ICONS.anvil} size={ICON_SIZE.inlineGlyph} />
-              <span aria-hidden>{agent.workbenchCount ?? 0}</span>
-            </span>
+            {section && (
+              <span
+                className="flex shrink-0 items-center gap-1 text-xs tabular-nums text-fg-subtle"
+                aria-label={section.countLabel(section.count(agent))}
+                data-tooltip={section.countLabel(section.count(agent))}
+                data-tooltip-extra
+              >
+                <GlyphIcon d={section.glyph} size={ICON_SIZE.inlineGlyph} />
+                <span aria-hidden>{section.count(agent)}</span>
+              </span>
+            )}
           </>
         )}
       />

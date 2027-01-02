@@ -1,7 +1,7 @@
 /**
  * The settings mechanisms: what a node may require, declared apart from what implements it.
  */
-import { Interface } from "@prismshadow/penguin-core/kernel";
+import { Interface } from "@prismshadow/penguin-core/plugin";
 
 /** Settings: the mechanism ServerSettingsRepo implements. */
 @Interface()
@@ -34,4 +34,18 @@ export abstract class Settings {
 export abstract class UiPrefsStore {
   abstract get(userId: string): string | null;
   abstract set(userId: string, prefsJson: string): void;
+}
+
+/** A user's stored background image. */
+export interface StoredBackgroundImage {
+  image: string;
+  imageId: string;
+}
+
+/** BackgroundImageStore: the mechanism BackgroundImagesRepo implements. */
+@Interface()
+export abstract class BackgroundImageStore {
+  abstract get(userId: string): StoredBackgroundImage | null;
+  abstract set(userId: string, image: StoredBackgroundImage): void;
+  abstract clear(userId: string): void;
 }

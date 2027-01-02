@@ -26,7 +26,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import { WECHAT_API_BASE } from "../src/wechat-api.js";
 import type { WeChatScanPollResult, WeChatScanTransport } from "../src/wechat-scan.js";
@@ -346,7 +346,9 @@ describe("the WeChat scan service", () => {
     vi.useFakeTimers();
     try {
       let now = 1_000_000;
-      const service = new WeChatScanService(new FakeScanTransport(), { now: () => now });
+      const service = new WeChatScanService(new FakeScanTransport(), {
+        clock: { now: () => new Date(now) },
+      });
       const abandoned = await service.start(SID);
       now += WECHAT_SCAN_TASK_TTL_MS + 1;
       await vi.advanceTimersByTimeAsync(WECHAT_SCAN_TASK_TTL_MS + 1);
