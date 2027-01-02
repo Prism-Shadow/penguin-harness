@@ -737,62 +737,12 @@ export async function bootModules(root: ModuleDef, opts: BootModulesOptions): Pr
     created.push(mf.name);
   };
 
-  // DAG-concurrent topological execution: modules whose dependencies are all created run
-  // concurrently, while preserving `order` launch order and stopping new launches on failure.
-  const dependents = new Map<string, string[]>();
-  const remainingDeps = new Map<string, number>();
-  for (const n of order) dependents.set(n.def.manifest.name, []);
-  for (const n of order) {
-    const name = n.def.manifest.name;
-    const deps = after.get(name)!;
-    remainingDeps.set(name, deps.size);
-    for (const dep of deps) {
-      dependents.get(dep)!.push(name);
-    }
-  }
-
+  // Deterministic topological execution order (`order`): keeps module initialization and
+  // future instrumentation ordering 100% reproducible without concurrent create() races.
   try {
-    let firstError: unknown = null;
-    let hasError = false;
-    let inFlight = 0;
-    const ready: Flat[] = order.filter((n) => remainingDeps.get(n.def.manifest.name) === 0);
-
-    await new Promise<void>((resolve, reject) => {
-      const pump = () => {
-        while (!hasError && ready.length > 0) {
-          const next = ready.shift()!;
-          inFlight += 1;
-          void createNode(next).then(
-            () => {
-              inFlight -= 1;
-              for (const depName of dependents.get(next.def.manifest.name)!) {
-                const rem = remainingDeps.get(depName)! - 1;
-                remainingDeps.set(depName, rem);
-                if (rem === 0) ready.push(byName.get(depName)!);
-              }
-              pump();
-              if (inFlight === 0 && (hasError || ready.length === 0)) {
-                if (hasError) reject(firstError);
-                else resolve();
-              }
-            },
-            (err) => {
-              inFlight -= 1;
-              if (!hasError) {
-                hasError = true;
-                firstError = err;
-              }
-              if (inFlight === 0) reject(firstError);
-            },
-          );
-        }
-        if (inFlight === 0 && ready.length === 0) {
-          if (hasError) reject(firstError);
-          else resolve();
-        }
-      };
-      pump();
-    });
+    for (const n of order) {
+      await createNode(n);
+    }
   } catch (err) {
     try {
       disposeAll();

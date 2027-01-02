@@ -66,7 +66,11 @@ async function bindOrExit(
 ): Promise<BoundServer> {
   try {
     progress.step("check-lock");
-    return await bindServer({ ...listen, fastUi: createFastUiResponder(listen.root) });
+    return await bindServer({
+      ...listen,
+      fastUi: createFastUiResponder(listen.root),
+      holdDuringBootMs: 5_000,
+    });
   } catch (error) {
     progress.done();
     if (!(error instanceof RootInUse)) throw error;

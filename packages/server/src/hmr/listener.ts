@@ -82,6 +82,7 @@ function listenOnAddress(
   tlsOptions?: HttpsServerOptions,
   authorize?: SysAuthorizer,
   fastUi?: (request: Request) => Promise<Response | null>,
+  waitForTarget?: (signal: AbortSignal) => Promise<PlatformFetchTarget | undefined>,
 ): HttpServer {
   const server = serveHttp({
     // `env` carries the Node request: app.ts sets an event stream's idle timeout on its socket.
@@ -106,6 +107,10 @@ function listenOnAddress(
       if (fastUi !== undefined) {
         const early = await fastUi(request);
         if (early !== null) return early;
+      }
+      if (waitForTarget !== undefined) {
+        const ready = await waitForTarget(request.signal);
+        if (ready !== undefined) return ready.fetch(request, env as HttpBindings);
       }
       return startingResponse();
     },
@@ -170,6 +175,7 @@ async function bindIpv6Companion(
   tlsOptions?: HttpsServerOptions,
   authorize?: SysAuthorizer,
   fastUi?: (request: Request) => Promise<Response | null>,
+  waitForTarget?: (signal: AbortSignal) => Promise<PlatformFetchTarget | undefined>,
 ): Promise<HttpServer | null> {
   const companion = listenOnAddress(
     { host: "::1", port },
@@ -177,6 +183,7 @@ async function bindIpv6Companion(
     tlsOptions,
     authorize,
     fastUi,
+    waitForTarget,
   );
   const bound = await new Promise<boolean>((resolve) => {
     const onError = (err: NodeJS.ErrnoException) => {
@@ -205,6 +212,11 @@ export async function bindServer(
     tls?: HttpsServerOptions;
     authorize?: SysAuthorizer;
     fastUi?: (request: Request) => Promise<Response | null>;
+    /**
+     * Maximum milliseconds to queue non-static HTTP requests while the platform boots before
+     * falling back to `503 penguin-server is starting`. Disabled (`0`) when omitted.
+     */
+    holdDuringBootMs?: number;
   },
 ): Promise<BoundServer> {
   const claim = await acquireRootOwner(options.root);
@@ -212,7 +224,36 @@ export async function bindServer(
   const { owner } = claim;
 
   let target: PlatformFetchTarget | undefined;
+  let closed = false;
+  let settleWaiters: ((next: PlatformFetchTarget | undefined) => void) | undefined;
+  const readyPromise = new Promise<PlatformFetchTarget | undefined>((resolve) => {
+    settleWaiters = resolve;
+  });
   const current = () => target;
+  const holdMs = options.holdDuringBootMs ?? 0;
+  const waitForTarget =
+    holdMs > 0
+      ? (signal: AbortSignal): Promise<PlatformFetchTarget | undefined> => {
+          if (target !== undefined) return Promise.resolve(target);
+          if (closed || signal.aborted) return Promise.resolve(undefined);
+          return new Promise<PlatformFetchTarget | undefined>((resolve) => {
+            let done = false;
+            const finish = (value: PlatformFetchTarget | undefined) => {
+              if (done) return;
+              done = true;
+              clearTimeout(timer);
+              signal.removeEventListener("abort", onAbort);
+              resolve(value);
+            };
+            const onAbort = () => finish(undefined);
+            const timer = setTimeout(() => finish(undefined), holdMs);
+            timer.unref?.();
+            signal.addEventListener("abort", onAbort, { once: true });
+            void readyPromise.then((next) => finish(next));
+          });
+        }
+      : undefined;
+
   const listeners: HttpServer[] = [];
   let port: number;
   try {
@@ -222,6 +263,7 @@ export async function bindServer(
       options.tls,
       options.authorize,
       options.fastUi,
+      waitForTarget,
     );
     await once(primary, "listening");
     listeners.push(primary);
@@ -234,10 +276,13 @@ export async function bindServer(
         options.tls,
         options.authorize,
         options.fastUi,
+        waitForTarget,
       );
       if (companion !== null) listeners.push(companion);
     }
   } catch (error) {
+    closed = true;
+    settleWaiters?.(undefined);
     await Promise.all(listeners.map(closeListener));
     owner.release();
     throw error;
@@ -250,9 +295,12 @@ export async function bindServer(
     listeners,
     serve(next: PlatformFetchTarget): void {
       target = next;
+      settleWaiters?.(next);
     },
     close(teardown?: () => Promise<void>): Promise<void> {
       return (closing ??= (async () => {
+        closed = true;
+        settleWaiters?.(undefined);
         target = undefined;
         let firstErr: unknown;
         try {
