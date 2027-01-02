@@ -20,7 +20,7 @@
  * order, and the filter has to be in place before the graph reaches `node:sqlite`.
  */
 
-import { config as loadDotenv } from "dotenv";
+import { createRequire } from "node:module";
 
 /** Text of the warning Node emits for the `node:sqlite` builtin. */
 const SQLITE_EXPERIMENTAL = "SQLite is an experimental feature";
@@ -66,29 +66,14 @@ export function installWarningFilter(): () => void {
 installWarningFilter();
 
 /**
- * Loads `.env` honoring standard `DOTENV_CONFIG_*` variables while routing any dotenv
+ * Loads `.env` via upstream `dotenv/config` while routing any dotenv `console.log`
  * diagnostics to stderr so MCP stdio subcommands keep stdout strictly pure NDJSON.
  */
 export function loadCliDotenv(): void {
   const originalLog = console.log;
   console.log = (...args: unknown[]) => console.error(...args);
   try {
-    loadDotenv({
-      ...(process.env.DOTENV_CONFIG_PATH !== undefined
-        ? { path: process.env.DOTENV_CONFIG_PATH }
-        : {}),
-      ...(process.env.DOTENV_CONFIG_ENCODING !== undefined
-        ? { encoding: process.env.DOTENV_CONFIG_ENCODING as BufferEncoding }
-        : {}),
-      ...(process.env.DOTENV_CONFIG_OVERRIDE !== undefined
-        ? { override: process.env.DOTENV_CONFIG_OVERRIDE === "true" }
-        : {}),
-      ...(process.env.DOTENV_CONFIG_DOTENV_KEY !== undefined
-        ? { DOTENV_KEY: process.env.DOTENV_CONFIG_DOTENV_KEY }
-        : {}),
-      quiet: process.env.DOTENV_CONFIG_QUIET !== "false",
-      debug: process.env.DOTENV_CONFIG_DEBUG === "true",
-    });
+    createRequire(import.meta.url)("dotenv/config");
   } finally {
     console.log = originalLog;
   }

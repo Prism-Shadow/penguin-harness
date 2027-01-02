@@ -152,12 +152,15 @@ describe.runIf(hasPqTlsRuntime && fs.existsSync(CLI_BIN))("penguin server stdio 
     };
 
     const envFile = path.join(tmpDir, "custom.env");
+    const wrongHome = path.join(tmpDir, "wrong-parent-home");
     fs.writeFileSync(envFile, `PENGUIN_HOME=${tmpDir}\nDOTENV_CONFIG_QUIET=false\n`);
     const childEnv: Record<string, string> = {};
     for (const [k, v] of Object.entries(process.env)) {
-      if (v !== undefined && k !== "PENGUIN_HOME") childEnv[k] = v;
+      if (v !== undefined) childEnv[k] = v;
     }
+    childEnv.PENGUIN_HOME = wrongHome;
     childEnv.DOTENV_CONFIG_PATH = envFile;
+    childEnv.DOTENV_CONFIG_OVERRIDE = "1";
     childEnv.DOTENV_CONFIG_DEBUG = "true";
     childEnv.DOTENV_CONFIG_QUIET = "false";
 
@@ -186,6 +189,8 @@ describe.runIf(hasPqTlsRuntime && fs.existsSync(CLI_BIN))("penguin server stdio 
         tls: boolean;
       };
       expect(bound).toMatchObject({ ok: true, tls: true });
+      expect(fs.existsSync(path.join(tmpDir, "logs", "server.log"))).toBe(true);
+      expect(fs.existsSync(wrongHome)).toBe(false);
       spawnedPid = bound.pid;
 
       expect(await tlsStatus(bound.port, bootstrap.certPem, {})).toBe(401);
