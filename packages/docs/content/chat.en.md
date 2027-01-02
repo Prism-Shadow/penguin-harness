@@ -297,6 +297,7 @@ Good to know:
 - Near the top or bottom of the conversation, the fan shortens to what fits.
 - Drag the button up or down along the edge; a short press is still a click. It springs back to the edge, never rests over the toolbar or the composer, and keeps its position in this browser for every conversation.
 - While the right sidebar is closed and a subagent awaits approval, the button and its Agents panel entry show the amber dot.
+- On a phone, the button has no text under it at rest, and it slides half out at the right edge while you scroll the conversation. It comes back when the scrolling stops.
 - **Hide launcher** puts the button away for good, and a message says where to turn it back on: the **Shortcuts launcher** switch under [Settings › Appearance](/settings#appearance).
 
 ### Use a terminal
