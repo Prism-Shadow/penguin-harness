@@ -69,8 +69,6 @@ const HANDSHAKE_TIMEOUT_MS = 10_000;
 export const ANSWER_TIMEOUT_MS = 20_000;
 /** A stream the server has not opened after this is issued again, with the same warning. */
 const STREAM_OPEN_TIMEOUT_MS = 20_000;
-/** Maximum aggregate UTF-16 length assembled from chunked WS frames (matches socket-frames.ts). */
-const MAX_CHUNKED_RESPONSE_CHARS = 16 * 1024 * 1024;
 
 /**
  * A one-shot call given up on (ANSWER_TIMEOUT_MS). `socketLive` says whether the server sent
@@ -103,7 +101,6 @@ interface PendingCall {
     status: number;
     headers: Record<string, string>;
     parts: string[];
-    totalChars: number;
   };
 }
 
@@ -939,15 +936,7 @@ export class ApiSocket {
               ? (frame.headers as Record<string, string>)
               : {},
           parts: [],
-          totalChars: 0,
         };
-      }
-      state.totalChars += frame.chunk.length;
-      if (state.totalChars > MAX_CHUNKED_RESPONSE_CHARS) {
-        this.#calls.delete(id);
-        clearTimeout(pending.deadline);
-        pending.reject(new Error("response_too_large"));
-        return;
       }
       state.parts.push(frame.chunk);
       if (frame.done !== true) {
