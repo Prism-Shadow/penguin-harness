@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
+import type { IconRef } from "@prismshadow/penguin-library-http/types";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import {
   SYSTEM_AGENT_ID,

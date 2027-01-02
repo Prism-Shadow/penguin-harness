@@ -20,7 +20,7 @@ import type {
   SessionPatchRequest,
   SubagentRuntimeInfo,
 } from "@prismshadow/penguin-server/api";
-import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
+import type { TaskInputPart } from "../../contract";
 import {
   AgentAvatar,
   CopyButton,
