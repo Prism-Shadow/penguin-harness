@@ -181,7 +181,7 @@ export function App({ dark, active, still, onUse }: CaseProps) {
         </aside>
 
         <div className="approval-browser" data-agent={working}>
-          <Chrome />
+          <Chrome sent={sent ? { number: FIRST + at, title: form.title } : null} />
           <div className="approval-site">
             <header>
               <Icon name="site" />
@@ -260,9 +260,10 @@ function Icon({ name }: { name: keyof typeof ICONS }) {
   );
 }
 
+/** The number the site gives the first request, for its address. */
+const FIRST = 2041;
 /** The browser's own part of its window. It is there to be recognised, not to be used. */
-function Chrome() {
-  const [host, path] = BROWSER.address;
+function Chrome({ sent }: { sent: { number: number; title: string } | null }) {
   return (
     <div className="approval-chrome" aria-hidden="true">
       <div className="approval-tabs">
@@ -272,9 +273,9 @@ function Chrome() {
           <i />
         </span>
         {BROWSER.tabs.map(({ icon, name }, i) => (
-          <span key={name} className="approval-tab" data-front={i === 1}>
+          <span key={icon} className="approval-tab" data-front={i === 1}>
             <Icon name={icon} />
-            <span>{name}</span>
+            <span>{name || BROWSER.front(sent?.title)}</span>
             <Icon name="close" />
           </span>
         ))}
@@ -288,8 +289,8 @@ function Chrome() {
         <p>
           <Icon name="safe" />
           <span>
-            {host}
-            <i>{path}</i>
+            {BROWSER.host}
+            <i>{BROWSER.path(sent?.number)}</i>
           </span>
           <Icon name="star" />
         </p>

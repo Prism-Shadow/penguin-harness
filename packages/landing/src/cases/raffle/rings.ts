@@ -351,7 +351,7 @@ export class Rings {
                   0,
                   Math.min(
                     1,
-                    Math.max(px - 230, py - 95) / 30,
+                    Math.max(px - 230, py - 125) / 30,
                     Math.max(this.width - 290 - px, py - 215) / 30,
                   ),
                 )

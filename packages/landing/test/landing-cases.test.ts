@@ -96,6 +96,9 @@ describe("the company's handbook", () => {
   it("answer each offered question from the page that treats it", () => {
     const pages = BASE.questions.map((question) => index.answer(question)[0]?.doc.id);
     expect(pages).toEqual(["travel", "benefits", "pto", "gear"]);
+    // The number of days, and not the rule for the days one is ill, which stands on the same page.
+    const days = index.answer("How many PTO days do I get?");
+    expect(days.map(({ text }) => text).join(" ")).toMatch(/\d+ PTO days a year/);
   });
 
   it("find what is asked for in other words than theirs", () => {

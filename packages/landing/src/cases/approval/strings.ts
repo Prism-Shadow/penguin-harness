@@ -24,13 +24,15 @@ export const T = {
 
 /** The browser window round the site. */
 export const BROWSER = {
-  address: ["fernhill.example", "/purchasing/requests/new"],
+  host: "fernhill.example",
+  path: (number?: number) => `/purchasing/requests/${number ?? "new"}`,
   tabs: [
     { icon: "mail", name: "Inbox (4)" },
-    { icon: "site", name: "New request | Fernhill Purchasing" },
+    { icon: "site", name: "" },
     { icon: "sheet", name: "Q1 budget" },
     { icon: "date", name: "Team calendar" },
   ],
+  front: (page = "New request") => `${page} | Fernhill Purchasing`,
 } as const;
 
 export const SITE = {
@@ -51,8 +53,8 @@ export const SITE = {
   choose: "Select a category",
   kinds: {
     gear: "IT equipment",
-    service: "Training and services",
-    office: "Office and facilities",
+    service: "Training",
+    office: "Office supplies",
   },
   requester: "Requester",
   team: "Department",

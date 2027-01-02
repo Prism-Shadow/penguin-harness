@@ -240,6 +240,7 @@
   font-size: 20px;
   font-weight: 700;
   line-height: 1.35;
+  white-space: nowrap;
 }
 .raffle-prizes span {
   grid-row: 2;
@@ -414,7 +415,11 @@
   transform-origin: 0 50%;
 }
 
-@container (max-width: 940px) {
+@container (max-width: 1000px) {
+  .case-raffle .raffle-poster {
+    width: 176px;
+    height: 99px;
+  }
   .raffle-prizes button {
     grid-template-columns: 1fr;
   }
@@ -450,10 +455,10 @@
     gap: 8px;
   }
   .raffle-prizes button {
-    padding: 8px 10px 9px;
+    padding: 8px 9px 9px;
   }
   .raffle-prizes b {
-    font-size: 16px;
+    font-size: 15px;
   }
   .raffle-prizes span {
     font-size: 12px;
@@ -465,11 +470,16 @@
     min-height: 52px;
     font-size: 20px;
   }
-  .raffle-poster {
+  .case-raffle .raffle-poster {
     top: 12px;
     left: 12px;
-    width: 124px;
-    height: 78px;
+    width: 104px;
+    height: 60px;
+  }
+  .raffle-poster span {
+    gap: 3px;
+    padding: 2px 0;
+    font-size: 12px;
   }
   .raffle-film > div {
     height: 60px;

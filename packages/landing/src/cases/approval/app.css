@@ -179,6 +179,11 @@
   background: var(--approval-sheet);
   font-weight: 600;
   text-align: center;
+  white-space: nowrap;
+}
+.approval-act button:not(:last-child) {
+  flex: none;
+  padding: 0 14px;
 }
 .approval-act button[data-main] {
   border-color: transparent;
@@ -664,7 +669,7 @@
 .approval-receipt li[data-now="false"]::before {
   border-color: var(--approval-rule);
 }
-@container (max-width: 960px) {
+@container (max-width: 1000px) {
   .approval-page {
     grid-template-columns: 218px minmax(0, 1fr);
     gap: 14px;

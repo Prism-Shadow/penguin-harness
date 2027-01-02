@@ -84,8 +84,8 @@ export const BASE: Base = {
             {
               head: "Sick days",
               text: [
-                "Sick days are separate from PTO, and you can report one the same morning.",
-                "After three sick days in a row, upload a doctor's note.",
+                "Sick leave is separate: report it the same morning.",
+                "After three days in a row, upload a doctor's note.",
               ],
             },
           ],

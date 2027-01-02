@@ -1,6 +1,6 @@
 /** The words of the plate reader. */
 export const T = {
-  kinds: { day: "Day", night: "Night", rain: "Rain", dirt: "Dirt" },
+  kinds: { day: "Day", night: "Night", rain: "Rain", dirt: "Mud" },
   wall: "Synthetic test pictures",
   picture: (kind: string, text: string) =>
     `Synthetic picture: parking lot, ${kind.toLowerCase()}, plate ${text}`,
@@ -8,12 +8,12 @@ export const T = {
   ownHint: "7 letters or numbers",
   next: "Next car",
   version: "Model version",
-  versions: ["Trained by day only", "Adds night, rain and dirt"],
+  versions: ["Trained on daylight only", "Adds night, rain, and mud"],
   right: "All correct",
   wrong: (n: number) => `${n} wrong`,
   reading: "Reading",
   broken: "The model did not load",
-  took: (ms: number) => `${ms} ms on this device`,
+  took: (ms: number) => `Read in ${ms} ms`,
   accuracy: "Plates read in full",
   tested: (n: number) => `${n.toLocaleString("en")} synthetic pictures it never saw`,
   curve: "Training",

@@ -32,20 +32,17 @@ export const REQUESTS: readonly Request[] = [
     },
   },
   {
-    id: "training",
+    id: "first-aid",
     from: "Marcus Hill",
-    team: "Customer Support",
+    team: "Warehouse",
     message:
-      "Can we book a one-day de-escalation workshop for the 12 of us? Clear Path Training quoted $2,400. We want fewer calls passed up to managers.",
+      "Can we book a first aid class for the 12 of us? Clear Path Training quoted $2,400. Our certificates expire in March.",
     values: {
-      title: { value: "One-day de-escalation workshop", read: "one-day de-escalation workshop" },
-      kind: { value: "service", read: "workshop" },
+      title: { value: "First aid class for 12", read: "first aid class for the 12 of us" },
+      kind: { value: "service", read: "class" },
       amount: { value: "2,400", read: "$2,400" },
       vendor: { value: "Clear Path Training", read: "Clear Path Training" },
-      reason: {
-        value: "Fewer calls passed up to managers",
-        read: "fewer calls passed up to managers",
-      },
+      reason: { value: "Certificates expire in March", read: "certificates expire in March" },
     },
   },
   {

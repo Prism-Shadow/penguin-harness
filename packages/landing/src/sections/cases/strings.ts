@@ -1,7 +1,6 @@
 /**
  * The words of the cases, in both languages: what each is called, and what its picture shows, for a
- * screen reader. A workbench itself speaks
- * English in either (src/cases/<id>/strings.ts).
+ * screen reader. A workbench itself speaks English in either (src/cases/<id>/strings.ts).
  */
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 

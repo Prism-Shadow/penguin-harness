@@ -15,6 +15,7 @@
  * - Given the Harness OS demo, each sentence that is sent brings the next version of the game.
  * - Given the button under the game or under a use case, it copies a prompt that names that app and
  *   whose address the site answers.
+ * - Given the raffle among the use cases, its film plays to the end, names whoever has won, and closes.
  * - Given the racing game, it holds the arrow keys and Space only while somebody drives.
  * - Given a link from elsewhere to a section that has moved, it lands on the place that now says
  *   the same thing.
@@ -475,6 +476,8 @@ test("the winners' film plays to its end, names whoever has won, and closes", as
   await page.locator("#cases").getByRole("tab").first().click();
   const winner = (await raffle.locator(".raffle-disc li").textContent()).trim();
   await raffle.getByRole("button", { name: "Winners’ film" }).click();
+  // It plays while most of it can be seen.
+  await page.locator("#cases").getByRole("tabpanel").scrollIntoViewIfNeeded();
   const film = raffle.getByRole("dialog");
   await expect(film.getByRole("img")).toHaveAccessibleName(new RegExp(`Grand prize.*${winner}`));
   const played = () =>

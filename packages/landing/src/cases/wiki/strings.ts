@@ -1,7 +1,7 @@
 /** The words of the site round the documents. */
 export const T = {
   title: "Fernhill Handbook",
-  search: "Search the handbook",
+  search: "Search pages",
   results: (n: number) => (n === 1 ? "1 match" : `${n} matches`),
   nothing: "No matches",
   from: "Source",
