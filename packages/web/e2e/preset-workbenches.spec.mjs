@@ -40,7 +40,9 @@ test("the default Agent and Support own separately removable workbenches", async
   await expect(app(page).getByRole("heading", { name: "Example Benchmark" })).toBeVisible();
   await page.goto("/app/default_project/default_agent/benchmark");
   await expect(heading(page)).toBeVisible();
-  await page.getByRole("button", { name: /More.*Self-Evolution Workbench/ }).click();
+  // Its versions and its removal are managed on its Agent's settings, not above the running app.
+  await page.goto("/agents/default_agent?tab=workbenches");
+  await page.getByRole("button", { name: "More Self-Evolution Workbench", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: /Version history/i })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: /Remove/i })).toBeVisible();
   await page.keyboard.press("Escape");

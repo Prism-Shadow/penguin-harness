@@ -100,7 +100,8 @@ function installRecorder(selector) {
     "wheel",
     (e) => {
       if (!rec.on) return;
-      rec.wheels.push({ t: performance.now(), ts: e.timeStamp, cancelable: e.cancelable });
+      const { deltaY, timeStamp: ts, cancelable } = e;
+      rec.wheels.push({ t: performance.now(), ts, cancelable, deltaY });
     },
     { capture: true, passive: true },
   );
@@ -137,6 +138,13 @@ function installRecorder(selector) {
     },
     height() {
       return el.scrollHeight;
+    },
+    /** Every wheel step has reached the page (`total` in all), and the view has come to rest. */
+    gestureOver(total) {
+      const wheeled = rec.wheels.reduce((sum, w) => sum + w.deltaY, 0);
+      const last = rec.frames.at(-1);
+      const before = rec.frames.findLast((f) => f.t <= last?.t - 200);
+      return wheeled <= total && before !== undefined && Math.abs(last.top - before.top) < 0.5;
     },
   };
 }
@@ -192,11 +200,16 @@ function analyze({ frames, wheels, writes }, stillFrom) {
   }
   const still = path.filter((p) => p.t >= stillFrom).map((p) => p.travel);
   const tail = frames.filter((f) => f.t >= stillFrom);
+  // Where the view was when the page got the gesture: following may have taken it further down
+  // since the wheel turned, which a slow renderer hears of late.
+  const shown = frames.filter((f) => f.t <= freeAt).map((f) => ({ t: f.t, top: f.top }));
+  const snapped = rising.filter((w) => w.t <= freeAt).map((w) => ({ t: w.t, top: w.after }));
+  const from = [...shown, ...snapped].sort((a, b) => a.t - b.t).at(-1) ?? frames[0];
   return {
     bounces,
     firstWheelCancelable: first.cancelable,
     wheelLatency: Math.round(first.t - first.ts),
-    textMovedDown: Math.round(still[0] ?? travel),
+    wheeledUp: Math.round(from.top - frames.at(-1).top),
     stillDrift: still.length > 0 ? Math.max(...still) - Math.min(...still) : null,
     grewWhileStill: tail.length > 0 ? tail[tail.length - 1].h - tail[0].h : 0,
   };
@@ -243,7 +256,6 @@ for (const [theme, name] of Object.entries(THEMES)) {
         const box = await page.locator(SCROLLER).boundingBox();
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       }
-      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
       // Following: put the view at the bottom and watch it stay there while the reply grows.
       // A commit can land between the jump and its scroll event and leave the view short of
       // the bottom, not following; the jump is then simply taken again.
@@ -265,6 +277,13 @@ for (const [theme, name] of Object.entries(THEMES)) {
           { timeout: 10_000, intervals: [0] },
         )
         .toBe(true);
+      // Only then the slow renderer, which goes on following.
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      const followed = await page.evaluate(() => window.__bounce.height());
+      await page.waitForFunction((h) => window.__bounce.following(h + 200), followed, {
+        polling: "raf",
+        timeout: 10_000,
+      });
       await page.evaluate(() => window.__bounce.start());
       // Following was just confirmed on a commit, so start each gesture at a different point of
       // the commit cycle (a golden-ratio walk over 0–140ms): the race is with the next commit.
@@ -273,7 +292,14 @@ for (const [theme, name] of Object.entries(THEMES)) {
         await page.mouse.wheel(0, -50);
         await page.waitForTimeout(30);
       }
-      await page.waitForTimeout(400);
+      // A slow renderer takes the wheel late. A view that keeps bouncing never comes to rest:
+      // the recording then says so.
+      await page
+        .waitForFunction(() => window.__bounce.gestureOver(-500), undefined, {
+          polling: "raf",
+          timeout: 5_000,
+        })
+        .catch(() => undefined);
       const stillFrom = await page.evaluate(() => performance.now());
       await page.waitForTimeout(1000);
       const recording = await page.evaluate(() => window.__bounce.stop());
@@ -283,7 +309,7 @@ for (const [theme, name] of Object.entries(THEMES)) {
       console.log(`BOUNCE ${JSON.stringify(r)}`);
       if (process.env.BOUNCE_DUMP) console.log(`BOUNCE-DUMP ${JSON.stringify(recording)}`);
       // The reply finishes before the next one is sent.
-      await paragraphShown(page, 80, i);
+      expect((await page.request.get(`${MOCK}/journey/release`)).ok()).toBeTruthy();
       await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0, {
         timeout: 30_000,
       });
@@ -293,9 +319,7 @@ for (const [theme, name] of Object.entries(THEMES)) {
     console.log(`BOUNCE-SUMMARY ${name}: ${bounced}/${results.length} gestures bounced`);
     for (const r of results) {
       expect.soft(r.bounces, `gesture ${r.gesture}: bounced`).toEqual([]);
-      expect
-        .soft(r.textMovedDown, `gesture ${r.gesture}: the wheel scrolled up`)
-        .toBeGreaterThan(100);
+      expect.soft(r.wheeledUp, `gesture ${r.gesture}: the wheel scrolled up`).toBeGreaterThan(100);
       expect
         .soft(r.stillDrift, `gesture ${r.gesture}: moved after the gesture`)
         .toBeLessThanOrEqual(0.5);

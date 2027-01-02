@@ -19,6 +19,10 @@ holds, so a seeded `penguin.themeId` or `penguin.lang` gives way to what an earl
 same user left there. Keys that stay in the browser, such as `penguin.sidebarGroupMode`, are
 still seeded with `addInitScript`.
 
+Before the first spec, `agent-state-engine.mjs` switches the server to the Git CLI engine, so the
+host needs `git`. The default engine is a native addon a checkout does not build, and without an
+engine every version history fails.
+
 PR CI runs `smoke.spec.mjs`, three browser scenarios against the real HTTP server and core:
 sign-in and its cookie across reload; a pending approval that must not write until allowed;
 and completed history plus a working follow-up after reload. The last scenario covers the

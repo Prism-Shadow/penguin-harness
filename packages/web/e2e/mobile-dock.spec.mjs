@@ -222,6 +222,8 @@ for (const browserName of ["webkit", "chromium"]) {
       await page.getByTestId("dock-toggle-bottom").tap();
       await field.tap();
       await field.fill("/agent");
+      // Offered once the Agents are read; until then Enter would take the first Skill named so.
+      await expect(page.getByRole("button", { name: /^\/agent(?!-)/ })).toBeVisible();
       await field.press("Enter");
       const agentSearch = page.getByPlaceholder(/Search agents/);
       await expect(agentSearch).toBeFocused();

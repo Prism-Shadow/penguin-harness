@@ -212,9 +212,10 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     });
     if (action === "autoOpen" && currentDockScope() === selectedSessionId && !isTabShown("agents"))
       openPanel("agents");
-    // The tracker only acts on real transitions of these observed values.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedSessionId, streamSessionId, taskCount, liveSpawn]);
+    // Told every commit, with no dependency list: the tracker itself acts on real transitions
+    // only. Keyed on these values, the effect was not run when React restarted the render that
+    // first carried the spawn for a newer update, and the spawn then never opened the panel.
+  });
 
   // Skills installed on the session's Agent, on its machine (candidates for the input area's
   // skill dropdown); a switch clears them, which also clears the input area's selection.
