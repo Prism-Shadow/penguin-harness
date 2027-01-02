@@ -10,38 +10,32 @@
 ## Summary
 [summary]: #summary
 
-This RFC defines the **Agent Context Network**: a four-node system connecting **RFCs**, **Reference and Changelog**, **Decision Trajectory**, and compiler-AST **Analyzers**. Each node owns one distinct question, keeps one authoritative source of truth, and links to the other three through stable anchors, `git blame`, pull requests, and verification ledgers. Reading this RFC tells an agent both how to recover the full causal context behind any decision and how to compress large codebases or pull requests losslessly for developers through deterministic AST projection instead of intuitive Markdown tables pasted into context.
+This RFC defines the **Agent Context Network**: a four-node system connecting **RFCs**, **Reference and Changelog**, **Decision Trajectory**, and compiler-AST **Analyzers**. Each node owns a clear authority boundary and resolves across revisions to the other three through stable anchors, change links, and verification ledgers. Reading this RFC tells an agent how to recover recorded, accessible rationale behind any decision at the right revision, and how to compress large codebases or pull requests losslessly over declared structural facts via deterministic AST projection rather than hand-authored Markdown tables.
 
 ## Motivation
 [motivation]: #motivation
 
-Humans and agents fail on the same two context problems when working in a growing codebase.
+Humans and agents fail on the same two context problems in a growing codebase.
 
-First, behavioral facts, long-lived rules, release history, and decision rationale blur into one heap. Consider a concrete recovery case: a host records a Session and binds a bot to its ID, then restarts before the first run. The binding survives, yet no execution history (Trace) exists to resume. "Create a Session" and "resume a Session" both sound plausible. Minting a fresh ID leaves the bot pointing at the old ID; resuming assumes a Trace that does not exist. The caller lacks one current contract fact: **a Session can have an identity before it has a history.** Meanwhile, a maintainer needs to know why bindings target logical Sessions across implementations, a user upgrading versions needs to know what changed, and a reviewer wants the counterexample that proved minting a fresh ID broke bot replies. Dumping all four answers into one document makes current contracts unreadable and leaves obsolete debates looking active.
+First, behavioral contracts, durable constraints, release history, and decision rationale blur together. Consider a host that records a Session, binds a bot to its ID, and restarts before the first run. The binding survives, yet no execution history (Trace) exists to resume. "Create a Session" and "resume a Session" both sound plausible. Minting a fresh ID leaves the bot pointing at the old ID; resuming assumes a Trace that does not exist. The caller lacks one current contract fact: **a Session can have an identity before it has a history.** Meanwhile, a maintainer needs to know why bindings target logical Sessions across implementations, an upgrading user needs to know what changed in a release, and a reviewer needs the counterexample that proved minting a fresh ID broke bot replies. Putting all four answers in one document obscures current contracts and leaves obsolete debates looking active.
 
-Second, architectural understanding breaks down at scale. When a developer asks an agent to explain a 50,000-line codebase or review a multi-library pull request, agents default to reading files and pasting an intuitive Markdown table or pseudo-code flow into chat context. That habit fails silently:
+Second, architectural understanding breaks down at scale. When asked to explain a 50,000-line codebase or review a multi-library pull request, agents often skim files and paste a hand-written Markdown table or pseudo-code flow into chat. That shortcut fails silently: a deleted route, broken dependency binding, or leaked internal export leaves the table unchanged, while the agent's own curse of knowledge fills missing edges and hides boundary leaks behind tidy summaries.
 
-- **Silent drift.** Removing a route, breaking a dependency binding, or leaking an internal module via `export *` leaves a hand-written summary table untouched.
-- **Curse of knowledge.** An agent that just read the source auto-completes missing edges in its head and smooths over ugly boundary leaks, leaving readers with plausible prose that hides defects.
-- **Inventory noise.** Ad-hoc tables devolve into file counts, line counts, comma-separated symbol lists, and trivial CRUD methods instead of real dependency, guard, and ownership relationships.
-
-Solving both problems requires treating documentation, decision history, and AST-derived structural projections as one linked network with clear node boundaries.
+Treating contracts, durable design, causal decision records, and compiler-AST projections as one linked network solves both problems without duplicating authority.
 
 ## Guide-level explanation
 [guide-level-explanation]: #guide-level-explanation
 
 ### The four nodes of the Agent Context Network
 
-Every question an agent or developer asks belongs to one of four nodes:
-
-| Node | Primary question | Authoritative source | What it excludes |
+| Node | Primary concern | Authoritative source | What it excludes |
 | --- | --- | --- | --- |
-| **RFC** | What must survive a rewrite, and why? | Design RFCs and named invariants ([PRFC-0022](./PRFC-0022-rfc-invariant.md#guide-level-explanation)) | Rollout plans, code permalinks, per-PR fix logs |
-| **Reference & Changelog** | What is the current caller contract, and what changed in each release? | Public declarations / AST-extracted code pages (Reference) and per-change release entries (Changelog) | Rejected patches, design debate, private rationale |
-| **Decision Trajectory** | What problem, counterexample, objection, or trade-off caused this decision, and when should it be revisited? | Pull request discussion and structured causal decision DAGs anchored to commits and PRs | Current caller contracts, raw private transcripts, secrets |
-| **Analyzer** | What is the real structure, wiring, and boundary health of the code right now? | Compiler-AST-backed structural projection (`source -> Domain IR -> verified view`, such as VIL) | Hand-written intuitive tables, hardcoded module narratives, unverified prose |
+| **RFC** | What must survive a rewrite, and why? | Design RFCs and named invariants ([PRFC-0022](./PRFC-0022-rfc-invariant.md#guide-level-explanation)) | Rollout plans, source code permalinks, per-change fix logs |
+| **Reference & Changelog** | What is the current caller contract, and what changed in each release? | Authoritative public declarations / code pages (Reference) and per-change release records (Changelog) | Rejected patches, design debate, private rationale |
+| **Decision Trajectory** | What problem, counterexample, objection, or trade-off drove a material decision, and when should it be revisited? | Pull request discussions and structured causal decision records anchored to revisions and changes | Current caller contracts, raw private transcripts, secrets |
+| **Analyzer** | What is the real structure, wiring, and boundary health of the code at a given revision? | Compiler-AST-backed structural projection (`source -> Domain IR -> verified view`, such as VIL) | Hand-authored intuitive summaries, hardcoded module narratives, unverified prose |
 
-**Specification** answers a separate question: which outcomes are required, forbidden, or left open? Write that answer in the node that owns the rule. It need not become a fifth document.
+**Specification** answers a separate question: which outcomes are required, forbidden, or left open? State that answer in the node that owns the rule. It need not become a fifth document.
 
 ### Walkthrough 1: One Session bug across all four nodes
 
@@ -53,112 +47,85 @@ Return to the restarted host whose bot is bound to a Session ID with no Trace.
 
   (This example illustrates contract writing; it does not define the Session API.)
 
-- **Changelog** records the user-facing change in past tense for the release that ships it (what changed, scope, PR link, and migration steps if breaking), with no rationale block on disk.
-- **RFC** states the durable cross-implementation rule: why a binding names a logical Session rather than a transient runtime object, and what alternatives were rejected at the design level.
-- **Decision Trajectory** keeps the causal chain behind that fix: the failure report (problem), the bot missing replies under the newly minted ID (counterexample), the objection against silently creating a new ID (rebuttal), the switch to preserving `sessionId` before first Trace (correction), the trade-off around idempotent retries, and the condition under which the choice should be revisited.
-- **Analyzer** projects the real codebase AST to verify which modules inject or bind `Session`, which routes expose `createSession` and `resumeSession`, and whether any caller bypasses the boundary (`@unexpected`).
+- **Changelog** records the user-facing change for the release that ships it, with an unambiguous link to the originating change and migration guidance when breaking, without copying design rationale.
+- **RFC** states the durable cross-implementation rule: why a binding names a logical Session rather than a transient runtime object, and which design alternatives were rejected.
+- **Decision Trajectory** records the shipped decision's causal chain: the failure report (problem), the bot missing replies under the new ID (counterexample), the objection against silently minting a new ID (rebuttal), the switch to preserving `sessionId` before the first Trace (correction), the retry trade-off, and the revisit condition.
+- **Analyzer** projects the repository AST at the target revision to show which modules inject or bind `Session`, which routes expose `createSession` and `resumeSession`, and whether any caller bypasses the boundary (for example, as an `@unexpected` diagnostic).
 
-These are four concerns, not four mandatory edits on every pull request. A contract-preserving refactor updates none of the first three; the Analyzer automatically reflects any structural change.
+These are four concerns, not four mandatory edits on every change. A mechanical edit that preserves contract, design, and architectural boundaries needs no update to the first three nodes; a material ownership or boundary refactor still records its decision in the Decision Trajectory and surfaces in the Analyzer.
 
-### Walkthrough 2: Compressing a 50,000-line codebase or large PR
+### Walkthrough 2: Reviewing a multi-library PR with a removed guard
 
-Suppose a developer asks an agent: "Explain how authentication, HTTP guards, and DI modules actually wire together in this 50,000-line repository, and show what PR X changed."
+Suppose a developer asks an agent to review a 60-file pull request in a 50,000-line TypeScript repository that refactors authentication and dependency injection. Unknown to the author, removing one shared middleware also drops a route guard in an unchanged consumer package via a transitive re-export.
 
-An agent following this RFC does **not** skim files and paste a hand-written Markdown table of "Component / Responsibility / Key Exports" into chat. Instead, the agent:
+An agent following this RFC does **not** skim the diff and paste a hand-written Markdown table of "Component / Responsibility / Key Exports" into chat. Instead, the agent:
 
-1. Runs a compiler-AST **Analyzer** (such as VIL or an equivalent AST projection tool) over the target packages to compute a deterministic `Domain IR` and render a verified, layered structural view (`source -> Domain IR -> verified view`).
-2. Focuses the top-level view on real domain bonding primitives (interface bindings, dependency injection edges, middleware/guard wraps, state ownership, and cross-package seams), filtering out trivial CRUD getters and passive DTOs.
-3. Leaves every real AST boundary violation (circular dependencies, undeclared cross-package imports, `export *` leaks, unowned environment reads) exposed in the analyzer ledger (`@unexpected`).
-4. Hands the developer the navigable projection for layered drill-down (from topology down to individual declarations) and links any questioned boundary via `git blame` and PR pointers into the **Decision Trajectory** and governing **RFC**.
+1. Runs a compiler-AST **Analyzer** (such as VIL or an equivalent tool) against the effective build inputs of both the review **base** and **head** revisions, using the same extraction rules (`source -> Domain IR -> verified view`).
+2. Compares the extracted structural relationships and diagnostics across both revisions (including affected dependencies and dependents beyond directly edited files), surfacing the removed guard anchored to the **base** revision and the newly unguarded consumer route or `@unexpected` diagnostic anchored to the **head** revision.
+3. Presents the navigable, verifiable projection (or its generated diff output) with exclusions and statically unresolved bindings explicitly labeled, so the developer can drill straight to the exact `base` and `head` declarations.
+4. Links the moved boundaries to the PR's **Decision Trajectory** and any governing **RFC** invariants so the developer can distinguish intentional changes from accidental regressions.
 
-The developer receives lossless structural compression: fewer lines to read, zero invented relationships, and direct click-through to the real code and its causal history.
+The developer gets lossless compression over the declared structural scope: compact to read, backed by compiler evidence on the right side of the diff, and linked directly to causal history.
 
 ## Reference-level explanation
 [reference-level-explanation]: #reference-level-explanation
 
-### 1. Four nodes and single-source ownership
+### 1. Four nodes and authority boundaries
 
 Give every fact one authoritative home for its scope and revision:
 
-- **Reference (current caller contract).** Specifies observable behavior for a single API at a given revision. If two reasonable readings lead to different calls, cleanup, or recovery, state the smallest distinction that lets the caller choose. If multiple outcomes are permitted and the distinction matters, state what the caller cannot assume (for example, accepting a caller-supplied ID does not imply safe retries). Place the contract on the public declaration in the change that owns the behavior, make the first sentence useful alone, and omit what the type signature already settles. Static or generated code pages (such as AST-extracted API references or Harness Map code pages) project these declarations without inventing parallel rules.
-- **Changelog (user-facing change history).** Records what changed in a version in past tense, scoped to affected areas, with full PR/Issue URLs and explicit compatibility migration steps for breaking changes. A changelog entry never records design rationale, rejected alternatives, or snapshots of current codebase state that silently go stale.
-- **RFC (cross-implementation design and invariants).** Records rules shared across APIs or implementations, durable trade-offs, and named invariants ([PRFC-0022](./PRFC-0022-rfc-invariant.md#guide-level-explanation)). An RFC stays stable and implementation-independent: it never embeds rollout schedules, full verbatim source interfaces, or source-code permalinks. A separate protocol specification is warranted only when independent implementers must agree on wire details that evolve separately from the design (for example, an RFC requires reconnecting without replaying a command, while a wire specification defines retry identifiers). Cite the governing RFC or specification version and clause from affected Reference entries, explaining the caller consequence without copying the specification.
-- **Decision Trajectory (causal rationale).** Records *why* a decision moved from its initial idea to its shipped form as a causal sequence or DAG of typed events: **problem**, **counterexample**, **objection/rebuttal**, **correction**, **trade-off**, and **revisit condition**. It lives in pull request discussions, commit histories, or a dedicated causal trajectory ledger anchored to commits and PRs. A design proposal does not establish shipped availability, and a passing test shows one observed case rather than a contract promise. If a release contradicts a documented contract, flag the discrepancy and any safe workaround, then fix the implementation or revise the contract explicitly.
-- **Analyzer (live structural truth).** Computes architectural and boundary views deterministically from the compiler's own AST and type graph (`source -> Domain IR -> verified view`). It owns real-time structural facts: dependency graphs, interface implementations, DI wiring, guard/middleware wrapping, state or I/O ownership, and boundary violations.
+- **Reference (current caller contract).** Specifies observable behavior for a single API at a given revision. If two reasonable readings lead to different calls, cleanup, or recovery, state the smallest distinction that lets the caller choose. If multiple outcomes are permitted and the distinction matters, state what the caller cannot assume (for example, accepting a caller-supplied ID does not imply safe retries). Place the contract on the public declaration in the change that owns the behavior, make the first sentence useful alone, and omit what the type signature already settles. Code pages (whether hand-authored or generated, such as API references or Harness Map code pages) present these authoritative declarations without independently redefining rules.
+- **Changelog (user-facing release history).** Records user-facing changes per release, scoped to affected areas, with an unambiguous link to the originating change and its decision record, plus migration guidance whenever a change is breaking. A changelog excludes design rationale, rejected alternatives, and snapshots of current codebase state that silently go stale.
+- **RFC (cross-implementation design and invariants).** Records rules shared across APIs or implementations, durable trade-offs, and named invariants ([PRFC-0022](./PRFC-0022-rfc-invariant.md#guide-level-explanation)). An RFC stays stable and implementation-independent: it omits rollout schedules, verbatim interface dumps, and source code permalinks. A separate protocol specification is warranted only when independent implementers must agree on wire details that evolve separately from the design (for example, an RFC requires reconnecting without replaying a command, while a wire specification defines retry identifiers). Affected Reference entries cite the governing RFC or specification version and clause, explaining caller consequences without independently redefining the rule.
+- **Decision Trajectory (causal rationale).** Records *why* each material decision moved from initial proposal to its current state, distinguishing **draft**, **shipped**, and **superseded** decisions. A decision record captures the chosen outcome, why it was chosen, supporting evidence (problem, counterexample, objection/rebuttal, correction), and any consequential trade-off or revisit condition. It lives in pull request discussions, commit histories, or a structured causal trajectory ledger anchored to revisions and changes. A design proposal does not establish shipped availability, and a passing test shows one observed outcome rather than a contract promise. If a shipped release contradicts a documented contract, flag the discrepancy and any safe workaround, then fix the implementation or revise the contract explicitly.
+- **Analyzer (live structural truth).** Computes structural relationships and diagnostics deterministically from real compiler syntax trees and symbol/type resolution over pinned build inputs (`source -> Domain IR -> verified view`). It owns verifiable structural facts at a given revision: dependency edges, interface implementations, DI wiring, middleware/guard wraps, state or I/O ownership, and boundary violations.
 
-### 2. Cross-node link topology
+### 2. Revision-pinned cross-node lookup
 
-The four nodes form a navigable graph. Every edge uses an objective, machine-checkable anchor:
+Every cross-node traversal begins by **pinning the subject and revision** (a specific declaration, release change, projected edge, or RFC version and clause at a specific revision or base/head diff pair), then resolving outward through objective anchors:
 
-```text
-  [RFC]  <--- cites version & named invariant ---  [Reference]
-    ^                                                ^     |
-    | checks bindings /                         @open|     | git blame (commit SHA)
-    | invariant drift                          symbol|     v
-    v                                          anchor|   [Commit -> squash PR #]
-[Analyzer] --- source -> Domain IR -> view ---> [Source]   |
-                                                           v
-  [Changelog] --- full PR URL ------------------> [Decision Trajectory]
-```
-
-Follow these linking rules across nodes:
-
-1. **Reference / Source to Decision Trajectory.** On landed changes, preserve the pull request number in merge or squash commit subjects (or map commits to PRs through the trajectory index). From any Reference entry or source declaration, run `git blame` to locate the owning commit, read its PR number, and open the PR or linked Decision Trajectory DAG to inspect the smaller commits, counterexamples, and rebuttals. For an unmerged pull request, read its open PR description, branch commits, and draft trajectory directly.
-2. **Changelog to Decision Trajectory.** Every Changelog entry links to its PR via a full URL (never a bare `#N`). Because Changelog entries exclude rationale, an agent needing *why* a release note exists follows that PR link directly into the Decision Trajectory.
-3. **Reference to RFC.** When a caller contract reflects a cross-implementation constraint, the Reference cites the governing RFC and named invariant instead of copying the rule.
-4. **Analyzer to Source, Reference, and Trajectory.** Every node in an Analyzer projection anchors back to real compiler symbols and file locations (for example, via interactive `@open` drill-down links or symbol coordinates). From a projected edge or `@unexpected` violation, an agent jumps to the source declaration, reads its Reference contract, and uses `git blame` to check whether the Decision Trajectory or RFC intended that edge.
-5. **RFC to Analyzer.** Durable architectural constraints declared in an RFC can be bound to Analyzer checks so drift shows up automatically as `diag = diff` or `@unexpected` violations rather than silently accumulating in code.
-6. **RFC link hygiene.** RFCs themselves link only to sibling RFCs or permanent external specifications; commit-pinned permalinks and source anchors belong in Reference, Changelog, Decision Trajectory, and Analyzer outputs.
+1. **Reference / Source to Decision Trajectory.** Resolve a declaration at its target revision to the decision record(s) covering the rule under investigation, via revision-pinned anchors or a trajectory index. Preserve the pull request or change identifier in merge and squash commit subjects so `git blame` and commit history serve as a reliable fallback when no explicit anchor exists, taking care to distinguish the decision that introduced the rule from later mechanical edits or unrelated repairs. For an unmerged pull request, read its open PR description, branch commits, and draft trajectory directly.
+2. **Changelog to Decision Trajectory.** Follow the Changelog entry's unambiguous link to the originating change and its decision record whenever the reason behind a release delta is needed.
+3. **Reference to RFC.** Follow the governing RFC version, clause, and named invariant cited by the Reference entry when cross-implementation constraints apply.
+4. **Analyzer to Source, Reference, and Trajectory.** Every projected relationship and diagnostic carries revision-pinned evidence pointing to exact declarations on the appropriate revision (`base` for removals, `head` for current or added edges). From that declaration, read its Reference contract and resolve to its Decision Trajectory or governing RFC to judge whether the edge is an intentional exception or a defect.
+5. **RFC to Decision Trajectory and Analyzer (reverse lookup kept off the RFC).** Because RFCs link only to sibling RFCs or permanent external specifications, reverse links live on the non-RFC side: trace an RFC version and clause to its decision rationale through the RFC's own revision pull requests or trajectory index, and trace an RFC invariant to live implementation evidence through the Analyzer's mapped checks and diagnostics.
 
 ### 3. Agent retrieval protocol
 
-An agent reading this RFC resolves any context question by choosing the right entry node and traversing only the required edges:
+Choose the entry node from the question, pin the subject and revision first, and traverse only the edges needed to satisfy the stop condition:
 
 | Question the agent faces | Entry node | Required traversal | Stop condition |
 | --- | --- | --- | --- |
-| What is the current caller contract or failure recovery rule? | **Reference** | Read the declaration / code page; follow cited **RFC** version and clause only if cross-API semantics apply. | Caller action and disallowed assumptions are clear; stop before reading PR history. |
-| What changed in version X, and what breaks on upgrade? | **Changelog** | Read the release entries and `Compatibility` sections; follow the PR URL to **Decision Trajectory** only if *why* is needed. | Exact behavioral delta and migration steps are confirmed. |
-| Why was alternative B rejected, or why does fix F exist? | **Decision Trajectory** (via **Reference** / source `git blame`) | `git blame` the declaration -> commit SHA -> PR number -> Decision Trajectory (problem, counterexample, objection, correction, revisit condition); if cross-implementation, read the cited **RFC** (`Rationale and alternatives`). | Concrete counterexample, trade-off, and revisit condition are recovered. |
-| What constraint must survive rewriting module M? | **RFC** | Read `## Invariants` and `## Reference-level explanation` of the governing RFC(s); verify live structural bindings with the **Analyzer**, and behavioral guarantees against the **Reference** and executable tests. | All applicable invariants are enumerated and verified against current boundaries and contracts. |
-| What are module M's real dependencies, guards, or boundary smells? | **Analyzer** | Run the AST analyzer (`source -> Domain IR -> verified view`), inspect relationships and `@unexpected` items, drill down to declarations via symbol anchors, and check `git blame` -> **Decision Trajectory** to classify intentional exceptions vs bugs. | Every active edge and `@unexpected` smell is backed by AST evidence. |
-| How do I brief a developer on a 50k-line repo or a large multi-module PR? | **Analyzer** + **Decision Trajectory** | Run the **Analyzer** on the target packages (and across base vs head revisions on a PR, scoped to touched modules and adjacent boundary seams, to emit structural `diag = diff`), keep `@unexpected` smells visible, and pair the view with the **Decision Trajectory** / **RFC** links explaining why boundaries moved. | Developer has a verified, drillable projection plus causal links, with zero hand-written summary tables substituting for structure. |
+| What is the current caller contract or failure recovery rule? | **Reference** | Read the declaration / code page at the target revision; follow cited **RFC** version and clause only if cross-API semantics apply. | Caller action and disallowed assumptions are clear; stop before reading decision history. |
+| What changed in version X, and what breaks on upgrade? | **Changelog** | Read the release entries and breaking migration guidance; follow the originating change link to **Decision Trajectory** only if *why* is needed. | Exact behavioral delta and migration steps are confirmed. |
+| Why was this design or fix chosen, or why was alternative B rejected? | **Decision Trajectory** (via **Reference** / **Changelog** / **Source**) | Pin the subject and revision; resolve via change link, trajectory index, or `git blame` fallback to the matching decision record (draft, shipped, or superseded), reading chosen outcome, evidence, trade-off, and revisit condition; if cross-implementation, read the governing **RFC** (`Rationale and alternatives`). | Recorded counterexample, trade-off, status, and revisit condition are recovered. |
+| What constraint must survive rewriting module M? | **RFC** | Read `## Invariants` and `## Reference-level explanation` of the governing RFC(s); check live structural bindings via the **Analyzer**'s mapped checks, and behavioral guarantees via the **Reference** and executable tests. | Applicable invariants are enumerated and verified against current boundaries and contracts. |
+| What are module M's real dependencies, guards, or boundary smells? | **Analyzer** | Run the compiler-AST Analyzer over pinned build inputs at the target revision, inspect covered relationships, diagnostics, exclusions, and unresolved labels, drill down via revision-pinned evidence, and resolve to **Decision Trajectory** / **RFC** to classify exceptions vs defects. | Every reported edge and diagnostic is backed by AST evidence at that revision. |
+| How do I brief a developer on a large codebase or multi-module PR? | **Analyzer** + **Decision Trajectory** | Run the **Analyzer** on pinned review **base** and **head** build inputs with identical extraction rules; compare extracted relationships and diagnostics (covering affected dependencies and dependents on both sides, or disclosing exclusions); pair the navigable projection or diff with **Decision Trajectory** and **RFC** links explaining why boundaries moved. | Developer has a verified, revision-pinned projection or structural diff plus causal links, with no hand-authored table substituting for structure. |
 
-**Compound incidents and broken trails.** When one incident spans several questions (such as an upgrade regression), enter every applicable node in order: **Reference** for immediate caller safety, **Changelog** for release deltas, **Decision Trajectory** for causal rationale, and **RFC** / **Analyzer** for durable constraints and live boundaries. If a mechanical reformat or rename obscures `git blame`, walk past the mechanical commit (ignoring whitespace or checking parent history) and check alternate edges such as the Changelog's PR URL before declaring the trail ended. Once a trail genuinely ends or an external trajectory ledger is unavailable, report the exact stop point (commit SHA or missing link) and **never fabricate decision rationale**. Callers must still be able to act from the Reference and its cited specifications alone.
+**Compound incidents and broken trails.** When one incident spans multiple questions (such as an upgrade regression), enter each applicable node in order: **Reference** for immediate caller safety, **Changelog** for release deltas, **Decision Trajectory** for causal rationale, and **RFC** / **Analyzer** for durable constraints and live boundaries. If a mechanical reformat or rename obscures `git blame`, step past the mechanical commit and try alternate edges (such as the Changelog link or trajectory index) before stopping. When a trail genuinely ends or a private ledger is inaccessible, report the exact stop point (revision, missing link, or inaccessible ledger) and **never fabricate decision rationale**.
 
-### 4. Analyzer projection contract and lossless context compression
+### 4. Analyzer projection contract and lossless compression
 
-To compress complex codebases or pull requests without losing architectural truth, an Analyzer must satisfy five structural rules:
+An Analyzer provides **lossless structural compression over a declared scope** when it satisfies five conformance requirements:
 
-1. **Deterministic AST pipeline (`source -> Domain IR -> verified view`).** Extract a typed intermediate model directly from the compiler's syntax tree and symbol/type resolver (for example, `ts.Program` in TypeScript or package type-checking in Go). Never hardcode per-module narrative tables or invented flow scripts inside the analyzer; the same domain extractor must work across sibling libraries in the repository.
-2. **Drift detection (`diag = diff`).** Modifying `src/` (removing an endpoint, changing a DI binding, adding a cross-layer import, introducing `export *`) must deterministically alter the rendered projection or diagnostics. Any summary that stays green when the underlying code breaks is invalid.
-3. **Domain primitives and deletion filter.** Model the 2–4 real bonding primitives of the target domain (such as DI bindings, HTTP middleware/guard/route chains, state/table ownership, or compiler pass pipelines). Every line in an architecture view must express a **relationship** extracted from AST, never an isolated directory listing. Filter out trivial CRUD getters/setters, passthrough barrels, and passive DTO interfaces from high-level views; reserve them for single-file drill-down.
-4. **Honest ledger accounting (`@unexpected`).** Real AST smells (undeclared cross-library imports, circular dependencies, `export *` leaks, unowned `process.env` or direct I/O bypasses, layer breaches) must stay visibly exposed in the ledger (such as `LiterateLedger` `@unexpected`). Never claim away, ignore, or whitewash real smells to reach a clean count.
-5. **Layered drill-down delivery.** Present architecture as a compact, navigable projection (for example, interactive live views with `@open` links) so developers inspect topology first and open exact source declarations on demand. When an interactive viewer is running, open the projection there rather than pasting raw text into chat, which breaks drill-down links. When only a plain-text channel (such as a PR comment or terminal output) is available, emit the Analyzer's generated projection or `diag = diff` verbatim rather than a hand-edited summary.
+1. **Deterministic compiler-AST extraction (`source -> Domain IR -> verified view`).** Extract a typed intermediate model directly from real compiler syntax trees and symbol/type resolution over pinned effective build inputs (such as a specific `tsconfig` or module graph at revision R) and pinned extraction rules. Never embed hardcoded per-module narratives or hand-written flow summaries inside the analyzer.
+2. **Declared coverage, revision-pinned evidence, and explicit disclosure.** Define which structural relationships and diagnostics are in scope (for example, DI bindings, middleware/guard wraps, state/I/O ownership, or cross-package imports). Every in-scope relationship and diagnostic must remain recoverable through the top-level view and its drill-down, backed by evidence anchored to the analyzed revision. Filtered details (such as trivial CRUD helpers or passive DTOs omitted from high-level views) and statically unresolved facts (such as dynamic or runtime-selected bindings) must be **labeled explicitly** rather than silently dropped or guessed.
+3. **Drift sensitivity over covered facts (`diag = diff`).** Any change to a **covered fact** in the effective build inputs must deterministically alter the extracted relationships or diagnostics. For pull requests, compare extracted relationships and diagnostics between pinned **base** and **head** inputs (including affected dependencies and dependents on both sides, or disclosing exclusions) rather than diffing arbitrary prose.
+4. **Visible, unwhitewashed diagnostics.** Real structural violations within scope (such as circular dependencies, undeclared cross-package imports, internal re-export leaks, or unowned environment/I/O access) must stay visible in the analyzer's ledger (for example, as `@unexpected` entries in VIL's `LiterateLedger`), never suppressed or claimed away to fabricate a clean count.
+5. **Navigable delivery and honest fallback.** Deliver the projection in a navigable form matching the channel: an interactive viewer when available (keeping drill-down links live), or the Analyzer's generated projection or diff verbatim in plain-text channels such as PR comments or logs. When no Analyzer exists yet for a target domain, build or run a minimal compiler-AST extractor for the needed structural relationships; if that is infeasible within the current task, state explicitly that no verified projection exists and direct the developer to the small set of authoritative source entry files.
 
-**When no Analyzer exists yet.** If a repository or domain lacks an Analyzer, author or run a minimal compiler-AST extractor for the domain's bonding primitives and verify it through the two-legged loop below before summarizing architecture. If building an AST extractor is infeasible within the current task, state explicitly that no verified projection exists and direct the developer to the small set of authoritative source entry files rather than fabricating an intuitive Markdown architecture table.
+**No hand-authored substitutes for structural evidence.** When explaining architecture, module wiring, dependency boundaries, or PR boundary deltas to a developer, an agent **must not** replace a verified Analyzer projection with a hand-authored Markdown table, symbol inventory, or invented pseudo-code flow. Analyzer-generated Markdown or text is valid; hand-authored substitutes are not. Short prose or small tables remain valid only to frame findings, compare design options, or answer narrow contract questions, and every claim about live code structure must cite verified Analyzer evidence (while normative requirements cite Reference or RFC).
 
-**Explicit prohibition against intuitive context tables.** When explaining system architecture, module wiring, dependency boundaries, or large PR diffs to a developer, an agent **must not** replace a deterministic Analyzer projection with a hand-written Markdown table, a hand-curated symbol list, or an invented pseudo-code flow pasted into context. Specifically, never emit:
+*Non-normative verification practice.* When authoring a new extractor, projects may supplement compiler fidelity checks with a blind-reader check (asking an independent reviewer without source access to reconstruct architecture from rendered and comment-stripped views) to catch unreadable projections. That check evaluates clarity; conformance itself rests on the five compiler-backed requirements above.
 
-- **Metrics disguised as architecture** (file counts, line counts, or static stats dressed up as code or tables);
-- **Flat symbol inventories** (comma-separated export lists or isolated class/file listings with no dependency or control-flow edges);
-- **Hardcoded narrative flows** (agent-invented step lists that cannot fail when `src/` changes);
-- **Fake UI wrappers** (invented navigation labels or folder blocks where the viewer already supports real drill-down links);
-- **Whitewashed ledgers** (hiding real boundary smells to make a summary look clean).
+### 5. Decision retention and privacy boundary
 
-Short prose or small tables remain valid only for stating findings, comparing design options, or answering narrow single-API contract questions, and every structural claim they cite must trace back to a verified Analyzer projection or an authoritative Reference/RFC rather than an agent's unverified reading of source files.
+Keep Decision Trajectory records complete for material choices, concise, and public-safe:
 
-**Two-legged verification loop.** Whenever authoring or modifying an Analyzer extractor or changing its domain primitives (not on every routine re-run of an already-verified extractor), verify the projection against author bias (curse of knowledge) on two legs:
-
-1. **Analyzer code reality check.** Inspect the analyzer code itself to confirm it extracts a genuine `Domain IR` from compiler ASTs, contains no hardcoded single-module narratives, and keeps real smells visible in `@unexpected`.
-2. **Zero-source blind-reader exam.** Pass *only* the rendered projection to an independent reviewer with zero access to source files (such as a fresh subagent session or human reviewer), in two forms: **comment-stripped** (mechanically removing comments from the rendered output to test whether the projected structure itself carries the architecture) and **full** (testing whether comments add minimal intent rather than compensating for hollow structure). Have the blind reader reconstruct entry points, interface/implementation wiring, guards, control flow, and top architectural risks, marking anything unreadable as `UNKNOWN`. Any `UNKNOWN`, mis-wired edge, or flagged fake-code noise is a defect in the Domain IR or primitive choice, fixed in the analyzer and re-verified. Cap iterations at three rounds; if round three still fails blind reconstruction, stop delivery and revisit the domain primitives with the maintainer.
-
-### 5. Privacy boundary and history retention
-
-Keep Decision Trajectory records concise and public-safe:
-
-- Retain a rejected option in the Decision Trajectory whenever a future contributor or agent is likely to re-invent it. Record the **counterexample**, the **decision**, and the **revisit condition**; a few sentences in an existing PR discussion or a small causal event entry are enough.
-- Strictly separate public nodes from private operational data. Never publish raw agent conversation transcripts, local filesystem paths, internal hostnames, private links, session UUIDs, or credentials in an RFC, Reference, Changelog, public PR description, or public Decision Trajectory.
-- A refactor that preserves both the caller contract and the shared design requires no edits to Reference or RFC. Shared design changes are proposed separately from implementation PRs, revising the governing RFC when one already exists.
+- Record one concise, public-safe entry for every **material decision** (covering chosen designs as well as rejected alternatives): the chosen outcome, why it was chosen, supporting evidence (problem, counterexample, objection, correction), its status (**draft**, **shipped**, or **superseded**), and any consequential trade-off or revisit condition. A few sentences in an existing pull request discussion can suffice; purely mechanical edits that preserve contracts, design, and boundaries need no decision record.
+- Strictly separate public nodes from private operational data across **all four nodes**, including Analyzer projections, diagnostics, and drill-down targets. Public RFCs, References, Changelogs, PR descriptions, published Decision Trajectories, and public Analyzer outputs must never expose raw private agent transcripts, local filesystem paths, internal hostnames, private URLs, private inputs, non-public source files, session UUIDs, or credentials.
+- Propose shared design changes separately from implementation pull requests, revising the governing RFC when one already exists.
 
 ## Invariants
 [invariants]: #invariants
@@ -167,62 +134,62 @@ Keep Decision Trajectory records concise and public-safe:
 
 > Even if the Decision Trajectory disappears, the Reference and the specifications it cites must still let a caller choose a supported action.
 
-This property binds caller usability strictly to the Reference and its cited specifications. A pull request or causal ledger may explain how a bug was exposed, yet if only that history explains how to recover or which call is safe, the contract is incomplete. Breaking this invariant forces every caller and agent to mine git history before writing routine code.
+This property binds caller usability strictly to the Reference and its cited specifications. A pull request or causal ledger may explain how a bug was exposed, yet if only that history explains how to recover or which call is safe, the contract is incomplete. Breaking this invariant forces every caller and agent to mine history before writing routine code.
 
 ### One authoritative home per rule
 
-> Within a given scope and revision, each behavioral or architectural rule has one authoritative node in the Agent Context Network, and every other node links to it rather than copying it.
+> However a rule is restated or rendered across surfaces, within a given scope and revision it has one authoritative node in the Agent Context Network, and other nodes cite that authority rather than independently redefining it.
 
-A single-API contract lives in the Reference, a user-visible version delta lives in the Changelog, a cross-implementation rule lives in its RFC (or cited protocol specification), causal rationale lives in the Decision Trajectory, and live structure lives in the Analyzer. Copying rules across nodes guarantees silent divergence as the system evolves.
+A single-API contract is authored in the Reference, a user-visible release delta in the Changelog, a cross-implementation constraint in its RFC (or cited protocol specification), causal rationale in the Decision Trajectory, and live structure in the Analyzer. Generated code pages or caller-facing summaries may present consequences without becoming rival authorities; independently redefining rules across nodes guarantees silent divergence as the system evolves.
 
-### Structural projections are deterministic and falsifiable
+### Structural projections are deterministic, covered, and falsifiable
 
-> Every architectural summary presented as structural truth must be deterministically computed from compiler syntax trees so that changing the source alters the view and unowned boundary violations stay visible, never replaced by an agent's intuitive table or prose summary.
+> Whenever a covered structural relationship or diagnostic changes in the analyzed compiler inputs, the Analyzer projection must deterministically reflect that change, keep all in-scope facts and explicitly labeled unresolved boundaries recoverable with revision-pinned evidence, and never be replaced by a hand-authored summary.
 
-An agent's hand-written Markdown table cannot detect drift (`diag = diff`) and hides curse-of-knowledge blind spots. Requiring deterministic AST projection with honest `@unexpected` reporting guarantees that compressed context remains lossless, verifiable, and safe for developers to act on.
+Hand-authored Markdown tables cannot detect drift (`diag = diff`) and hide unexamined boundaries behind plausible prose. Tying lossless compression to declared compiler-AST coverage, explicit exclusion and unresolved labels, revision-pinned evidence, and visible diagnostics keeps compressed architectural context verifiable and safe for developers to act on.
 
-### Public context excludes raw transcripts and secrets
+### Public context excludes private transcripts, paths, and secrets
 
-> No public node in the Agent Context Network may include raw private agent transcripts, private operational inputs, or credentials.
+> Regardless of which public node or Analyzer output is published, no public artifact in the Agent Context Network may expose raw private agent transcripts, private operational inputs, private paths or sources, or credentials.
 
-Public RFCs, References, Changelogs, PR descriptions, and published Decision Trajectories record distilled contracts, durable constraints, and sanitized causal summaries only. Breaking this boundary leaks private data and buries signal under unedited conversational noise.
+Public RFCs, References, Changelogs, PR descriptions, published Decision Trajectories, and public Analyzer projections or drill-down links carry distilled contracts, durable constraints, sanitized causal summaries, and public structural evidence only. Breaking this boundary leaks private data and buries signal under unedited operational noise.
 
 ## Drawbacks
 [drawbacks]: #drawbacks
 
-- **Analyzer authoring cost.** Building and maintaining compiler-AST domain extractors takes upfront engineering effort compared to letting an agent improvise a Markdown summary in chat.
-- **Imperfect history trails.** Squash-merge trails and `git blame` links can be obscured by later mechanical refactors, meaning a future maintainer may occasionally have to rediscover a local trade-off. If rediscovering it would break another implementation, that constraint belongs in an RFC.
-- **Discipline across four surfaces.** Contributors and agents must resist stuffing rationale into Changelogs, copying specs into Reference entries, or pasting intuitive summary tables when an Analyzer view is missing.
+- **Analyzer authoring cost.** Building and maintaining compiler-AST extractors requires upfront engineering effort compared to improvising a Markdown summary in chat.
+- **Imperfect history trails.** Later refactors can obscure fallback `git blame` trails, and private ledgers may be unreachable to external readers, so a future maintainer may occasionally have to rediscover a local trade-off. If rediscovering it would break another implementation, that constraint belongs in an RFC.
+- **Discipline across four surfaces.** Contributors and agents must avoid putting rationale into Changelogs, redefining RFC rules inside Reference entries, or substituting hand-authored tables when no verified Analyzer view exists.
 
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives
 
-- **Why four nodes instead of three?** A three-node model (Reference, RFC, Decision Trajectory) leaves live architectural truth unowned. Neither Reference pages nor RFCs can cheaply answer "what actually imports, wraps, or violates boundaries across 50,000 lines right now?" Adding **Analyzer** as the fourth node closes that gap with deterministic AST projection, while pairing **Changelog** with **Reference** separates "what changed in release V" from "what holds at revision R" without creating a sprawling taxonomy.
-- **Why not let agents summarize architecture in Markdown tables?** Hand-written tables appear fast once, then rot silently on the next commit and conceal boundary smells that the agent mentally overlooked. Requiring compiler-AST projection trades one-time extractor cost for repeatable, falsifiable compression.
+- **Why four nodes instead of three?** A three-node model (Reference, RFC, Decision Trajectory) leaves live architectural truth unowned. Neither Reference pages nor RFCs can cheaply answer what actually imports, wraps, or violates boundaries across 50,000 lines at revision R. Adding **Analyzer** closes that gap with compiler-AST evidence, while grouping **Reference and Changelog** separates current caller contracts from release deltas without proliferating top-level surfaces.
+- **Why forbid hand-authored architecture tables when generated Markdown is allowed?** The flaw lies in unverified authorship, not the Markdown format. Hand-written summaries go stale silently and omit unseen transitive edges; an Analyzer emitting verified Markdown or interactive views derives every edge from pinned compiler inputs so covered drift is mechanically detectable.
 - **Why not write a separate specification document for every API?** A parallel specification duplicates the Reference and invites contradictions. Keep a rejected alternative in an RFC only when the contrast explains a lasting constraint; in the Reference, state "do not retry after this failure" rather than "we once considered retries."
-- **Why not dump full agent transcripts as the Decision Trajectory?** Raw transcripts mix private inputs, dead-end debugging noise, and outdated tool output. A distilled causal trajectory (problem, counterexample, objection, correction, trade-off, revisit condition) preserves decision signal at a fraction of the token cost and preserves privacy.
+- **Why not publish raw agent transcripts as the Decision Trajectory?** Raw transcripts mix private inputs, dead-end debugging noise, and outdated tool output. A concise, status-tagged causal decision record preserves signal at a fraction of the token cost while enforcing the privacy boundary.
 - **Cost of doing nothing.** Agents keep burning context windows reading raw files to emit unverifiable summary tables, callers keep digging through PR comments to guess recovery rules, and maintainers keep re-litigating settled trade-offs.
 
 ## Prior art
 [prior-art]: #prior-art
 
 - [PRFC-0022](./PRFC-0022-rfc-invariant.md#guide-level-explanation) establishes named, citable invariants inside RFCs so later designs, implementations, and analyzers can check durable properties by name.
-- Architecture Decision Records (ADRs) capture point-in-time design choices and trade-offs, though flat ADR lists often blur durable invariants with superseded local history; splitting RFC invariants from causal Decision Trajectories separates what must still hold from what changed the author's mind.
-- Compiler-backed documentation and verification tools (such as TypeScript AST API extractors, Twoslash verified samples, and VIL's declarative AST projection and `LiterateLedger`) demonstrate that keeping structure computed directly from syntax trees prevents documentation drift.
+- Architecture Decision Records (ADRs) capture point-in-time design choices and trade-offs, though flat ADR lists often blur durable invariants with superseded local history; separating RFC invariants from status-tagged Decision Trajectories distinguishes what must still hold from how a choice evolved.
+- Compiler-backed documentation and verification tools (such as TypeScript AST API extractors, Twoslash verified samples, and VIL's declarative AST projection and `LiterateLedger`) show that computing structure directly from syntax trees makes covered drift detectable.
 
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
 
 - How should a Reference spanning several supported releases indicate that a guarantee differs between them without duplicating full entries?
-- What minimal machine-readable metadata format should link an RFC's named invariants directly to Analyzer checks across multiple languages (TypeScript, Go, Rust) so invariant drift can fail CI automatically?
-- Out of scope for this RFC: standardizing the concrete storage backend or UI hosting of a Decision Trajectory ledger, and prescribing a single Analyzer syntax or programming language.
+- What minimal machine-readable metadata should map an RFC's named invariants to Analyzer checks across languages so invariant drift fails CI automatically?
+- Out of scope for this RFC: standardizing the concrete storage backend or UI hosting of a Decision Trajectory ledger, and prescribing a single Analyzer syntax, viewer, or programming language.
 
 ## Future possibilities
 [future-possibilities]: #future-possibilities
 
-- Generated Reference entries and Harness Map code pages can attach revision-pinned declaration links so agents traverse from a published symbol directly to `git blame` and its Decision Trajectory without a separate index.
-- Automated PR review pipelines can attach Analyzer structural diffs (`diag = diff` and newly introduced `@unexpected` items) alongside the PR description so human reviewers inspect verified boundary deltas first.
-- Multi-repository context graphs can cross-link RFC invariants, AST projections, and causal trajectories across companion packages and plugins using the same four-node contract.
+- Generated Reference entries and Harness Map code pages can embed revision-pinned declaration anchors directly so agents traverse from a published symbol to its decision record without falling back to `git blame`.
+- Automated PR review pipelines can attach Analyzer structural diffs (`diag = diff` and newly introduced diagnostics) across base and head revisions alongside the PR description so human reviewers inspect verified boundary deltas first.
+- Multi-repository context graphs can link RFC invariants, AST projections, and causal decision records across companion packages and plugins under the same four-node contract.
 
 ---
 
@@ -230,4 +197,4 @@ Public RFCs, References, Changelogs, PR descriptions, and published Decision Tra
 
 ### v1.0.0
 
-- Define the four-node Agent Context Network (RFC, Reference and Changelog, Decision Trajectory, Analyzer), cross-node traversal rules, the agent retrieval and compression protocol, and the ban on intuitive Markdown architecture tables in place of compiler-AST projections.
+- Define the four-node Agent Context Network (RFC, Reference and Changelog, Decision Trajectory, Analyzer), revision-pinned cross-node lookup, material decision retention, the lossless compiler-AST projection contract, and the prohibition against hand-authored substitutes for structural evidence.
