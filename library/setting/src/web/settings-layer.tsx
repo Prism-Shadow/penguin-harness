@@ -12,10 +12,13 @@ export function SettingsLayer() {
   const [open, setOpen] = useState(false);
   /** The page the last request asked for; undefined = the viewer's first. */
   const [section, setSection] = useState<SettingsSectionKey | undefined>(undefined);
+  /** Target scope the last request asked for; null = this server. */
+  const [scopeId, setScopeId] = useState<string | null>(null);
   useEffect(
     () =>
       onSettingsRequest((request) => {
         setSection(request.section);
+        setScopeId(request.scopeId ?? null);
         setOpen(true);
       }),
     [],
@@ -23,8 +26,12 @@ export function SettingsLayer() {
   return (
     <SettingsDialog
       open={open}
-      onClose={() => setOpen(false)}
+      onClose={() => {
+        setOpen(false);
+        setScopeId(null);
+      }}
       {...(section !== undefined ? { section } : {})}
+      pluginMachine={scopeId}
     />
   );
 }

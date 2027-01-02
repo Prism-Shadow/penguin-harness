@@ -39,7 +39,7 @@ import type {
   PluginGroupItem,
   PluginItem,
 } from "@prismshadow/penguin-library-plugin/types";
-import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
+import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import { agentInstallable, installsOf, pluginComplete, type AgentInstalls } from "./plugin-status";
 
 /**
