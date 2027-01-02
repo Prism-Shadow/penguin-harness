@@ -4,14 +4,9 @@
  * window before the page loads, and moves it through `window.galleryFilm` afterwards; everything
  * a viewer sees in between is the app's own answer to those messages and to the pointer.
  */
-import type {
-  BuiltinBrowserServerEvent,
-  BuiltinBrowserStatus,
-  SessionInfo,
-} from "@prismshadow/penguin-server/api";
+import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import { SIDEBAR_WIDTH_KEY } from "../../../web/src/lib/sidebar-width";
-import { TREE_VISIBLE_KEY } from "../../../web/src/lib/workspace-tree";
 import { IDS } from "./mock/ids";
 import type { DemoStore } from "./mock/store";
 import type { AmspRecord } from "./mock/types";
@@ -20,7 +15,6 @@ import type { AmspRecord } from "./mock/types";
 export interface FilmApp {
   id: string;
   title: string;
-  titleZh: string;
   /** The icon's URL. */
   icon: string;
   src: string;
@@ -34,10 +28,6 @@ export interface FilmScene {
   /** The conversations of the sidebar, newest first: their rows, and what each says already. */
   sessions: { row: Partial<SessionInfo> & { sessionId: string }; history: AmspRecord[] }[];
   apps: FilmApp[];
-  /** The Workspace's files, path to text; one the page streams itself (a video) is empty. */
-  files?: Record<string, string>;
-  /** Whether the scene is in the desktop app, with its built-in browser. */
-  browser?: boolean;
   /** `false` puts the floating launcher away, as a person can in Settings. */
   launcher?: boolean;
   /** The sidebar's width in px, as a person drags it. */
@@ -50,33 +40,17 @@ export interface FilmStage {
   status(sessionId: string, state: SessionInfo["status"]): void;
   /** Installs an app, or puts a new version of it in its place, as the server announces it. */
   app(app: FilmApp): void;
-  /** What the built-in browser's server side announces: a page, the agent's hold, its pointer. */
-  browser(event: BuiltinBrowserServerEvent): void;
 }
 
 type FilmWindow = Window & { galleryFilmScene?: FilmScene; galleryFilm?: FilmStage };
 
 const AGENT = IDS.agents.general;
 
-/** What a video, whose bytes the page streams itself, weighs in a listing. */
-const VIDEO_BYTES = 480_000;
-
-const BROWSER: BuiltinBrowserStatus = {
-  available: true,
-  backend: "builtin",
-  backends: [{ backend: "builtin", available: true }],
-  tabs: [],
-  activeTabId: null,
-  leases: [],
-};
-
 export function stageFilm(store: DemoStore, win: Window = window): void {
   const stage = win as FilmWindow;
   const scene = stage.galleryFilmScene;
   if (!scene) return;
   if (scene.sidebar) win.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(scene.sidebar));
-  // A file opens at the panel's full width, the tree beside it folded away.
-  win.localStorage.setItem(TREE_VISIBLE_KEY, "0");
   const { f } = store;
   const agent = f.agents.find((candidate) => candidate.agentId === AGENT)!;
   f.agents = [agent];
@@ -89,22 +63,8 @@ export function stageFilm(store: DemoStore, win: Window = window): void {
   f.installed[AGENT] = { skills: [], hooks: [], workbenches: [] };
   f.update = { ...f.update, latestVersion: f.update.currentVersion };
   if (scene.launcher === false) f.prefs.launcherHidden = true;
-  store.film = { browser: scene.browser ? BROWSER : null };
+  store.film = true;
   f.workspace = { entries: { "": [] }, content: {} };
-  for (const [path, content] of Object.entries(scene.files ?? {})) {
-    const parts = path.split("/");
-    parts.forEach((name, depth) => {
-      const folder = (f.workspace.entries[parts.slice(0, depth).join("/")] ??= []);
-      if (folder.some((entry) => entry.name === name)) return;
-      folder.push({
-        name,
-        kind: depth === parts.length - 1 ? "file" : "dir",
-        sizeBytes: content.length || VIDEO_BYTES,
-        mtime: new Date().toISOString(),
-      });
-    });
-    f.workspace.content[path] = content;
-  }
   store.clearSessions();
   for (const { row, history } of [...scene.sessions].reverse()) {
     store.stageSession({ agentId: AGENT, ...row }, history);
@@ -122,13 +82,12 @@ export function stageFilm(store: DemoStore, win: Window = window): void {
       error: null,
       hints: [],
       colorIcon,
-      appCenter: { show: true, title: app.title, titleZh: app.titleZh },
+      appCenter: { show: true, title: app.title },
       tabs: [
         {
           id: `${app.id}:main`,
           key: "main",
           title: app.title,
-          titleZh: app.titleZh,
           renderer: { iframe: { src: app.src } },
         },
       ],
@@ -145,7 +104,6 @@ export function stageFilm(store: DemoStore, win: Window = window): void {
         agentName: agent.name ?? AGENT,
         workbenchId: app.id,
         title: app.title,
-        titleZh: app.titleZh,
         colorIcon,
         tab: "main",
         build: "ready",
@@ -168,6 +126,5 @@ export function stageFilm(store: DemoStore, win: Window = window): void {
         workbench: install(app),
       });
     },
-    browser: (event) => store.userChannel.event(event),
   };
 }

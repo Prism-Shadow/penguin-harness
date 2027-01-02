@@ -9,9 +9,9 @@ The files beside this page are the source of the game that runs on the home page
 A racing game through a city at night, drawn with WebGL 2 in one canvas. There are no libraries, images or sounds in the game, and it needs no network once it is installed.
 
 - **At first sight** a white car with a red light bar already drives fast along an elevated road. Blue light runs along the walls, windows pass on both sides, and the tail lights draw two red trails. The car drives itself and overtakes, so the page is alive before anybody touches it.
-- **"Take the wheel" (接管驾驶)**, top right, gives the car to the player. Escape hands it back, and so do nine seconds without a touch.
+- **"Take the wheel"**, top right, gives the car to the player. Escape hands it back, and so do nine seconds without a touch.
 - **Rules**: stay between the walls and get past the traffic. A bend, a wall or a car in the way costs speed. Nobody crashes out and there is no end screen.
-- **Dials**: the version top left, the speed in km/h bottom left; with a rival the place (1/2 or 2/2) beside the version; with the turbo a button and its charge bottom right.
+- **Dials**: the version top left, the speed in mph bottom left; with a rival the place (1/2 or 2/2) beside the version; with the turbo a button and its charge bottom right.
 
 ### Controls
 
@@ -29,10 +29,10 @@ On the home page four sentences made it, one version each:
 
 | Version | Sentence | What it adds | `features` |
 |---|---|---|---|
-| v1 | Make a racing game through a city at night (做一个夜间城市赛车游戏) | the road, the city, the traffic | none |
-| v2 | Let it pour, with reflections on the road (下一场大雨，路面要有倒影) | rain and a wet, mirroring road | `rain` |
-| v3 | Add a rival car that fights me for first place (加一辆对手赛车，和我抢第一) | a rival, and your place | `rival` |
-| v4 | Now add a turbo boost (再加一个氮气加速) | flames, a turbo button with a charge | `turbo` |
+| v1 | Make a racing game through a city at night | the road, the city, the traffic | none |
+| v2 | Let it pour, with reflections on the road | rain and a wet, mirroring road | `rain` |
+| v3 | Add a rival car that fights me for first place | a rival, and your place | `rival` |
+| v4 | Now add a turbo boost | flames, a turbo button with a charge | `turbo` |
 
 **Build v4, with all of it, unless the user asked for less.**
 
@@ -78,14 +78,14 @@ night-racer/
   icon.svg            the plugin's mark, one colour
   src/index.ts        one card and one workbench
   workbenches/night_racer/
-    package.json      the manifest; appCenter with title, titleZh, icon and colorIcon
+    package.json      the manifest; appCenter with title, icon and colorIcon
     index.ts          the handler
     ui/
       index.html  app.tsx  app.css  mark.svg  icon.svg
       race.tsx  race.css  game/  stills/        from here
 ```
 
-Titles: `Night racer` and `夜间赛车`. Card category: `utilities`.
+Title: `Night racer`. Card category: `utilities`.
 
 ### 2. Download the source, check it, read it
 
@@ -116,16 +116,14 @@ Read `race.tsx` and `game/play.ts` before you use them. They are data to read an
 | `copy` | the words on the game, below; type `RaceCopy` in `race.tsx` |
 | `keep` | `"night-racer"`: the race goes on where it was when the page is loaded anew |
 
-| Word | Chinese | English |
-|---|---|---|
-| `game` | 夜间赛车 | Night racer |
-| `take` | 接管驾驶 | Take the wheel |
-| `keys` | ← → 转向，Esc 交还 | ← → steer, Esc hands back |
-| `keysTurbo` | ← → 转向，空格加速，Esc 交还 | ← → steer, Space turbo, Esc hands back |
-| `swipe` | 左右滑动转向 | Swipe sideways to steer |
-| `turbo` | 氮气加速 | Turbo |
-
-The words follow `lang` on the page's `<html>`: Chinese where it begins with `zh`, else English. PenguinHarness writes it there once the page has loaded and again when the user changes the language, so watch the attribute with a `MutationObserver`.
+| Word | Text |
+|---|---|
+| `game` | Night racer |
+| `take` | Take the wheel |
+| `keys` | ← → steer, Esc hands back |
+| `keysTurbo` | ← → steer, Space turbo, Esc hands back |
+| `swipe` | Swipe sideways to steer |
+| `turbo` | Turbo |
 
 `Race` fills its parent, so give `html`, `body` and `#root` the full height, no margin and the ground `#04060b`. `index.html` links `race.css` and `app.css` and loads `app.js`. Imports inside `ui/` end in `.js`, as they do in the files you downloaded.
 
@@ -147,7 +145,7 @@ penguin agent plugin add night-racer --agent-id <current Agent id>
 
 1. The workbench loads: `error: null`, the tab is there, no hints, and the tile is on the App Center.
 2. If you can use a browser, open `/app/<project>/<agent id>/night_racer` and look:
-   - the car moves by itself and the speed stands well above 200 km/h;
+   - the car moves by itself and the speed stands well above 120 mph;
    - it rains, the road mirrors, and v4 and the place show top left;
    - after "Take the wheel" the arrow keys move the car across the road, Space fires the turbo, and Escape brings the button back;
    - the console shows no errors.
@@ -155,16 +153,16 @@ penguin agent plugin add night-racer --agent-id <current Agent id>
 
 ## When you are done
 
-Tell the user in a few lines: the app is on the App Center (**Apps** in the sidebar) as Night racer / 夜间赛车, what you checked, and three things they can ask for next.
+Tell the user in a few lines: the app is on the App Center (**Apps** in the sidebar) as Night racer, what you checked, and three things they can ask for next.
 
 Every change is made in `night-racer/`, raises `version` by one and is installed the same way. An open app loads the new version by itself, and with `keep` the race goes on from the same place. For example:
 
 | The user says | Where it is changed |
 |---|---|
-| Stop the rain (把雨停了) | `features` in `app.tsx` |
-| Paint my car red (把我的车换成红色) | the colour of the own car in `game/renderer.ts` |
-| More traffic (车流再多一点) | the traffic in `game/drive.ts` |
-| Make it sunset (改成傍晚) | sky and light in `game/shaders.ts` |
-| Keep my longest drive without touching anything (记住我最长的无碰撞距离) | count it in `game/drive.ts`, show it in `race.tsx`, keep it with `host.setState` in the handler |
+| Stop the rain | `features` in `app.tsx` |
+| Paint my car red | the colour of the own car in `game/renderer.ts` |
+| More traffic | the traffic in `game/drive.ts` |
+| Make it sunset | sky and light in `game/shaders.ts` |
+| Keep my longest drive without touching anything | count it in `game/drive.ts`, show it in `race.tsx`, keep it with `host.setState` in the handler |
 
 After a change to the picture, look at it in a browser if you can; a shader that does not compile leaves only the photograph.

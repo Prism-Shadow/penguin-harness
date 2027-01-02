@@ -8,7 +8,7 @@ import { Pace, QUALITIES, sizeOf } from "./pace";
 import { Renderer } from "./renderer";
 
 export interface Dials {
-  /** km/h. */
+  /** mph. */
   speed: number;
   rank: 1 | 2;
   /** The turbo's charge, 0 to 1, and whether it burns. */
@@ -144,7 +144,7 @@ export class Game {
       this.told = now;
       const { car, charge, boost } = this.race;
       this.page.onDials({
-        speed: Math.round(car.v * 3.6),
+        speed: Math.round(car.v * 2.237),
         rank: rank(this.race),
         charge,
         burning: boost > 0.3,

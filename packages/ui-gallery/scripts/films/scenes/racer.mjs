@@ -18,60 +18,37 @@ const SESSION = "film-racer";
 const MARKS = [5600, 8800, 12_000, 14_600];
 const PHONE_START = 4800;
 
-const COPY = {
-  zh: {
-    user: "我",
-    project: "小游戏",
-    title: "夜间赛车",
-    others: ["像素风平台跳跃", "节奏点击", "关卡编辑器"],
-    asks: [
-      "做一个夜间城市赛车游戏",
-      "下一场大雨，路面要有倒影",
-      "加一辆对手赛车，和我抢第一",
-      "再加一个氮气加速",
-    ],
-    write: "编写赛车游戏",
-    edits: ["加入雨天与路面倒影", "加入对手赛车", "加入氮气加速"],
-    replies: [
-      "应用已生成，可在应用中心打开并直接试玩。",
-      "已热更新到 v2：大雨和路面倒影已生效，比赛接着跑。",
-      "已热更新到 v3：对手赛车已进入赛道，左上角显示名次。",
-      "已热更新到 v4：按空格键或点按按钮启动氮气加速。",
-    ],
-  },
-  en: {
-    user: "Me",
-    project: "Mini games",
-    title: "Night racer",
-    others: ["Pixel platformer", "Rhythm tapper", "Level editor"],
-    asks: [
-      "Make a racing game through a city at night",
-      "Let it pour, with reflections on the road",
-      "Add a rival car that fights me for first place",
-      "Now add a turbo boost",
-    ],
-    write: "Write the racing game",
-    edits: ["Add rain and reflections", "Add a rival car", "Add the turbo"],
-    replies: [
-      "The app is ready. Open it from the App Center and play.",
-      "Hot-reloaded to v2: rain and reflections are in, and the race goes on.",
-      "Hot-reloaded to v3: the rival is on the track, and your position shows at the top left.",
-      "Hot-reloaded to v4: press Space or the button to fire the turbo.",
-    ],
-  },
+const T = {
+  user: "Me",
+  project: "Mini games",
+  title: "Night racer",
+  others: ["Pixel platformer", "Rhythm tapper", "Level editor"],
+  asks: [
+    "Make a racing game through a city at night",
+    "Let it pour, with reflections on the road",
+    "Add a rival car that fights me for first place",
+    "Now add a turbo boost",
+  ],
+  write: "Write the racing game",
+  edits: ["Add rain and reflections", "Add a rival car", "Add the turbo"],
+  replies: [
+    "The app is ready. Open it from the App Center and play.",
+    "Hot-reloaded to v2: rain and reflections are in, and the race goes on.",
+    "Hot-reloaded to v3: the rival is on the track, and your position shows at the top left.",
+    "Hot-reloaded to v4: press Space or the button to fire the turbo.",
+  ],
 };
 
 /** While the agent works the same button stops it. */
 const sendButton = (page) =>
   page
     .locator('[data-slot="composer"]')
-    .getByRole("button", { name: /^(发送|Send|停止|Stop)/ })
+    .getByRole("button", { name: /^(Send|Stop)/ })
     .last();
 const composer = (page) => page.locator('[data-slot="composer"] textarea').first();
 
-export default function racer({ lang, layout, phone = layout === "phone", now }) {
-  const T = COPY[lang];
-  const game = (rev) => app("racer", "Night racer", "夜间赛车", rev);
+export default function racer({ layout, phone = layout === "phone", now }) {
+  const game = (rev) => app("racer", "Night racer", rev);
   const marks = MARKS.map((ms) => ms - (phone ? PHONE_START : 0));
   return {
     route: `/chat/${SESSION}`,
@@ -95,9 +72,7 @@ export default function racer({ lang, layout, phone = layout === "phone", now })
         await stage.click(composer);
       } else {
         // The window is the game's: the sidebar folded, the App Center open, the dock at its largest.
-        await stage.click((p) =>
-          p.getByRole("button", { name: /收起侧栏|Collapse sidebar/ }).first(),
-        );
+        await stage.click((p) => p.getByRole("button", { name: "Collapse sidebar" }).first());
         for (let i = 0; i < 4 && !(await launcherApps(page).isVisible()); i += 1) {
           await stage.click(launcher);
           await page.waitForTimeout(600);

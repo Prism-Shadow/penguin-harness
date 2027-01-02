@@ -6,11 +6,10 @@
  */
 import type { SurfaceId } from "../../../ui-gallery/src/app/surfaces";
 import { surfacePath } from "../../../ui-gallery/src/lib/page-paths";
-import type { SiteLocale as Locale } from "@prismshadow/penguin-ui/site";
 import { GALLERY_URL } from "./links";
 
-/** The app at full size, in the site's language and mode. */
-export function gallerySurfaceUrl(surface: SurfaceId, locale: Locale, dark: boolean): string {
-  const params = new URLSearchParams({ lang: locale, mode: dark ? "dark" : "light" });
+/** The app at full size, in English as in the picture, and in the site's mode. */
+export function gallerySurfaceUrl(surface: SurfaceId, dark: boolean): string {
+  const params = new URLSearchParams({ lang: "en", mode: dark ? "dark" : "light" });
   return `${GALLERY_URL.replace(/\/$/, "")}${surfacePath(surface)}?${params.toString()}`;
 }

@@ -4,7 +4,8 @@
  * `.home-films/` (scripts/home-films-plugin.ts), and a new take put there by hand is shown before
  * it is published. What a section shows without its films is committed beside it.
  *
- * A film's name is the script's: `<scene>-<layout>-<language>-<mode>`.
+ * A film's name is the script's: `<scene>-<layout>-en-<mode>`. The app in them is in English on the
+ * Chinese page as well.
  */
 const files = import.meta.glob<string>("../../.home-films/*.mp4", {
   eager: true,

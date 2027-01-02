@@ -65,11 +65,10 @@ export function AdaptersCanvas({ locale, held }: { locale: SiteLocale; held: boo
       <div className="adapt" data-down={down} role="group" aria-label={s.picture}>
         <h3 className="look-subtitle">{s.chatLine}</h3>
         {!down && <h3 className="look-subtitle">{s.modelLine}</h3>}
-        <ChatWindow s={s} first={locale === "zh" ? "feishu" : "telegram"} moment={moment} />
+        <ChatWindow s={s} moment={moment} />
         <ChatWire down={down} light={light?.wire === "chat" ? light.forth : null} moment={moment} />
         <div className="adapt-app">
           <ConversationFilm
-            locale={locale}
             dark={dark}
             layout={down ? "phone" : "desktop"}
             alt={s.film}

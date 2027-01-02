@@ -60,7 +60,7 @@ describe.each(Object.keys(RECREATABLE) as RecreatableId[])("the files to rebuild
 
   it("have a README with nothing left to fill in", () => {
     expect(readme).not.toMatch(/\{\{|undefined/);
-    expect(readme).toContain(RECREATABLE[id].zh);
+    expect(readme).toContain(RECREATABLE[id].name);
   });
 
   it("show the README to who opens the folder", () => {

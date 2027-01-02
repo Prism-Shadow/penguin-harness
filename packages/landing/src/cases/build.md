@@ -26,7 +26,7 @@ In the Workspace. If `{{app}}` is already there or on the Agent, tell the user a
       {{id}}/           everything from here, LICENSE and icon.svg included
 ```
 
-Titles: `{{en}}` and `{{zh}}`. Card category: `{{category}}`.
+Title: `{{name}}`. Card category: `{{category}}`.
 
 ### 2. Download the source, check it, read it
 
@@ -83,6 +83,6 @@ penguin agent plugin add {{app}} --agent-id <current Agent id>
 
 ## When you are done
 
-Tell the user in a few lines: the app is on the App Center (**Apps** in the sidebar) as {{en}} / {{zh}}, what you checked, that it works with sample data, and two or three things they can ask for next, from the list below.
+Tell the user in a few lines: the app is on the App Center (**Apps** in the sidebar) as {{name}}, what you checked, that it works with sample data, and two or three things they can ask for next, from the list below.
 
 Every change is made in `{{app}}/`, raises `version` by one and is installed the same way. An open app loads the new version by itself.

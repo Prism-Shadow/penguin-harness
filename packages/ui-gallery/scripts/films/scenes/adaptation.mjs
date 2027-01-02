@@ -14,31 +14,17 @@ const TO = { provider: "anthropic", modelId: "claude-opus-5-5", window: 1_000_00
 /** Switching asks for the model by a word of its name. */
 const FIND = "opus 5.5";
 
-const COPY = {
-  zh: {
-    user: "我",
-    project: "客服团队",
-    title: "客户反馈",
-    others: ["每周客诉小结", "常见问题更新", "安装说明修订"],
-    first: "把今天的客户反馈按主题归类",
-    read: "读取今天的客户反馈",
-    themes:
-      "已归为三类：\n\n- **配送**：希望可选送达时段\n- **退款**：不清楚到账进度\n- **安装**：说明书缺少图示",
-    second: "起草一份给物流团队的改进建议",
-    plan: "**配送改进建议**\n\n1. 下单时可选送达时段\n2. 发货当天确认送达时间\n3. 改期后自动通知客户",
-  },
-  en: {
-    user: "Me",
-    project: "Support team",
-    title: "Customer feedback",
-    others: ["Weekly digest", "FAQ update", "Setup guide"],
-    first: "Sort today's customer feedback by topic",
-    read: "Read today's feedback",
-    themes:
-      "Three topics:\n\n- **Delivery**: want a time slot\n- **Refunds**: status unclear\n- **Setup**: needs pictures",
-    second: "Draft suggestions for the logistics team",
-    plan: "**Delivery suggestions**\n\n1. Offer time slots at checkout\n2. Confirm the time at dispatch\n3. Notify customers of changes",
-  },
+const T = {
+  user: "Me",
+  project: "Support team",
+  title: "Customer feedback",
+  others: ["Weekly digest", "FAQ update", "Setup guide"],
+  first: "Sort today's customer feedback by topic",
+  read: "Read today's feedback",
+  themes:
+    "Three topics:\n\n- **Delivery**: want a time slot\n- **Refunds**: status unclear\n- **Setup**: needs pictures",
+  second: "Draft suggestions for the logistics team",
+  plan: "**Delivery suggestions**\n\n1. Offer time slots at checkout\n2. Confirm the time at dispatch\n3. Notify customers of changes",
 };
 
 const event = (payload) => ({ timestamp: "", type: "event_msg", payload });
@@ -59,10 +45,9 @@ const context = ({ provider, modelId, window }) => ({
 });
 
 const modelPicker = (page) =>
-  page.getByRole("button", { name: /^(选择模型|Select model|Choose a? ?model)/ }).last();
+  page.getByRole("button", { name: /^(Select model|Choose a? ?model)/ }).last();
 
-export default function adaptation({ lang, phone, now }) {
-  const T = COPY[lang];
+export default function adaptation({ phone, now }) {
   const opening = scene({
     copy: T,
     id: SESSION,

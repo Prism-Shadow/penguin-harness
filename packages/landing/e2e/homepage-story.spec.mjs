@@ -317,6 +317,22 @@ test("the app is shown in the visitor's theme", async ({ page }) => {
 /** The racing game of the Harness OS section. */
 const race = (page) => page.getByRole("group", { name: "Night racer" });
 
+test("on the Chinese page the apps in the pictures are in English", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await speak(page, "zh");
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/自部署平台/);
+  await expect(page.locator(".app-film img").first()).toHaveAttribute("src", /opening-en/);
+  const chat = page.locator("#adapters").getByRole("tabpanel");
+  // The game is there once its section is near the screen.
+  await page.locator("#harness-os").scrollIntoViewIfNeeded();
+  for (const app of [chat, race(page)]) {
+    await expect(app).toHaveText(/[a-z]{3}/i);
+    await expect(app).not.toHaveText(/\p{Script=Han}/u);
+  }
+  await expect(race(page).getByRole("button", { name: "Take the wheel" })).toBeVisible();
+});
+
 const loopStep = (page) => page.locator("#rsi-loop [data-state='now'] strong");
 
 test("the loop's picture stays while the scroll takes the run through its steps, and back", async ({

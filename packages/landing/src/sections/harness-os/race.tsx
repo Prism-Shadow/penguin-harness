@@ -100,8 +100,8 @@ export function Race({
           canvas.current!,
           {
             onReady: () => setState("ready"),
-            onDials: ({ speed: kmh, charge: full, rank: place, burning: burns }: Dials) => {
-              if (speed.current) speed.current.textContent = String(kmh);
+            onDials: ({ speed: mph, charge: full, rank: place, burning: burns }: Dials) => {
+              if (speed.current) speed.current.textContent = String(mph);
               if (charge.current) charge.current.style.scale = `${full} 1`;
               setRank(place);
               setBurning(burns);
@@ -252,7 +252,7 @@ export function Race({
       {state === "ready" && (
         <>
           <span className="race-speed" aria-hidden="true">
-            <span ref={speed}>288</span> km/h
+            <span ref={speed}>179</span> mph
           </span>
           {turbo && (
             <button

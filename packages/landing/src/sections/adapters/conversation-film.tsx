@@ -5,7 +5,6 @@
  * its last one.
  */
 import { useEffect, useRef } from "react";
-import type { SiteLocale } from "@prismshadow/penguin-ui/site";
 import { Still } from "../../components/still";
 import { filmSources } from "../../lib/home-films";
 
@@ -23,7 +22,6 @@ const files = import.meta.glob<string>("./film/*.webp", {
 });
 
 export function ConversationFilm({
-  locale,
   dark,
   layout,
   alt,
@@ -32,7 +30,6 @@ export function ConversationFilm({
   onTime,
   onEnd,
 }: {
-  locale: SiteLocale;
   dark: boolean;
   layout: FilmLayout;
   alt: string;
@@ -44,7 +41,7 @@ export function ConversationFilm({
   onEnd: () => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
-  const name = `adaptation-${layout}-${locale}-${dark ? "dark" : "light"}`;
+  const name = `adaptation-${layout}-en-${dark ? "dark" : "light"}`;
   const sources = filmSources(name);
   const films = sources.length > 0;
 

@@ -3,12 +3,12 @@
  * the visitor's App Center, and the name of its package there.
  */
 export const RECREATABLE = {
-  "night-racer": { zh: "夜间赛车", en: "Night racer", app: "night-racer" },
-  raffle: { zh: "年会抽奖", en: "Holiday raffle", app: "holiday-raffle" },
-  orders: { zh: "测试报告", en: "Test report", app: "test-report" },
-  plates: { zh: "车牌识别", en: "Plate reader", app: "plate-reader" },
-  wiki: { zh: "公司文档", en: "Company docs", app: "company-docs" },
-  approval: { zh: "采购审批", en: "Purchase approvals", app: "purchase-approvals" },
+  "night-racer": { name: "Night racer", app: "night-racer" },
+  raffle: { name: "Holiday raffle", app: "holiday-raffle" },
+  orders: { name: "Test report", app: "test-report" },
+  plates: { name: "Plate reader", app: "plate-reader" },
+  wiki: { name: "Company docs", app: "company-docs" },
+  approval: { name: "Purchase approvals", app: "purchase-approvals" },
 } as const;
 export type RecreatableId = keyof typeof RECREATABLE;
 

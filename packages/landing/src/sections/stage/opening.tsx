@@ -31,8 +31,8 @@ export function Opening() {
   const phone = useMedia("(max-width: 767px)");
   const { dark } = useSiteTheme();
   const film = useMemo(
-    () => openingFilm(phone ? "phone" : "opening", locale, dark ? "dark" : "light"),
-    [phone, locale, dark],
+    () => openingFilm(phone ? "phone" : "opening", dark ? "dark" : "light"),
+    [phone, dark],
   );
   const app = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -121,7 +121,7 @@ export function Opening() {
       <div className="opening-window">
         <AppFilm ref={app} key={film.still} film={film} once={phone} alt={copy.picture} />
         <p className="app-film-note">
-          <a data-quiet href={gallerySurfaceUrl("chat-new", locale, true)}>
+          <a data-quiet href={gallerySurfaceUrl("chat-new", dark)}>
             {copy.live}
           </a>
         </p>

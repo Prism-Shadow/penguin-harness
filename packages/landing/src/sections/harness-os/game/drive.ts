@@ -52,7 +52,7 @@ export interface Race {
   seed: number;
 }
 
-/** Metres per second: some 290 km/h, and 400 with the turbo. */
+/** Metres per second: some 180 mph, and 250 with the turbo. */
 const CRUISE = 80;
 const TURBO = 112;
 const HALF = { width: 1.02, length: 2.4 };

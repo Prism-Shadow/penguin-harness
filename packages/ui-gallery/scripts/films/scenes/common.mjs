@@ -1,8 +1,5 @@
 /** What every scene shares: a Workspace's conversations, and the ways into an app. */
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { assistant, begin, call, end, past, user } from "../records.mjs";
-import { APPS } from "../stage.mjs";
 
 const AGENT = "default_agent";
 
@@ -12,20 +9,16 @@ const row = (sessionId, title, workspace, minutes, now) => {
 };
 
 /**
- * A scene around one conversation: `history` is what it says when the film begins, `others` the
- * titles of the conversations below it, and `media` the Workspace's files, each from apps/.
+ * A scene around one conversation: `history` is what it says when the film begins and `others` the
+ * titles of the conversations below it.
  */
-export function scene({ copy, id, folder, history, now, running = true, media = {}, ...rest }) {
+export function scene({ copy, id, folder, history, now, running = true, ...rest }) {
   const workspace = `/home/demo/projects/${folder}`;
-  const text = (file) =>
-    file.endsWith(".mp4") ? "" : readFileSync(path.resolve(APPS, file), "utf8");
   return {
     user: copy.user,
     project: copy.project,
     sidebar: 236,
     apps: [],
-    media,
-    files: Object.fromEntries(Object.entries(media).map(([name, file]) => [name, text(file)])),
     sessions: [
       {
         row: {

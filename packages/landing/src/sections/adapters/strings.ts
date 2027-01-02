@@ -25,14 +25,9 @@ export interface AdaptersStrings {
   picture: string;
   /** The list of chat apps to see the conversation in. */
   chatIn: string;
-  /** The bot the agent answers as. */
-  agent: string;
-  bot: string;
   apps: Readonly<Record<ChatApp, string>>;
   film: string;
   models: Readonly<Record<ModelVendor, string>>;
-  /** The conversation, as the film has it. */
-  rounds: readonly [{ ask: string; reply: Reply }, { ask: string; reply: Reply }];
   spec: {
     api: string;
     cache: string;
@@ -46,6 +41,45 @@ export interface AdaptersStrings {
     output: string;
   };
 }
+
+/** The chat itself, as the film has it: in English on both pages. */
+export const CHAT: {
+  /** The bot the agent answers as. */
+  agent: string;
+  bot: string;
+  rounds: readonly [{ ask: string; reply: Reply }, { ask: string; reply: Reply }];
+} = {
+  agent: "Support agent",
+  bot: "Bot",
+  rounds: [
+    {
+      ask: "Sort today's customer feedback by topic",
+      reply: {
+        head: "Three topics:",
+        heading: false,
+        ordered: false,
+        items: [
+          { term: "Delivery", text: ": want a time slot" },
+          { term: "Refunds", text: ": status unclear" },
+          { term: "Setup", text: ": needs pictures" },
+        ],
+      },
+    },
+    {
+      ask: "Draft suggestions for the logistics team",
+      reply: {
+        head: "Delivery suggestions",
+        heading: true,
+        ordered: true,
+        items: [
+          { text: "Offer time slots at checkout" },
+          { text: "Confirm the time at dispatch" },
+          { text: "Notify customers of changes" },
+        ],
+      },
+    },
+  ],
+};
 
 const VENDORS = {
   anthropic: "Anthropic",
@@ -67,39 +101,9 @@ const STRINGS: Readonly<Record<SiteLocale, AdaptersStrings>> = {
     picture:
       "示意图：消息从聊天软件进入 PenguinHarness 中的同一个对话，由正在使用的模型回答，再发回原聊天。对话中途从 DeepSeek 切换到 Claude，接口、思考等级、Prompt 缓存与价格随之改变。",
     chatIn: "消息软件",
-    agent: "客服 Agent",
-    bot: "机器人",
     apps: { feishu: "飞书", wechat: "微信", telegram: "Telegram", qq: "QQ" },
     film: "PenguinHarness 录屏（演示数据），同一个对话：回答第一个问题后切换模型，再由新模型回答第二个问题",
     models: { ...VENDORS, vllm: "vLLM 本地" },
-    rounds: [
-      {
-        ask: "把今天的客户反馈按主题归类",
-        reply: {
-          head: "已归为三类：",
-          heading: false,
-          ordered: false,
-          items: [
-            { term: "配送", text: "：希望可选送达时段" },
-            { term: "退款", text: "：不清楚到账进度" },
-            { term: "安装", text: "：说明书缺少图示" },
-          ],
-        },
-      },
-      {
-        ask: "起草一份给物流团队的改进建议",
-        reply: {
-          head: "配送改进建议",
-          heading: true,
-          ordered: true,
-          items: [
-            { text: "下单时可选送达时段" },
-            { text: "发货当天确认送达时间" },
-            { text: "改期后自动通知客户" },
-          ],
-        },
-      },
-    ],
     spec: {
       api: "接口",
       cache: "Prompt 缓存",
@@ -120,39 +124,9 @@ const STRINGS: Readonly<Record<SiteLocale, AdaptersStrings>> = {
     picture:
       "Diagram: a message from a chat app enters one conversation in PenguinHarness, the model in use answers it, and the reply goes back to the same chat. Mid-conversation the model changes from DeepSeek to Claude, and the API, thinking levels, prompt caching, and price change with it.",
     chatIn: "Chat apps",
-    agent: "Support agent",
-    bot: "Bot",
     apps: { feishu: "Feishu/Lark", wechat: "WeChat", telegram: "Telegram", qq: "QQ" },
     film: "A film of PenguinHarness with staged data, the same conversation: after the first answer the model is switched, and the new one answers the second question",
     models: { ...VENDORS, vllm: "vLLM local" },
-    rounds: [
-      {
-        ask: "Sort today's customer feedback by topic",
-        reply: {
-          head: "Three topics:",
-          heading: false,
-          ordered: false,
-          items: [
-            { term: "Delivery", text: ": want a time slot" },
-            { term: "Refunds", text: ": status unclear" },
-            { term: "Setup", text: ": needs pictures" },
-          ],
-        },
-      },
-      {
-        ask: "Draft suggestions for the logistics team",
-        reply: {
-          head: "Delivery suggestions",
-          heading: true,
-          ordered: true,
-          items: [
-            { text: "Offer time slots at checkout" },
-            { text: "Confirm the time at dispatch" },
-            { text: "Notify customers of changes" },
-          ],
-        },
-      },
-    ],
     spec: {
       api: "API",
       cache: "Prompt cache",

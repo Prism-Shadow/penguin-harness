@@ -7,6 +7,7 @@ import type { KeyboardEvent } from "react";
 import { CHAT_APPS, said } from "./run";
 import type { ChatApp, Round } from "./run";
 import { ChatAppMark } from "./logos";
+import { CHAT } from "./strings";
 import type { AdaptersStrings, Reply } from "./strings";
 
 const LOGO = `${import.meta.env.BASE_URL}penguin-logo.svg`;
@@ -28,17 +29,8 @@ function ReplyText({ reply }: { reply: Reply }) {
   );
 }
 
-export function ChatWindow({
-  s,
-  first,
-  moment,
-}: {
-  s: AdaptersStrings;
-  /** The app shown until the reader chooses another. */
-  first: ChatApp;
-  moment: number;
-}) {
-  const [app, setApp] = useState<ChatApp>(first);
+export function ChatWindow({ s, moment }: { s: AdaptersStrings; moment: number }) {
+  const [app, setApp] = useState<ChatApp>(CHAT_APPS[0]);
   const id = useId();
   const tabs = useRef<HTMLDivElement>(null);
   const step = (event: KeyboardEvent) => {
@@ -77,13 +69,14 @@ export function ChatWindow({
         aria-labelledby={`${id}-${app}`}
         className="look-panel chat-app"
         data-app={app}
+        lang="en"
       >
         <p className="chat-head">
           <img src={LOGO} alt="" width={28} height={28} />
-          <strong>{s.agent}</strong>
-          <small>{s.bot}</small>
+          <strong>{CHAT.agent}</strong>
+          <small>{CHAT.bot}</small>
         </p>
-        {s.rounds.map(({ ask, reply }, i) => {
+        {CHAT.rounds.map(({ ask, reply }, i) => {
           const now = said(moment, i as Round);
           return (
             <div key={ask} className="chat-round" data-round={i}>

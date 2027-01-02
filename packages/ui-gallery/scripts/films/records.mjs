@@ -5,7 +5,6 @@ const event = (payload) => ({ timestamp: "", type: "event_msg", payload });
 
 export const user = (text) => model({ type: "text", role: "user", text });
 export const assistant = (text) => model({ type: "text", role: "assistant", text });
-export const thinking = (text) => model({ type: "thinking", role: "assistant", thinking: text });
 export const call = (id, name, args) =>
   model({
     type: "tool_call",
@@ -22,22 +21,6 @@ export const output = (id, text) =>
     tool_call_id: id,
     status: "completed",
   });
-/** A command's output line by line over `ms`, then whole: `[at, records]` pairs. */
-export function printed(id, lines, ms) {
-  const part = (event_type, text) =>
-    model({
-      type: "partial_tool_call_output",
-      role: "user",
-      event_type,
-      output: text,
-      tool_call_id: id,
-    });
-  return [
-    [0, [part("start", "")]],
-    ...lines.map((line, i) => [(ms * (i + 1)) / lines.length, [part("delta", `${line}\n`)]]),
-    [ms + 40, [part("stop", ""), output(id, `${lines.join("\n")}\n`)]],
-  ];
-}
 export const begin = () => event({ type: "request_begin" });
 export const end = () => event({ type: "request_end", status: "completed" });
 
@@ -53,12 +36,10 @@ export const past = (records, now) =>
   );
 
 /**
- * One or two Han characters or one word at a time, as a model's stream delivers a text; a table
- * begins with its head and rule at once, since half a head is no table yet, and a word in bold
- * comes whole.
+ * One word at a time, as a model's stream delivers a text; a table begins with its head and rule at
+ * once, since half a head is no table yet, and a word in bold comes whole.
  */
-const TOKEN =
-  /\*\*[^*]+\*\*|\|.*\|\n\|[ -|]+\|\n|[\u2e80-\u9fff\uff00-\uffef\u3000-\u303f]{1,2}\s*|[^\s\u2e80-\u9fff\uff00-\uffef\u3000-\u303f]+\s*|\s+/g;
+const TOKEN = /\*\*[^*]+\*\*|\|.*\|\n\|[ -|]+\|\n|\S+\s*|\s+/g;
 
 /** A reply streamed evenly over `ms`: `[at, records]` pairs from the moment it opens. */
 export function reply(text, ms) {

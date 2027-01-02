@@ -4,7 +4,8 @@
  * goes back to the same chat; the conversation then changes its model, and the next question is
  * answered by the other one.
  */
-export const CHAT_APPS = ["feishu", "wechat", "telegram", "qq"] as const;
+/** In the order an American reader looks for them; the first is the one shown. */
+export const CHAT_APPS = ["telegram", "feishu", "wechat", "qq"] as const;
 export type ChatApp = (typeof CHAT_APPS)[number];
 
 export type Beat = "ask" | "call" | "answer" | "reply" | "rest" | "change";

@@ -1,5 +1,4 @@
 /** The films of the real app on the stage, shot from the component gallery's build of it. */
-import type { SiteLocale } from "@prismshadow/penguin-ui/site";
 import { filmSources } from "../../lib/home-films";
 import type { Film } from "./app-film";
 
@@ -39,13 +38,9 @@ function still(name: string): string {
   return url;
 }
 
-/** The first screen's film for a layout, a language and a theme. */
-export function openingFilm(
-  layout: keyof typeof LAYOUTS,
-  locale: SiteLocale,
-  mode: "light" | "dark",
-): Film {
-  const name = `${layout}-${locale}${mode === "light" ? "-light" : ""}`;
+/** The first screen's film for a layout and a theme. */
+export function openingFilm(layout: keyof typeof LAYOUTS, mode: "light" | "dark"): Film {
+  const name = `${layout}-en${mode === "light" ? "-light" : ""}`;
   return {
     ...LAYOUTS[layout],
     still: still(name),

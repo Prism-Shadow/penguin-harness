@@ -188,37 +188,21 @@
       const query = new URLSearchParams(location.search);
       const second = query.get("version") !== "v1";
       const T = {
-        zh: {
-          title: "退票客服",
-          on: "在线",
-          hello: "您好，请问要办理退票还是改期？",
-          ask: ["明天的演出能退吗？", "怎么改期？"],
-          reply: second ? "可以退。开场前一天退票，按规则收取手续费。" : "可以退，全额退款。",
-          order: [
-            ["场次", "明天 19:30"],
-            ["手续费", second ? "按规则收取" : "免收"],
-          ],
-          submit: "提交退票",
-          done: "已提交退票申请",
-          field: "输入问题",
-        },
-        en: {
-          title: "Refund support",
-          on: "Online",
-          hello: "Hi! Do you want a refund or a new date?",
-          ask: ["Can I return tomorrow's ticket?", "Change dates"],
-          reply: second
-            ? "Yes. The day before the show, a refund fee applies."
-            : "Yes, for a full refund.",
-          order: [
-            ["Show", "Tomorrow, 7:30 PM"],
-            ["Refund fee", second ? "Applies" : "None"],
-          ],
-          submit: "Submit refund",
-          done: "Refund requested",
-          field: "Ask a question",
-        },
-      }[query.get("lang") === "zh" ? "zh" : "en"];
+        title: "Refund support",
+        on: "Online",
+        hello: "Hi! Do you want a refund or a new date?",
+        ask: ["Can I return tomorrow's ticket?", "Change dates"],
+        reply: second
+          ? "Yes. The day before the show, a refund fee applies."
+          : "Yes, for a full refund.",
+        order: [
+          ["Show", "Tomorrow, 7:30 PM"],
+          ["Refund fee", second ? "Applies" : "None"],
+        ],
+        submit: "Submit refund",
+        done: "Refund requested",
+        field: "Ask a question",
+      };
       const $ = (selector) => document.querySelector(selector);
       const add = (tag, name, html) => {
         const element = document.createElement(tag);

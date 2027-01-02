@@ -10,36 +10,31 @@ import { openApp, scene } from "./common.mjs";
 
 const SESSION = "film-bench";
 const TITLES = [
-  ["Holiday raffle", "年会抽奖"],
-  ["Test report", "测试报告"],
-  ["Plate reader", "车牌识别"],
-  ["Company docs", "公司文档"],
-  ["Purchase approvals", "采购审批"],
+  "Holiday raffle",
+  "Test report",
+  "Plate reader",
+  "Company docs",
+  "Purchase approvals",
 ];
-const COPY = {
-  zh: { user: "我", project: "工作台", title: "工作台", others: [] },
-  en: { user: "Me", project: "Workbenches", title: "Workbenches", others: [] },
-};
+const COPY = { user: "Me", project: "Workbenches", title: "Workbenches", others: [] };
 
-export default function bench({ lang, now }) {
-  const [title, titleZh] = TITLES[Number(process.env.BENCH ?? 0)];
+export default function bench({ now }) {
+  const title = TITLES[Number(process.env.BENCH ?? 0)];
   return {
     route: `/chat/${SESSION}`,
     length: 0,
     scene: scene({
-      copy: COPY[lang],
+      copy: COPY,
       id: SESSION,
       folder: "bench",
       now,
       running: false,
-      apps: [app("bench", title, titleZh, "v1")],
+      apps: [app("bench", title, "v1")],
       history: [],
     }),
     async before(stage) {
       await openApp(stage, "bench");
-      await stage.click((page) =>
-        page.getByRole("button", { name: /^(全屏|Full screen)/ }).first(),
-      );
+      await stage.click((page) => page.getByRole("button", { name: /^Full screen/ }).first());
       await stage.page.mouse.move(600, 600);
     },
     play() {},

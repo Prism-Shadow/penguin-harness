@@ -5,7 +5,7 @@
  * it waits for them. Under reduced motion nothing moves until it is started.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSiteLocale, useSiteTheme } from "@prismshadow/penguin-ui/site";
+import { useSiteTheme } from "@prismshadow/penguin-ui/site";
 import { Still } from "../../components/still";
 import { HomeSection } from "../../components/section";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
@@ -16,7 +16,7 @@ import { Race } from "./race";
 import { Recreate } from "../../components/recreate/recreate";
 import { endOf, featuresOf, FRAME, PARTS, versionAt } from "./story";
 import type { Place } from "./story";
-import { useHarnessOsCopy } from "./strings";
+import { GAME, SENTENCES, useHarnessOsCopy } from "./strings";
 import still1 from "./stills/v1.webp";
 import still2 from "./stills/v2.webp";
 import still3 from "./stills/v3.webp";
@@ -40,13 +40,12 @@ const at = ({ left, top, width, height }: Place) => ({
 
 export function HarnessOs() {
   const T = useHarnessOsCopy();
-  const { locale } = useSiteLocale();
   const { dark } = useSiteTheme();
   const phone = useMedia("(max-width: 767.98px)");
   const reduced = usePrefersReducedMotion();
   const layout = phone ? "phone" : "desktop";
   const frame = FRAME[layout];
-  const film = filmOf(layout, locale, dark ? "dark" : "light");
+  const film = filmOf(layout, dark ? "dark" : "light");
 
   const { ref, active } = useVisibleActivity<HTMLDivElement>();
   const video = useRef<HTMLVideoElement>(null);
@@ -98,7 +97,7 @@ export function HarnessOs() {
     };
   }, [ref]);
 
-  // Another film (language, theme, width) goes on where this one was.
+  // Another film (theme, width) goes on where this one was.
   const source = film.sources[0]?.src;
   const since = useRef(0);
   useEffect(() => {
@@ -194,7 +193,13 @@ export function HarnessOs() {
             ))}
           </video>
         )}
-        <div ref={stage} className="os-game" data-made={version > 0} style={at(frame.game)}>
+        <div
+          ref={stage}
+          lang="en"
+          className="os-game"
+          data-made={version > 0}
+          style={at(frame.game)}
+        >
           <Race
             version={version}
             features={features}
@@ -202,7 +207,7 @@ export function HarnessOs() {
             near={near || paper}
             active={active}
             still={reduced}
-            copy={T}
+            copy={GAME}
             onTake={() => setYours(true)}
           />
         </div>
@@ -211,7 +216,7 @@ export function HarnessOs() {
             type="button"
             className="os-send"
             style={at(frame.composer)}
-            aria-label={T.send(T.asks[next]!)}
+            aria-label={T.send(SENTENCES[next]!)}
             onClick={() => {
               setYours(true);
               send();

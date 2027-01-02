@@ -1,17 +1,12 @@
 /**
  * What the home page's HTML brings along so that the finished first screen follows the loading
  * picture as soon as it can: its styles and the first picture of the app's film, for the visitor's
- * language, theme, screen and motion setting. Both would otherwise be asked for only by the page's
+ * theme, screen and motion setting. Both would otherwise be asked for only by the page's
  * code.
  */
 
 /** Runs in the page, before anything is painted. Its choices are those of opening.tsx. */
 function arrive(pictures) {
-  var lang = null;
-  try {
-    lang = localStorage.getItem("penguin-site.lang");
-  } catch {}
-  if (lang !== "zh" && lang !== "en") lang = /^zh/i.test(navigator.language) ? "zh" : "en";
   var film = matchMedia("(max-width: 767px)").matches ? "phone" : "opening";
   var end = matchMedia("(prefers-reduced-motion: reduce)").matches ? "-end" : "";
   var link = document.createElement("link");
@@ -19,14 +14,12 @@ function arrive(pictures) {
   link.as = "image";
   link.fetchPriority = "high";
   var mode = document.documentElement.classList.contains("dark") ? "" : "-light";
-  link.href = pictures[film + "-" + lang + mode + end];
+  link.href = pictures[film + "-en" + mode + end];
   document.head.append(link);
 }
 
 const FILMS = ["phone", "opening"].flatMap((film) =>
-  ["zh", "en"].flatMap((lang) =>
-    ["", "-light"].flatMap((mode) => [`${film}-${lang}${mode}`, `${film}-${lang}${mode}-end`]),
-  ),
+  ["", "-light"].flatMap((mode) => [`${film}-en${mode}`, `${film}-en${mode}-end`]),
 );
 
 /** The tags, from Vite's manifest and the page's chunk in it. */

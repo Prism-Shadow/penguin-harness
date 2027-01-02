@@ -88,9 +88,9 @@ function readmeOf(id: RecreatableId, names: string[]): string {
     readFileSync(path.join(CASES, id, "README.md"), "utf8"),
   )!;
   const own = parse(head!) as Own;
-  const { app, en, zh } = RECREATABLE[id];
+  const { app, name } = RECREATABLE[id];
   const facts: Record<string, string> = {
-    ...{ id, app, en, zh, category: own.category, still: own.still, props: own.props ?? "" },
+    ...{ id, app, name, category: own.category, still: own.still, props: own.props ?? "" },
     workbench: app.replaceAll("-", "_"),
     look: own.look.map((line) => `   - ${line}`).join("\n"),
     download: commands([...names, "SHA256SUMS"]),
@@ -102,7 +102,7 @@ function readmeOf(id: RecreatableId, names: string[]): string {
       if (facts[name] === undefined) throw new Error(`${id}: no {{${name}}}`);
       return facts[name];
     });
-  return `# ${en}: build this app in your PenguinHarness
+  return `# ${name}: build this app in your PenguinHarness
 
 This page is written for an Agent whose user pressed "Recreate this app" (一键复刻) on the PenguinHarness home page. Build the whole app on the user's App Center. Reply in the user's language.
 
@@ -147,7 +147,7 @@ export function recreateFiles(id: RecreatableId, base = "/"): Map<string, string
   files.set("README.md", readme);
   files.set(
     "index.html",
-    page(RECREATABLE[id].en, readme, [...files.keys()], base + recreatePath(id)),
+    page(RECREATABLE[id].name, readme, [...files.keys()], base + recreatePath(id)),
   );
   return files;
 }

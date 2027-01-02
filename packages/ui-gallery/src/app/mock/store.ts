@@ -8,11 +8,7 @@
  * One store per document (a frame is a document), created on first use for the frame's
  * language, and re-creatable for tests. Nothing here touches the DOM.
  */
-import type {
-  BuiltinBrowserStatus,
-  ServerEvent,
-  SessionInfo,
-} from "@prismshadow/penguin-server/api";
+import type { ServerEvent, SessionInfo } from "@prismshadow/penguin-server/api";
 import type { VoicePolishSettings } from "../../../../web/src/api/tool-types";
 import { ApiError } from "./errors";
 import { buildFixtures, DEFAULT_MODEL, effectiveOf } from "./fixtures";
@@ -399,11 +395,8 @@ export class DemoStore {
 
   // ---- A film's stage (../film.ts) -------------------------------------------------------
 
-  /**
-   * Set while a film is shot: the script says what the Agent answers, so no reply is played, and
-   * `browser` is the desktop's built-in browser when the scene has one.
-   */
-  film: { browser: BuiltinBrowserStatus | null } | null = null;
+  /** While a film is shot the script says what the Agent answers, so no reply is played. */
+  film = false;
 
   /** Empties the conversation list, before a scene brings its own. */
   clearSessions(): void {

@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const APPS = path.join(path.dirname(fileURLToPath(import.meta.url)), "apps");
-const TYPES = { ".html": "text/html", ".svg": "image/svg+xml", ".mp4": "video/mp4" };
+const TYPES = { ".html": "text/html", ".svg": "image/svg+xml" };
 export const FPS = 30;
 
 /** Where a scene's app is served; the gallery's own apps live beside it. */
@@ -19,17 +19,13 @@ export const appUrl = (id, file) =>
   `/api/projects/demo/agents/default_agent/workbenches/${id}/ui/${file}`;
 
 /** An installed app of the scene, from its folder in apps/. */
-export const app = (id, title, titleZh, rev, query = "") => ({
+export const app = (id, title, rev) => ({
   id,
   title,
-  titleZh,
   rev,
   icon: appUrl(id, "icon.svg"),
-  src: `${appUrl(id, "index.html")}?version=${rev}${query}`,
+  src: `${appUrl(id, "index.html")}?version=${rev}`,
 });
-
-/** What the app's own server would serve of a scene's files: a page previewed, a video. */
-const served = (scene, url) => scene.media?.[new URL(url).searchParams.get("path") ?? ""];
 
 const ARROW =
   "M5.5 3.21V20.8c0 .45.54.67.85.35l4.86-4.86a.5.5 0 0 1 .35-.15h6.87a.5.5 0 0 0 .35-.85L6.35 2.86a.5.5 0 0 0-.85.35Z";
@@ -69,47 +65,6 @@ function prepare(arrow) {
         animation.currentTime = Math.max(0, at);
       }
     }
-  };
-  // A video keeps the film's time too, from the moment it is played.
-  const playing = new WeakMap();
-  window.filmPlay = (now) => {
-    for (const video of document.querySelectorAll("video")) {
-      playing.set(video, now);
-      // The player hides them while it plays and the pointer rests.
-      video.controls = false;
-    }
-  };
-  window.filmVideos = (now) =>
-    Promise.all(
-      [...document.querySelectorAll("video")].map((video) => {
-        video.preload = "auto";
-        const at = (now - playing.get(video)) / 1000;
-        if (Number.isNaN(at) || at >= video.duration) return null;
-        video.currentTime = at;
-        return new Promise((done) => video.addEventListener("seeked", done, { once: true }));
-      }),
-    );
-  // The desktop app hosts the built-in browser's pages in Electron's <webview>; here a frame
-  // stands in for the page, and everything around it is the app's.
-  const get = customElements.get.bind(customElements);
-  customElements.get = (name) => (name === "webview" ? HTMLElement : get(name));
-  const create = document.createElement.bind(document);
-  let guests = 0;
-  document.createElement = (name, options) => {
-    const element = create(name, options);
-    if (name !== "webview") return element;
-    const id = (guests += 1);
-    const frame = create("iframe");
-    frame.style.cssText = "width:100%;height:100%;border:0;background:#fff";
-    element.append(frame);
-    const set = element.setAttribute.bind(element);
-    element.setAttribute = (key, value) => {
-      set(key, value);
-      if (key !== "src") return;
-      frame.src = value;
-      queueMicrotask(() => element.dispatchEvent(new Event("did-attach")));
-    };
-    return Object.assign(element, { getWebContentsId: () => id });
   };
   if (window.parent !== window) return;
   /** The person's finger: a dot under it, only around a tap. */
@@ -151,7 +106,6 @@ export class Stage {
   #hand = null;
   #move = null;
   #press = -1000;
-  #agentAt = null;
 
   constructor(page, { onFrame, touch }) {
     this.page = page;
@@ -160,7 +114,7 @@ export class Stage {
   }
 
   /** Opens the app on the scene and stops its clock. */
-  static async open(context, { base, scene, route, lang, mode, touch, start, onFrame }) {
+  static async open(context, { base, scene, route, mode, touch, start, onFrame }) {
     await context.clock.install({ time: start });
     await context.addInitScript(prepare, ARROW);
     await context.addInitScript((value) => {
@@ -177,14 +131,6 @@ export class Stage {
     }
     const page = await context.newPage();
     page.on("pageerror", (error) => console.error(`page: ${error.message}`));
-    await page.route(/\/api\/sessions\/[^/]+\/files\/(content|preview-redirect)/, async (route) => {
-      const file = served(scene, route.request().url());
-      if (!file) return route.fallback();
-      return route.fulfill({
-        path: path.resolve(APPS, file),
-        headers: { "accept-ranges": "bytes" },
-      });
-    });
     await page.route(
       /\/api\/projects\/demo\/agents\/default_agent\/workbenches\//,
       async (route) => {
@@ -195,11 +141,7 @@ export class Stage {
         return route.fulfill({ body, contentType: TYPES[path.extname(file)] ?? "text/plain" });
       },
     );
-    // The site the Agent's browser is on.
-    for (const [site, file] of Object.entries(scene.sites ?? {})) {
-      await page.route(`${site}/**`, (route) => route.fulfill({ path: path.resolve(APPS, file) }));
-    }
-    const query = new URLSearchParams({ route, theme: "modern", mode, lang });
+    const query = new URLSearchParams({ route, theme: "modern", mode, lang: "en" });
     await page.goto(`${base}/app.html?${query}`, { waitUntil: "load" });
     await page.waitForSelector('[data-gallery-ready="1"]', { timeout: 120_000 });
     // A staged conversation has used no tokens and no time: its header keeps the narrow form,
@@ -269,17 +211,6 @@ export class Stage {
     return this;
   }
 
-  /** The hand sets off for the video's player at `ms` and plays it. */
-  watch(ms, target) {
-    const travel = 480;
-    this.point(ms, target, { travel, click: false, at: [0.5, 0.45] });
-    this.at(ms + travel + 60, () => {
-      this.#press = this.now;
-      return this.page.evaluate((now) => window.filmPlay(now), this.now);
-    });
-    return this.point(ms + travel + 300, target, { travel: 600, click: false, at: [0.8, 1.3] });
-  }
-
   /** Types `text` into what has the focus, over `length` ms. */
   type(ms, text, length) {
     const keys = [...text];
@@ -287,67 +218,6 @@ export class Stage {
       this.at(ms + (length * i) / keys.length, () => this.page.keyboard.insertText(key));
     });
     return this;
-  }
-
-  /**
-   * The Agent's own pointer in its browser: it sets off for `selector` at `ms`, as the server
-   * announces each gesture, and `act` runs in the page once it has clicked.
-   */
-  agent(ms, session, selector, act = "click") {
-    const guest = () => this.page.frames().find((frame) => /^https:/.test(frame.url()));
-    const travel = 520;
-    this.at(ms, async () => {
-      const at = await guest().evaluate((target) => {
-        const element = document.querySelector(target);
-        element.scrollIntoView({ block: "nearest" });
-        const box = element.getBoundingClientRect();
-        return { x: box.x + Math.min(box.width * 0.5, 120), y: box.y + box.height * 0.6 };
-      }, selector);
-      const from = this.#agentAt ?? { x: at.x + 160, y: at.y + 190 };
-      this.#agentAt = at;
-      const points = Array.from({ length: 27 }, (_, i) => {
-        const e = ease(i / 26);
-        const lift = Math.sin(Math.PI * e) * 18;
-        return {
-          x: from.x + (at.x - from.x) * e,
-          y: from.y + (at.y - from.y) * e - lift,
-          at: (travel * i) / 26,
-        };
-      });
-      // First that it does something, then the way its pointer takes.
-      await this.#announce(session, act);
-      await this.#announce(session, act, { kind: "click", points });
-    });
-    this.at(ms + travel + 40, () =>
-      guest().evaluate((t) => document.querySelector(t).click(), selector),
-    );
-    return this;
-  }
-
-  /** The Agent types `text` into `selector` of its browser's page. */
-  agentTypes(ms, session, selector, text, length) {
-    const guest = () => this.page.frames().find((frame) => /^https:/.test(frame.url()));
-    this.at(ms, () => this.#announce(session, "type"));
-    [...text].forEach((_, i, all) => {
-      this.at(ms + (length * (i + 1)) / all.length, () =>
-        guest().evaluate(
-          ([t, value]) => (document.querySelector(t).textContent = value),
-          [selector, text.slice(0, i + 1)],
-        ),
-      );
-    });
-    return this;
-  }
-
-  #announce(sessionId, action, pointer) {
-    return this.page.evaluate((event) => window.galleryFilm.browser(event), {
-      type: "builtin_browser_activity",
-      tabId: 1,
-      busy: true,
-      action,
-      sessionId,
-      ...(pointer ? { pointer } : {}),
-    });
   }
 
   press(ms, key) {
@@ -424,14 +294,11 @@ export class Stage {
 
   async #animations(now) {
     await Promise.all(
-      this.page.frames().map((frame) =>
-        frame
-          .evaluate(async (at) => {
-            window.filmAnimations?.(at);
-            await window.filmVideos?.(at);
-          }, now)
-          .catch(() => undefined),
-      ),
+      this.page
+        .frames()
+        .map((frame) =>
+          frame.evaluate((at) => window.filmAnimations?.(at), now).catch(() => undefined),
+        ),
     );
   }
 }

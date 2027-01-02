@@ -4,7 +4,7 @@
  * refused, the prompt stands there to be copied by hand.
  */
 import { useEffect, useRef, useState } from "react";
-import { useSiteLocale, writeSiteClipboard } from "@prismshadow/penguin-ui/site";
+import { writeSiteClipboard } from "@prismshadow/penguin-ui/site";
 import { Link } from "react-router";
 import { CheckIcon, CopyIcon } from "../icons";
 import { RECREATABLE, recreatePath } from "./address";
@@ -13,14 +13,13 @@ import { useRecreateCopy } from "./strings";
 import "./recreate.css";
 
 export function Recreate({ id }: { id: RecreatableId }) {
-  const { locale } = useSiteLocale();
   const copy = useRecreateCopy();
   const [state, setState] = useState<"idle" | "copied" | "refused">("idle");
   const byHand = useRef<HTMLTextAreaElement>(null);
   // Read by an Agent elsewhere, so the address is a whole one.
   const readme = `${import.meta.env.BASE_URL}${recreatePath(id)}README.md`;
   const prompt = () =>
-    copy.prompt(RECREATABLE[id][locale], new URL(readme, window.location.origin).href);
+    copy.prompt(RECREATABLE[id].name, new URL(readme, window.location.origin).href);
 
   useEffect(() => {
     if (state !== "refused") return;

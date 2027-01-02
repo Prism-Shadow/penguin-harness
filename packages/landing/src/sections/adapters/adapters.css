@@ -241,8 +241,8 @@
   font-weight: 600;
 }
 @media (min-width: 64rem) and (max-width: 67.99rem) {
-  /* English takes more lines here than the app beside it is high: they stand closer. */
-  .adapt[data-down="false"] .chat:lang(en) {
+  /* The chat takes more lines here than the app beside it is high: they stand closer. */
+  .adapt[data-down="false"] .chat {
     .chat-head {
       padding-block: 0.5rem;
     }

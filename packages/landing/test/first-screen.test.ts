@@ -1,7 +1,7 @@
 /**
  * The first paint of the home page.
  *
- * - Given a visitor's language, theme, screen and motion setting, the HTML itself asks for the
+ * - Given a visitor's theme, screen and motion setting, the HTML itself asks for the
  *   picture their first screen shows, and for no other.
  * - Given a build that lost a picture, the build says so.
  * - Given a page with stylesheets, the loading picture does not wait for them, and the page does.
@@ -10,7 +10,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { firstScreenTags, stylesAfterBoot } from "../scripts/first-screen.mjs";
 
-const NAMES = ["opening-zh", "opening-en", "phone-zh", "phone-en"]
+const NAMES = ["opening-en", "phone-en"]
   .flatMap((name) => [name, `${name}-light`])
   .flatMap((name) => [name, `${name}-end`]);
 const manifest = Object.fromEntries(
@@ -20,12 +20,10 @@ const manifest = Object.fromEntries(
   ]),
 );
 
-function visit({ stored = null as string | null, language = "en-US", dark = true, media = "" }) {
+function visit({ dark = true, media = "" }) {
   const links: { href?: string }[] = [];
   const code = firstScreenTags(manifest, {}, "").match(/<script>(.*)<\/script>/s)![1]!;
   runInNewContext(code, {
-    localStorage: { getItem: () => stored },
-    navigator: { language },
     matchMedia: (query: string) => ({ matches: media !== "" && query.includes(media) }),
     document: {
       createElement: () => ({}),
@@ -38,14 +36,12 @@ function visit({ stored = null as string | null, language = "en-US", dark = true
 
 describe("the first screen's picture", () => {
   it.each([
-    [{ language: "zh-CN" }, "opening-zh"],
-    [{ language: "fr" }, "opening-en"],
-    [{ language: "zh-CN", stored: "en" }, "opening-en"],
-    [{ stored: "zh", media: "max-width" }, "phone-zh"],
-    [{ stored: "system", language: "zh-TW", media: "max-width" }, "phone-zh"],
-    [{ stored: "en", media: "reduced-motion" }, "opening-en-end"],
-    [{ language: "zh-CN", dark: false }, "opening-zh-light"],
-    [{ stored: "en", dark: false, media: "reduced-motion" }, "opening-en-light-end"],
+    [{}, "opening-en"],
+    [{ media: "max-width" }, "phone-en"],
+    [{ media: "reduced-motion" }, "opening-en-end"],
+    [{ dark: false }, "opening-en-light"],
+    [{ dark: false, media: "max-width" }, "phone-en-light"],
+    [{ dark: false, media: "reduced-motion" }, "opening-en-light-end"],
   ])("%o gets %s", (visitor, picture) => {
     expect(visit(visitor)).toEqual([`/assets/${picture}-hash.webp`]);
   });
