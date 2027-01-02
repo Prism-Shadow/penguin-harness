@@ -684,7 +684,7 @@ export class WorkbenchService implements Workbenches {
       hasMain: loaded.main !== null,
       uiSubdir: loaded.uiBuild ?? UI_DIR,
     }).createPage({
-      pageId: this.pageIds.get(k) ?? ("" as PageSource),
+      pageId: this.reservePageId(k),
       tree: loaded.tree ?? EMPTY_WORKBENCH_TREE,
       main: loaded.main,
       siteBuilder: loaded.siteBuilder,
@@ -2084,4 +2084,3 @@ function uiBase(projectId: string, agentId: string, workbenchId: string): string
 }
 
 // `webSlotsDecl` and `hostDecl` are shared from `./page.js`.
-

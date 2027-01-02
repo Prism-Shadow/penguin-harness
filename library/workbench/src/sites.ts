@@ -89,7 +89,10 @@ export async function stagePublishedSite(
       if (!entry || !isHtmlFile(entry)) {
         throw new HttpError(409, "not_publishable", "This Workbench has no HTML ui/ entry page.");
       }
-      await copyNonLinkedDir(uiDir, path.join(outDir, UI_DIR));
+      await fsp.cp(uiDir, path.join(outDir, UI_DIR), {
+        recursive: true,
+        filter: async (src) => !(await fsp.lstat(src)).isSymbolicLink(),
+      });
     }
 
     if (!entry || !isSafeRelPath(entry) || !isHtmlFile(entry)) {
@@ -105,23 +108,6 @@ export async function stagePublishedSite(
         const dest = path.join(outDir, "sdk", "ui", ...name.split("/"));
         await fsp.mkdir(path.dirname(dest), { recursive: true });
         await fsp.writeFile(dest, bytes);
-      }
-    }
-    if (web) {
-      const css = "workbench-ui.css";
-      const dest = path.join(outDir, css);
-      const exists = await fsp.access(dest).then(
-        () => true,
-        () => false,
-      );
-      if (!exists) {
-        if (web.kind === "dir") {
-          const file = await containedFile(web.dir, css);
-          if (file) await fsp.copyFile(file, dest);
-        } else {
-          const bytes = web.files.get(css);
-          if (bytes) await fsp.writeFile(dest, bytes);
-        }
       }
     }
 
@@ -175,20 +161,5 @@ async function verifyUiRoot(dir: string, uiSubdir: string): Promise<string | nul
     return realRoot === path.resolve(realDir, uiSubdir) ? realRoot : null;
   } catch {
     return null;
-  }
-}
-
-async function copyNonLinkedDir(src: string, dest: string): Promise<void> {
-  await fsp.mkdir(dest, { recursive: true });
-  const entries = await fsp.readdir(src, { withFileTypes: true });
-  for (const entry of entries) {
-    if (entry.isSymbolicLink()) continue;
-    const from = path.join(src, entry.name);
-    const to = path.join(dest, entry.name);
-    if (entry.isDirectory()) {
-      await copyNonLinkedDir(from, to);
-    } else if (entry.isFile()) {
-      await fsp.copyFile(from, to);
-    }
   }
 }

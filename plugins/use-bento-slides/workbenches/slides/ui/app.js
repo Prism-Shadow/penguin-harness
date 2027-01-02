@@ -23,7 +23,6 @@ import {
   htmlWithDeck,
   isEmpty,
   parseDeck,
-
   rebase,
 } from "./sync.js";
 
@@ -45,7 +44,6 @@ const FRAME_POLICY = [
   "form-action 'none'",
 ].join("; ");
 
-const policy = `<meta http-equiv="Content-Security-Policy" content="${FRAME_POLICY}">`;
 
 const $ = (id) => document.getElementById(id);
 const app = $("app");
@@ -166,6 +164,7 @@ async function refreshDecks() {
 
 /** The Bento runtime with `doc` in it, the frame's policy, and the bridge that reports to us. */
 function frameHead(token) {
+  const policy = `<meta http-equiv="Content-Security-Policy" content="${FRAME_POLICY}">`;
   // The host provides loading and save feedback. Bento's disk-only notice has a single
   // acknowledgement button. Recovery and file-conflict banners have multiple actions.
   const embeddedChrome = `<style>
@@ -588,12 +587,7 @@ async function importFile(file) {
 async function exportDeck() {
   if (open === null) return;
   const doc = await savedSnapshot(open);
-  const html = copy
-    ? htmlWithDeck(runtime, { ...doc, collab: { on: false } }).replace(
-        /<head(?=[\s>])[^>]*>/i,
-        (tag) => `${tag}${policy}`,
-      )
-    : htmlWithDeck(runtime, doc);
+  const html = htmlWithDeck(runtime, copy ? { ...doc, collab: { on: false } } : doc);
   await downloadDeck(doc.title, "bento.html", html);
 }
 
@@ -1160,7 +1154,7 @@ export async function openPublished(url) {
     $("file-menu").querySelector("hr").remove();
     $("save").querySelector("span").textContent = S.saveCopy;
     const { browserCopy } = await import("./browser-copy.js");
-    copy = browserCopy(location.pathname);
+    copy = browserCopy(url);
     const res = await fetch(url);
     if (!res.ok) throw new Error(`${res.status}`);
     await openDeck(location.pathname, (await copy.read()) ?? parseDeck(await res.text()));

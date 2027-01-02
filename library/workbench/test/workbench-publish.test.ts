@@ -184,7 +184,7 @@ describe("workbenchRoutes publication + non-blocking lifecycle notifications", (
     const pubRes = await owner.request("/projects/p1/agents/a1/workbenches/slides/publish", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ path: "/deck.md?rev=r9" }),
+      body: JSON.stringify({ path: "/deck.md", query: { rev: "r9" } }),
     });
     expect(pubRes.status).toBe(200);
     const created = (await pubRes.json()) as WorkbenchPublication;

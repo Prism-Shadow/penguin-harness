@@ -498,15 +498,17 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
       return c.json({ apps } satisfies WorkbenchSidebarResponse);
     }
     const only = c.req.query("id");
-    const items =
-      only === undefined
-        ? await deps.workbenches.list(projectId, agentId)
-        : [await deps.workbenches.one(projectId, agentId, only)];
+    if (only !== undefined) {
+      const workbench = await deps.workbenches.one(projectId, agentId, only);
+      const enabled = await deps.workbenches.agentEnabled(projectId, agentId);
+      return c.json({
+        workbenches: workbench === null ? [] : [workbench],
+        enabled,
+      } satisfies WorkbenchesResponse);
+    }
+    const workbenches = await deps.workbenches.list(projectId, agentId);
     const enabled = await deps.workbenches.agentEnabled(projectId, agentId);
-    return c.json({
-      workbenches: items.filter((item) => item !== null),
-      enabled,
-    } satisfies WorkbenchesResponse);
+    return c.json({ workbenches, enabled } satisfies WorkbenchesResponse);
   });
 
   const publication = (c: Context<AppEnv>) => {
@@ -514,8 +516,8 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const agentId = requireValidId(c as never, "agentId");
     const project = deps.access.requireProjectAccess(c.var.user.userId, projectId);
     const id = c.req.param("id");
-    if (!id || !isWorkbenchId(id) || !deps.sites)
-      throw new HttpError(404, "not_found", "No site host.");
+    if (!deps.sites) throw new HttpError(404, "not_found", "No site host.");
+    if (!id || !isWorkbenchId(id)) throw new HttpError(404, "not_found", "No such workbench.");
     if (project?.role !== "owner" && !c.var.user.isAdmin)
       throw new HttpError(
         403,
@@ -543,11 +545,15 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const rawPath = body.path ?? "/";
     if (typeof rawPath !== "string") throw badRequest("Invalid page path");
     const parsed = URL.parse(rawPath, "http://localhost");
-    if (parsed === null || parsed.origin !== "http://localhost") {
+    if (
+      parsed === null ||
+      parsed.origin !== "http://localhost" ||
+      parsed.search !== "" ||
+      parsed.hash !== ""
+    ) {
       throw badRequest("Invalid page path");
     }
     const query: Record<string, string> = {};
-    for (const [k, v] of parsed.searchParams) query[k] = v;
     if (body.query !== undefined) {
       if (body.query === null || typeof body.query !== "object" || Array.isArray(body.query)) {
         throw badRequest("Invalid query parameters");

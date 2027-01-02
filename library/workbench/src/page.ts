@@ -97,12 +97,6 @@ export interface ResolvedWorkbench {
   open(opts?: WorkbenchOpenOptions): Promise<WorkbenchPage>;
 }
 
-/** Optional overrides when resolving a workbench folder. */
-export interface WorkbenchResolveOptions {
-  /** Override the relative UI subdirectory inside `dir` (e.g. `".build/<rev>/ui"`). */
-  uiSubdir?: string;
-}
-
 /** Extracts the first safe relative `renderer.iframe.src` declared in `WebModule.sessionTabs`. */
 export function workbenchUiEntryPath(page: Pick<WorkbenchPage, "manifests">): string | null {
   for (const manifest of page.manifests) {
@@ -168,7 +162,7 @@ export abstract class Workbench {
   /** Pure static read of `<dir>/package.json`; never compiles, boots, or allocates a `pageId`. */
   abstract describe(dir: string): Promise<WorkbenchDescription>;
   /** Resolve a workbench directory's kind (`"plain" | "tsx" | "static"`) and return a bound opener factory. */
-  abstract resolve(dir: string, opts?: WorkbenchResolveOptions): Promise<ResolvedWorkbench>;
+  abstract resolve(dir: string, opts?: Pick<WorkbenchOpenOptions, "uiSubdir">): Promise<ResolvedWorkbench>;
   /** Boot folder `<dir>` into a live `WorkbenchPage` (static workbenches open with `main: null`). */
   abstract open(dir: string, opts?: WorkbenchOpenOptions): Promise<WorkbenchPage>;
 }
@@ -361,14 +355,16 @@ export function resolveWorkbench(
       tree: ModuleTree;
       main: WorkbenchMain | null;
       siteBuilder?: WorkbenchSiteBuilder | null;
+      uiSubdir?: string;
       onDispose?: () => void;
     }): WorkbenchPage {
       let disposed = false;
       const siteBuilder = runtime.siteBuilder ?? null;
+      const resolvedUiSubdir = runtime.uiSubdir ?? uiSubdir;
       return {
         kind,
         dir: folder.dir,
-        uiSubdir,
+        uiSubdir: resolvedUiSubdir,
         pageId: runtime.pageId,
         revision: folder.revision,
         manifests,
@@ -438,7 +434,7 @@ export class DirectoryWorkbench implements Workbench {
     });
   }
 
-  private async inspect(dir: string, opts: WorkbenchResolveOptions = {}) {
+  private async inspect(dir: string, opts: Pick<WorkbenchOpenOptions, "uiSubdir"> = {}) {
     const resolved = this.resolveDir(dir);
     const folder = await readFolder(resolved, path.basename(resolved));
     if (folder === null) throw new WorkbenchNotFound(`no workbench at ${resolved}`);
@@ -453,7 +449,7 @@ export class DirectoryWorkbench implements Workbench {
     return (await this.inspect(dir)).factory.description;
   }
 
-  async resolve(dir: string, opts: WorkbenchResolveOptions = {}): Promise<ResolvedWorkbench> {
+  async resolve(dir: string, opts: Pick<WorkbenchOpenOptions, "uiSubdir"> = {}): Promise<ResolvedWorkbench> {
     const { factory, mainField } = await this.inspect(dir, opts);
     return {
       kind: factory.kind,
@@ -476,14 +472,15 @@ export class DirectoryWorkbench implements Workbench {
     opts: WorkbenchOpenOptions = {},
   ): Promise<WorkbenchPage> {
     if (this.disposed) throw new Error("workbench service disposed");
-    const { dir: resolved, kind, description } = factory;
+    const { dir: resolved, description } = factory;
     const { id, manifests } = description;
-    if (kind === "static") {
+    if (mainField === null) {
       const pageId = opts.pageId ?? this.allocatePageId();
       const page = factory.createPage({
         pageId,
         tree: EMPTY_WORKBENCH_TREE,
         main: null,
+        uiSubdir: opts.uiSubdir,
         onDispose: () => this.live.delete(page),
       });
       this.live.add(page);
@@ -567,6 +564,7 @@ export class DirectoryWorkbench implements Workbench {
       tree,
       main,
       siteBuilder,
+      uiSubdir: opts.uiSubdir,
       onDispose: () => {
         pageDisposed = true;
         this.live.delete(page);

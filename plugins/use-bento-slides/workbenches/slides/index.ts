@@ -425,7 +425,10 @@ export default {
                 const title =
                   typeof deck.title === "string" && deck.title.trim() ? deck.title : "slides";
                 const outUi = path.join(outDir, "ui");
-                await cp(uiDir, outUi, { recursive: true });
+                await cp(uiDir, outUi, {
+                  recursive: true,
+                  filter: async (src) => !(await lstat(src)).isSymbolicLink(),
+                });
                 await writeFile(path.join(outUi, "deck.json"), JSON.stringify(deck), "utf8");
                 await writeFile(
                   path.join(outUi, "boot.js"),
