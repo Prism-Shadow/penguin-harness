@@ -105,7 +105,7 @@ export function useAppPageTab({
       if (
         d.projectId === projectId &&
         (!d.agentId || d.agentId === agentId) &&
-        (d.machineId ?? null) === machineId
+        (d.allMachines || (d.machineId ?? null) === machineId)
       ) {
         void load();
       }

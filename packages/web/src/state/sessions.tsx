@@ -1655,6 +1655,8 @@ export function applyUserEvent(
   onWebUpdated: () => void,
   /** The machine the event came from; null for this server. */
   source: string | null = null,
+  /** True when `resync_required` came from the aggregate remote-machine event stream. */
+  allMachines = false,
 ): void {
   // The machines list changed — a job moved, a connection came or went: every surface reading
   // the machines reads them again (state/machines.tsx).
@@ -1764,10 +1766,13 @@ export function applyUserEvent(
     // machine's retry row keeps counting down to an attempt that ran long ago.
     if (source === null) publishMachinesChanged();
     const projectId = store.getState().projectId;
-    if (projectId !== null) {
+    if (projectId !== null && typeof window !== "undefined") {
       window.dispatchEvent(
         new CustomEvent(WORKBENCH_UPDATED_EVENT, {
-          detail: { projectId, ...(source ? { machineId: source } : {}) },
+          detail: {
+            projectId,
+            ...(allMachines ? { allMachines: true } : source ? { machineId: source } : {}),
+          },
         }),
       );
     }
@@ -2076,7 +2081,7 @@ export function SessionsProvider({
         publishUserEvent({ type: "machine_event", machineId, event });
       },
       onHubEvent: (ev) => {
-        applyUserEvent(store, userEvents, ev, () => window.location.reload());
+        applyUserEvent(store, userEvents, ev, () => window.location.reload(), null, true);
       },
     });
     return () => conn.close();
