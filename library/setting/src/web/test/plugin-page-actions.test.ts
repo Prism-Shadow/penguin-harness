@@ -17,7 +17,7 @@
  *   answers (after this server has), named by the machine's answer and opening on that machine;
  *   switched to this server, it says the plugin is not installed here.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement as h, type ComponentType } from "react";
 import type { PluginConfigEntry } from "@prismshadow/penguin-server/api";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
@@ -45,11 +45,22 @@ import {
   type FetchRequest,
 } from "@prismshadow/penguin-web/test-helpers/fetch";
 
-// The frame's socket is the test's own, as in the draft suites.
-vi.mock("@prismshadow/penguin-web/test/socket-stand-in", async (importActual) => {
-  const actual = await importActual<typeof import("@prismshadow/penguin-web/internal")>();
-  const { socketWorld } = await import("@prismshadow/penguin-web/test-helpers/api-socket-world");
-  return { ...actual, apiSocket: socketWorld.apiSocket };
+import { socketWorld } from "@prismshadow/penguin-web/test-helpers/api-socket-world";
+import { overrideApiSocket } from "@prismshadow/penguin-web/test/socket-stand-in";
+
+beforeEach(() => {
+  overrideApiSocket({
+    stream: (...args) =>
+      socketWorld.apiSocket.stream(...(args as Parameters<typeof socketWorld.apiSocket.stream>)),
+    report: () => ({
+      state: "open",
+      lastFrameAgoMs: 0,
+      pendingCalls: [],
+      streams: socketWorld.streams.map((stream) => stream.path),
+    }),
+    identityIs: () => undefined,
+    identityChanged: () => undefined,
+  });
 });
 
 const PKG = "@acme/helper";

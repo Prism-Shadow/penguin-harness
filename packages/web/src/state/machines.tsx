@@ -83,7 +83,7 @@ const NONE: MachinesAccount = {
   accept: () => {},
 };
 
-const MachinesContext = createContext<MachinesAccount>(NONE);
+export const MachinesContext = createContext<MachinesAccount>(NONE);
 
 export function MachinesProvider({ children }: { children: ReactNode }) {
   const { currentProject } = useProject();

@@ -10,7 +10,7 @@
  * - Given a default model set while the page is open, the notice goes and Send comes on.
  * - Given a model chosen for this chat earlier, there is no notice and Send is on.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ModelsResponse } from "@prismshadow/penguin-server/api";
 import { S, onDefaultModelsRequest } from "@prismshadow/penguin-web/internal";
 import { dispatchChatDefaultsChanged } from "@prismshadow/penguin-library-session/web/chat";
@@ -32,13 +32,22 @@ import {
   mountDraft,
 } from "@prismshadow/penguin-web/test-helpers/draft-world";
 
-// The page's socket is the test's to drive, as in draft-send.test.ts: mocked at the stand-in the
-// app imports (vitest.config.ts).
-vi.mock("@prismshadow/penguin-web/test/socket-stand-in", async (importActual) => {
-  const actual =
-    await importActual<typeof import("@prismshadow/penguin-web/test/socket-stand-in")>();
-  const { socketWorld } = await import("@prismshadow/penguin-web/test-helpers/api-socket-world");
-  return { ...actual, apiSocket: socketWorld.apiSocket };
+import { socketWorld } from "@prismshadow/penguin-web/test-helpers/api-socket-world";
+import { overrideApiSocket } from "@prismshadow/penguin-web/test/socket-stand-in";
+
+beforeEach(() => {
+  overrideApiSocket({
+    stream: (...args) =>
+      socketWorld.apiSocket.stream(...(args as Parameters<typeof socketWorld.apiSocket.stream>)),
+    report: () => ({
+      state: "open",
+      lastFrameAgoMs: 0,
+      pendingCalls: [],
+      streams: socketWorld.streams.map((stream) => stream.path),
+    }),
+    identityIs: () => undefined,
+    identityChanged: () => undefined,
+  });
 });
 
 /** The Project's model table with its one model and no default. */

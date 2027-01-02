@@ -20,7 +20,7 @@ import { createElement, isValidElement, type ReactElement, type ReactNode } from
 
 import { renderToStaticMarkup } from "react-dom/server";
 import type { BrowserExtensionRecord, ServerSettings } from "@prismshadow/penguin-server/api";
-import { Button } from "@prismshadow/penguin-ui";
+import { Button, toastStore } from "@prismshadow/penguin-ui";
 // The browser reaches the app's own helpers through the plugin face; this hands them over.
 import "@prismshadow/penguin-web/test/plugin-host";
 import { PairedChromes, RevokeConfirm } from "../../src/web/browser-section";
@@ -28,16 +28,7 @@ import { ExtensionsOffConfirm } from "../../src/web/chrome-extension-section";
 import { S as B } from "../../src/web/strings";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 
-const toasts = vi.hoisted(() => [] as string[]);
-
-vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-ui")>();
-  return {
-    ...actual,
-    toastSuccess: (text: string) => toasts.push(`success: ${text}`),
-    toastError: (text: string) => toasts.push(`error: ${text}`),
-  };
-});
+const toasts = () => toastStore.getState().items.map((t) => `${t.kind}: ${t.text}`);
 
 const MAC: BrowserExtensionRecord = {
   id: "ext-mac",
@@ -78,9 +69,10 @@ function find(node: ReactNode, type: unknown): ReactElement<Record<string, unkno
 }
 
 beforeEach(() => {
-  toasts.length = 0;
+  toastStore.setState({ items: [] });
 });
 afterEach(() => {
+  toastStore.setState({ items: [] });
   vi.useRealTimers();
 });
 
@@ -146,7 +138,7 @@ describe("revoking a Chrome", () => {
     expect(fetch.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       "DELETE /api/builtin-browser/extension/ext-mac",
     ]);
-    expect(toasts).toEqual([`success: ${B.browserSettings.revoked(MAC.name)}`]);
+    expect(toasts()).toEqual([`success: ${B.browserSettings.revoked(MAC.name)}`]);
   });
 
   it("says why a refused revoke failed, and reloads nothing", async () => {
@@ -155,8 +147,8 @@ describe("revoking a Chrome", () => {
     );
     const onRevoked = vi.fn();
     (RevokeConfirm({ record: MAC, onClose: () => {}, onRevoked }) as Confirm).props.onConfirm();
-    await vi.waitFor(() => expect(toasts).toHaveLength(1));
-    expect(toasts[0]).toMatch(/^error: /);
+    await vi.waitFor(() => expect(toasts()).toHaveLength(1));
+    expect(toasts()[0]).toMatch(/^error: /);
     expect(onRevoked).not.toHaveBeenCalled();
   });
 });

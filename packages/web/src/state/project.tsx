@@ -44,7 +44,7 @@ export function rememberProject(projectId: string): void {
   localStorage.setItem(PROJECT_KEY, projectId);
 }
 
-interface ProjectContextValue {
+export interface ProjectContextValue {
   projects: ProjectSummary[];
   projectsLoading: boolean;
   /**
@@ -64,7 +64,7 @@ interface ProjectContextValue {
   reloadAgents: () => Promise<void>;
 }
 
-const ProjectContext = createContext<ProjectContextValue | null>(null);
+export const ProjectContext = createContext<ProjectContextValue | null>(null);
 
 /** Project display name fallback: falls back to projectId when name is absent. */
 export function projectDisplayName(p: ProjectSummary): string {

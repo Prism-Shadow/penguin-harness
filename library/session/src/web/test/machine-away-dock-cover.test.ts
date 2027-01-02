@@ -35,7 +35,10 @@ import {
 } from "@prismshadow/penguin-library-session/web/dock/dock-cover";
 import {
   forgetSessionMachines,
+  MachinesContext,
+  overrideSseStreams,
   rememberSessionMachine,
+  resetSseStreams,
   S,
 } from "@prismshadow/penguin-web/internal";
 import { mount, run, settle, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -45,44 +48,19 @@ interface Read {
   handlers: HistoryStreamHandlers;
 }
 
-const streams = vi.hoisted(() => ({ history: [] as Read[], live: 0 }));
-const account = vi.hoisted(() => ({ machines: [] as MachineInfo[] }));
-vi.mock("@prismshadow/penguin-web/test/sse", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-web/test/sse")>();
-  return {
-    ...actual,
-    openHistoryStream: (
-      _sid: string,
-      query: HistoryStreamQuery,
-      handlers: HistoryStreamHandlers,
-    ) => {
-      streams.history.push({ query, handlers });
-      return { close: () => undefined };
-    },
-    openSessionStream: () => {
-      streams.live += 1;
-      return { close: () => undefined };
-    },
-    openTraceBodyStream: () => ({ close: () => undefined }),
-  };
-});
-vi.mock("@prismshadow/penguin-web/test/machines", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-web/test/machines")>();
-  return {
-    ...actual,
-    useMachines: () => ({
-      state: {
-        machines: account.machines,
-        imageVersion: null,
-        job: null,
-        jobs: [],
-      } as unknown as MachinesResponse,
-      settled: true,
-      error: null,
-      refresh: async () => {},
-      accept: () => {},
-    }),
-  };
+const streams = { history: [] as Read[], live: 0 };
+const account = { machines: [] as MachineInfo[] };
+const machinesAccount = () => ({
+  state: {
+    machines: account.machines,
+    imageVersion: null,
+    job: null,
+    jobs: [],
+  } as unknown as MachinesResponse,
+  settled: true,
+  error: null,
+  refresh: async () => {},
+  accept: () => {},
 });
 
 let dock: typeof import("@prismshadow/penguin-library-session/web/dock/dock-state");
@@ -151,7 +129,7 @@ function FilesBody() {
 }
 
 /** The conversation's dock, wired as the chat page wires it. */
-function ConversationDock() {
+function ConversationDockInner() {
   useSyncExternalStore(dock.subscribeDock, dock.dockVersion);
   const hold = useMachineHold("p", "u", SESSION, null);
   const stream = useSessionStream(SESSION, "idle", () => {}, "page", hold);
@@ -168,6 +146,10 @@ function ConversationDock() {
   );
 }
 
+function ConversationDock() {
+  return h(MachinesContext.Provider, { value: machinesAccount() }, h(ConversationDockInner));
+}
+
 const coverWords = () =>
   document.querySelector('[data-slot="covered-pane"] [data-slot="cover"]')!.textContent;
 const draft = () => document.querySelector("textarea")!;
@@ -181,6 +163,17 @@ beforeEach(() => {
   streams.history = [];
   streams.live = 0;
   mounts = 0;
+  overrideSseStreams({
+    openHistoryStream: (_sid, query, handlers) => {
+      streams.history.push({ query, handlers });
+      return { close: () => undefined };
+    },
+    openSessionStream: () => {
+      streams.live += 1;
+      return { close: () => undefined };
+    },
+    openTraceBodyStream: () => ({ close: () => undefined }),
+  });
   rememberSessionMachine(SESSION, MACHINE);
   unregister.push(
     registerDockPanel({
@@ -199,6 +192,7 @@ afterEach(async () => {
   await unmountAll();
   for (const done of unregister.splice(0)) done();
   forgetSessionMachines();
+  resetSseStreams();
   account.machines = [];
 });
 

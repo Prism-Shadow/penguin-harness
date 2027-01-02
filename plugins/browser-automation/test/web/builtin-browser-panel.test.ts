@@ -28,6 +28,7 @@ import type {
   BuiltinBrowserStatus,
   BuiltinBrowserTab,
 } from "@prismshadow/penguin-server/api";
+import { toastStore } from "@prismshadow/penguin-ui";
 // The browser reaches the app's own helpers through the plugin face; this hands them over.
 import "@prismshadow/penguin-web/test/plugin-host";
 import { BuiltinBrowserPanel } from "../../src/web/browser-panel";
@@ -37,18 +38,8 @@ import { browserState, dispatchBrowser } from "../../src/web/browser-store";
 import { S as B } from "../../src/web/strings";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 
-/** Toasts raised during a test, by kind (the real store would leave its dismiss timers running). */
-const toasts = vi.hoisted(() => [] as string[]);
-
-vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-ui")>();
-  return {
-    ...actual,
-    toastSuccess: (text: string) => toasts.push(`success: ${text}`),
-    toastAttention: (text: string) => toasts.push(`attention: ${text}`),
-    toastError: (text: string) => toasts.push(`error: ${text}`),
-  };
-});
+/** Toasts raised during a test, by kind, read from the real UI toast store. */
+const toasts = () => toastStore.getState().items.map((t) => `${t.kind}: ${t.text}`);
 
 const ORIGIN = "https://ph.example.com";
 
@@ -118,11 +109,12 @@ const panel = (active = true) =>
   renderToStaticMarkup(createElement(BuiltinBrowserPanel, { active }));
 
 beforeEach(() => {
+  toastStore.setState({ items: [] });
   vi.stubGlobal("window", { location: { origin: ORIGIN } });
   dispatchBrowser({ type: "supported", supported: false });
 });
 afterEach(() => {
-  toasts.length = 0;
+  toastStore.setState({ items: [] });
 });
 
 describe("the Chrome surface", () => {
@@ -249,7 +241,7 @@ describe("switching the backend", () => {
     set(status("builtin", [BUILTIN, CHROME]));
     const fetch = stubFetch(() => apiError(409, "action_in_flight"));
     expect(await switchBrowserBackend("chrome")).toBe(false);
-    expect(toasts).toEqual([`attention: ${B.builtinBrowser.switchRefused}`]);
+    expect(toasts()).toEqual([`attention: ${B.builtinBrowser.switchRefused}`]);
     expect(browserState().backend).toBe("builtin");
     expect(fetch.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       "PUT /api/builtin-browser/backend",
@@ -267,7 +259,7 @@ describe("switching the backend", () => {
     );
     expect(await switchBrowserBackend("chrome")).toBe(true);
     expect(fetch.requests[0]!.body).toEqual({ backend: "chrome" });
-    expect(toasts).toEqual([`success: ${B.builtinBrowser.switchedToChrome}`]);
+    expect(toasts()).toEqual([`success: ${B.builtinBrowser.switchedToChrome}`]);
     expect(browserState().backend).toBe("chrome");
     expect(browserState().chrome.tabs.map((t) => t.id)).toEqual([1201]);
     expect(fetch.requests.map((r) => `${r.method} ${r.path}`)).toEqual([

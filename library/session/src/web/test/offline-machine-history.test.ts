@@ -38,7 +38,10 @@ import {
 import { useSessionStream } from "@prismshadow/penguin-library-session/web/chat/use-session-stream";
 import {
   forgetSessionMachines,
+  MachinesContext,
+  overrideSseStreams,
   rememberSessionMachine,
+  resetSseStreams,
   S,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -55,44 +58,19 @@ interface Read {
   handlers: HistoryStreamHandlers;
 }
 
-const streams = vi.hoisted(() => ({ history: [] as Read[], live: 0 }));
-const account = vi.hoisted(() => ({ machines: [] as MachineInfo[] }));
-vi.mock("@prismshadow/penguin-web/test/sse", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-web/test/sse")>();
-  return {
-    ...actual,
-    openHistoryStream: (
-      _sid: string,
-      query: HistoryStreamQuery,
-      handlers: HistoryStreamHandlers,
-    ) => {
-      streams.history.push({ query, handlers });
-      return { close: () => undefined };
-    },
-    openSessionStream: () => {
-      streams.live += 1;
-      return { close: () => undefined };
-    },
-    openTraceBodyStream: () => ({ close: () => undefined }),
-  };
-});
-vi.mock("@prismshadow/penguin-web/test/machines", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-web/test/machines")>();
-  return {
-    ...actual,
-    useMachines: () => ({
-      state: {
-        machines: account.machines,
-        imageVersion: null,
-        job: null,
-        jobs: [],
-      } as unknown as MachinesResponse,
-      settled: true,
-      error: null,
-      refresh: async () => {},
-      accept: () => {},
-    }),
-  };
+const streams = { history: [] as Read[], live: 0 };
+const account = { machines: [] as MachineInfo[] };
+const machinesAccount = () => ({
+  state: {
+    machines: account.machines,
+    imageVersion: null,
+    job: null,
+    jobs: [],
+  } as unknown as MachinesResponse,
+  settled: true,
+  error: null,
+  refresh: async () => {},
+  accept: () => {},
 });
 
 const SESSION = "remote";
@@ -130,7 +108,7 @@ const noCopy: HistoryStreamError = { code: "history_cache_miss", message: "No sa
  * The conversation's place on the chat page, wired as the page wires it: the transcript (or the
  * note standing in for it), then the input box, covered while the machine is out of reach.
  */
-function Conversation() {
+function ConversationInner() {
   const hold = useMachineHold("p", "u", SESSION, null);
   const stream = useSessionStream(SESSION, "idle", () => {}, "page", hold);
   const offline = useOfflineSessionHistory("p", "u", SESSION, stream, stream.model.items);
@@ -153,6 +131,10 @@ function Conversation() {
   );
 }
 
+function Conversation() {
+  return h(MachinesContext.Provider, { value: machinesAccount() }, h(ConversationInner));
+}
+
 const transcript = () => document.querySelector('[data-testid="transcript"]')!.textContent;
 const covered = () => document.querySelector('[data-slot="cover"]')!.textContent;
 const box = () => document.querySelector("textarea")!;
@@ -163,11 +145,23 @@ const reads = (kind: HistoryStreamQuery["kind"]) =>
 beforeEach(() => {
   streams.history = [];
   streams.live = 0;
+  overrideSseStreams({
+    openHistoryStream: (_sid, query, handlers) => {
+      streams.history.push({ query, handlers });
+      return { close: () => undefined };
+    },
+    openSessionStream: () => {
+      streams.live += 1;
+      return { close: () => undefined };
+    },
+    openTraceBodyStream: () => ({ close: () => undefined }),
+  });
   rememberSessionMachine(SESSION, MACHINE);
 });
 afterEach(async () => {
   await unmountAll();
   forgetSessionMachines();
+  resetSseStreams();
   account.machines = [];
 });
 

@@ -38,13 +38,7 @@ import {
 } from "@prismshadow/penguin-web/test-helpers/dom";
 import { json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { socketWorld } from "@prismshadow/penguin-web/test-helpers/api-socket-world";
-
-vi.mock("@prismshadow/penguin-web/test/socket-stand-in", async (importActual) => {
-  const actual =
-    await importActual<typeof import("@prismshadow/penguin-web/test/socket-stand-in")>();
-  const { socketWorld } = await import("@prismshadow/penguin-web/test-helpers/api-socket-world");
-  return { ...actual, apiSocket: socketWorld.apiSocket };
-});
+import { overrideApiSocket } from "@prismshadow/penguin-web/test/socket-stand-in";
 
 const ROUNDS = 60;
 /** Events per round: the prompt and the reply. */
@@ -146,6 +140,18 @@ function place(el: Element, top: number, height: number): void {
 
 describe("the round navigator", () => {
   beforeEach(async () => {
+    overrideApiSocket({
+      stream: (...args) =>
+        socketWorld.apiSocket.stream(...(args as Parameters<typeof socketWorld.apiSocket.stream>)),
+      report: () => ({
+        state: "open",
+        lastFrameAgoMs: 0,
+        pendingCalls: [],
+        streams: socketWorld.streams.map((stream) => stream.path),
+      }),
+      identityIs: () => undefined,
+      identityChanged: () => undefined,
+    });
     // jsdom has no `matchMedia`; the theme asks it for the system's light or dark.
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: false,

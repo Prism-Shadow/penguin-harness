@@ -15,13 +15,7 @@ import { ThemeProvider } from "@prismshadow/penguin-web/internal";
 import { mount, run, settle, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import { json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { socketWorld } from "@prismshadow/penguin-web/test-helpers/api-socket-world";
-
-vi.mock("@prismshadow/penguin-web/test/socket-stand-in", async (importActual) => {
-  const actual =
-    await importActual<typeof import("@prismshadow/penguin-web/test/socket-stand-in")>();
-  const { socketWorld } = await import("@prismshadow/penguin-web/test-helpers/api-socket-world");
-  return { ...actual, apiSocket: socketWorld.apiSocket };
-});
+import { overrideApiSocket } from "@prismshadow/penguin-web/test/socket-stand-in";
 
 const FILL = "/history?fill=only&file=1&agent=a";
 
@@ -53,6 +47,18 @@ const progress = (done: number): HistoryProgress => ({
 });
 
 beforeEach(() => {
+  overrideApiSocket({
+    stream: (...args) =>
+      socketWorld.apiSocket.stream(...(args as Parameters<typeof socketWorld.apiSocket.stream>)),
+    report: () => ({
+      state: "open",
+      lastFrameAgoMs: 0,
+      pendingCalls: [],
+      streams: socketWorld.streams.map((stream) => stream.path),
+    }),
+    identityIs: () => undefined,
+    identityChanged: () => undefined,
+  });
   vi.useFakeTimers({ shouldAdvanceTime: true });
   // jsdom has no `matchMedia`; the theme asks it for the system's light or dark.
   vi.stubGlobal("matchMedia", (query: string) => ({

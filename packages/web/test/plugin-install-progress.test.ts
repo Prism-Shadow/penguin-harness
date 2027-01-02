@@ -1,11 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { apiFetchStream } from "../src/api/client";
 import { installPluginStream } from "../src/api/endpoints";
-
-vi.mock("../src/api/client", async (original) => ({
-  ...(await original<typeof import("../src/api/client")>()),
-  apiFetchStream: vi.fn(),
-}));
 
 describe("the market install progress stream", () => {
   it("advances through the npm marker, comments, split downloads and final response", async () => {
@@ -20,7 +14,10 @@ describe("the market install progress stream", () => {
         controller.close();
       },
     });
-    vi.mocked(apiFetchStream).mockResolvedValue(new Response(stream));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(stream)),
+    );
     const progress = vi.fn();
     await expect(installPluginStream("here", "demo@1.1.0", null, progress)).resolves.toEqual({
       plugins: [],

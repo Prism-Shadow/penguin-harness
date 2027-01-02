@@ -54,22 +54,16 @@ import {
   noteCursorEvent,
   pointAlong,
 } from "../../src/web/agent-cursor";
+import { toastStore } from "@prismshadow/penguin-ui";
 import { S as B } from "../../src/web/strings";
 
-const toasts = vi.hoisted(() => [] as string[]);
-vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-ui")>();
-  return {
-    ...actual,
-    toastSuccess: (text: string) => toasts.push(`success: ${text}`),
-    toastError: (text: string) => toasts.push(`error: ${text}`),
-  };
-});
+const toasts = () => toastStore.getState().items.map((t) => `${t.kind}: ${t.text}`);
 
 beforeEach(() => {
-  toasts.length = 0;
+  toastStore.setState({ items: [] });
 });
 afterEach(() => {
+  toastStore.setState({ items: [] });
   vi.unstubAllGlobals();
 });
 
@@ -284,8 +278,8 @@ describe("taking control from the window", () => {
     );
     await switchTabControl(3, "user");
     await vi.waitFor(() => expect(leaseOfTab(browserState(), 3)).toBeNull());
-    expect(toasts).toHaveLength(1);
-    expect(toasts[0]).toMatch(/^error: /);
+    expect(toasts()).toHaveLength(1);
+    expect(toasts()[0]).toMatch(/^error: /);
     expect(fetch.requests.map((r) => `${r.method} ${r.path}`)).toContain(
       "GET /api/builtin-browser/status",
     );

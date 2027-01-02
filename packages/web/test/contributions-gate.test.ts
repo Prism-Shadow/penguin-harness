@@ -20,11 +20,11 @@ import { createContributionsStore, WebAppPagesProvider } from "../src/web-app/co
 import { webAppDeps, type WebAppDeps } from "../src/web-app/deps";
 import { gatedComponent, setServerModuleGates } from "../src/lib/module-gate";
 import { publishUserEvent } from "../src/lib/amsp/user-events";
+import { AuthContext, type AuthContextValue } from "../src/state/auth";
 import { mount, settle, unmountAll, waitFor } from "./helpers/dom";
 import { json, stubFetch } from "./helpers/fetch";
 
-const viewer = vi.hoisted(() => ({ userId: "bob" }));
-vi.mock("../src/state/auth", () => ({ useAuth: () => ({ user: { userId: viewer.userId } }) }));
+const viewer = { userId: "bob" };
 
 const BoardPart = gatedComponent("BoardWebModule", () => createElement("p", null, "board part"));
 
@@ -36,7 +36,12 @@ const App = webAppDeps.provide(
     layers: [],
     userEvents: [],
   } as unknown as WebAppDeps,
-  () => createElement(WebAppPagesProvider, null, createElement(BoardPart)),
+  () =>
+    createElement(
+      AuthContext.Provider,
+      { value: { user: { userId: viewer.userId } } as AuthContextValue },
+      createElement(WebAppPagesProvider, null, createElement(BoardPart)),
+    ),
 );
 
 const answer = (modules: string[]): ContributionsResponse => ({

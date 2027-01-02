@@ -74,6 +74,7 @@ import {
   PagesContext,
   S,
   setActiveStrings,
+  setReplyLinkObserver,
   zh,
   en,
   LocaleProvider,
@@ -83,19 +84,7 @@ import { button, click, mount, unmountAll } from "@prismshadow/penguin-web/test-
 import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 /** The behaviour each rendered link received, by the href it was sorted from. */
-const rendered = vi.hoisted(() => new Map<string | undefined, LinkBehavior>());
-
-vi.mock("@prismshadow/penguin-web/test/reply-link", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-web/test/reply-link")>();
-  return {
-    ...actual,
-    replyLinkBehavior: (...args: Parameters<typeof actual.replyLinkBehavior>) => {
-      const behavior = actual.replyLinkBehavior(...args);
-      rendered.set(args[0], behavior);
-      return behavior;
-    },
-  };
-});
+const rendered = new Map<string | undefined, LinkBehavior>();
 
 const WS = "/home/user/workspaces/tmp-1";
 
@@ -112,6 +101,17 @@ const pressNames = (html: string) =>
   );
 
 describe("MessageStream links", () => {
+  beforeEach(() => {
+    rendered.clear();
+    setReplyLinkObserver((href, behavior) => {
+      rendered.set(href, behavior);
+    });
+  });
+  afterEach(() => {
+    setReplyLinkObserver(undefined);
+    rendered.clear();
+  });
+
   it("a reply's link to a Workspace file renders without a target, and its click opens the file", () => {
     const onOpenFile = vi.fn();
     const ctx: StreamRenderContext = {

@@ -28,7 +28,7 @@
  * - With the admin's server-wide switch off, Try it's input and Run are disabled, and Run carries
  *   the reason.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 
 import { renderToStaticMarkup } from "react-dom/server";
@@ -37,7 +37,7 @@ import type {
   AgentApiResponse,
   AgentApiSettings,
 } from "@prismshadow/penguin-server/api";
-import { Button, CopyButton, Select, ToggleRow } from "@prismshadow/penguin-ui";
+import { Button, CopyButton, Select, ToggleRow, toastStore } from "@prismshadow/penguin-ui";
 import {
   AgentApiOffConfirm,
   KeylessOnConfirm,
@@ -55,16 +55,7 @@ import { S } from "@prismshadow/penguin-web/internal";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { readMarkup, seenText } from "@prismshadow/penguin-web/test-helpers/markup";
 
-const toasts = vi.hoisted(() => [] as string[]);
-
-vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-ui")>();
-  return {
-    ...actual,
-    toastSuccess: (text: string) => toasts.push(`success: ${text}`),
-    toastError: (text: string) => toasts.push(`error: ${text}`),
-  };
-});
+const toasts = () => toastStore.getState().items.map((t) => `${t.kind}: ${t.text}`);
 
 const USED: AgentApiKeyInfo = {
   keyId: "kq3VtX9cRb2LmN0a",
@@ -148,7 +139,10 @@ function find(node: ReactNode, type: unknown): ReactElement<Record<string, unkno
 }
 
 beforeEach(() => {
-  toasts.length = 0;
+  toastStore.setState({ items: [] });
+});
+afterEach(() => {
+  toastStore.setState({ items: [] });
 });
 
 describe("the API tab", () => {
@@ -351,8 +345,8 @@ describe("deleting a key", () => {
         onDeleted,
       }) as Confirm
     ).props.onConfirm();
-    await vi.waitFor(() => expect(toasts).toHaveLength(1));
-    expect(toasts[0]).toMatch(/^error: /);
+    await vi.waitFor(() => expect(toasts()).toHaveLength(1));
+    expect(toasts()[0]).toMatch(/^error: /);
     expect(onDeleted).not.toHaveBeenCalled();
   });
 });

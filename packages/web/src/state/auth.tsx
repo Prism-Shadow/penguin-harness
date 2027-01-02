@@ -54,7 +54,7 @@ export function loginSessionSurvives(error: unknown): boolean {
   return !(error instanceof ApiError && error.status === 401);
 }
 
-interface AuthContextValue {
+export interface AuthContextValue {
   /** undefined = initializing; null = not logged in. */
   user: UserInfo | null | undefined;
   /**
@@ -100,7 +100,7 @@ interface AuthContextValue {
   setUserInfo: (user: UserInfo) => void;
 }
 
-const AuthContext = createContext<AuthContextValue | null>(null);
+export const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserInfo | null | undefined>(undefined);

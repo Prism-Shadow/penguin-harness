@@ -21,13 +21,13 @@ import type { LangPref } from "./locale-pref";
 export type { LangPref };
 export type Locale = "zh" | "en";
 
-interface LocaleContextValue {
+export interface LocaleContextValue {
   lang: LangPref;
   locale: Locale;
   setLang: (lang: LangPref) => void;
 }
 
-const LocaleContext = createContext<LocaleContextValue | null>(null);
+export const LocaleContext = createContext<LocaleContextValue | null>(null);
 
 /**
  * Device language → UI language (default when no stored preference exists; also applies on the

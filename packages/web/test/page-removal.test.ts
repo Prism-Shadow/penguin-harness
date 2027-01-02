@@ -30,11 +30,8 @@ import { homePath } from "@prismshadow/penguin-library-organization/web/company/
 import { HOME_PATHS, removedPagesOf, type WebAppPage } from "../src/web-app/page-table";
 
 import { setSafeMode } from "../src/rescue/safe-mode";
-
-vi.mock("../src/state/auth", () => ({ useAuth: () => ({ user: { userId: "bob" } }) }));
-vi.mock("../src/api/endpoints", () => ({
-  getContributions: vi.fn(() => new Promise<never>(() => undefined)),
-}));
+import { AuthContext, type AuthContextValue } from "../src/state/auth";
+import { stubFetch } from "./helpers/fetch";
 
 const Blank: ComponentType = () => null;
 
@@ -209,17 +206,23 @@ describe("safe mode", () => {
   afterEach(() => setSafeMode(false));
 
   it("asks nothing, so the removed page is still in the provider's table", () => {
+    const fake = stubFetch(() => new Promise<Response>(() => undefined));
     setSafeMode(true);
     function Probe() {
       const keys = keysOf(useWebAppPages()).join(",");
       return createElement("p", null, `${keys} pending=${String(useWebAppPagesPending())}`);
     }
     const Root = webAppDeps.provide({ pages: COMPILED } as unknown as WebAppDeps, () =>
-      createElement(WebAppPagesProvider, null, createElement(Probe)),
+      createElement(
+        AuthContext.Provider,
+        { value: { user: { userId: "bob" } } as AuthContextValue },
+        createElement(WebAppPagesProvider, null, createElement(Probe)),
+      ),
     );
     expect(renderToStaticMarkup(createElement(Root))).toBe(
       `<p>${keysOf(COMPILED).join(",")} pending=false</p>`,
     );
+    expect(fake.requests).toHaveLength(0);
   });
 
   it("a store told nobody is signed in never fetches, so it holds no removal", () => {

@@ -8,9 +8,13 @@
  * Exercised against the store directly (node, no DOM), with the API module mocked and a
  * memory `localStorage` for the per-machine cache.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ServerEvent, SessionInfo, SessionsResponse } from "@prismshadow/penguin-server/api";
 import { ApiError } from "../src/api/client";
+import { json, stubFetch } from "./helpers/fetch";
+import { applyUserEvent, createSessionsStore } from "../src/state/sessions";
+import { machineForSession } from "../src/lib/session-machines";
+import { cachedMachineSessions, rememberMachineSessions } from "../src/lib/machine-cache";
 
 type Answer = SessionsResponse | Error;
 /** What each (machine, agent) answers; a missing entry throws like an unreachable server. */
@@ -19,34 +23,33 @@ const answers = new Map<string, Answer>();
 const asked: { machineId: string | null; workspaceGroup?: string }[] = [];
 const key = (machineId: string | null, agentId: string) => `${machineId ?? ""}|${agentId}`;
 
-vi.mock("../src/api/endpoints", () => ({
-  batchSessions: async (
-    _projectId: string,
-    requests: { agentId: string; workspaceGroup?: string; excludeOrg?: boolean }[],
-    machineId?: string | null,
-  ) => ({
-    results: requests.map(({ agentId, workspaceGroup, excludeOrg }) => {
-      expect(excludeOrg).toBe(true);
-      asked.push({
-        machineId: machineId ?? null,
-        ...(workspaceGroup === undefined ? {} : { workspaceGroup }),
-      });
-      const answer = answers.get(key(machineId ?? null, agentId));
-      if (answer === undefined || answer instanceof Error) {
-        return {
-          agentId,
-          ok: false,
-          reason: answer instanceof ApiError && answer.status === 404 ? "absent" : "error",
-        };
-      }
-      return { agentId, ok: true, ...answer };
-    }),
-  }),
-}));
-
-import { applyUserEvent, createSessionsStore } from "../src/state/sessions";
-import { machineForSession } from "../src/lib/session-machines";
-import { cachedMachineSessions, rememberMachineSessions } from "../src/lib/machine-cache";
+function installBatchFetch() {
+  stubFetch((req) => {
+    expect(req.method).toBe("POST");
+    expect(req.path).toMatch(/^\/api\/projects\/[^/]+\/sessions\/batch$/);
+    const { requests } = req.body as {
+      requests: { agentId: string; workspaceGroup?: string; excludeOrg?: boolean }[];
+    };
+    return json({
+      results: requests.map(({ agentId, workspaceGroup, excludeOrg }) => {
+        expect(excludeOrg).toBe(true);
+        asked.push({
+          machineId: req.machine,
+          ...(workspaceGroup === undefined ? {} : { workspaceGroup }),
+        });
+        const answer = answers.get(key(req.machine, agentId));
+        if (answer === undefined || answer instanceof Error) {
+          return {
+            agentId,
+            ok: false,
+            reason: answer instanceof ApiError && answer.status === 404 ? "absent" : "error",
+          };
+        }
+        return { agentId, ok: true, ...answer };
+      }),
+    });
+  });
+}
 
 const row = (sessionId: string, createdAt: string, agentId = "a1"): SessionInfo =>
   ({
@@ -97,6 +100,7 @@ describe("the list across machines", () => {
   beforeEach(() => {
     answers.clear();
     asked.length = 0;
+    installBatchFetch();
     (globalThis as { localStorage?: Storage }).localStorage = memoryStorage();
   });
   afterEach(() => {

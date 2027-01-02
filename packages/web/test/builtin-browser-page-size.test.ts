@@ -9,10 +9,11 @@
  * - With no tab the button is disabled.
  * - A choice asks the server for the tab's size, the panel's again as `fit`; a refusal says why.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { BuiltinBrowserTab } from "@prismshadow/penguin-server/api";
+import { toastStore } from "@prismshadow/penguin-ui";
 // The browser reaches the app's own helpers through the plugin face; this hands them over.
 import "../src/web-app/plugin-host";
 import { PageSizeMenu } from "../../../plugins/browser-automation/src/web/page-size-menu";
@@ -24,18 +25,14 @@ import {
 import { S as B } from "../../../plugins/browser-automation/src/web/strings";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 
-const toasts = vi.hoisted(() => [] as string[]);
+const toasts = () => toastStore.getState().items.map((t) => `${t.kind}: ${t.text}`);
 
-vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-ui")>();
-  return {
-    ...actual,
-    toastError: (text: string) => toasts.push(`error: ${text}`),
-  };
+beforeEach(() => {
+  toastStore.setState({ items: [] });
 });
 
 afterEach(() => {
-  toasts.length = 0;
+  toastStore.setState({ items: [] });
 });
 
 const tab = (patch: Partial<BuiltinBrowserTab> = {}): BuiltinBrowserTab => ({
@@ -107,8 +104,8 @@ describe("choosing a size", () => {
   it("says why when the server refuses", async () => {
     stubFetch(() => apiError(404, "no_such_tab", "Tab 7 is not open in the built-in browser."));
     expect(await resizeTab(7, { width: 1440, height: 900 })).toBe(false);
-    expect(toasts).toHaveLength(1);
-    expect(toasts[0]?.startsWith(`error: ${B.builtinBrowser.resizeFailed("")}`)).toBe(true);
+    expect(toasts()).toHaveLength(1);
+    expect(toasts()[0]?.startsWith(`error: ${B.builtinBrowser.resizeFailed("")}`)).toBe(true);
   });
 
   it("reads a custom edge only as whole CSS pixels within the server's bounds", () => {

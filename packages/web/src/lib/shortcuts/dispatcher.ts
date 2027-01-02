@@ -74,6 +74,11 @@ export function hasCommandHandler(id: CommandId): boolean {
   return (handlers.get(id)?.length ?? 0) > 0;
 }
 
+/** Number of currently registered handlers for the command. */
+export function commandHandlerCount(id: CommandId): number {
+  return handlers.get(id)?.length ?? 0;
+}
+
 /** Runs the command; true when some handler took it. */
 export function runCommand(id: CommandId): boolean {
   const list = handlers.get(id);

@@ -11,19 +11,23 @@
  * Reading the selection and the link off the page and anchoring the panel are DOM work this
  * environment cannot run; the rules deciding them are pinned in selection-menu.test.ts.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 
 import { renderToStaticMarkup } from "react-dom/server";
-import { ICONS } from "@prismshadow/penguin-ui";
+import { ICONS, toastStore } from "@prismshadow/penguin-ui";
+// The browser reaches the app's own helpers through the plugin face; this hands them over.
+import "../src/web-app/plugin-host";
 import {
   LinkMenuRows,
   SelectionMenuRows,
   type CapturedSelection,
 } from "@prismshadow/penguin-library-session/web/chat/stream-selection-menu";
+import { isTabShown, setDockScope } from "@prismshadow/penguin-library-session/web/dock/dock-state";
 
 import type { LinkRow } from "@prismshadow/penguin-web-plugin";
 import { browserLinkRow } from "../../../plugins/browser-automation/src/web/link-row";
+import { dispatchBrowser } from "../../../plugins/browser-automation/src/web/browser-store";
 import type { ComposerControl } from "@prismshadow/penguin-library-session/web/chat/chat-input";
 import { ReferenceChip } from "@prismshadow/penguin-library-session/web/chat/reference-chip";
 import { excerptLabel } from "../src/lib/selection-menu";
@@ -31,40 +35,83 @@ import type { ComposerReference } from "../src/lib/workspace-tree";
 import { S, setActiveStrings, zh } from "../src/lib/strings";
 import { S as B } from "../../../plugins/browser-automation/src/web/strings";
 import { en } from "../src/lib/strings-en";
+import { json, stubFetch } from "./helpers/fetch";
 
-/** Toasts raised during a test (the real store would leave its dismiss timers running). */
-const toasts = vi.hoisted(() => [] as string[]);
+/** Toast messages raised during a test, read from the real UI toast store. */
+const toasts = () => toastStore.getState().items.map((t) => t.text);
 
-vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-ui")>();
-  return {
-    ...actual,
-    toastSuccess: (text: string) => {
-      toasts.push(text);
+/** A minimal ClipboardItem: the flavours it was built with, by type. */
+class FakeClipboardItem {
+  constructor(readonly items: Record<string, Blob>) {}
+}
+
+/**
+ * Installs a minimal clipboard environment so the real `writeClipboard` / `copy-to-clipboard`
+ * path runs in Node. When `allow` is true, `navigator.clipboard.write` records each plain-text
+ * write; when false, the non-secure `execCommand("copy")` fallback runs and returns false.
+ */
+function stubClipboard(allow: boolean): { written: string[]; execCalls: string[] } {
+  const written: string[] = [];
+  const execCalls: string[] = [];
+  if (allow) {
+    vi.stubGlobal("window", { isSecureContext: true });
+    vi.stubGlobal("ClipboardItem", FakeClipboardItem);
+    vi.stubGlobal("navigator", {
+      clipboard: {
+        write: async (items: FakeClipboardItem[]) => {
+          const item = items[0]!;
+          written.push(await item.items["text/plain"]!.text());
+        },
+      },
+    });
+    return { written, execCalls };
+  }
+  const range = {
+    node: null as null | { textContent: string },
+    selectNodeContents(n: { textContent: string }) {
+      this.node = n;
     },
   };
-});
-
-/** Links handed to the built-in browser (its real call talks to the server and the dock). */
-const openedInBrowser = vi.hoisted(() => [] as string[]);
-
-vi.mock("../../../plugins/browser-automation/src/web/browser-actions", async (importOriginal) => {
-  const actual =
-    await importOriginal<
-      typeof import("../../../plugins/browser-automation/src/web/browser-actions")
-    >();
-  return {
-    ...actual,
-    openLinkInBrowser: (url: string) => {
-      openedInBrowser.push(url);
+  let ranges: (typeof range)[] = [];
+  const selection = {
+    type: "Range",
+    get rangeCount() {
+      return ranges.length;
+    },
+    getRangeAt: (i: number) => ranges[i],
+    addRange: (r: typeof range) => ranges.push(r),
+    removeRange: (r: typeof range) => {
+      ranges = ranges.filter((x) => x !== r);
+    },
+    removeAllRanges: () => {
+      ranges = [];
     },
   };
-});
-
-/** The clipboard entry's answer for the next write (its own behaviour is clipboard.test.ts's). */
-const writeClipboard = vi.hoisted(() => vi.fn<(text: string) => Promise<boolean>>());
-
-vi.mock("../src/lib/clipboard", () => ({ writeClipboard }));
+  vi.stubGlobal("window", { isSecureContext: false, prompt: vi.fn() });
+  vi.stubGlobal("navigator", {});
+  vi.stubGlobal("document", {
+    activeElement: { tagName: "DIV", parentElement: null },
+    fullscreenElement: null,
+    body: {
+      appendChild: (el: unknown) => el,
+      removeChild: (el: unknown) => el,
+    },
+    createElement: (tagName: string) => ({
+      tagName: tagName.toUpperCase(),
+      textContent: "",
+      style: {},
+      parentElement: null,
+      addEventListener: () => {},
+    }),
+    createRange: () => ({ ...range }),
+    getSelection: () => selection,
+    execCommand: (command: string) => {
+      execCalls.push(command);
+      return false;
+    },
+  });
+  return { written, execCalls };
+}
 
 const EXCERPT = "Run the migration first.\nThen restart the server so it picks up the new schema.";
 
@@ -94,11 +141,21 @@ function linkRows(props: Parameters<typeof LinkMenuRows>[0]): Row[] {
 /** A row's visible label (the Menu row's own prop; the glyph is a separate one). */
 const label = (row: Row) => row.props.label;
 
+let scopeSeq = 0;
+let activeScope = "";
+
+beforeEach(() => {
+  activeScope = `stream-selection-menu-${++scopeSeq}`;
+  toastStore.setState({ items: [] });
+  setDockScope(activeScope);
+  dispatchBrowser({ type: "scope", scope: activeScope, projectId: "p" });
+});
+
 afterEach(() => {
   setActiveStrings(zh);
-  toasts.length = 0;
-  openedInBrowser.length = 0;
-  writeClipboard.mockReset();
+  toastStore.setState({ items: [] });
+  setDockScope(null);
+  dispatchBrowser({ type: "supported", supported: false });
   vi.unstubAllGlobals();
 });
 
@@ -117,14 +174,26 @@ describe("SelectionMenuRows", () => {
     expect(add).toBeGreaterThan(copy);
   });
 
-  it("names the agent's Chrome tab while the agents drive the user's Chrome, and opens the link there", () => {
+  it("names the agent's Chrome tab while the agents drive the user's Chrome, and opens the link there", async () => {
+    const fetch = stubFetch(() => json({ tab: { id: 7, url: HREF, title: "", loading: true } }));
     const onDone = vi.fn();
     const rows = linkRows({ href: HREF, rows: browserRows("chrome"), desktopShell: false, onDone });
     expect(rows.map(label)).not.toContain(B.linkMenu.openInBuiltinBrowser);
     const row = rows.find((r) => label(r) === B.linkMenu.openInChromeTab);
     row!.props.onSelect();
-    expect(openedInBrowser).toEqual([HREF]);
+    expect(isTabShown("builtin-browser")).toBe(true);
     expect(onDone).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(fetch.requests).toHaveLength(1));
+    expect(`${fetch.requests[0]!.method} ${fetch.requests[0]!.path}`).toBe(
+      "POST /api/builtin-browser/tabs",
+    );
+    expect(fetch.requests[0]!.body).toEqual({
+      url: HREF,
+      activate: true,
+      projectId: "p",
+      sessionId: activeScope,
+      userPage: true,
+    });
   });
 
   it("follows the UI language", () => {
@@ -188,29 +257,29 @@ describe("Add to conversation", () => {
 
 describe("Copy", () => {
   it("writes the selection as it was selected, and confirms with a toast", async () => {
-    writeClipboard.mockResolvedValue(true);
+    const clipboard = stubClipboard(true);
     const onDone = vi.fn();
     const copy = rows({ selection: SELECTION, onAddExcerpt: () => {}, onDone }).find(
       (row) => label(row) === S.common.copy,
     );
     copy!.props.onSelect();
 
-    expect(writeClipboard).toHaveBeenCalledExactlyOnceWith(SELECTION.text);
     expect(onDone).toHaveBeenCalledExactlyOnceWith(SELECTION);
-    await vi.waitFor(() => expect(toasts).toEqual([S.common.copied]));
+    await vi.waitFor(() => expect(toasts()).toEqual([S.common.copied]));
+    expect(clipboard.written).toEqual([SELECTION.text]);
   });
 
   it("raises no toast when the write was refused", async () => {
-    writeClipboard.mockResolvedValue(false);
+    const clipboard = stubClipboard(false);
     const onDone = vi.fn();
     const copy = rows({ selection: SELECTION, onAddExcerpt: () => {}, onDone }).find(
       (row) => label(row) === S.common.copy,
     );
     copy!.props.onSelect();
-    await writeClipboard.mock.results[0]?.value;
+    await vi.waitFor(() => expect(clipboard.execCalls).toEqual(["copy"]));
     await Promise.resolve();
 
-    expect(toasts).toEqual([]);
+    expect(toasts()).toEqual([]);
     expect(onDone).toHaveBeenCalledExactlyOnceWith(SELECTION);
   });
 });
@@ -266,7 +335,8 @@ describe("LinkMenuRows", () => {
     expect(html).toContain(">Copy link address</span>");
   });
 
-  it("opens the link in the built-in browser through the browser's own new tab", () => {
+  it("opens the link in the built-in browser through the browser's own new tab", async () => {
+    const fetch = stubFetch(() => json({ tab: { id: 7, url: HREF, title: "", loading: true } }));
     const onDone = vi.fn();
     const row = linkRows({
       href: HREF,
@@ -275,11 +345,23 @@ describe("LinkMenuRows", () => {
       onDone,
     }).find((r) => label(r) === B.linkMenu.openInBuiltinBrowser);
     row!.props.onSelect();
-    expect(openedInBrowser).toEqual([HREF]);
+    expect(isTabShown("builtin-browser")).toBe(true);
     expect(onDone).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(fetch.requests).toHaveLength(1));
+    expect(`${fetch.requests[0]!.method} ${fetch.requests[0]!.path}`).toBe(
+      "POST /api/builtin-browser/tabs",
+    );
+    expect(fetch.requests[0]!.body).toEqual({
+      url: HREF,
+      activate: true,
+      projectId: "p",
+      sessionId: activeScope,
+      userPage: true,
+    });
   });
 
   it("opens the link outside the app as a new window with no handle back", () => {
+    const fetch = stubFetch();
     const open = vi.fn();
     vi.stubGlobal("window", { open });
     const onDone = vi.fn();
@@ -288,12 +370,13 @@ describe("LinkMenuRows", () => {
     );
     row!.props.onSelect();
     expect(open).toHaveBeenCalledExactlyOnceWith(HREF, "_blank", "noopener,noreferrer");
-    expect(openedInBrowser).toEqual([]);
+    expect(fetch.requests).toEqual([]);
+    expect(isTabShown("builtin-browser")).toBe(false);
     expect(onDone).toHaveBeenCalledOnce();
   });
 
   it("copies the address and confirms with a toast, as Copy does", async () => {
-    writeClipboard.mockResolvedValue(true);
+    const clipboard = stubClipboard(true);
     const onDone = vi.fn();
     const row = linkRows({
       href: HREF,
@@ -302,8 +385,8 @@ describe("LinkMenuRows", () => {
       onDone,
     }).find((r) => label(r) === S.chat.linkMenu.copyLink);
     row!.props.onSelect();
-    expect(writeClipboard).toHaveBeenCalledExactlyOnceWith(HREF);
     expect(onDone).toHaveBeenCalledOnce();
-    await vi.waitFor(() => expect(toasts).toEqual([S.common.copied]));
+    await vi.waitFor(() => expect(toasts()).toEqual([S.common.copied]));
+    expect(clipboard.written).toEqual([HREF]);
   });
 });

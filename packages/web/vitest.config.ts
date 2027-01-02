@@ -116,6 +116,9 @@ export default defineConfig({
       "../../library/*/src/web/test/**/*.test.ts",
       "../../plugins/*/test/web/**/*.test.ts",
     ],
+    setupFiles: ["test/setup/reset-seams.ts"],
+    isolate: false,
+    restoreMocks: true,
     // Every vi.stubGlobal (fetch, localStorage, …) is undone before the next test starts.
     unstubGlobals: true,
     // `vitest run --coverage`: branch and line coverage of the app's own source, including the

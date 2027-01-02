@@ -10,7 +10,7 @@
  * - Given it on, a phone photo within what models accept is uploaded as picked; given it off, the
  *   same photo goes up as its 2000 px copy.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UiPrefs } from "@prismshadow/penguin-server/api";
 import { S } from "../src/lib/strings";
 import { fakeBrowserImage, fakeImageCodec } from "./helpers/browser-image";
@@ -26,11 +26,22 @@ import {
 import { draftWorld, mountDraft, type DraftWorld } from "./helpers/draft-world";
 import { json, routeXhrToFetch, type FetchRequest } from "./helpers/fetch";
 
-// The page's socket is the test's to drive (see draft-send.test.ts for the one seam).
-vi.mock("../test/socket-stand-in", async (importActual) => {
-  const actual = await importActual<typeof import("../src/api/socket")>();
-  const { socketWorld } = await import("./helpers/api-socket-world");
-  return { ...actual, apiSocket: socketWorld.apiSocket };
+import { socketWorld } from "./helpers/api-socket-world";
+import { overrideApiSocket } from "../test/socket-stand-in";
+
+beforeEach(() => {
+  overrideApiSocket({
+    stream: (...args) =>
+      socketWorld.apiSocket.stream(...(args as Parameters<typeof socketWorld.apiSocket.stream>)),
+    report: () => ({
+      state: "open",
+      lastFrameAgoMs: 0,
+      pendingCalls: [],
+      streams: socketWorld.streams.map((stream) => stream.path),
+    }),
+    identityIs: () => undefined,
+    identityChanged: () => undefined,
+  });
 });
 
 afterEach(async () => {

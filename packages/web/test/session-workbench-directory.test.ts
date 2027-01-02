@@ -9,63 +9,145 @@
  */
 import { act, createElement as h } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { AgentSummary, MachinesResponse } from "@prismshadow/penguin-server/api";
 import { SessionWorkbenchPage } from "@prismshadow/penguin-library-session/web/dock/session-workbench-page";
+import { AuthContext, type AuthContextValue } from "../src/state/auth";
+import { ProjectContext, type ProjectContextValue } from "../src/state/project";
+import { MachinesProvider } from "../src/state/machines";
+import { PageWorkspaceContext, type Workspace } from "../src/lib/page-workspace-context";
+import { registerDockPanel } from "../src/lib/dock-panel-registry";
 import { en } from "../src/lib/strings-en";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { button, click, field, mount, run, type, unmountAll, waitFor } from "./helpers/dom";
+import { apiError, json, stubFetch } from "./helpers/fetch";
 
-const fixture = vi.hoisted(() => {
-  const agent = { agentId: "author" };
-  const machines = [
-    { machine: { machineId: "remote-a", label: "Studio" }, live: true, agents: [agent] },
-    { machine: { machineId: "remote-b", label: "Workshop" }, live: true, agents: [agent] },
-    { machine: { machineId: "offline", label: "Away" }, live: false, agents: [] },
-  ];
-  const row = {
-    agentId: agent.agentId,
-    projectId: "project",
-    sessionId: "shared",
-    title: "Notes",
-    workspace: "/notes",
-    lastActiveAt: "2026-11-23T09:00:00Z",
-  };
-  return {
-    agent,
-    agents: [agent],
-    machines,
-    row,
-    counts: vi.fn(),
-    close: vi.fn(),
-    open: vi.fn(),
-    get: vi.fn(),
-    list: vi.fn(),
-  };
-});
-vi.mock("../src/state/project", () => ({
-  useProject: () => ({ currentProject: { projectId: "project" }, agents: fixture.agents }),
-}));
-vi.mock("../src/lib/machine-agent-lists", async (original) => ({
-  ...(await original<typeof import("../src/lib/machine-agent-lists")>()),
-  useMachineAgents: () => ({ lists: fixture.machines }),
-}));
-vi.mock("../src/lib/page-workspace-context", () => ({
-  usePageWorkspace: () => ({ openBesideSession: fixture.open }),
-}));
-vi.mock("@prismshadow/penguin-library-session/web/dock/panel-registry", () => ({
-  useSessionWorkbenchPanels: () => [
-    { id: "terminal", label: () => "Terminal" },
-    { id: "builtin-browser", label: () => "Browser" },
-    { id: "workspace", label: () => "Files" },
+const agent = { agentId: "author" } as AgentSummary;
+const machinesResponse: MachinesResponse = {
+  machines: [
+    {
+      alias: "Studio",
+      local: false,
+      machineId: "remote-a",
+      installed: "1.0.0",
+      connection: { since: "2026-01-01T00:00:00Z" },
+      status: null,
+    },
+    {
+      alias: "Workshop",
+      local: false,
+      machineId: "remote-b",
+      installed: "1.0.0",
+      connection: { since: "2026-01-01T00:00:00Z" },
+      status: null,
+    },
+    {
+      alias: "Away",
+      local: false,
+      machineId: "offline",
+      installed: "1.0.0",
+      connection: null,
+      status: null,
+    },
   ],
-}));
-vi.mock("../src/api/endpoints", () => ({ listSessions: fixture.list, getSession: fixture.get }));
-vi.mock("../src/lib/session-resource-counts", () => ({
-  listSessionResourceCounts: fixture.counts,
-  closeSessionResources: fixture.close,
-}));
+} as unknown as MachinesResponse;
+
+const row = {
+  agentId: agent.agentId,
+  projectId: "project",
+  sessionId: "shared",
+  title: "Notes",
+  workspace: "/notes",
+  lastActiveAt: "2026-11-23T09:00:00Z",
+};
+
+const fixture = {
+  agent,
+  agents: [agent],
+  row,
+  counts:
+    vi.fn<
+      (kind: string, project: string, machine: string | null) => Promise<Record<string, number>>
+    >(),
+  close:
+    vi.fn<
+      (
+        kind: string,
+        project: string,
+        machine: string | null,
+        ids: string[],
+      ) => Promise<{ results: Array<{ sessionId: string; closed: number; error?: string }> }>
+    >(),
+  open: vi.fn(),
+  get: vi.fn<(sessionId: string) => Promise<{ session: typeof row }>>(),
+  list: vi.fn<() => Promise<{ sessions: Array<typeof row & { archived?: boolean }> }>>(),
+};
+
+let unregisters: Array<() => void> = [];
+
+function installFetch() {
+  return stubFetch(async (req) => {
+    if (req.path === "/api/projects/project/machines") {
+      return json(machinesResponse);
+    }
+    if (req.path === "/api/projects/project/agents" && req.machine !== null) {
+      return json({ agents: req.machine === "offline" ? [] : [agent] });
+    }
+    const resourceMatch =
+      /^\/api\/(terminals|builtin-browser)\/projects\/([^/]+)\/session-resources(\/close)?$/.exec(
+        req.path,
+      );
+    if (resourceMatch) {
+      const kind = resourceMatch[1] === "terminals" ? "terminal" : "builtin-browser";
+      const project = decodeURIComponent(resourceMatch[2]!);
+      if (resourceMatch[3] === "/close") {
+        const { sessionIds } = req.body as { sessionIds: string[] };
+        return json(await fixture.close(kind, project, req.machine, sessionIds));
+      }
+      return json({ counts: await fixture.counts(kind, project, req.machine) });
+    }
+    if (req.path === "/api/projects/project/agents/author/sessions") {
+      return json(await fixture.list());
+    }
+    const sessionMatch = /^\/api\/sessions\/([^/]+)$/.exec(req.path);
+    if (sessionMatch) {
+      return json(await fixture.get(decodeURIComponent(sessionMatch[1]!)));
+    }
+    return apiError(404, "not_found");
+  });
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  unregisters = [
+    registerDockPanel({
+      id: "terminal",
+      order: 1,
+      glyph: "",
+      label: () => "Terminal",
+      Body: () => null,
+    }),
+    registerDockPanel({
+      id: "builtin-browser",
+      order: 2,
+      glyph: "",
+      label: () => "Browser",
+      Body: () => null,
+    }),
+    registerDockPanel({
+      id: "workspace",
+      order: 3,
+      glyph: "",
+      label: () => "Files",
+      Body: () => null,
+    }),
+  ];
+  installFetch();
+});
 
 afterEach(async () => {
+  for (const unregister of unregisters) unregister();
+  unregisters = [];
   await unmountAll();
   vi.useRealTimers();
   vi.resetAllMocks();
@@ -75,9 +157,34 @@ afterEach(async () => {
 async function directory(kind: string) {
   await mount(
     h(
-      MemoryRouter,
-      { initialEntries: ["/session-tools/" + kind] },
-      h(Routes, null, h(Route, { path: "/session-tools/:kind", element: h(SessionWorkbenchPage) })),
+      AuthContext.Provider,
+      { value: { user: { userId: "admin", isAdmin: true } } as AuthContextValue },
+      h(
+        ProjectContext.Provider,
+        {
+          value: {
+            currentProject: { projectId: "project" },
+            agents: fixture.agents,
+          } as ProjectContextValue,
+        },
+        h(
+          MachinesProvider,
+          null,
+          h(
+            PageWorkspaceContext.Provider,
+            { value: { openBesideSession: fixture.open } as unknown as Workspace },
+            h(
+              MemoryRouter,
+              { initialEntries: ["/session-tools/" + kind] },
+              h(
+                Routes,
+                null,
+                h(Route, { path: "/session-tools/:kind", element: h(SessionWorkbenchPage) }),
+              ),
+            ),
+          ),
+        ),
+      ),
     ),
   );
 }
@@ -161,8 +268,9 @@ it("lists archived workspaces by path without counting terminal or browser resou
 it("removes the Session when its last page closes and can open that empty Session by its shortcut", async () => {
   setActiveStrings(en);
   let pages = 2;
-  fixture.counts.mockImplementation(async (_kind, _project, machine) =>
-    machine === "remote-a" ? { shared: pages } : {},
+  fixture.counts.mockImplementation(
+    async (_kind, _project, machine): Promise<Record<string, number>> =>
+      machine === "remote-a" ? { shared: pages } : {},
   );
   fixture.get.mockResolvedValue({ session: fixture.row });
   await directory("builtin-browser");

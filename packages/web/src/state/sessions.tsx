@@ -134,7 +134,7 @@ const RELOAD_RETRY_MAX_MS = 30_000;
 export const MACHINE_REST_MIN_MS = 2_000;
 export const MACHINE_REST_MAX_MS = 30_000;
 
-interface SessionsContextValue {
+export interface SessionsContextValue {
   /**
    * Loaded rows, most recently active first: the sidebar's pages (paged per Agent and Workspace
    * group) plus the rows the chat page handed in for the conversation it shows, whichever list
@@ -282,7 +282,7 @@ export interface LiveRowFields {
   hasTrace: boolean;
 }
 
-const SessionsContext = createContext<SessionsContextValue | null>(null);
+export const SessionsContext = createContext<SessionsContextValue | null>(null);
 
 /**
  * Page-state key of one (Agent, Workspace-group, source) stream of active rows. The scope is
