@@ -7,6 +7,14 @@
  */
 export { ChatDrafts } from "./iface";
 export type { ParkedDraft } from "./iface";
+export {
+  OPEN_AI_CHAT_COMMAND,
+  SessionAiChatLayer,
+  aiChatRouteState,
+  buildAiDraft,
+  useAiBridge,
+} from "./ai-bridge";
+export type { AiChatRequest, AiChatRouteState } from "./ai-bridge";
 export { DRAFT_SESSION_ID, parkActiveDraft } from "./draft-sessions";
 export {
   clearDraft,

@@ -1,7 +1,8 @@
 /** Installed workbench pages always open through the app's ordinary frame and owner-specific URL. */
+import { workbenchUiUrl as installedUrl } from "../../../../../library/workbench/src/web/workbenches/workbench-tabs";
 import { EARLY_SUPPORT } from "./workbench-revisions";
-import { workbenchUiUrl as installedUrl } from "../../../../web/src/lib/workbench-tabs";
-export * from "../../../../web/src/lib/workbench-tabs";
+
+export * from "../../../../../library/workbench/src/web/workbenches/workbench-tabs";
 
 export function workbenchUiUrl(tab: Parameters<typeof installedUrl>[0]): string {
   const url = installedUrl(tab);

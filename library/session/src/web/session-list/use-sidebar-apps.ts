@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
+import { useRunningAppRecords } from "@prismshadow/penguin-library-workbench/web/lib/running-apps";
+import type { IconRef } from "@prismshadow/penguin-library-http/types";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import {
   SYSTEM_AGENT_ID,
@@ -11,10 +12,9 @@ import {
   useMachines,
   usePageAgent,
   useProject,
-  useRunningAppRecords,
   useSystemApps,
 } from "@prismshadow/penguin-web/internal";
-import { systemShortcutsOf } from "@prismshadow/penguin-web/internal-hub";
+import { systemShortcutsOf } from "@prismshadow/penguin-library-workbench/web/app-center";
 import type { OpenPage, SystemShortcut } from "@prismshadow/penguin-web/internal";
 
 export interface SidebarAppRow {

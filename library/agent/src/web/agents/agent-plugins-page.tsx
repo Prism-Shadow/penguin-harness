@@ -33,10 +33,7 @@
  */
 import { useState } from "react";
 import type { ReactNode } from "react";
-import type {
-  AgentPluginsInstallResponse,
-  PluginGroupItem,
-} from "@prismshadow/penguin-library-plugin/types";
+import type { AgentPluginsInstallResponse, PluginGroupItem } from "@prismshadow/penguin-server/api";
 import { CollapsibleSection, SettingsEmpty, Waiting } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import {
@@ -55,7 +52,7 @@ import {
 import { agentPluginTitle, useAgentPluginActions } from "./agent-plugin-actions";
 import { AgentPluginRow, type AgentModule } from "./agent-plugin-row";
 import { AgentPluginDetail } from "./agent-plugin-detail";
-import type { PluginsSubPage } from "./plugins-subpages";
+import type { PluginsSubPage, SectionData } from "./plugins-subpages";
 
 /** The two sections a row can be in. */
 type Section = "installed" | "available";
@@ -68,6 +65,7 @@ export function AgentPluginsPage({
   isOwner,
   isAdmin,
   locale,
+  extra,
   library,
   installed,
   catalog,
@@ -89,6 +87,7 @@ export function AgentPluginsPage({
   /** The viewer is the server's administrator. */
   isAdmin: boolean;
   locale: "zh" | "en";
+  extra: SectionData | undefined;
   /** The library of the server the Agent lives on, by category; null until the first read. */
   library: readonly PluginGroupItem[] | null;
   /** The Agent's plugin lists; null until the first read. */
@@ -241,6 +240,7 @@ export function AgentPluginsPage({
           agentName={agentName}
           isOwner={isOwner}
           locale={locale}
+          extra={extra}
           actions={readOnly ? undefined : actions}
           module={moduleOf(open)}
           onClose={onClose}

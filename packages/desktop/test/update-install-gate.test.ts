@@ -31,7 +31,7 @@ const edge = vi.hoisted(() => {
 });
 
 vi.mock("electron", () => ({
-  app: { isPackaged: true, getVersion: () => "0.2.21" },
+  app: { isPackaged: true, getVersion: () => "0.2.21", getPath: () => "/no/such/folder" },
   dialog: { showMessageBox: vi.fn().mockResolvedValue({ response: 1 }) },
   net: { fetch: vi.fn().mockRejectedValue(new Error("offline")) },
   shell: { openExternal: vi.fn() },

@@ -10,7 +10,7 @@
 import { describe, expect, it } from "vitest";
 import type { HostCommandOffer } from "@prismshadow/penguin-server/api";
 import { HOST_COMMANDS } from "@prismshadow/penguin-server/api";
-import { hostCommandActions } from "../src/rescue/palette";
+import { hostCommandActions } from "@prismshadow/penguin-library-rescue/web/palette";
 import { S } from "../src/lib/strings";
 
 const offer = (command: string, label = "", labelZh = ""): HostCommandOffer => ({

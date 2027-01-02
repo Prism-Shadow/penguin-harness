@@ -1,3 +1,4 @@
+import { catalogPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-pages";
 import { useContext, useSyncExternalStore } from "react";
 import { ICONS, toastInfo } from "@prismshadow/penguin-ui";
 import {
@@ -71,11 +72,15 @@ export function useSessionShortcuts(
       name: S.appCenter.title,
       glyph: ICONS.tiles,
       choose: () =>
-        workspace.openAppCenterBesideSession(selected.sessionId, {
-          projectId: selected.projectId,
-          machineId: host ? host.machineId : machineForSession(selected.sessionId),
-          session: selected,
-        }),
+        workspace.openBesideSession(
+          selected.sessionId,
+          { ...catalogPage(), catalogDock: true },
+          {
+            projectId: selected.projectId,
+            machineId: host ? host.machineId : machineForSession(selected.sessionId),
+            session: selected,
+          },
+        ),
     });
   }
   if (!options.hideEntry) return entries;

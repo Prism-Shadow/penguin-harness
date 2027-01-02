@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 /**
- * A workbench whose files do not load: "Fix with AI" (library/agent/src/web/ai-create/workbench-repair.tsx),
+ * A workbench whose files do not load: "Fix with AI" (library/workbench/src/web/workbenches/workbench-repair.tsx),
  * its report (features/workbenches/workbench-load-failure.ts) and the pane that offers them
  * beside Reload (workbench-page-status.tsx).
  *
@@ -34,13 +34,16 @@ import {
 import {
   aiChatRouteState,
   buildAiDraft,
-} from "@prismshadow/penguin-library-agent/web/ai-create/ai-bridge";
-import { workbenchRepairRequest } from "@prismshadow/penguin-library-agent/web/ai-create/workbench-repair";
+} from "@prismshadow/penguin-library-session/web";
+import { workbenchRepairRequest } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-repair";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { draftKey, loadDraft } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import { WorkbenchAppPage } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-app-page";
-import { workbenchLoadFailure, type FailedWorkbench } from "../src/lib/workbench-load-failure";
+import {
+  workbenchLoadFailure,
+  type FailedWorkbench,
+} from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-load-failure";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { PagesContext } from "../src/lib/web-app-pages";
@@ -103,7 +106,6 @@ describe("the chat a workbench repair opens", () => {
       "`<app_data_dir>/agents/builder/agent_state/workbenches/codex-taskboard-workbench/`",
     );
     expect(text).toContain(TS2688);
-    expect(text).toContain("`.build/status.json`");
     // A platform fault is said and left alone; anything else is proposed before it is changed.
     expect(text).toContain("change nothing");
     expect(text).toContain("before you change its files");

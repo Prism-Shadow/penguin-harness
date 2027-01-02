@@ -3,16 +3,12 @@ import { Outlet, useLocation, type Location } from "react-router";
 import {
   ErrorBoundary,
   RescuePanel,
-  S,
   PageSlot,
-  useRunningAppRecords,
   usePageReloads,
   usePageWorkspace,
 } from "@prismshadow/penguin-web/internal";
-import { WorkbenchExitBall } from "@prismshadow/penguin-library-workbench/web";
 import { ScopedChat } from "./scoped-chat";
 import { useAppDockDrop } from "./app-dock-drop";
-import { WorkbenchDirectory } from "./workbench-directory";
 
 /** A hidden page keeps its own history entry. DraftView uses that entry's key to
  * distinguish an explicit New chat from resuming the already-open draft. */
@@ -52,7 +48,6 @@ export function PageArea({
 }) {
   const workspace = usePageWorkspace()!;
   const location = useLocation();
-  const apps = useRunningAppRecords();
   const appDrop = useAppDockDrop();
   const reloads = usePageReloads();
   const { current, layout } = workspace;
@@ -72,12 +67,8 @@ export function PageArea({
     window.addEventListener("blur", onBlur);
     return () => window.removeEventListener("blur", onBlur);
   }, [workspace, layout]);
+  const pages = layout.pages.filter((page) => !workspace.inLayer?.(page));
   const here = location.pathname + location.search + location.hash;
-  const pages = layout.pages.filter(
-    (page) =>
-      page.kind !== "window" ||
-      (current?.id === page.id && !apps.some((app) => "app:" + app.key === page.id)),
-  );
   return (
     <main
       data-page-viewport
@@ -102,29 +93,19 @@ export function PageArea({
             key={reloads.get(page.id) ?? 0}
             fallback={(error) => <RescuePanel error={error} />}
           >
-            {page.kind === "workbenches" ? (
-              <WorkbenchDirectory path={page.path} />
-            ) : (
-              <ScopedChat page={page}>
-                <PageRoute
-                  path={page.path}
-                  active={page.path === here || page.id === current?.id}
-                  location={location}
-                  renderRoute={renderRoute}
-                />
-              </ScopedChat>
-            )}
+            <ScopedChat page={page}>
+              <PageRoute
+                path={page.path}
+                active={page.path === here || page.id === current?.id}
+                location={location}
+                renderRoute={renderRoute}
+              />
+            </ScopedChat>
           </ErrorBoundary>
         </PageSlot>
       ))}
       {layers}
       {appDrop.indicator}
-      {workspace.exitFullScreen && (
-        <WorkbenchExitBall
-          label={S.workbenches.exitFullPageButton}
-          onExit={workspace.exitFullScreen}
-        />
-      )}
     </main>
   );
 }

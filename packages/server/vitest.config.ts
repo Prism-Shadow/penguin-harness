@@ -200,6 +200,10 @@ export default defineConfig({
         replacement: fileURLToPath(new URL("../../library/project/src", import.meta.url)),
       },
       {
+        find: "@prismshadow/penguin-library-rescue",
+        replacement: fileURLToPath(new URL("../../library/rescue/src", import.meta.url)),
+      },
+      {
         find: "@prismshadow/penguin-library-scope",
         replacement: fileURLToPath(new URL("../../library/scope/src", import.meta.url)),
       },

@@ -8,7 +8,7 @@ export const isOpenPageDrag = (data: Pick<DataTransfer, "types"> | null | undefi
 /** Page identity stays stable when the page changes its inner address or title. */
 export interface OpenPage {
   id: string;
-  kind: "session" | "window" | "system" | "catalog" | "workbenches";
+  kind: "session" | "window" | "system" | "catalog" | "page";
   title: string;
   path: string;
   /** Launched from the App Center inside a conversation, including its Session directories. */

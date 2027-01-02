@@ -9,8 +9,8 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
-import { ErrorBoundary } from "../src/rescue/error-boundary";
-import { RescuePanel } from "../src/rescue/rescue-panel";
+import { ErrorBoundary } from "@prismshadow/penguin-library-rescue/web/error-boundary";
+import { RescuePanel } from "@prismshadow/penguin-library-rescue/web/rescue-panel";
 import { click, mount, unmountAll } from "./helpers/dom";
 
 afterEach(async () => {

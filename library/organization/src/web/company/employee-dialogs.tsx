@@ -54,6 +54,7 @@ import {
   SEMANTIC_ID_PATTERN,
   formatMoney,
   agentDisplayName,
+  useLocale,
   useProject,
   useTheme,
   AvatarPicker,
@@ -76,7 +77,7 @@ import {
   removeSkillNames,
   toggleSkillName,
   type PickableItem,
-} from "@prismshadow/penguin-library-agent/web/skills";
+} from "@prismshadow/penguin-ui";
 import { StdioDisclosure, stdioServers } from "@prismshadow/penguin-library-plugin/web";
 
 import { useCompany } from "./company-state";
@@ -166,6 +167,7 @@ function HireForm({
   library,
 }: Omit<HireDialogProps, "open"> & { library: HirePluginItem[] | null }) {
   const { agents, reloadAgents } = useProject();
+  const { locale } = useLocale();
   const { currency } = useTheme();
   const company = useCompany();
 
@@ -397,6 +399,7 @@ function HireForm({
                       <SkillPickList
                         skills={library ?? []}
                         selected={plugins}
+                        locale={locale}
                         onToggle={(name) => form.patch({ plugins: toggleSkillName(plugins, name) })}
                         onSelectAll={(names) =>
                           form.patch({ plugins: addSkillNames(plugins, names) })
@@ -409,6 +412,9 @@ function HireForm({
                         }
                         searchPlaceholder={S.plugins.searchPlaceholder}
                         noMatchHint={S.chat.pluginsNoMatch}
+                        selectedCountLabel={S.skills.selectedCount}
+                        selectAllLabel={S.skills.selectAll}
+                        selectNoneLabel={S.skills.selectNone}
                       />
                     </FormPicker>
                   </div>

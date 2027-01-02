@@ -5,7 +5,7 @@
  */
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { ProjectLifecycle } from "@prismshadow/penguin-library-project";
 import { projectsRoutes } from "@prismshadow/penguin-library-project/projects-routes";
 import { membersRoutes } from "@prismshadow/penguin-library-project/members-routes";

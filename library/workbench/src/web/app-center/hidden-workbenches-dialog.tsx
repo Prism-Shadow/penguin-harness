@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { setWorkbenchAppCenter } from "../api";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import { Button, Modal, NoticeStrip } from "@prismshadow/penguin-ui";
 import { api, S, toastApiError } from "@prismshadow/penguin-web/internal";
@@ -25,7 +26,7 @@ export function HiddenWorkbenchesDialog({
   async function restore(app: LocatedShortcut) {
     setSaving(appKeyOf(app));
     try {
-      await api.setWorkbenchAppCenter(
+      await setWorkbenchAppCenter(
         projectId,
         app.agentId,
         app.workbenchId,

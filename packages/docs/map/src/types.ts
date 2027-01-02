@@ -489,7 +489,7 @@ export interface Repositories {
   setupPrompt: Text;
 }
 
-export type BudgetKey = "libraries" | "packages" | "commands" | "dependencies" | "skills";
+export type BudgetKey = "libraries" | "packages" | "commands" | "skills";
 
 export interface Budget {
   key: BudgetKey;
@@ -527,6 +527,8 @@ export interface Atlas {
   measurement?: Pick<ScenarioResults, "model">;
   /** Lines of source no capability owns, and all lines: the footprints and `shared` add up to it. */
   lines: { shared: number; all: number };
+  /** Distinct external npm packages used across workspaces (tracked and reported, not gated). */
+  dependencies?: number;
   /** Missing until the content has it. */
   repositories?: Repositories;
 }

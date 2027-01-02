@@ -1,11 +1,10 @@
 import { useContext, useEffect } from "react";
+import { isSessionWorkbenchKind, sessionWorkbenchPage } from "./session-workbenches";
 import {
   ChatSessionContext,
   PageIdentity,
-  isSessionWorkbenchKind,
   machineForSession,
   sessionAppPair,
-  sessionWorkbenchPage,
   usePageWorkspace,
   usePaneFocus,
 } from "@prismshadow/penguin-web/internal";
