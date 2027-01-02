@@ -52,8 +52,8 @@ export interface ReadZipOptions {
    */
   rejectSpecial?: (entryName: string) => HttpError;
   /**
-   * Error factory for duplicate entry names. When provided, rejects any archive with two entries
-   * carrying the same exact name; defaults to rejecting duplicate kept entries with 400 `badRequest`.
+   * Error factory for duplicate kept entry names (after `filter` / directory skipping). Defaults
+   * to rejecting duplicate kept entries with 400 `badRequest`.
    */
   rejectDuplicate?: (entryName: string) => HttpError;
   /**
@@ -77,17 +77,68 @@ function isSpecialZipEntry(entry: yauzl.Entry): boolean {
 
 function decodeEntryName(entry: yauzl.Entry): string {
   const raw = entry.fileName as unknown as Buffer;
-  const isUtf8 = (entry.generalPurposeBitFlag & 0x800) !== 0;
-  if (isUtf8) return raw.toString("utf8");
-  // Preserve ASCII control bytes (0x00..0x1f, 0x7f) instead of letting CP437 map them to
-  // printable glyphs (e.g. 0x07 -> '•'), while still honoring Info-ZIP UTF-8 extra field 0x7075.
-  if (
-    !raw.some((b) => b < 0x20 || b === 0x7f) &&
-    entry.extraFields.some((field) => field.id === 0x7075)
-  ) {
-    return yauzl.getFileNameLowLevel(entry.generalPurposeBitFlag, raw, entry.extraFields, true);
+  if ((entry.generalPurposeBitFlag & 0x800) !== 0) return raw.toString("utf8");
+  // Preserve raw ASCII control bytes (0x00..0x1f, 0x7f) instead of letting CP437 map them to
+  // printable glyphs (e.g. 0x07 -> '•'); otherwise let yauzl handle Info-ZIP 0x7075 and CP437.
+  if (raw.some((b) => b < 0x20 || b === 0x7f)) return raw.toString("latin1");
+  return yauzl.getFileNameLowLevel(entry.generalPurposeBitFlag, raw, entry.extraFields, true);
+}
+
+/**
+ * Verifies single-disk EOCD / ZIP64 counts and that `yauzl`'s metadata walk consumed the full
+ * central-directory extent (yauzl stops at `totalEntries` without checking `cdSize` or per-disk
+ * counts, so an undercounted EOCD could silently drop trailing entries). Uses yauzl's validated
+ * raw `comment` length to index directly to the EOCD without re-scanning the archive.
+ */
+function assertCompleteCentralDirectory(zip: Uint8Array, zipfile: yauzl.ZipFile): void {
+  const invalid = () =>
+    badRequest("The zip archive has an invalid or ambiguous central directory.");
+  const commentLen = (zipfile.comment as unknown as Buffer).byteLength;
+  const eocdOffset = zip.byteLength - 22 - commentLen;
+  if (eocdOffset < 0) throw invalid();
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  if (view.getUint32(eocdOffset, true) !== 0x06054b50) throw invalid();
+  const cdEnd = (zipfile as unknown as { readEntryCursor: number }).readEntryCursor;
+
+  if (eocdOffset >= 20 && view.getUint32(eocdOffset - 20, true) === 0x07064b50) {
+    const zip64Disk = view.getUint32(eocdOffset - 16, true);
+    const zip64EocdrOffset = view.getBigUint64(eocdOffset - 12, true);
+    const totalDisks = view.getUint32(eocdOffset - 4, true);
+    if (zip64Disk !== 0 || totalDisks > 1) throw invalid();
+    if (zip64EocdrOffset > BigInt(eocdOffset - 20 - 56)) throw invalid();
+    const pos = Number(zip64EocdrOffset);
+    if (view.getUint32(pos, true) !== 0x06064b50) throw invalid();
+    const cdStartDisk = view.getUint32(pos + 20, true);
+    const entriesOnDisk = view.getBigUint64(pos + 24, true);
+    const totalEntries = view.getBigUint64(pos + 32, true);
+    const cdSize = view.getBigUint64(pos + 40, true);
+    const cdOffset = view.getBigUint64(pos + 48, true);
+    if (
+      cdStartDisk !== 0 ||
+      entriesOnDisk !== totalEntries ||
+      cdOffset + cdSize !== BigInt(cdEnd) ||
+      cdEnd > pos
+    ) {
+      throw invalid();
+    }
+    if (cdEnd + 4 <= pos && view.getUint32(cdEnd, true) === 0x02014b50) throw invalid();
+    return;
   }
-  return raw.toString("latin1");
+
+  const cdStartDisk = view.getUint16(eocdOffset + 6, true);
+  const entriesOnDisk = view.getUint16(eocdOffset + 8, true);
+  const totalEntries = view.getUint16(eocdOffset + 10, true);
+  const cdSize = view.getUint32(eocdOffset + 12, true);
+  const cdOffset = view.getUint32(eocdOffset + 16, true);
+  if (
+    cdStartDisk !== 0 ||
+    entriesOnDisk !== totalEntries ||
+    cdOffset + cdSize !== cdEnd ||
+    cdEnd > eocdOffset
+  ) {
+    throw invalid();
+  }
+  if (cdEnd + 4 <= eocdOffset && view.getUint32(cdEnd, true) === 0x02014b50) throw invalid();
 }
 
 async function openZip(zip: Uint8Array): Promise<yauzl.ZipFile> {
@@ -134,12 +185,45 @@ async function walkZipEntries(
   });
 }
 
-/** Reads a `yauzl` entry stream into memory while enforcing a hard streaming byte ceiling. */
+/**
+ * Reads a `yauzl` entry stream into memory while enforcing a hard streaming byte ceiling.
+ * When `maxBytes` is finite and bounds `expectedSize`, writes directly into a single checked-size
+ * buffer to avoid doubling peak memory during `Buffer.concat` on large (e.g. 512 MiB) entries.
+ */
 async function readEntryStream(
   stream: Readable,
+  expectedSize: number,
   maxBytes: number,
+  name: string,
   tooLarge: () => Error,
 ): Promise<Buffer> {
+  if (Number.isFinite(maxBytes) && expectedSize <= maxBytes) {
+    const out = expectedSize === 0 ? Buffer.alloc(0) : Buffer.allocUnsafe(expectedSize);
+    let offset = 0;
+    try {
+      for await (const chunk of stream) {
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
+        if (offset + buf.byteLength > maxBytes) {
+          stream.destroy();
+          throw tooLarge();
+        }
+        if (offset + buf.byteLength > expectedSize) {
+          stream.destroy();
+          throw badRequest(`Zip entry length mismatch: ${name}`);
+        }
+        buf.copy(out, offset);
+        offset += buf.byteLength;
+      }
+    } catch (err) {
+      stream.destroy();
+      throw err;
+    }
+    if (offset !== expectedSize) {
+      throw badRequest(`Zip entry length mismatch: ${name}`);
+    }
+    return out;
+  }
+
   const chunks: Buffer[] = [];
   let total = 0;
   try {
@@ -155,6 +239,9 @@ async function readEntryStream(
   } catch (err) {
     stream.destroy();
     throw err;
+  }
+  if (total !== expectedSize) {
+    throw badRequest(`Zip entry length mismatch: ${name}`);
   }
   return Buffer.concat(chunks, total);
 }
@@ -186,8 +273,11 @@ export async function readZipEntries(
     let declaredTotal = 0;
 
     // Phase 1: walk central-directory metadata lazily before inflating a single byte.
-    await walkZipEntries(zipfile, (entry) => {
+    await walkZipEntries(zipfile, async (entry) => {
       const name = decodeEntryName(entry);
+      // Drop parsed extra-field objects once name decoding finishes (yauzl already resolved ZIP64
+      // fields and stream opening never reads `extraFields`) so kept metadata stays small.
+      entry.extraFields = [];
       if (opts.rejectSpecial && isSpecialZipEntry(entry)) {
         throw opts.rejectSpecial(name);
       }
@@ -203,7 +293,10 @@ export async function readZipEntries(
             isDirectory,
           })
         : !isDirectory;
-      if (!keep) return true;
+      if (!keep) {
+        await zipfile.readLocalFileHeaderPromise(entry, { minimal: true });
+        return true;
+      }
 
       if (seen.has(name)) {
         throw opts.rejectDuplicate
@@ -235,6 +328,7 @@ export async function readZipEntries(
       kept.push({ name, entry });
       return true;
     });
+    assertCompleteCentralDirectory(zip, zipfile);
 
     // Phase 2: inflate only after every central-directory cap and special-file check passed.
     let actualTotal = 0;
@@ -246,7 +340,7 @@ export async function readZipEntries(
         opts.maxFileBytes !== undefined
           ? Math.min(opts.maxFileBytes, remainingTotal)
           : remainingTotal;
-      const data = await readEntryStream(stream, streamCap, () =>
+      const data = await readEntryStream(stream, entry.uncompressedSize, streamCap, name, () =>
         opts.maxFileBytes !== undefined && streamCap === opts.maxFileBytes
           ? tooLarge(
               `Zip entry exceeds the ${formatBytesCap(opts.maxFileBytes)} uncompressed limit: ${name}`,
@@ -257,9 +351,6 @@ export async function readZipEntries(
                 : `Zip entry exceeds the uncompressed limit: ${name}`,
             ),
       );
-      if (data.byteLength !== entry.uncompressedSize) {
-        throw badRequest(`Zip entry length mismatch: ${name}`);
-      }
       if (zlib.crc32(data) !== entry.crc32 >>> 0) {
         throw badRequest(`Zip entry CRC mismatch: ${name}`);
       }
@@ -299,6 +390,7 @@ export async function specialEntries(
       if (isSpecialZipEntry(entry)) found.push(decodeEntryName(entry));
       return true;
     });
+    assertCompleteCentralDirectory(zip, zipfile);
     return found;
   } catch (err) {
     if (err instanceof HttpError) throw err;
@@ -323,7 +415,9 @@ export async function zipFirstTopDirectory(
     return undefined;
   }
   try {
-    if (zipfile.entryCount > maxEntries) return undefined;
+    if (zipfile.entryCount > maxEntries) {
+      throw badRequest(`The zip archive exceeds the ${maxEntries}-entry limit.`);
+    }
     let top: string | undefined;
     await walkZipEntries(zipfile, (entry) => {
       const name = decodeEntryName(entry);
@@ -335,7 +429,8 @@ export async function zipFirstTopDirectory(
       return true;
     });
     return top;
-  } catch {
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
     return undefined;
   } finally {
     zipfile.close();

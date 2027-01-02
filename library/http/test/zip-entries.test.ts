@@ -126,4 +126,33 @@ describe("unzipBounded integrity guards", () => {
     const out = await unzipBounded(zip);
     expect(out["blob.bin"]?.byteLength).toBe(MAX_FILE_BYTES);
   });
+
+  it("rejects undercounted central directories so trailing entries cannot be dropped silently", async () => {
+    const zip = zipSync({ "a.txt": strToU8("one"), "b.txt": strToU8("two") });
+    const tampered = new Uint8Array(zip);
+    const eocdOffset = tampered.byteLength - 22;
+    const view = new DataView(tampered.buffer, tampered.byteOffset, tampered.byteLength);
+    // Undercount both per-disk and total entry counts from 2 to 1 while leaving cdSize intact.
+    view.setUint16(eocdOffset + 8, 1, true);
+    view.setUint16(eocdOffset + 10, 1, true);
+    await expect(unzipBounded(tampered)).rejects.toThrow(/invalid or ambiguous central directory/i);
+    await expect(specialEntries(tampered)).rejects.toThrow(
+      /invalid or ambiguous central directory/i,
+    );
+  });
+
+  it("decodes ordinary CP437 filenames while still preserving raw ASCII control bytes", async () => {
+    // Build a non-UTF-8 ZIP entry whose raw name uses CP437 0x82 ('é') -> "café.md".
+    const zip = zipSync({ "cafe.md": strToU8("hi") });
+    const cp437 = new Uint8Array(zip);
+    // Replace 'e' in both local header and central directory with CP437 0x82 ('é'), clearing UTF-8 flag.
+    const view = new DataView(cp437.buffer, cp437.byteOffset, cp437.byteLength);
+    view.setUint16(6, view.getUint16(6, true) & ~0x0800, true);
+    cp437[30 + 3] = 0x82;
+    const cdOffset = view.getUint32(cp437.byteLength - 22 + 16, true);
+    view.setUint16(cdOffset + 8, view.getUint16(cdOffset + 8, true) & ~0x0800, true);
+    cp437[cdOffset + 46 + 3] = 0x82;
+    const out = await unzipBounded(cp437);
+    expect(Object.keys(out)).toEqual(["café.md"]);
+  });
 });

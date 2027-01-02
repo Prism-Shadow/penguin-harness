@@ -146,7 +146,8 @@
     "unified": "^11.0.5",
     "which": "^5.0.0",
     "ws": "^8.23.1",
-    "yaml": "^2.5.0"
+    "yaml": "^2.5.0",
+    "yauzl": "^3.4.0"
   },
   "devDependencies": {
     "@penguinharness/a2ui": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/a2ui-0.2.19.tgz",

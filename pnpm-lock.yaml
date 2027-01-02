@@ -2377,6 +2377,9 @@ importers:
       yaml:
         specifier: ^2.5.0
         version: 2.9.0
+      yauzl:
+        specifier: ^3.4.0
+        version: 3.4.0
     devDependencies:
       '@penguinharness/a2ui':
         specifier: https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/a2ui-0.2.19.tgz
@@ -12448,6 +12451,7 @@ snapshots:
       which: 5.0.0
       ws: 8.23.1
       yaml: 2.9.0
+      yauzl: 3.4.0
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - bare-url
@@ -12514,6 +12518,7 @@ snapshots:
       which: 5.0.0
       ws: 8.23.1
       yaml: 2.9.0
+      yauzl: 3.4.0
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - bare-url
@@ -12580,6 +12585,7 @@ snapshots:
       which: 5.0.0
       ws: 8.23.1
       yaml: 2.9.0
+      yauzl: 3.4.0
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - bare-url
