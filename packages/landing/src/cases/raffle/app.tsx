@@ -1,18 +1,17 @@
 /**
- * The raffle of a year-end party, for the big screen: everybody's name on rings round a golden
- * disc, three prizes below. One press sets the rings going, the next one stops them, and whoever
+ * The raffle of a company's holiday party, for the big screen: everybody's name on rings round a
+ * golden disc, three prizes below. One press sets the rings going, the next one stops them, and whoever
  * the draw has picked comes to rest in the disc. Afterwards a short film names all the winners.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { namesIn, pick } from "./draw";
 import type { Won } from "./draw";
-import { Film } from "./film";
+import { Film, Poster } from "./film";
 import { Rings } from "./rings";
-import { guests, words } from "./strings";
+import { GUESTS, PRIZES, T } from "./strings";
 
 export interface CaseProps {
-  lang: "zh" | "en";
   dark: boolean;
   /** On the screen: otherwise nothing moves. */
   active: boolean;
@@ -49,23 +48,14 @@ function recall(keep: string | undefined): Kept | null {
 }
 
 /** The evening as it stands at first: all prizes drawn. */
-const evening = (people: string[]): Won => [
-  [people[62]!],
-  [people[17]!, people[95]!, people[131]!],
-  [people[8]!, people[44]!, people[73]!, people[110]!, people[152]!],
-];
+const evening = (people: readonly string[]): Won =>
+  [[62], [80, 6, 248], [65, 110, 134, 251, 68]].map((won) => won.map((n) => people[n]!));
 const NONE: Won = [[], [], []];
 
-export function App(props: CaseProps) {
-  // Another language has other guests, and so its own evening.
-  return <Raffle key={props.lang} {...props} />;
-}
-
-function Raffle({ lang, active, still, keep, onUse }: CaseProps) {
-  const T = words(lang);
+export function App({ active, still, keep, onUse }: CaseProps) {
   const [kept] = useState(() => recall(keep));
-  const [people, setPeople] = useState(() => kept?.people ?? guests(lang));
-  const [won, setWon] = useState<Won>(() => kept?.won ?? (keep ? NONE : evening(guests(lang))));
+  const [people, setPeople] = useState(() => kept?.people ?? GUESTS);
+  const [won, setWon] = useState<Won>(() => kept?.won ?? (keep ? NONE : evening(GUESTS)));
   const [prize, setPrize] = useState(() => (keep && !kept ? 2 : 0));
   const [state, setState] = useState<"rest" | "race" | "slow">("rest");
   const [over, setOver] = useState<"film" | "list" | null>(null);
@@ -80,7 +70,7 @@ function Raffle({ lang, active, still, keep, onUse }: CaseProps) {
   const live = useRef({ people, won, prize });
   live.current = { people, won, prize };
 
-  const count = T.prizes[prize]!.count;
+  const count = PRIZES[prize]!.count;
   const winners = won[prize]!;
 
   useEffect(() => {
@@ -120,26 +110,22 @@ function Raffle({ lang, active, still, keep, onUse }: CaseProps) {
     else rings.current?.pause();
   }, [active]);
 
-  const race = useCallback(
-    (n: number) => {
-      const { won, people } = live.current;
-      setPrize(n);
-      // All drawn: the prize is drawn anew, and its winners are in again.
-      if (won[n]!.length >= T.prizes[n]!.count)
-        setWon(won.map((names, i) => (i === n ? [] : names)));
-      rings.current!.invite(people);
-      rings.current!.race();
-      setState("race");
-    },
-    [T],
-  );
+  const race = useCallback((n: number) => {
+    const { won, people } = live.current;
+    setPrize(n);
+    // All drawn: the prize is drawn anew, and its winners are in again.
+    if (won[n]!.length >= PRIZES[n]!.count) setWon(won.map((names, i) => (i === n ? [] : names)));
+    rings.current!.invite(people);
+    rings.current!.race();
+    setState("race");
+  }, []);
 
   const stop = useCallback(() => {
     const { won, people, prize } = live.current;
-    coming.current = pick(people, won, T.prizes[prize]!.count - won[prize]!.length);
+    coming.current = pick(people, won, PRIZES[prize]!.count - won[prize]!.length);
     rings.current!.stop(coming.current);
     setState("slow");
-  }, [T]);
+  }, []);
 
   // Shows itself at work once.
   const shown = useRef(false);
@@ -185,7 +171,6 @@ function Raffle({ lang, active, still, keep, onUse }: CaseProps) {
       className="case-raffle"
       data-state={state}
       data-shown={!busy && winners.length > 0}
-      lang={lang === "zh" ? "zh-CN" : "en"}
       onPointerDownCapture={take}
       onKeyDownCapture={take}
     >
@@ -198,13 +183,21 @@ function Raffle({ lang, active, still, keep, onUse }: CaseProps) {
         <button type="button" disabled={busy} onClick={() => setOver("list")}>
           {T.list}
         </button>
-        <button type="button" disabled={busy || !won.flat().length} onClick={() => setOver("film")}>
+      </div>
+      <button
+        type="button"
+        className="raffle-poster"
+        disabled={busy || !won.flat().length}
+        onClick={() => setOver("film")}
+      >
+        <Poster won={won} />
+        <span>
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M5 3.2v9.6l7.6-4.8z" />
           </svg>
-          {T.film}
-        </button>
-      </div>
+          {T.film.name}
+        </span>
+      </button>
 
       <div className="raffle-disc">
         <svg viewBox="0 0 200 200" aria-hidden="true">
@@ -223,13 +216,13 @@ function Raffle({ lang, active, still, keep, onUse }: CaseProps) {
                 ))}
               </ul>
               <p>
-                <span>{T.prizes[prize]!.name}</span> <span>{T.prizes[prize]!.gift}</span>
+                <span>{PRIZES[prize]!.name}</span> <span>{PRIZES[prize]!.gift}</span>
               </p>
             </>
           ) : (
             <>
-              <strong>{T.prizes[prize]!.name}</strong>
-              <p>{busy ? T.turning : T.prizes[prize]!.gift}</p>
+              <strong>{PRIZES[prize]!.name}</strong>
+              <p>{busy ? T.turning : PRIZES[prize]!.gift}</p>
             </>
           )}
         </div>
@@ -238,7 +231,7 @@ function Raffle({ lang, active, still, keep, onUse }: CaseProps) {
 
       <div ref={band} className="raffle-band">
         <div className="raffle-prizes" role="group">
-          {T.prizes.map((each, n) => (
+          {PRIZES.map((each, n) => (
             <button
               key={each.name}
               type="button"
@@ -263,12 +256,11 @@ function Raffle({ lang, active, still, keep, onUse }: CaseProps) {
       </div>
 
       {over === "film" && (
-        <Film words={T} won={won} moving={active} still={still} onClose={() => setOver(null)} />
+        <Film won={won} moving={active} still={still} onClose={() => setOver(null)} />
       )}
       {over === "list" && (
         <List
           people={people}
-          lang={lang}
           onSave={(names) => {
             setPeople(names);
             setWon(NONE);
@@ -290,27 +282,23 @@ function Raffle({ lang, active, still, keep, onUse }: CaseProps) {
   );
 }
 
-/** About how wide a name is, in widths of a Chinese character: the disc fits its size to it. */
-const lettersOf = (name: string) =>
-  [...name].reduce((sum, letter) => sum + (letter > "\u2e80" ? 1 : 0.56), 0);
+/** About how wide a name is, in heights of its letters: the disc fits its size to it. */
+const lettersOf = (name: string) => name.length * 0.56;
 
 function List({
   people,
-  lang,
   onSave,
   onReset,
   onClose,
 }: {
   people: string[];
-  lang: "zh" | "en";
   onSave: (names: string[]) => void;
   onReset: () => void;
   onClose: () => void;
 }) {
-  const T = words(lang);
   const [text, setText] = useState(() => people.join("\n"));
   const names = namesIn(text);
-  const least = T.prizes.reduce((sum, { count }) => sum + count, 0);
+  const least = PRIZES.reduce((sum, { count }) => sum + count, 0);
   const few = names.length < least;
   return (
     <div

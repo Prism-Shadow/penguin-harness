@@ -36,7 +36,7 @@ export type TestId =
 /** What a run came to: nothing, or what was wanted and what was there. */
 export type Outcome = null | { want: string; got: string };
 type Draw = () => number;
-type Run = (draw: Draw, fixes: Fixes, lang: Lang) => Outcome;
+type Run = (draw: Draw, fixes: Fixes) => Outcome;
 
 const draws = (seed: number): Draw => {
   let state = seed * 2654435761;
@@ -52,26 +52,16 @@ const one = <T>(draw: Draw, list: readonly T[]) => list[Math.floor(draw() * list
 /** Prices that a sum of floating point numbers gets wrong are as common here as anywhere. */
 const PRICES = [19.5, 24, 8.25, 120, 36.5];
 /** Whose orders they are; a name with a comma, and one with quotation marks. */
-const NAMES = {
-  zh: {
-    firms: ["北区办公室", "样例商店", "示例工作室", "街角门店"],
-    comma: (firm: string) => `${firm},二部`,
-    quotes: (firm: string) => `"${firm}"总店`,
-  },
-  en: {
-    firms: ["North Office", "Blue Shop", "Sample Studio", "Main Street Store"],
-    comma: (firm: string) => `${firm}, Inc.`,
-    quotes: (firm: string) => `The "${firm}"`,
-  },
-};
-export type Lang = keyof typeof NAMES;
-const STATES = ["paid", "sent", "open"];
+const SHOPS = ["Hill Country Hardware", "Lakeside Diner", "Juniper Dental", "Main Street Books"];
+const withComma = (shop: string) => `${shop}, Inc.`;
+const withQuotes = (shop: string) => `The "${shop}" Co.`;
+const STATES = ["paid", "shipped", "open"];
 
 const makeOrders = (draw: Draw, count: number, change: Partial<Order> = {}): Order[] =>
   Array.from({ length: count }, (_, i) => ({
     id: `A${1001 + i}`,
     date: `2026-0${1 + Math.floor(draw() * 9)}-1${Math.floor(draw() * 10)}`,
-    customer: one(draw, NAMES.en.firms),
+    customer: one(draw, SHOPS),
     lines: Array.from(
       { length: 1 + Math.floor(draw() * 3) },
       () => [one(draw, PRICES), 2] as const,
@@ -120,15 +110,15 @@ const RUN: Record<TestId, Run> = {
       column(bulk(system), "id").join("\n"),
     );
   },
-  comma: (draw, fixes, lang) => {
-    const name = NAMES[lang].comma(one(draw, NAMES[lang].firms));
+  comma: (draw, fixes) => {
+    const name = withComma(one(draw, SHOPS));
     return same(
       name,
       column(bulk(start(makeOrders(draw, 1, { customer: name }), fixes)), "customer")[0]!,
     );
   },
-  quotes: (draw, fixes, lang) => {
-    const name = NAMES[lang].quotes(one(draw, NAMES[lang].firms));
+  quotes: (draw, fixes) => {
+    const name = withQuotes(one(draw, SHOPS));
     return same(
       name,
       column(bulk(start(makeOrders(draw, 1, { customer: name }), fixes)), "customer")[0]!,
@@ -215,6 +205,6 @@ export const TESTS: readonly { id: TestId; group: Group; fix?: Fix }[] = [
  * One test in one round: every run of it. `seed` tells one round from the next, and one turn of the
  * whole report from another.
  */
-export function runCell(test: TestId, fixes: Fixes, seed: number, lang: Lang): Outcome[] {
-  return Array.from({ length: RUNS }, (_, i) => RUN[test](draws(1 + i + seed * RUNS), fixes, lang));
+export function runCell(test: TestId, fixes: Fixes, seed: number): Outcome[] {
+  return Array.from({ length: RUNS }, (_, i) => RUN[test](draws(1 + i + seed * RUNS), fixes));
 }

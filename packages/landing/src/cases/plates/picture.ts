@@ -1,16 +1,17 @@
 /**
- * A camera at the gate of a car park, drawn by arithmetic: the back of a car with a sample plate,
- * by day or by night, in rain, dirty, from the side, moving. The same seed gives the same picture,
+ * A camera at the gate of a parking lot, drawn by arithmetic: the back of a car with a sample
+ * plate, by day or by night, in rain, dirty, from the side, moving. The same seed gives the same picture,
  * in Node and in a browser. The model learns from these pictures and is tested on others of them.
  */
+import { DESIGN_COUNT, groundAt } from "./designs";
 import { distance, LETTERS } from "./glyphs";
 
 export const WIDTH = 480;
 export const HEIGHT = 300;
 /** Letters on a plate. */
 export const COUNT = 7;
-/** The plate in its own units: half as wide as 1. */
-export const PLATE_H = 140 / 440;
+/** The plate in its own units, 12 by 6 inches: half as wide as 1. */
+export const PLATE_H = 0.5;
 
 export interface Scene {
   text: string;
@@ -65,17 +66,12 @@ const PAINTS = [
   [0.85, 0.85, 0.83],
   [0.25, 0.31, 0.29],
 ];
-const GROUNDS = [
-  { back: [0.07, 0.25, 0.68], ink: [0.96, 0.97, 1] },
-  { back: [0.93, 0.94, 0.94], ink: [0.06, 0.07, 0.09] },
-  { back: [0.95, 0.74, 0.1], ink: [0.08, 0.07, 0.05] },
-];
-
 /** Size of a letter between the middles of its strokes, in plate units. */
-const LETTER_W = 34 / 220;
-const LETTER_H = 80 / 220;
-/** The middle of a letter. */
-export const letterX = (i: number) => (44 + i * 56 + (i > 1 ? 16 : 0)) / 220 - 1;
+const LETTER_W = 0.155;
+const LETTER_H = 0.42;
+/** The middle of a letter: three, a gap, and four. */
+export const letterX = (i: number) => -0.76 + i * 0.24 + (i > 2 ? 0.08 : 0);
+export const LETTER_Y = 0.035;
 
 const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const soft = (a: number, b: number, v: number) => {
@@ -127,13 +123,13 @@ export function shoot(scene: Scene): Shot {
   const { text, seed, night, rain, dirt, turn, blur } = scene;
   const r = numbers(seed);
   const paint = PAINTS[(r() * PAINTS.length) | 0]!;
-  const ground = GROUNDS[(r() * GROUNDS.length) | 0]!;
+  const design = (r() * DESIGN_COUNT) | 0;
 
   // The plate's plane in front of the camera.
   const yaw = turn * 0.75;
   const pitch = -0.1 - 0.22 * r();
   const roll = (r() - 0.5) * 0.12;
-  const far = 4.6 + 2.6 * r();
+  const far = 4.2 + 2.5 * r();
   const [cy, sy, cp, sp, cr, sr] = [yaw, pitch, roll].flatMap((a) => [
     Math.cos(a),
     Math.sin(a),
@@ -196,6 +192,7 @@ export function shoot(scene: Scene): Shot {
 
   const rgb = new Float32Array(WIDTH * HEIGHT * 3);
   const out = [0, 0, 0];
+  const ground = [0, 0, 0];
   const shade = (u: number, v: number) => {
     const cx = (u - WIDTH / 2) / focal;
     const cv = (v - HEIGHT / 2) / focal;
@@ -259,9 +256,9 @@ export function shoot(scene: Scene): Shot {
         G = 0.05 * ambient + 0.24 * night * rim * soft(-0.1, -0.3, lamp);
         B = 0.06 * ambient + 0.16 * night * rim * soft(-0.1, -0.3, lamp);
       }
-      const nook = box(x, y - 0.02, 1.32, 0.52, 0.12);
+      const nook = box(x, y - 0.02, 1.34, 0.68, 0.12);
       if (nook < 0) {
-        const deep = 0.42 + 0.3 * soft(-0.5, 0.5, y);
+        const deep = 0.42 + 0.3 * soft(-0.66, 0.66, y);
         R *= deep;
         G *= deep;
         B *= deep;
@@ -281,17 +278,19 @@ export function shoot(scene: Scene): Shot {
 
     const plate = box(x, y, 1, PLATE_H, 0.05);
     if (plate < pixel * w) {
-      // 0 on the plate, 1 on a letter or the frame.
-      let ink = soft(0.028 + pixel, 0.028 - pixel, Math.abs(plate + 0.045));
+      const number = groundAt(design, x, y, ground);
+      // 0 on the plate, 1 on a letter.
+      let ink = 0;
       for (let i = 0; i < COUNT; i++) {
         const gx = ((x - letterX(i)) / LETTER_W + 0.5) * 10;
         if (gx < -2.5 || gx > 12.5) continue;
-        const gy = ((y + LETTER_H / 2) / LETTER_H) * 16;
+        const gy = ((y - LETTER_Y + LETTER_H / 2) / LETTER_H) * 16;
         const wide = (pixel / LETTER_W) * 10 * 0.8;
         ink = Math.max(ink, soft(stroke + wide, stroke - wide, distance(text[i]!, gx, gy)));
       }
-      const dot = Math.hypot(x - (44 + 80) / 220 + 1, y);
-      ink = Math.max(ink, soft(0.026 + pixel, 0.026 - pixel, dot));
+      // Four bolts, and the rim of the pressed metal.
+      const bolt = Math.hypot(Math.abs(x) - 0.58, Math.abs(y) - 0.43);
+      const metal = 0.5 * soft(0.03 + pixel, 0.03 - pixel, bolt) + 0.22 * soft(-0.05, -0.02, plate);
       const mud =
         dirt *
         soft(0.66 - 0.3 * dirt, 0.72, cloud(x * 3.1 + 40, y * 4.5 + 40, dirtSeed) + y * 0.16);
@@ -302,7 +301,8 @@ export function shoot(scene: Scene): Shot {
         glare.power * Math.exp(-3.2 * ((x - glare.x) ** 2 + 3 * (y - glare.y) ** 2));
       const on = soft(pixel * w, -pixel * w, plate);
       for (let c = 0; c < 3; c++) {
-        let value = ground.back[c]! * (1 - ink) + ground.ink[c]! * ink;
+        let value = ground[c]! * (1 - ink) + number[c]! * ink;
+        value *= 1 - metal;
         value = value * (1 - mud) + [0.3, 0.25, 0.19][c]! * mud;
         value *= lit;
         const under = c === 0 ? R : c === 1 ? G : B;

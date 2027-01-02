@@ -5,14 +5,13 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { BASES } from "./docs";
+import { BASE } from "./docs";
 import type { Doc } from "./docs";
 import { Index } from "./search";
 import type { Hit, Place } from "./search";
-import { STRINGS } from "./strings";
+import { T } from "./strings";
 
 export interface CaseProps {
-  lang: "zh" | "en";
   dark: boolean;
   /** On the screen: without it nothing runs. */
   active: boolean;
@@ -30,13 +29,11 @@ const LINE_MS = 380;
 
 const FOUND = 6;
 
-export function App({ lang, dark, active, still, onUse }: CaseProps) {
-  const T = STRINGS[lang];
-  const base = BASES[lang];
-  const index = useMemo(() => new Index(base), [base]);
-  const docs = useMemo(() => base.groups.flatMap((group) => group.docs), [base]);
+export function App({ dark, active, still, onUse }: CaseProps) {
+  const index = useMemo(() => new Index(BASE), []);
+  const docs = useMemo(() => BASE.groups.flatMap((group) => group.docs), []);
 
-  const first = base.questions[0]!;
+  const first = BASE.questions[0]!;
   const [asked, setAsked] = useState(first);
   const answer = useMemo(() => index.answer(asked), [index, asked]);
   /** How much of the answer is there. */
@@ -64,7 +61,7 @@ export function App({ lang, dark, active, still, onUse }: CaseProps) {
 
   // At work once, by itself: another question is typed and answered.
   const own = useRef(0);
-  const question = base.questions[1]!;
+  const question = BASE.questions[1]!;
   useEffect(() => {
     if (!active || still || own.current > question.length) return;
     const timer = window.setInterval(
@@ -127,7 +124,7 @@ export function App({ lang, dark, active, still, onUse }: CaseProps) {
               ))}
             </div>
           ) : (
-            base.groups.map((group) => (
+            BASE.groups.map((group) => (
               <section key={group.title}>
                 <h3>{group.title}</h3>
                 {group.docs.map((doc) => (
@@ -168,7 +165,6 @@ export function App({ lang, dark, active, still, onUse }: CaseProps) {
                 {shown.map((hit, i) => (
                   <Cited
                     key={i}
-                    lang={lang}
                     hit={hit}
                     // Once for what comes from one file.
                     n={shown[i + 1]?.doc === hit.doc ? 0 : sources.indexOf(hit.doc) + 1}
@@ -196,7 +192,7 @@ export function App({ lang, dark, active, still, onUse }: CaseProps) {
             )}
           </div>
           <div className="wiki-next">
-            {base.questions
+            {BASE.questions
               .filter((one) => one !== asked)
               .map((one) => (
                 <button key={one} type="button" onClick={() => ask(one)}>
@@ -222,19 +218,9 @@ export function App({ lang, dark, active, still, onUse }: CaseProps) {
 }
 
 /** A sentence of the answer, and the way to where it stands. */
-function Cited({
-  hit,
-  n,
-  lang,
-  onGo,
-}: {
-  hit: Hit;
-  n: number;
-  lang: "zh" | "en";
-  onGo: (place: Place) => void;
-}) {
+function Cited({ hit, n, onGo }: { hit: Hit; n: number; onGo: (place: Place) => void }) {
   // A step of a list stands there without its full stop.
-  const stop = /[\p{L}\p{N}]$/u.test(hit.text) ? (lang === "zh" ? "。" : ".") : "";
+  const stop = /[\p{L}\p{N}]$/u.test(hit.text) ? "." : "";
   return (
     <>
       {hit.text + stop}
@@ -242,8 +228,7 @@ function Cited({
         <button type="button" aria-label={`${hit.doc.title} ${n}`} onClick={() => onGo(hit)}>
           {n}
         </button>
-      )}
-      {lang === "en" && " "}
+      )}{" "}
     </>
   );
 }

@@ -9,7 +9,7 @@
  */
 import { Component, useEffect, useId, useRef, useState } from "react";
 import type { ComponentType, KeyboardEvent, ReactNode } from "react";
-import { useSiteLocale, useSiteTheme } from "@prismshadow/penguin-ui/site";
+import { useSiteTheme } from "@prismshadow/penguin-ui/site";
 import { Recreate } from "../../components/recreate/recreate";
 import { HomeSection } from "../../components/section";
 import { Still } from "../../components/still";
@@ -33,7 +33,6 @@ const STEPS: Record<string, (at: number) => number> = {
 
 export function Cases() {
   const copy = useCasesCopy();
-  const { locale } = useSiteLocale();
   const { dark } = useSiteTheme();
   const [chosen, setChosen] = useState<CaseId>(CASES[0]);
   const id = useId();
@@ -99,7 +98,7 @@ export function Cases() {
             >
               <span className="case-small">
                 <Still
-                  src={picturesOf(one, locale, dark).small}
+                  src={picturesOf(one, dark).small}
                   alt=""
                   width={440}
                   height={244}
@@ -124,7 +123,7 @@ export function Cases() {
         </div>
         <div id={`${id}-window`} role="tabpanel" aria-labelledby={`${id}-${chosen}`}>
           <Window
-            key={`${chosen}-${locale}`}
+            key={`window-${chosen}`}
             id={chosen}
             shows={copy[chosen].shows}
             active={active}
@@ -161,11 +160,10 @@ function Window({
   active: boolean;
   onActive: (change: (was: boolean) => boolean) => void;
 }) {
-  const { locale } = useSiteLocale();
   const { dark } = useSiteTheme();
   const still = usePrefersReducedMotion();
   const layout = useMedia("(max-width: 767.98px)") ? "phone" : "desktop";
-  const pictures = picturesOf(id, locale, dark);
+  const pictures = picturesOf(id, dark);
   const strip = pictures.strip(layout);
   const box = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
@@ -216,10 +214,10 @@ function Window({
         <img src={strip.tab} alt="" />
         <img src={strip.buttons} alt="" />
       </div>
-      <div ref={box} className="case-app">
+      <div ref={box} className="case-app" lang="en">
         {App ? (
           <Guard instead={picture}>
-            <App lang={locale} dark={dark} active={active} still={still} asset={assetOf(id)} />
+            <App dark={dark} active={active} still={still} asset={assetOf(id)} />
           </Guard>
         ) : (
           picture

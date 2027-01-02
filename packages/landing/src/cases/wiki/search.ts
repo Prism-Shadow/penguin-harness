@@ -19,39 +19,24 @@ export interface Hit extends Place {
 
 /** Words that tell nothing about a subject. */
 const EMPTY = new Set(
-  "a an the do does did i me my we you your it is are was be to of in on for and or what who how when where which can need get happens happen".split(
+  "a an the do does did i me my we you your it is are was be to of in on for and or what who when where which can need get happens happen how much many does up".split(
     " ",
   ),
 );
-/** The same for pairs of Chinese characters. */
-const EMPTY_ZH = /[的了吗呢么我你他什怎要是在和与有能可以需]/;
 /** Words people use for what the files call otherwise. */
 const ALIKE: readonly (readonly string[])[] = [
-  ["坏了", "损坏", "故障", "维修"],
-  ["住宿", "酒店"],
   ["fixes", "fix", "repair", "broken"],
   ["hotel", "hotels"],
-  ["vacation", "time", "off"],
+  ["vacation", "pto"],
   ["home", "remote"],
-  ["在家", "远程"],
+  ["spend", "cost", "limit"],
+  ["retirement", "401"],
 ];
 
 const stem = (word: string) => word.replace(/(?:'s|ies|es|s|ly)$/, "");
 
-export function wordsOf(text: string): string[] {
-  const words: string[] = [];
-  for (const [word] of text.toLowerCase().matchAll(/[a-z0-9']+|[\u4e00-\u9fff]+/g)) {
-    if (/[a-z0-9]/.test(word)) {
-      if (!EMPTY.has(word)) words.push(stem(word));
-    } else {
-      for (let i = 0; i + 1 < word.length; i += 1) {
-        const pair = word.slice(i, i + 2);
-        if (!EMPTY_ZH.test(pair)) words.push(pair);
-      }
-    }
-  }
-  return words;
-}
+export const wordsOf = (text: string): string[] =>
+  (text.toLowerCase().match(/[a-z0-9']+/g) ?? []).filter((word) => !EMPTY.has(word)).map(stem);
 
 interface Line extends Place {
   text: string;

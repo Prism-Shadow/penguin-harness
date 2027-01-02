@@ -24,7 +24,7 @@ import {
 } from "../src/cases/approval/requests";
 import type { Fix } from "../src/cases/orders/orders";
 import { ROUNDS, runCell, RUNS, TESTS } from "../src/cases/orders/tests";
-import { BASES } from "../src/cases/wiki/docs";
+import { BASE } from "../src/cases/wiki/docs";
 import { Index } from "../src/cases/wiki/search";
 import { Cases } from "../src/sections/cases";
 
@@ -56,11 +56,9 @@ describe.each(LANGS)("the section in %s", (locale) => {
   });
 });
 
-describe.each(LANGS)("the test report in %s", (lang) => {
+describe("the test report", () => {
   const failures = (round: number, fixes: readonly Fix[] = ROUNDS[round]!) =>
-    TESTS.map(
-      ({ id }) => runCell(id, new Set(fixes), round, lang).filter((outcome) => outcome).length,
-    );
+    TESTS.map(({ id }) => runCell(id, new Set(fixes), round).filter((outcome) => outcome).length);
 
   it("has each failure put right by its own correction, and nothing broken by it", () => {
     ROUNDS.forEach((fixes, round) => {
@@ -92,38 +90,33 @@ describe.each(LANGS)("the test report in %s", (lang) => {
   });
 });
 
-describe.each(LANGS)("the company's files in %s", (lang) => {
-  const base = BASES[lang];
-  const index = new Index(base);
+describe("the company's handbook", () => {
+  const index = new Index(BASE);
 
   it("answer each offered question from the page that treats it", () => {
-    const pages = base.questions.map((question) => index.answer(question)[0]?.doc.id);
-    expect(pages).toEqual(["travel", "leave", "start", "gear"]);
+    const pages = BASE.questions.map((question) => index.answer(question)[0]?.doc.id);
+    expect(pages).toEqual(["travel", "benefits", "pto", "gear"]);
   });
 
   it("find what is asked for in other words than theirs", () => {
-    const asked = lang === "zh" ? "可以在家办公吗" : "Can I work from home?";
-    const { doc, part } = index.search(asked)[0]!;
-    expect([doc.id, doc.parts[part]!.head]).toEqual([
-      "hours",
-      lang === "zh" ? "远程办公" : "Remote days",
-    ]);
+    const { doc, part } = index.search("Can I work from home?")[0]!;
+    expect([doc.id, doc.parts[part]!.head]).toEqual(["hours", "Remote days"]);
   });
 
   it("lead every sentence of an answer back to its place", () => {
-    for (const hit of index.answer(base.questions[0]!)) {
+    for (const hit of index.answer(BASE.questions[0]!)) {
       const { text, steps = [] } = hit.doc.parts[hit.part]!;
       expect([...text, ...steps][hit.line]).toBe(hit.text);
     }
   });
 
   it("do not answer what they say nothing of", () => {
-    expect(index.answer(lang === "zh" ? "食堂今天吃什么？" : "What is for lunch?")).toEqual([]);
+    expect(index.answer("What is for lunch?")).toEqual([]);
   });
 });
 
-describe.each(LANGS)("the purchases in %s", (lang) => {
-  const filled = REQUESTS[lang].map((request) => {
+describe("the purchases", () => {
+  const filled = REQUESTS.map((request) => {
     let form = EMPTY;
     for (let field = nextField(form, request); field; field = nextField(form, request))
       form = { ...form, [field]: request.values[field]!.value };
@@ -132,12 +125,12 @@ describe.each(LANGS)("the purchases in %s", (lang) => {
 
   it("are filled in from what the messages say, and nothing is guessed", () => {
     expect(filled.map(missing)).toEqual([[], [], ["amount"], []]);
-    for (const { message, values } of REQUESTS[lang])
+    for (const { message, values } of REQUESTS)
       for (const { read } of Object.values(values)) expect(message).toContain(read);
   });
 
   it("go to the manager, and to finance as well when they are large", () => {
-    const approvers = filled.map(({ amount }) => approversOf(amountOf(amount), lang));
+    const approvers = filled.map(({ amount }) => approversOf(amountOf(amount)));
     expect(approvers).toEqual([["manager"], ["manager", "finance"], [], ["manager"]]);
   });
 });

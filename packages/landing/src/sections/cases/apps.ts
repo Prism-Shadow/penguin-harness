@@ -11,7 +11,6 @@ export type CaseId = (typeof CASES)[number];
 
 /** What a workbench is told; each folder declares it again for itself. */
 export interface CaseProps {
-  lang: "zh" | "en";
   dark: boolean;
   /** On the screen: without it nothing runs. */
   active: boolean;

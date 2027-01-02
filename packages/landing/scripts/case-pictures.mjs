@@ -52,38 +52,35 @@ const shot = path.join(values.out, "shot.png");
 // The racing game further up is not needed here, and heavy without a graphics card.
 const browser = await chromium.launch({ args: ["--disable-3d-apis"] });
 for (const [layout, device] of Object.entries(LAYOUTS)) {
-  for (const lang of ["zh", "en"]) {
-    for (const mode of ["light", "dark"]) {
-      const page = await browser.newPage({
-        ...device,
-        locale: lang === "zh" ? "zh-CN" : "en-US",
-        colorScheme: mode,
-        reducedMotion: "reduce",
-      });
-      page.on("pageerror", (error) => {
-        throw error;
-      });
-      await page.goto(`${values.base}/#cases`, { waitUntil: "load" });
-      // The window's round corners are its own, not the workbench's.
-      await page.addStyleTag({ content: ".case-window { border-radius: 0 !important }" });
-      for (const id of values.only.split(",")) {
-        await page.locator("#cases").getByRole("tab").nth(CASES.indexOf(id)).click();
-        const app = page.locator(`.case-app .case-${id}`);
-        await app.waitFor({ timeout: 30_000 });
-        await app.scrollIntoViewIfNeeded();
-        await page.mouse.move(2, 2);
-        await page.waitForTimeout(900);
-        await app.screenshot({ path: shot });
-        const look = `${lang}-${mode}`;
-        webp(shot, path.join(values.out, `${id}-${layout}-${look}.webp`));
-        if (layout === "desktop")
-          webp(shot, path.join(values.out, `${id}-small-${look}.webp`), [
-            "-vf",
-            "scale=480:-1:flags=lanczos",
-          ]);
-      }
-      await page.close();
+  for (const mode of ["light", "dark"]) {
+    const page = await browser.newPage({
+      ...device,
+      locale: "en-US",
+      colorScheme: mode,
+      reducedMotion: "reduce",
+    });
+    page.on("pageerror", (error) => {
+      throw error;
+    });
+    await page.goto(`${values.base}/#cases`, { waitUntil: "load" });
+    // The window's round corners are its own, not the workbench's.
+    await page.addStyleTag({ content: ".case-window { border-radius: 0 !important }" });
+    for (const id of values.only.split(",")) {
+      await page.locator("#cases").getByRole("tab").nth(CASES.indexOf(id)).click();
+      const app = page.locator(`.case-app .case-${id}`);
+      await app.waitFor({ timeout: 30_000 });
+      await app.scrollIntoViewIfNeeded();
+      await page.mouse.move(2, 2);
+      await page.waitForTimeout(900);
+      await app.screenshot({ path: shot });
+      webp(shot, path.join(values.out, `${id}-${layout}-${mode}.webp`));
+      if (layout === "desktop")
+        webp(shot, path.join(values.out, `${id}-small-${mode}.webp`), [
+          "-vf",
+          "scale=480:-1:flags=lanczos",
+        ]);
     }
+    await page.close();
   }
 }
 rmSync(shot);
