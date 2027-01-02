@@ -13,7 +13,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveListenOptions } from "./hmr/listen-options.js";
-import { PENGUIN_GO_BASE_URL } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { offeredCli, type CliLaunch } from "./services/cli-shim.js";
 import { resolvePluginMarketUrl } from "@prismshadow/penguin-library-plugin/market";
 

@@ -42,7 +42,6 @@
 import { readHarnessMeta } from "../harness-meta.js";
 import { checkoutRoot } from "@prismshadow/penguin-library-plugin/checkout-root";
 import fs from "node:fs";
-import fsp from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
