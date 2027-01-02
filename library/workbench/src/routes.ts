@@ -53,7 +53,7 @@ import { zipSync } from "fflate";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { agentDir } from "@prismshadow/penguin-core";
-import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
+import { containedFile, isSafeRelPath } from "@prismshadow/penguin-library-http/contained-file";
 import type {
   AppCenterLayoutResponse,
   AppCenterResponse,
@@ -103,7 +103,7 @@ import { etagMatches, isPageSdkName, PAGE_SDK_CONTENT_TYPE, pageSdkFile } from "
 import { contributedAppIcon, WorkbenchNotFound } from "./service.js";
 import { workbenchManifest } from "./manifest.js";
 import { workbenchUiEntryPath, type WorkbenchPage } from "./page.js";
-import { snapshotPublishedSite, type SiteHost } from "./published-sites.js";
+import { notifySiteLifecycle, snapshotPublishedSite, type SiteHost } from "./published-sites.js";
 import type { WebFiles } from "./ui-runtime.js";
 import { isWorkbenchId, readFolder, workbenchesDir } from "./store.js";
 
@@ -529,19 +529,33 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     return c.json({ publications: await sites.list(owner) });
   });
   app.delete("/:id/publications/:site", async (c) => {
-    const { owner, sites } = publication(c);
-    if (!(await sites.withdraw(owner, c.req.param("site"))))
+    const { projectId, agentId, id, owner, sites } = publication(c);
+    const siteId = c.req.param("site");
+    if (!(await sites.withdraw(owner, siteId)))
       throw new HttpError(404, "not_found", "No such publication.");
+    const page = await deps.workbenches.open(projectId, agentId, id).catch(() => null);
+    await notifySiteLifecycle(page?.main ?? null, "withdrawn", { id: siteId });
     return c.json({ ok: true });
   });
   app.post("/:id/publish", async (c) => {
     const { projectId, agentId, id, owner, sites } = publication(c);
     const { at = "/" } = await readJson(c);
-    if (typeof at !== "string" || !at.startsWith("/")) throw badRequest("Invalid page location");
+    if (typeof at !== "string") throw badRequest("Invalid page location");
+    const parsedAt = URL.parse(at, "http://localhost");
+    if (parsedAt === null || parsedAt.origin !== "http://localhost") {
+      throw badRequest("Invalid page location");
+    }
     const page = await deps.workbenches.open(projectId, agentId, id).catch(notFound);
     if (page === null) throw new HttpError(404, "not_found", "No such workbench.");
     const site = await snapshotPublishedSite(page, at, deps.webFiles?.());
-    return c.json(await sites.deploy(owner, site));
+    const deployed = await sites.deploy(owner, site);
+    await notifySiteLifecycle(page.main, "published", {
+      ...deployed,
+      at,
+      entry: site.entry,
+      title: site.title,
+    });
+    return c.json(deployed);
   });
 
   /** A switch is the owner's, like the Agent's other settings switches. */
@@ -556,9 +570,8 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
 
   app.put("/enabled", async (c) => {
     const { projectId, agentId, enabled } = await switchRequest(c);
-    return c.json(
-      (await deps.workbenches.setAgentEnabled(projectId, agentId, enabled)) satisfies WorkbenchesResponse,
-    );
+    const listing = await deps.workbenches.setAgentEnabled(projectId, agentId, enabled);
+    return c.json(listing satisfies WorkbenchesResponse);
   });
 
   app.put("/:id/enabled", async (c) => {
@@ -745,9 +758,14 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const id = c.req.param("id");
     const rel = c.req.path.split(`/workbenches/${id}/ui/`)[1] ?? "";
     const decoded = safeDecode(rel);
-    const page = decoded === null ? null : await deps.workbenches.open(projectId, agentId, id);
+    const page =
+      decoded === null || !isSafeRelPath(decoded)
+        ? null
+        : await deps.workbenches.open(projectId, agentId, id);
     const file =
-      page === null ? null : await containedFile(page.dir, `${page.uiSubdir}/${decoded!}`);
+      page === null
+        ? null
+        : await containedFile(page.dir, path.posix.join(page.uiSubdir, decoded!));
     if (file === null)
       throw new HttpError(404, "not_found", "No such file in the workbench's ui/.");
     const body = await fs.readFile(file);

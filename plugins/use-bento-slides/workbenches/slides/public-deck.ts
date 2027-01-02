@@ -119,9 +119,19 @@ function pick(obj: Record<string, unknown>, keys: readonly string[]): Record<str
 }
 
 function noteAsset(value: unknown, used: Set<string>): void {
-  if (typeof value === "string" && value.startsWith("asset:")) {
-    used.add(value.slice("asset:".length));
-  }
+  if (typeof value !== "string") return;
+  const parsed = URL.parse(value);
+  if (parsed?.protocol === "asset:" && parsed.pathname) used.add(parsed.pathname);
+}
+
+function isHttpUrl(value: string): boolean {
+  const parsed = URL.parse(value);
+  return parsed !== null && (parsed.protocol === "http:" || parsed.protocol === "https:");
+}
+
+function hasMetaPlaceholder(html: string, meta: unknown): boolean {
+  if (!meta || typeof meta !== "object") return false;
+  return Object.keys(meta as Record<string, unknown>).some((key) => html.includes(`{{${key}}}`));
 }
 
 export function publicDeck(
@@ -154,14 +164,14 @@ export function publicDeck(
     const projectedElements: RawElement[] = [];
 
     for (const el of rawElements) {
-      if (doc.meta && el.type === "text" && typeof el.html === "string" && el.html.includes("{{")) {
+      if (el.type === "text" && typeof el.html === "string" && hasMetaPlaceholder(el.html, doc.meta)) {
         throw new Error("Replace the fields with plain text before publishing.");
       }
       const next = pick(el, ELEMENT_KEYS) as RawElement;
 
       if (typeof el.link === "string") {
         const target = byId.get(el.link);
-        if (/^https?:\/\//i.test(el.link) || (target && visible.has(target))) {
+        if (isHttpUrl(el.link) || (target && visible.has(target))) {
           next.link = el.link;
         }
       }

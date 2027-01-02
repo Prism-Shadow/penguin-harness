@@ -31,6 +31,22 @@ export function withUiRuntime(html: string, depth: number, runtime: WorkbenchUiR
   const tags =
     `<link rel="stylesheet" href="${escapeAttr(base + runtime.stylesheet)}" ${PENGUIN_UI_ATTR}>` +
     `<script type="importmap">${map}</script>`;
+  return insertInHead(html, tags);
+}
+
+/** Element id carrying Astro-style prerendered UI state inside a published static page's `<head>`. */
+export const PENGUIN_SITE_STATE_ID = "penguin-site-state";
+
+/** `html` with JSON-serialized initial UI `state` baked into its `<head>`. */
+export function withSiteState(html: string, state: unknown): string {
+  const json = JSON.stringify(state).replace(/</g, "\u003c");
+  return insertInHead(
+    html,
+    `<script id="${PENGUIN_SITE_STATE_ID}" type="application/json">${json}</script>`,
+  );
+}
+
+function insertInHead(html: string, tags: string): string {
   for (const opening of OPENINGS) {
     const found = opening.exec(html);
     if (found === null) continue;

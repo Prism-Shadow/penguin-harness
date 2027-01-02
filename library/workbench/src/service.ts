@@ -68,6 +68,8 @@ import type {
   WorkbenchDataLevel,
   WorkbenchHost,
   Workbenches,
+  WorkbenchMain,
+  WorkbenchPrerender,
 } from "./mechanism.js";
 import type {
   AppCenterShortcut,
@@ -169,6 +171,7 @@ export const HOST_MODULE = "Host";
 export const ROOT_MODULE = "Workbench";
 export const HOST_IFACE = "penguin#WorkbenchHost";
 export const MAIN_IFACE = "penguin#WorkbenchMain";
+export const PRERENDER_IFACE = "penguin#WorkbenchPrerender";
 /** The platform module whose slots the host opens to workbenches, and the slots it opens. */
 export const WEB_MODULE = "WebModule";
 export const WEB_IFACE = "penguin.server#WebShell";
@@ -182,10 +185,8 @@ interface Loaded {
   folder: WorkbenchFolder;
   manifests: readonly Manifest[];
   tree: ModuleTree | null;
-  main: {
-    handle(request: WorkbenchRequest): Promise<WorkbenchResponse>;
-    publicData?(at: string): Promise<{ title: string; data: unknown }>;
-  } | null;
+  main: WorkbenchMain | null;
+  prerender: WorkbenchPrerender | null;
   tabs: WorkbenchTab[];
   loadedAt: string;
   error: string | null;
@@ -689,6 +690,7 @@ export class WorkbenchService implements Workbenches {
       manifests: loaded.manifests,
       tree: loaded.tree ?? EMPTY_WORKBENCH_TREE,
       main: loaded.main,
+      prerender: loaded.prerender,
     });
   }
 
@@ -1466,10 +1468,11 @@ export class WorkbenchService implements Workbenches {
       if (token.retired) throw new WorkbenchNotFound("no such workbench");
       // A new workbench takes its types from THIS harness; one that has them keeps them, and
       // they are its side of the comparison below.
+      const platformTable = this.platformTable.table();
       installHarnessTypes(
         folder.dir,
-        this.platformTable.table(),
-        [HOST_IFACE, MAIN_IFACE],
+        platformTable,
+        [HOST_IFACE, MAIN_IFACE, ...(PRERENDER_IFACE in platformTable.ifaces ? [PRERENDER_IFACE] : [])],
         this.clock.now(),
       );
       const entry = compileWorkbench(
@@ -1539,7 +1542,14 @@ export class WorkbenchService implements Workbenches {
       const alias = Object.entries(root.manifest.provides).find(
         ([, ref]) => ref === MAIN_IFACE,
       )![0];
-      const main = tree.api<Loaded["main"]>(ROOT_MODULE, alias);
+      const main = tree.api<WorkbenchMain>(ROOT_MODULE, alias);
+      const prerenderAlias = Object.entries(root.manifest.provides).find(
+        ([, ref]) => ref === PRERENDER_IFACE,
+      )?.[0];
+      const prerender =
+        prerenderAlias === undefined
+          ? null
+          : tree.api<WorkbenchPrerender>(ROOT_MODULE, prerenderAlias);
       booted = tree;
       if (token.retired) throw new WorkbenchNotFound("no such workbench");
       // In place before this tree serves, and before anything the old one served is let go.
@@ -1549,6 +1559,7 @@ export class WorkbenchService implements Workbenches {
         manifests,
         tree,
         main,
+        prerender,
         tabs,
         loadedAt,
         error: null,
@@ -1592,6 +1603,7 @@ export class WorkbenchService implements Workbenches {
         manifests: previous?.manifests ?? [],
         tree: previous?.tree ?? null,
         main: previous?.main ?? null,
+        prerender: previous?.prerender ?? null,
         tabs: previous?.tabs ?? [],
         loadedAt: previous?.loadedAt ?? loadedAt,
         error,

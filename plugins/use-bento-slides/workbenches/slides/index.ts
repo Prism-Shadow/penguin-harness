@@ -388,9 +388,12 @@ export default {
 
         return {
           api: {
-            main: {
-              async publicData(at: string) {
-                const location = new URL(at, "http://localhost");
+            prerender: {
+              async prerender({ at }: { at: string }) {
+                const location = URL.parse(at, "http://localhost");
+                if (!location || location.origin !== "http://localhost") {
+                  throw new Error("Open a saved presentation first.");
+                }
                 const id = location.pathname.slice(1);
                 if (!id || !DECK_ID.test(id)) throw new Error("Open a saved presentation first.");
                 const text = await readDeck(id);
@@ -398,9 +401,11 @@ export default {
                 const rev = location.searchParams.get("rev");
                 if (rev !== null && rev !== (await revisionOf(text)))
                   throw new Error("The presentation changed. Review the saved version first.");
-                const data = publicDeck(text);
-                return { title: data.title || "slides", data };
+                const state = publicDeck(text);
+                return { title: state.title || "slides", state };
               },
+            },
+            main: {
               async handle(req): Promise<WorkbenchResponse> {
                 const method = req.method.toUpperCase();
                 const route = req.path.replace(/\/+$/, "") || "/";

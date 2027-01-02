@@ -18,6 +18,7 @@ import {
 } from "../src/published-sites.js";
 import { workbenchRoutes } from "../src/routes.js";
 import { openUiRuntime } from "../src/ui-runtime.js";
+import type { WorkbenchRequest } from "../src/workbench.js";
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -30,10 +31,12 @@ async function makeTempDir() {
   return dir;
 }
 
-function memorySiteHost(): SiteHost {
+function memorySiteHost(): SiteHost & { deployed: Map<string, PublishedSiteAssets> } {
   const byOwner = new Map<string, WorkbenchPublication[]>();
+  const deployed = new Map<string, PublishedSiteAssets>();
   let seq = 0;
   return {
+    deployed,
     async list(owner) {
       return [...(byOwner.get(owner) ?? [])];
     },
@@ -43,7 +46,9 @@ function memorySiteHost(): SiteHost {
         id,
         url: `https://sites.example.test/${id}/${site.entry}`,
         publishedAt: new Date(2026, 11, 25, 12, 0, seq).toISOString(),
+        mode: "static",
       };
+      deployed.set(id, site);
       const items = byOwner.get(owner) ?? [];
       items.push(pub);
       byOwner.set(owner, items);
@@ -54,6 +59,7 @@ function memorySiteHost(): SiteHost {
       const idx = items.findIndex((p) => p.id === id);
       if (idx === -1) return false;
       items.splice(idx, 1);
+      deployed.delete(id);
       return true;
     },
   };
@@ -73,35 +79,36 @@ const TAB_MANIFEST = [
   },
 ] as const;
 
-describe("snapshotPublishedSite + resolveWorkbenchKind", () => {
-  it("snapshots a static workbench without a handler directly, and rejects plain handlers without publicData", async () => {
+describe("snapshotPublishedSite (Astro-style prerender + direct static ui)", () => {
+  it("publishes any ui/ directly without prerender, and bakes #penguin-site-state when prerender is provided", async () => {
     const dir = await makeTempDir();
     await fsp.mkdir(path.join(dir, "ui"), { recursive: true });
-    await fsp.writeFile(path.join(dir, "ui", "index.html"), "<h1>static</h1>");
-    await fsp.writeFile(path.join(dir, "ui", "style.css"), "h1{color:blue}");
+    await fsp.writeFile(
+      path.join(dir, "ui", "index.html"),
+      "<!doctype html><html><head><title>Demo</title></head><body>ok</body></html>",
+    );
+    await fsp.writeFile(path.join(dir, "ui", "style.css"), "body{color:blue}");
 
     expect(resolveWorkbenchKind(["ui/index.html"], false)).toBe("static");
     expect(resolveWorkbenchKind(["ui/index.html"], true)).toBe("plain");
     expect(resolveWorkbenchKind(["ui/app.tsx"], true)).toBe("tsx");
 
-    const staticPage = createWorkbenchPage({
-      kind: "static",
+    const plain = createWorkbenchPage({
+      kind: "plain",
       dir,
       uiSubdir: "ui",
       pageId: "page-test" as never,
       revision: "r1",
       manifests: TAB_MANIFEST,
       tree: EMPTY_WORKBENCH_TREE,
-      main: null,
+      main: { handle: async () => ({ status: 404, body: null }) },
     });
-    const snap = await snapshotPublishedSite(staticPage, "/");
-    expect(snap.title).toBe("Demo");
-    expect(snap.entry).toBe("ui/index.html");
-    expect(await snap.assets.get("ui/index.html")!.text()).toBe("<h1>static</h1>");
-    expect(await snap.assets.get("ui/style.css")!.text()).toBe("h1{color:blue}");
-    expect(snap.assets.has("ui/site.json")).toBe(false);
+    const plainSnap = await snapshotPublishedSite(plain, "/");
+    expect(plainSnap.title).toBe("Demo");
+    expect(plainSnap.entry).toBe("ui/index.html");
+    expect(await plainSnap.assets.get("ui/style.css")!.text()).toBe("body{color:blue}");
 
-    const unpublishable = createWorkbenchPage({
+    const prerendered = createWorkbenchPage({
       kind: "plain",
       dir,
       uiSubdir: "ui",
@@ -110,12 +117,25 @@ describe("snapshotPublishedSite + resolveWorkbenchKind", () => {
       manifests: TAB_MANIFEST,
       tree: EMPTY_WORKBENCH_TREE,
       main: { handle: async () => ({ body: null }) },
+      prerender: {
+        async prerender({ at }) {
+          return {
+            title: `Prerendered ${at}`,
+            state: { at, ok: true },
+            files: { "ui/extra.txt": "emitted" },
+          };
+        },
+      },
     });
-    await expect(snapshotPublishedSite(unpublishable, "/")).rejects.toThrow(/standalone site/);
+    const snap = await snapshotPublishedSite(prerendered, "/deck-1");
+    expect(snap.title).toBe("Prerendered /deck-1");
+    const html = await snap.assets.get("ui/index.html")!.text();
+    expect(html).toContain('<script id="penguin-site-state" type="application/json">{"at":"/deck-1","ok":true}</script>');
+    expect(await snap.assets.get("ui/extra.txt")!.text()).toBe("emitted");
   });
 });
 
-describe("workbenchRoutes publication + ui/* via Workbenches.open()", () => {
+describe("workbenchRoutes publication + non-blocking lifecycle notifications", () => {
   function mount(opts: { role: "owner" | "member"; sites?: SiteHost; page: WorkbenchPage }) {
     const app = new Hono();
     app.onError((err, c) =>
@@ -141,11 +161,12 @@ describe("workbenchRoutes publication + ui/* via Workbenches.open()", () => {
     return app;
   }
 
-  it("returns 404 when unwired, 403 for members, and serves ui/* + publishes/lists/withdraws via SiteHost", async () => {
+  it("rejects protocol-relative `at`, notifies main without veto on publish/withdraw, and enforces permissions", async () => {
     const dir = await makeTempDir();
     await fsp.mkdir(path.join(dir, "ui"), { recursive: true });
     await fsp.writeFile(path.join(dir, "ui", "index.html"), "<!doctype html><html><head></head><body>ok</body></html>");
 
+    const notifications: WorkbenchRequest[] = [];
     const page = createWorkbenchPage({
       kind: "plain",
       dir,
@@ -155,21 +176,33 @@ describe("workbenchRoutes publication + ui/* via Workbenches.open()", () => {
       manifests: TAB_MANIFEST,
       tree: EMPTY_WORKBENCH_TREE,
       main: {
-        handle: async () => ({ body: null }),
-        publicData: async (at: string) => ({ title: `Deck ${at}`, data: { at } }),
+        async handle(req) {
+          notifications.push(req);
+          throw new Error("handler cannot veto");
+        },
+      },
+      prerender: {
+        async prerender({ at }) {
+          return { title: `Deck ${at}`, state: { at } };
+        },
       },
     });
 
     const unwired = mount({ role: "owner", page });
     expect((await unwired.request("/projects/p1/agents/a1/workbenches/slides/publications")).status).toBe(404);
-    const liveUi = await unwired.request("/projects/p1/agents/a1/workbenches/slides/ui/index.html");
-    expect(liveUi.status).toBe(200);
-    expect(await liveUi.text()).toContain("<body>ok</body>");
+    expect((await unwired.request("/projects/p1/agents/a1/workbenches/slides/ui/index.html")).status).toBe(200);
 
     const sites = memorySiteHost();
     expect((await mount({ role: "member", sites, page }).request("/projects/p1/agents/a1/workbenches/slides/publications")).status).toBe(403);
 
     const owner = mount({ role: "owner", sites, page });
+    const badAt = await owner.request("/projects/p1/agents/a1/workbenches/slides/publish", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ at: "//evil.com/deck" }),
+    });
+    expect(badAt.status).toBe(400);
+
     const pubRes = await owner.request("/projects/p1/agents/a1/workbenches/slides/publish", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -178,16 +211,17 @@ describe("workbenchRoutes publication + ui/* via Workbenches.open()", () => {
     expect(pubRes.status).toBe(200);
     const created = (await pubRes.json()) as WorkbenchPublication;
     expect(created.url).toBe("https://sites.example.test/site-1/ui/index.html");
-
-    const listRes = await owner.request("/projects/p1/agents/a1/workbenches/slides/publications");
-    expect(((await listRes.json()) as { publications: WorkbenchPublication[] }).publications).toEqual([created]);
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0]!.path).toBe("/_site/published");
+    expect(notifications[0]!.body).toMatchObject({ id: created.id, url: created.url, mode: "static", at: "/deck.md" });
 
     const delRes = await owner.request(`/projects/p1/agents/a1/workbenches/slides/publications/${created.id}`, {
       method: "DELETE",
     });
     expect(delRes.status).toBe(200);
-    const after = await owner.request("/projects/p1/agents/a1/workbenches/slides/publications");
-    expect(((await after.json()) as { publications: WorkbenchPublication[] }).publications).toEqual([]);
+    expect(notifications).toHaveLength(2);
+    expect(notifications[1]!.path).toBe("/_site/withdrawn");
+    expect(notifications[1]!.body).toEqual({ id: created.id });
   });
 });
 

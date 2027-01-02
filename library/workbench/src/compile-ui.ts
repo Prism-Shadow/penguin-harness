@@ -203,16 +203,19 @@ export function compileWorkbenchUi(
       throw new WorkbenchCompileError(describe(ts, dir, result.diagnostics));
     }
   }
-  // Copy non-source ui/ files beside the emitted .js so .build/<rev>/ui/ is a complete,
+  // Copy non-source files from uiDir beside the emitted .js so .build/<rev>/ui/ is a complete,
   // self-contained servable ui/ directory (HTML gets its runtime import map here once).
-  for (const rel of folder.files) {
-    if (!rel.startsWith(`${UI_DIR}/`) || SOURCE.test(rel) || DECLARATION.test(rel)) continue;
-    const sub = rel.slice(UI_DIR.length + 1);
-    const src = path.join(dir, rel);
+  const tracked = new Set(folder.files.map((f) => path.resolve(dir, f)));
+  for (const entry of fs.readdirSync(uiDir, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const src = path.join(entry.parentPath, entry.name);
+    if (!tracked.has(path.resolve(src))) continue;
+    if (SOURCE.test(entry.name) || DECLARATION.test(entry.name)) continue;
+    const sub = path.relative(uiDir, src);
     const dest = path.join(staging, sub);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
-    if (isHtmlFile(rel)) {
-      const depth = sub.split("/").length - 1;
+    if (isHtmlFile(entry.name)) {
+      const depth = sub.split(path.sep).length - 1;
       fs.writeFileSync(dest, withUiRuntime(fs.readFileSync(src, "utf8"), depth, runtime.manifest));
     } else {
       fs.copyFileSync(src, dest);

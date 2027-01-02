@@ -40,7 +40,7 @@ import {
   type ScopeIds,
 } from "@prismshadow/penguin-library-scope";
 import { WorkbenchNotFound } from "./errors.js";
-import type { WorkbenchHost, WorkbenchMain } from "./mechanism.js";
+import type { WorkbenchHost, WorkbenchMain, WorkbenchPrerender } from "./mechanism.js";
 import type { WorkbenchPlatformTable } from "./ports.js";
 import { hasTsxPages } from "./compile-ui.js";
 import { readFolder, readState, UI_DIR, writeState } from "./store.js";
@@ -50,6 +50,7 @@ const HOST_MODULE = "Host";
 const ROOT_MODULE = "Workbench";
 const HOST_IFACE = "penguin#WorkbenchHost";
 const MAIN_IFACE = "penguin#WorkbenchMain";
+const PRERENDER_IFACE = "penguin#WorkbenchPrerender";
 const WEB_MODULE = "WebModule";
 const WEB_IFACE = "penguin.server#WebShell";
 const OPEN_WEB_SLOTS = ["sessionTabs"] as const;
@@ -78,6 +79,8 @@ export interface WorkbenchPage {
   readonly tree: ModuleTree;
   /** Root module's `WorkbenchMain` handler, or `null` when the package provides none or after `dispose()`. */
   readonly main: WorkbenchMain | null;
+  /** Optional Astro-style static prerender entry (`penguin#WorkbenchPrerender`), or `null`. */
+  readonly prerender: WorkbenchPrerender | null;
   /** True once `dispose()` has retired this page. */
   readonly disposed: boolean;
   /** Disposes the module tree (idempotent). */
@@ -327,6 +330,12 @@ export function resolveWorkbenchKind(
 }
 
 /** Constructs one `WorkbenchPage` instance (shared by `DirectoryWorkbench` and `WorkbenchService`). */
+function declaresMain(mainField: string | null, manifests: readonly Manifest[]): boolean {
+  return (
+    mainField !== null || manifests.some((m) => Object.values(m.provides).includes(MAIN_IFACE))
+  );
+}
+
 export function createWorkbenchPage(params: {
   kind: WorkbenchKind;
   dir: string;
@@ -336,9 +345,11 @@ export function createWorkbenchPage(params: {
   manifests: readonly Manifest[];
   tree: ModuleTree;
   main: WorkbenchMain | null;
+  prerender?: WorkbenchPrerender | null;
   onDispose?: () => void;
 }): WorkbenchPage {
   let disposed = false;
+  const prerender = params.prerender ?? null;
   return {
     kind: params.kind,
     dir: params.dir,
@@ -349,6 +360,9 @@ export function createWorkbenchPage(params: {
     tree: params.tree,
     get main() {
       return disposed ? null : params.main;
+    },
+    get prerender() {
+      return disposed ? null : prerender;
     },
     get disposed() {
       return disposed;
@@ -428,9 +442,7 @@ export class DirectoryWorkbench implements Workbench {
     const folder = await readFolder(resolved, id);
     if (folder === null) throw new WorkbenchNotFound(`no workbench at ${resolved}`);
     const { main: mainField, manifests } = await readWorkbenchPackage(resolved);
-    const hasMain =
-      mainField !== null || manifests.some((m) => Object.values(m.provides).includes(MAIN_IFACE));
-    const kind = resolveWorkbenchKind(folder.files, hasMain);
+    const kind = resolveWorkbenchKind(folder.files, declaresMain(mainField, manifests));
     const uiSubdir = opts.uiSubdir ?? UI_DIR;
     const description: WorkbenchDescription = {
       id: folder.id,
@@ -456,9 +468,7 @@ export class DirectoryWorkbench implements Workbench {
     const folder = await readFolder(resolved, id);
     if (folder === null) throw new WorkbenchNotFound(`no workbench at ${resolved}`);
     const { main: mainField, manifests } = await readWorkbenchPackage(resolved);
-    const hasMain =
-      mainField !== null || manifests.some((m) => Object.values(m.provides).includes(MAIN_IFACE));
-    const kind = resolveWorkbenchKind(folder.files, hasMain);
+    const kind = resolveWorkbenchKind(folder.files, declaresMain(mainField, manifests));
     const uiSubdir = opts.uiSubdir ?? UI_DIR;
     if (kind === "static") {
       const pageId = opts.pageId ?? this.allocatePageId();
@@ -530,11 +540,19 @@ export class DirectoryWorkbench implements Workbench {
     }
 
     let main: WorkbenchMain | null;
+    let prerender: WorkbenchPrerender | null;
     try {
       const mainAlias = Object.entries(root.manifest.provides).find(
         ([, ref]) => ref === MAIN_IFACE,
       )?.[0];
       main = mainAlias === undefined ? null : tree.api<WorkbenchMain>(ROOT_MODULE, mainAlias);
+      const prerenderAlias = Object.entries(root.manifest.provides).find(
+        ([, ref]) => ref === PRERENDER_IFACE,
+      )?.[0];
+      prerender =
+        prerenderAlias === undefined
+          ? null
+          : tree.api<WorkbenchPrerender>(ROOT_MODULE, prerenderAlias);
     } catch (err) {
       pageDisposed = true;
       tree.dispose();
@@ -550,6 +568,7 @@ export class DirectoryWorkbench implements Workbench {
       manifests,
       tree,
       main,
+      prerender,
       onDispose: () => {
         pageDisposed = true;
         this.live.delete(page);

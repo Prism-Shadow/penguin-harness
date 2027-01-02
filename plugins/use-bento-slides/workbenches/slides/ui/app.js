@@ -64,8 +64,12 @@ $("rail-toggle").setAttribute("aria-pressed", String(app.dataset.rail === "on"))
 $("prompt").placeholder = S.promptPlaceholder;
 $("start-prompt").placeholder = S.startPlaceholder;
 
-// A published workbench ships a sibling `./site.json` snapshot and has no Harness connection.
-let published = false;
+// A published static workbench carries Astro-style prerendered UI state baked into `<head>`.
+const prerenderedStateEl = document.getElementById("penguin-site-state");
+const prerenderedSite = prerenderedStateEl?.textContent
+  ? JSON.parse(prerenderedStateEl.textContent)
+  : null;
+const published = prerenderedSite !== null;
 let copy;
 const api = async (path, init) => {
   if (published) throw new Error(S.unsupportedTitle);
@@ -590,7 +594,10 @@ async function exportDeck() {
   if (open === null) return;
   const doc = await savedSnapshot(open);
   const html = copy
-    ? htmlWithDeck(runtime, { ...doc, collab: { on: false } }).replace("<head>", `<head>${policy}`)
+    ? htmlWithDeck(runtime, { ...doc, collab: { on: false } }).replace(
+        /<head(?=[\s>])[^>]*>/i,
+        (tag) => `${tag}${policy}`,
+      )
     : htmlWithDeck(runtime, doc);
   await downloadDeck(doc.title, "bento.html", html);
 }
@@ -1151,29 +1158,15 @@ async function start() {
 }
 
 async function openPublished(site) {
-  published = true;
   app.dataset.rail = "off";
   for (const id of ["show-decks", "new", "import", "history", "rail-toggle"]) $(id).remove();
   $("export").textContent = S.downloadEditor;
   $("file-menu").querySelector("hr").remove();
   $("save").querySelector("span").textContent = S.saveCopy;
   const { browserCopy } = await import("./browser-copy.js");
-  copy = browserCopy("./site.json");
-  await openDeck("./site.json", (await copy.read()) ?? deckDocument(site));
+  copy = browserCopy(location.pathname);
+  await openDeck(location.pathname, (await copy.read()) ?? deckDocument(site));
 }
 
-async function boot() {
-  try {
-    const res = await fetch("./site.json");
-    const site = res.ok ? await res.json() : null;
-    if (site !== null) {
-      await openPublished(site);
-      return;
-    }
-  } catch {
-    // Live workbench mode has no sibling site.json snapshot.
-  }
-  await start();
-}
-
-void boot().catch(() => notice(filesPage.openFailed, 0));
+if (!published) void start();
+else void openPublished(prerenderedSite).catch(() => notice(filesPage.openFailed, 0));

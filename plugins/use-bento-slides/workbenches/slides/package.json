@@ -21,7 +21,8 @@
           }
         },
         "provides": {
-          "main": "penguin#WorkbenchMain"
+          "main": "penguin#WorkbenchMain",
+          "prerender": "penguin#WorkbenchPrerender"
         },
         "contributes": {
           "WebModule.sessionTabs": [

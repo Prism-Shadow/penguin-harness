@@ -60,8 +60,37 @@ export type { WorkbenchApprovalMode, WorkbenchDataLevel, WorkbenchDataPaths } fr
 @Interface()
 export abstract class WorkbenchMain {
   abstract handle(request: WorkbenchRequest): Promise<WorkbenchResponse>;
-  /** Optional public JSON snapshot for a saved page location, used when publishing a standalone site. */
-  abstract publicData?(at: string): Promise<{ title: string; data: unknown }>;
+}
+
+/** Input passed to an optional Astro-style static prerender entry at publish time. */
+export interface WorkbenchPrerenderRequest {
+  /** Requested location inside the workbench (e.g. `"/deck.md?rev=..."`). */
+  at: string;
+  /** Default HTML entry relative to the workbench root (e.g. `"ui/index.html"`). */
+  entry: string;
+  /** Default site title derived from the tab or folder. */
+  title: string;
+}
+
+/** Output emitted by an optional Astro-style static prerender entry before `SiteHost.deploy`. */
+export interface WorkbenchPrerenderResult {
+  /** Optional title override for the published site. */
+  title?: string;
+  /** Optional HTML entry override (must be a safe relative HTML path). */
+  entry?: string;
+  /** Optional initial UI state baked into the entry HTML's `<head>` (`#penguin-site-state`). */
+  state?: unknown;
+  /** Optional prerendered static files (relative path -> UTF-8 content) emitted into the site bundle. */
+  files?: Record<string, string>;
+}
+
+/**
+ * Optional Astro-style static prerender entry (`provides: { prerender: "penguin#WorkbenchPrerender" }`).
+ * Runs at publish time to bake UI state or emit prerendered static files into the immutable site bundle.
+ */
+@Interface()
+export abstract class WorkbenchPrerender {
+  abstract prerender(request: WorkbenchPrerenderRequest): Promise<WorkbenchPrerenderResult>;
 }
 
 /**
