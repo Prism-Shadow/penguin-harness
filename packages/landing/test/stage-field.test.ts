@@ -1,19 +1,6 @@
-/** The field of the home page's stage: what a slow device may leave out, and marks on the ring. */
+/** The field of the home page's stage: what a slow device may leave out. */
 import { describe, expect, it } from "vitest";
 import { points } from "../src/sections/stage/field";
-import { between, onRing, poseOf } from "../src/sections/stage/pose";
-import type { Stance } from "../src/sections/stage/pose";
-
-const facing: Stance = {
-  x: 100,
-  y: 50,
-  radius: 40,
-  spread: 0.4,
-  open: 1,
-  turn: 0,
-  lean: 0,
-  roll: 0,
-};
 
 describe("the points of the field", () => {
   it("keeps the whole ring, only thinner, when a quarter of them is drawn", () => {
@@ -29,23 +16,5 @@ describe("the points of the field", () => {
     }
     for (const count of perOrbit) expect(count).toBeGreaterThan((drawn / orbits) * 0.8);
     for (const count of perEighth) expect(count).toBeGreaterThan((drawn / 8) * 0.8);
-  });
-});
-
-describe("a mark on the ring", () => {
-  it("stands on the circle when the ring faces the reader", () => {
-    const at = onRing(poseOf(facing), Math.PI / 2);
-    expect(at.x).toBeCloseTo(100);
-    expect(at.y).toBeCloseTo(90);
-  });
-  it("lies nearer to the middle at the far side of a ring that leans back", () => {
-    const pose = poseOf({ ...facing, lean: 1 });
-    const [far, near] = [onRing(pose, -Math.PI / 2), onRing(pose, Math.PI / 2)];
-    expect(50 - far.y).toBeLessThan(near.y - 50);
-  });
-  it("is at home in both stances at the two ends of the way between them", () => {
-    const to = { ...facing, x: 300, lean: 1 };
-    expect(between(facing, to, 0)).toEqual(facing);
-    expect(between(facing, to, 1)).toEqual(to);
   });
 });

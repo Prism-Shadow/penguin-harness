@@ -1,11 +1,12 @@
 /**
- * What the field does, frame by frame: where the ring stands between the first screen's window
- * and the RSI Loop, and which lights run on it. The app's films tell it what the agent does; the
- * scroll tells it where the reader is. Runs only while the stage is on screen.
+ * What the field does, frame by frame: where the ring stands round the first screen's window, and
+ * which lights run on it. The app's film tells it what the agent does. Runs only while the stage is
+ * on screen.
  */
+import { smooth } from "../../lib/easing";
 import { createField } from "./field";
 import type { Field } from "./field";
-import { between, poseOf } from "./pose";
+import { poseOf } from "./pose";
 import type { Stance } from "./pose";
 
 /** What an agent does that is seen in the field. */
@@ -16,21 +17,14 @@ export type Signal =
   | "work"
   /** An evaluation was not passed: the ring loses its light and its order. */
   | "fail"
-  /** It was passed: the loop closes and a wave goes out. */
+  /** It was passed: a wave goes out. */
   | "pass";
 
-/** What a section of the stage gives the director. */
+/** What the first screen gives the director. */
 export interface Station {
   /** The window the ring goes round. */
   window: HTMLElement;
   stance(box: DOMRect, view: { width: number; height: number }): Stance;
-}
-
-/** The run of the RSI Loop: where it is on the ring, and what state its work is in. */
-export interface LoopRun {
-  angle: number;
-  light: number;
-  disorder: number;
 }
 
 /**
@@ -45,8 +39,6 @@ const LEVELS: readonly { dpr: number; share: number; half: boolean }[] = [
 ];
 
 const TAU = Math.PI * 2;
-const smooth = (t: number) => t * t * (3 - 2 * t);
-const clamp = (t: number) => Math.min(1, Math.max(0, t));
 /** A step towards a value that takes `half` seconds for half of the way, at any frame rate. */
 const ease = (from: number, to: number, seconds: number, half: number) =>
   to + (from - to) * 2 ** (-seconds / half);
@@ -62,9 +54,7 @@ interface Light {
 }
 
 export class Director {
-  readonly stations = new Map<"hero" | "loop", Station>();
-  /** Set by the loop section on every scroll. */
-  run: LoopRun | null = null;
+  station: Station | null = null;
 
   #field: Field | null;
   #paper = false;
@@ -85,7 +75,6 @@ export class Director {
   #disorder = 0;
   #broken = 0;
   #wave = 1;
-  #angle: number | null = null;
   /** How long it has run, and how much of the last second came late. */
   #ran = 0;
   #slow = 0;
@@ -187,59 +176,38 @@ export class Director {
 
   #draw(seconds: number, skip = false) {
     const field = this.#field;
-    const hero = this.stations.get("hero");
-    if (!field || !hero) return;
+    if (!field || !this.station) return;
     this.#time += seconds;
     const host = this.#host.getBoundingClientRect();
     const view = { width: this.#width, height: this.#height };
-    const box = (station: Station) => {
-      const { x, y, width, height } = station.window.getBoundingClientRect();
-      return station.stance(new DOMRect(x - host.x, y - host.y, width, height), view);
-    };
-    const loop = this.stations.get("loop");
-    const heroStance = box(hero);
-    let stance = heroStance;
-    let t = 0;
-    if (loop) {
-      const loopStance = box(loop);
-      // The loop's ring opens as its window comes up, and rests from
-      // the moment that window's middle is at three fifths of the screen.
-      t = smooth(clamp((view.height * 1.25 - loopStance.y) / (view.height * 0.62)));
-      stance = between(heroStance, loopStance, t);
-    }
-    const pose = poseOf(stance);
+    const { x, y, width, height } = this.station.window.getBoundingClientRect();
+    const pose = poseOf(
+      this.station.stance(new DOMRect(x - host.x, y - host.y, width, height), view),
+    );
 
     this.#excited = ease(this.#excited, 0, seconds, 1.1);
     this.#broken = ease(this.#broken, 0, seconds, 1.3);
     if (this.#wave < 1) this.#wave = Math.min(1, this.#wave + seconds / 2.2);
-    const run = this.run;
-    const disorder = Math.max(this.#broken * (1 - t), (run?.disorder ?? 0) * t);
-    this.#disorder = ease(this.#disorder, disorder, seconds, 0.22);
-    this.#energy = ease(this.#energy, Math.max(0.25, this.#excited, t * 0.45), seconds, 0.25);
+    this.#disorder = ease(this.#disorder, this.#broken, seconds, 0.22);
+    this.#energy = ease(this.#energy, Math.max(0.25, this.#excited), seconds, 0.25);
 
     this.#lights = this.#lights.filter((light) => this.#time - light.born < light.life);
     // On a phone only a short arc is in view, where a full light would be a white spot.
     const strength = view.width < 768 ? 0.5 : 1;
     const runs = this.#lights.map(({ born, from, speed, light, tail, life }) => {
       const age = (this.#time - born) / life;
-      const lit = smooth(clamp(age * 8)) * smooth(clamp((1 - age) * 3));
+      const lit = smooth(age * 8) * smooth((1 - age) * 3);
       return {
         angle: from + (this.#time - born) * speed,
-        light: light * strength * lit * (1 - t),
+        light: light * strength * lit,
         tail,
       };
     });
-    if (this.#still) runs.push({ angle: 0.62, light: 1 - t, tail: 0.6 });
-    else if (runs.length === 0 || t > 0) {
+    if (this.#still) runs.push({ angle: 0.62, light: 1, tail: 0.6 });
+    else if (runs.length === 0) {
       // Between two steps of the agent one quiet light keeps the time.
-      runs.push({ angle: this.#time * 0.42, light: 0.42 * (1 - t), tail: 0.7 });
+      runs.push({ angle: this.#time * 0.42, light: 0.42, tail: 0.7 });
     }
-    if (run && t > 0) {
-      this.#angle = this.#still
-        ? run.angle
-        : ease(this.#angle ?? run.angle, run.angle, seconds, 0.09);
-      runs.unshift({ angle: this.#angle, light: run.light * t, tail: 0.62 });
-    } else this.#angle = null;
 
     // Scrolled away with its window, the ring is drawn once more, as nothing, and then not at all.
     const reach = pose.radius * 1.8;

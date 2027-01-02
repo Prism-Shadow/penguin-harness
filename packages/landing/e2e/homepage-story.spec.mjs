@@ -9,9 +9,9 @@
  * - Given any visit, the loading picture makes way for the page, even where the code never comes, and
  *   the four figures then count from 1 to their values; under reduced motion they stand there.
  * - Given the visitor's theme, the app is shown in the same one.
- * - Given the RSI Loop on a large screen, its picture stays while the scroll takes the job round,
- *   forward and back; on a phone it plays by itself; under reduced motion it is finished and the
- *   page scrolls past it like any other.
+ * - Given the RSI Loop, it is one screen high and plays by itself while it is in view: after a
+ *   round the Agent has the next version. A pointer on a platform, or a tap on its name, holds it
+ *   there. Under reduced motion it is one finished picture.
  * - Given the Harness OS demo, each sentence that is sent brings the next version of the game.
  * - Given the button under the game or under a use case, it copies a prompt that names that app and
  *   whose address the site answers.
@@ -121,7 +121,7 @@ for (const width of [390, 1440]) {
     await page.evaluate(() => document.getElementById("sliver").remove());
     for (const section of await page.locator("main section").all())
       await expect(section.locator("h1, h2").filter({ visible: true })).toHaveCount(1);
-    await expect(page.locator("#rsi-loop ol > li")).toHaveCount(3);
+    await expect(page.locator("#rsi-loop h3")).toHaveCount(3);
     await expect(page.locator("#cases").getByRole("tab")).toHaveCount(5);
     expect(await fits(page)).toBe(true);
     expect(errors).toEqual([]);
@@ -335,92 +335,114 @@ test("on the Chinese page the apps in the pictures are in English", async ({ pag
   await expect(race(page).getByRole("button", { name: "Take the wheel" })).toBeVisible();
 });
 
-const loopStep = (page) => page.locator("#rsi-loop [data-state='now'] strong");
-
-test("the loop's picture stays while the scroll takes the run through its steps, and back", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await speak(page, "en");
-  await page.goto("/");
+const loopIn = async (page) => {
+  const loop = page.locator("#rsi-loop");
   await expect(page.locator("#community")).toBeAttached();
-  const picture = page.locator("#rsi-loop").getByRole("img");
-  const through = async (share) => {
-    await page.evaluate((share) => {
-      const track = document.querySelector("#rsi-loop").getBoundingClientRect();
-      const top = track.top + scrollY - 57 + share * (track.height - innerHeight + 57);
-      scrollTo({ top, behavior: "instant" });
-    }, share);
+  await loop.evaluate((el) => {
+    const top = el.getBoundingClientRect().top + scrollY - 57;
+    scrollTo({ top, behavior: "instant" });
+  });
+  return {
+    loop,
+    picture: loop.getByRole("img"),
+    station: (name) => loop.getByRole("button", { name }),
+    /** What is drawn right now. */
+    drawn: () => loop.getByRole("img").evaluate((canvas) => canvas.toDataURL()),
   };
-  await through(0);
-  await expect(loopStep(page)).toHaveText("Explores");
-  const { y } = await picture.boundingBox();
-  await through(0.3);
-  await expect(loopStep(page)).toHaveText("Many agents review Traces");
-  await expect(picture.getByText("v1")).toBeVisible();
-  await through(0.78);
-  await expect(loopStep(page)).toHaveText("Evolves");
-  await expect(picture.getByText("v2")).toBeVisible();
-  // The loop closes: the same picture as at the beginning, with the next version in it.
-  await through(1);
-  await expect(loopStep(page)).toHaveText("Explores");
-  await expect(picture.getByText("v2")).toBeVisible();
-  // WebKit scrolls by whole pixels, so the held picture may be a part of one off.
-  expect(Math.abs((await picture.boundingBox()).y - y)).toBeLessThan(1);
-  await through(0.3);
-  await expect(loopStep(page)).toHaveText("Many agents review Traces");
-  await expect(picture.getByText("v1")).toBeVisible();
-});
+};
+const atWork = (station) => expect(station).toHaveAttribute("aria-current", "step");
 
-test("on a phone every step of the loop has its own picture, and nothing is held", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await speak(page, "en");
-  await page.goto("/");
-  await expect(page.locator("#community")).toBeAttached();
-  const step = page.locator("#rsi-loop li", {
-    has: page.getByRole("heading", { name: "Many agents review Traces" }),
-  });
-  await step.evaluate((el) => {
-    scrollTo({ top: el.getBoundingClientRect().top + scrollY - 80, behavior: "instant" });
-  });
-  await expect(step.getByText("Lost", { exact: true })).toHaveCount(3);
-  await expect(step.getByText("Lost", { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Back to top" })).toBeHidden();
-  const { y } = await step.boundingBox();
-  await page.evaluate(() => scrollBy({ top: 200, behavior: "instant" }));
-  expect((await step.boundingBox()).y).toBeCloseTo(y - 200, 0);
-});
-
-for (const lang of ["zh", "en"]) {
-  test(`on a narrow phone no finding of the loop leaves its box (${lang})`, async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 780 });
-    await speak(page, lang);
+for (const [width, height] of [
+  [1440, 900],
+  [390, 844],
+]) {
+  test(`the loop plays by itself and comes round with the next version (${width}px)`, async ({
+    page,
+  }) => {
+    test.slow();
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await speak(page, "en");
     await page.goto("/");
-    const boxes = page.locator("#rsi-loop .tlt-lens");
-    await expect(boxes.first()).toBeAttached();
-    await page.evaluate(() => document.fonts.ready);
-    const wide = await boxes.evaluateAll((all) =>
-      all.filter((box) => box.scrollWidth > box.clientWidth).map((box) => box.textContent),
-    );
-    expect(wide).toEqual([]);
+    const { loop, station, drawn } = await loopIn(page);
+    expect((await loop.boundingBox()).height).toBeLessThanOrEqual(height);
+    await expect(loop.getByText("v1", { exact: true })).toBeVisible();
+    for (const name of ["Review Traces", "Evolve", "Explore"])
+      await expect(station(name)).toHaveAttribute("aria-current", "step", { timeout: 30_000 });
+    await expect(loop.getByText("v2", { exact: true })).toBeVisible();
+    // Out of sight it stands still, and it goes on from there.
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await expect(loop).not.toBeInViewport();
+    await page.waitForTimeout(300);
+    const before = await drawn();
+    await page.waitForTimeout(500);
+    expect(await drawn()).toBe(before);
+    await loopIn(page);
+    await expect.poll(drawn).not.toBe(before);
   });
 }
 
-test("under reduced motion the loop is one finished picture and the page scrolls past it", async ({
-  page,
-}) => {
+test("a pointer on a platform holds the loop there until it leaves", async ({ page }) => {
+  test.slow();
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await speak(page, "en");
+  await page.goto("/");
+  const { station } = await loopIn(page);
+  const review = station("Review Traces");
+  // The platform is the one above its name.
+  const name = await review.boundingBox();
+  const over = [name.x + name.width / 2, name.y - 110];
+  await page.mouse.move(over[0] - 5, over[1]);
+  await page.mouse.move(...over);
+  await expect(review).toHaveAttribute("aria-pressed", "true");
+  await atWork(review);
+  // Longer than the loop stays there by itself.
+  await page.waitForTimeout(6_000);
+  await atWork(review);
+  await page.mouse.move(over[0], 20);
+  await expect(review).toHaveAttribute("aria-pressed", "false");
+  await expect(station("Evolve")).toHaveAttribute("aria-current", "step", { timeout: 20_000 });
+});
+
+test("the name of a station holds the loop there, and lets it go", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await speak(page, "en");
   await page.goto("/");
-  const loop = page.locator("#rsi-loop");
-  await expect(loop.getByText("no fee was charged")).toBeVisible();
-  expect((await loop.boundingBox()).height).toBeLessThan(900);
+  const { loop, station, drawn } = await loopIn(page);
+  await expect(loop.getByText("v2", { exact: true })).toBeVisible();
+  const finished = await drawn();
+  await page.waitForTimeout(500);
+  expect(await drawn()).toBe(finished);
+  await station("Review Traces").click();
+  await atWork(station("Review Traces"));
+  await expect(loop.getByText("v1", { exact: true })).toBeVisible();
+  await station("Review Traces").click();
+  await atWork(station("Evolve"));
+  expect(await drawn()).toBe(finished);
 });
+
+for (const lang of ["zh", "en"]) {
+  test(`on a narrow phone every word of the loop has its place (${lang})`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await speak(page, lang);
+    await page.goto("/");
+    const { loop } = await loopIn(page);
+    await page.evaluate(() => document.fonts.ready);
+    const words = await loop.locator("h3, p:visible").all();
+    expect(words).toHaveLength(6);
+    const frame = await loop.boundingBox();
+    const boxes = await Promise.all(words.map((word) => word.boundingBox()));
+    for (const [i, box] of boxes.entries()) {
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(360);
+      expect(box.y + box.height).toBeLessThanOrEqual(frame.y + frame.height);
+      if (i > 0) expect(box.y).toBeGreaterThanOrEqual(boxes[i - 1].y + boxes[i - 1].height - 1);
+    }
+  });
+}
 
 test("a page printed from the top has every picture finished", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });

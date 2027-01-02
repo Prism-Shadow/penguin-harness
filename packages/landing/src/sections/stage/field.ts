@@ -1,8 +1,7 @@
 /**
  * The field: some fifty thousand points on concentric orbits, drawn with WebGL, as light in the
- * dark or as ink on paper. Seen from above
- * and to the side it is the orbit of the logo, two crescents of light round whatever stands in
- * the middle; seen from the front it is the ring of the RSI Loop.
+ * dark or as ink on paper: the orbit of the logo, two crescents of light round whatever stands in
+ * the middle.
  *
  * One buffer that never changes and one draw call a frame: a point knows only its orbit, its
  * place on it and a seed, and the shader works out the rest from the uniforms below. Nothing here
@@ -27,7 +26,7 @@ export interface FieldFrame {
   disorder: number;
   /** Lights on the ring: the angle of each head, how bright, and how long its tail is. */
   runs: readonly { angle: number; light: number; tail: number }[];
-  /** How far a finished loop's wave has spread, 0 to 1; 0 and 1 show nothing. */
+  /** How far the wave after a passed evaluation has spread, 0 to 1; 0 and 1 show nothing. */
   wave: number;
   /** Boxes in CSS px with words in them, where the field keeps its distance. */
   quiet: readonly { x: number; y: number; w: number; h: number }[];
@@ -41,7 +40,7 @@ const POINT = /* glsl */ `
 precision highp float;
 attribute vec4 a;            // angle, orbit 0..1, seed, size
 uniform vec2 uView;          // css px
-uniform float uDpr, uTime, uEnergy, uDisorder, uWave, uRadius, uSpread, uFocal, uOpen, uTurn, uSize, uAway, uGain, uPaper;
+uniform float uDpr, uTime, uEnergy, uDisorder, uWave, uRadius, uSpread, uFocal, uTurn, uSize, uAway, uGain, uPaper;
 uniform vec2 uCentre;
 uniform mat3 uTilt;
 uniform vec3 uRun[${MAX_RUNS}];
@@ -63,9 +62,8 @@ void main() {
   // The logo's orbit: two crescents, one at the back left, a long one in front to the right.
   // Each is a brush stroke, broad in the middle and drawn together to a line at its ends.
   float crescent = max(lobe(angle - uTurn, 3.25, 0.62), lobe(angle - uTurn, 0.45, 0.8));
-  float body = mix(0.16 + 0.84 * smoothstep(0.02, 0.5, crescent), 1.0, uOpen);
-  // Open, the band lies inside the ring: its sharp edge is outside, where words may stand.
-  float width = uSpread * mix(0.035 + 0.965 * crescent, -0.5, uOpen);
+  float body = 0.16 + 0.84 * smoothstep(0.02, 0.5, crescent);
+  float width = uSpread * (0.035 + 0.965 * crescent);
   // The orbits lie close at the inner edge, which is sharp, and thin out from there.
   float out_ = pow(orbit, 1.7);
 
@@ -120,7 +118,7 @@ void main() {
   light *= smoothstep(0.35, 0.8, near) * uGain;
 
   vec3 steel = vec3(0.60, 0.69, 0.84), blue = vec3(0.16, 0.44, 1.0), white = vec3(0.86, 0.93, 1.0);
-  float heat = clamp(tail * 1.1 + ripple + crescent * 0.42 * (1.0 - uOpen) + 0.12, 0.0, 1.0);
+  float heat = clamp(tail * 1.1 + ripple + crescent * 0.42 + 0.12, 0.0, 1.0);
   float peak = clamp(head * 1.3 + ripple * 0.3, 0.0, 1.0);
   vec3 shine = mix(mix(steel, blue, heat), white, peak) * light;
   // On paper nothing adds up to white: the same light is the strength of an ink, from slate over
@@ -277,8 +275,8 @@ export function createField(canvas: HTMLCanvasElement, small: boolean): Field | 
       set("uWave", wave < 1 ? wave : 0);
       set("uRadius", pose.radius);
       set("uSpread", pose.spread);
+      // The viewer stands away by this many radii.
       set("uFocal", pose.radius * 2.6);
-      set("uOpen", pose.open);
       set("uTurn", pose.turn);
       set("uSize", (small ? 1.25 : 1.35) * (paper ? 1.15 : 1));
       set("uGain", share ** -0.6);

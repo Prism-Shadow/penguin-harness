@@ -37,7 +37,7 @@ export function Opening() {
   const app = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!stage || !app.current) return;
-    stage.stations.set("hero", {
+    stage.station = {
       window: app.current,
       stance: ({ x, y, width, height }, view) => {
         if (view.width >= 768)
@@ -46,7 +46,6 @@ export function Opening() {
             y: y + height * 0.1,
             radius: width * 0.66,
             spread: 0.42,
-            open: 0,
             turn: 0,
             lean: 1.0,
             roll: -0.34,
@@ -57,15 +56,16 @@ export function Opening() {
           y: y + width * 0.4,
           radius: width * 1.05,
           spread: 0.4,
-          open: 0,
           turn: 1.32,
           lean: 1.03,
           roll: -0.1,
         };
       },
-    });
+    };
     stage.redraw();
-    return () => void stage.stations.delete("hero");
+    return () => {
+      stage.station = null;
+    };
   }, [stage, film]);
   useEffect(() => {
     const late = window.setTimeout(leaveBoot, PATIENCE_MS);

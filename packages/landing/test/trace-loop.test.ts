@@ -1,69 +1,125 @@
 /**
- * The RSI Loop's figure (src/sections/trace-loop/).
+ * The RSI Loop's picture, which plays by itself.
  *
- * - Given a visitor who scrolls through it, its beats come in their order, each stands still for a
- *   while to be read, the review of the Traces the longest, and scrolling back goes the same way.
- * - Given a stage of any size it is shown on, the ring, the Agent and the line under it lie on it.
- * - Given the evaluation it shows, v2 answers differently where v1 lost points and nowhere else,
- *   in either language: the picture would otherwise tell of an upgrade that was not earned.
+ * - Given the end of a round, the next one begins where it ended: same place, same version.
+ * - Given a change that scores higher, the gate opens, but only after every case has run again, and
+ *   the Agent leaves with the next version.
+ * - Given a change that does not, the gate stays shut and the Agent comes home with the version it had.
+ * - Given many rounds, both happen, and the higher score is the usual one.
+ * - Given a visitor who holds a station, the loop comes to it, stays, and goes on when let go.
+ * - Given any box from a small phone to a wide screen, all of it is inside, and no name runs out.
  */
 import { describe, expect, it } from "vitest";
-import { casesFor } from "../src/sections/trace-loop/records";
+import { placeOf } from "../src/sections/trace-loop/life";
+import { see } from "../src/sections/trace-loop/iso";
+import { NAMES, tallPlan, widePlan } from "../src/sections/trace-loop/plan";
 import {
-  AGENT,
-  BEATS,
-  cameraOn,
-  onStage,
-  placeAt,
-  ringAngle,
-  ringOn,
-} from "../src/sections/trace-loop/scene";
+  advance,
+  momentAt,
+  ROUND,
+  scoresHigher,
+  startClock,
+} from "../src/sections/trace-loop/time";
 
-const SCROLL = Array.from({ length: 401 }, (_, i) => placeAt(i / 400));
-const stillAt = (beat: number) =>
-  SCROLL.filter((place) => place.way === beat).length / SCROLL.length;
+const plans = [tallPlan(360, 690), tallPlan(390, 690), widePlan(1024, 580), widePlan(1440, 730)];
+const times = (from: number, to: number, step = 0.05) =>
+  Array.from({ length: Math.ceil((to - from) / step) }, (_, i) => from + i * step);
+const play = (
+  seconds: number,
+  clock = startClock(),
+  hold: (typeof NAMES)[number] | null = null,
+) => {
+  for (let i = 0; i < seconds * 50; i++) clock = advance(clock, 0.02, hold);
+  return clock;
+};
 
-describe("the way through the steps", () => {
-  it("begins with the first, ends with the last and never turns round", () => {
-    expect(SCROLL[0]).toEqual({ beat: 0, way: 0 });
-    expect(SCROLL.at(-1)).toEqual({ beat: BEATS.length - 1, way: BEATS.length - 1 });
-    for (let i = 1; i < SCROLL.length; i++)
-      expect(SCROLL[i]!.way).toBeGreaterThanOrEqual(SCROLL[i - 1]!.way);
-  });
-
-  it("stands still at every beat to be read, and longest where the Traces are", () => {
-    BEATS.forEach((_, beat) => expect(stillAt(beat)).toBeGreaterThan(0.05));
-    const longest = BEATS.indexOf("read");
-    BEATS.forEach((_, beat) => {
-      if (beat !== longest) expect(stillAt(beat)).toBeLessThan(stillAt(longest));
-    });
-  });
-});
-
-describe.each([
-  [1440, 760],
-  [1180, 430],
-  [1920, 820],
-])("the ring on a stage of %i by %i", (width, height) => {
-  it("lies on it with the Agent at its front, and room for the words above and below", () => {
-    const ring = onStage(ringOn(width, height));
-    const { fit } = cameraOn(width, height);
-    for (let round = 0; round < 1; round += 0.01) {
-      const { x } = ring(ringAngle(round));
-      expect(x).toBeGreaterThan(20);
-      expect(x).toBeLessThan(width - 20);
+describe("a round of the loop", () => {
+  it.each([true, false])("ends where the next one begins (scores higher: %s)", (higher) => {
+    for (const plan of plans) {
+      const end = placeOf(plan, momentAt(ROUND - 1e-4, higher));
+      const start = placeOf(plan, momentAt(0));
+      expect(Math.hypot(end.x - start.x, end.y - start.y)).toBeLessThan(0.02);
     }
-    expect(ring(ringAngle(0.5)).y).toBeGreaterThan(40);
-    expect(ring(ringAngle(0)).y + (AGENT.height / 2) * fit).toBeLessThan(height - 45);
+  });
+
+  it.each([true, false])("never makes the Agent jump (scores higher: %s)", (higher) => {
+    for (const plan of plans) {
+      const way = times(0, ROUND, 1 / 60).map((t) => placeOf(plan, momentAt(t, higher)));
+      const steps = way.slice(1).map((p, i) => Math.hypot(p.x - way[i]!.x, p.y - way[i]!.y));
+      // No step is longer than the two beside it together.
+      for (const [i, step] of steps.slice(1, -1).entries())
+        expect(step).toBeLessThan(steps[i]! + steps[i + 2]! + 0.03);
+    }
+  });
+
+  it("opens the gate for a higher score, once every case has run again", () => {
+    const open = times(0, ROUND).filter((t) => momentAt(t).gate > 0);
+    expect(open.length).toBeGreaterThan(0);
+    for (const t of open) expect(momentAt(t).rerun).toBe(1);
+    const grown = times(0, ROUND).filter((t) => momentAt(t).grown > 0);
+    expect(grown[0]).toBeGreaterThanOrEqual(open[0]!);
+  });
+
+  it("keeps the gate shut and the Agent as it was when the score is not higher", () => {
+    for (const t of times(0, ROUND)) {
+      const { gate, grown } = momentAt(t, false);
+      expect([gate, grown]).toEqual([0, 0]);
+    }
   });
 });
 
-describe.each(["zh", "en"] as const)("the evaluation (%s)", (locale) => {
-  it("has v2 answer differently in the cases v1 lost points in, and in no other", () => {
-    const cases = casesFor(locale);
-    const changed = cases.map(({ runs }) => runs[1].at(-1)!.text !== runs[2].at(-1)!.text);
-    expect(changed).toEqual(cases.map(({ lost }) => lost));
-    expect(changed).toContain(true);
-    expect(changed).toContain(false);
+describe("round after round", () => {
+  it("counts a version only for a round that scores higher", () => {
+    const rounds = Array.from({ length: 12 }, (_, round) => scoresHigher(round));
+    const higher = rounds.filter(Boolean).length;
+    expect(higher).toBeLessThan(rounds.length);
+    expect(higher).toBeGreaterThan(rounds.length / 2);
+    let clock = startClock();
+    for (const better of rounds) {
+      const before = clock;
+      while (clock.round === before.round) clock = advance(clock, 0.05, null);
+      expect(clock.version).toBe(before.version + (better ? 1 : 0));
+    }
+  });
+
+  it.each(NAMES)("stays at a station that is held, and then goes on (%s)", (name) => {
+    const held = play(20, play(5), name);
+    expect(momentAt(held.t, scoresHigher(held.round)).heat[name]).toBe(1);
+    const later = play(10, held, name);
+    expect([later.t, later.version]).toEqual([held.t, held.version]);
+    expect(later.time).toBeGreaterThan(held.time);
+    const free = play(3, later);
+    expect(free.t).not.toBe(held.t);
+  });
+});
+
+describe("the plan", () => {
+  it.each([
+    [360, 690],
+    [390, 690],
+    [720, 576],
+    [1024, 580],
+    [1440, 730],
+    [1760, 900],
+  ])("keeps everything inside %i x %i", (width, height) => {
+    const plan = width < 720 ? tallPlan(width, height) : widePlan(width, height);
+    const spots = [
+      ...plan.road.points,
+      ...plan.back.points,
+      ...[...plan.sources, ...plan.traces, ...plan.cases].flatMap(({ x, y, w, d }) => [
+        [x, y] as const,
+        [x + w, y] as const,
+        [x, y + d] as const,
+        [x + w, y + d] as const,
+      ]),
+    ];
+    for (const spot of spots) {
+      const [x, y] = see(plan.view, ...spot);
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x).toBeLessThanOrEqual(width);
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y).toBeLessThanOrEqual(height);
+    }
+    for (const name of NAMES) expect(plan.words[name].y + 48).toBeLessThanOrEqual(height);
   });
 });
