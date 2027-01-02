@@ -39,6 +39,8 @@ export interface Workspace {
   ): void;
   focus(page: OpenPage): void;
   openPage(page: OpenPage): void;
+  /** Where a running workbench's row goes when another conversation is on screen. */
+  otherWorkbenchDock(page: OpenPage): { title: string; moveHere?: () => void } | undefined;
   canDockRunningApp(session: OpenPage, app: OpenPage): boolean;
   dockRunningApp(session: OpenPage, app: OpenPage): void;
   close(id: string): void;

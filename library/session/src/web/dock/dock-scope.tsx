@@ -61,6 +61,13 @@ export function DockScope() {
     announceDockScope({ scope: dockScope, projectId });
     setDockScope(dockScope, windowKey);
   }, [scope, windowKey, currentProject?.projectId]);
+  // The previous pair can still be on screen when the address changes. Only uncover the
+  // destination conversation, leaving the other session's full-screen dock as it was.
+  const revealSession =
+    sessionRoute && location.state?.revealSession && visibleSession?.id === workspace?.current?.id;
+  useLayoutEffect(() => {
+    if (revealSession) setDockFullscreen(null);
+  }, [revealSession, location.key]);
   useLayoutEffect(() => {
     const owner = windowKey ?? scope;
     const sameScope = previousScope.current === owner;

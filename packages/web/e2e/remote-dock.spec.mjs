@@ -100,26 +100,76 @@ async function closeTerminals(request) {
   for (const terminal of terminals) await request.delete("/api/terminals/" + terminal.id);
 }
 
+async function setupProject(page) {
+  // The administrator's sidebar lists the machine's conversations.
+  await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  await setAccountPrefs(page.request, { lang: "en", initialPasswordBannerDismissed: true });
+  const { projects } = await (await page.request.get("/api/projects")).json();
+  const projectId = projects[0].projectId;
+  const project = "/api/projects/" + projectId;
+  await expect(
+    await page.request.put(project + "/models", {
+      data: {
+        defaultModel: model,
+        models: [
+          { ...model, apiKey: "sk-mock", baseUrl: process.env.MOCK_URL, contextWindow: 200000 },
+        ],
+      },
+    }),
+  ).toBeOK();
+  return { project, projectId };
+}
+
+test("a workbench keeps the conversation's machine when returning through history", async ({
+  page,
+}) => {
+  const { project, projectId } = await setupProject(page);
+  const here = await createSession(page, project, "Local conversation");
+  const away = await createSession(page, project, "Office conversation");
+  await machineWithSessions(page, project, [away]);
+  await page.goto("/chat/new");
+  await openFromSidebar(page, away);
+  await page.getByRole("button", { name: "Shortcuts", exact: true }).click();
+  await page.getByTestId("dock-launcher-open-app-center").click();
+  await page.locator('li[data-app="default_agent/slides"] > button').first().click();
+  const frame = page.locator('[data-workspace-page="app:default_agent/slides"] iframe').first();
+  await expect(frame).toBeVisible();
+  await openFromSidebar(page, here);
+  await expect(frame).toBeHidden();
+  await openFromSidebar(page, away);
+  await expect(frame).toBeVisible();
+  // Returning through the chat row can leave the chat's own address in front.
+  await page.locator('[data-app-row="default_agent/slides"]').click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get("beside") === away &&
+      url.searchParams.get("besideProject") === projectId &&
+      url.searchParams.get("besideMachine") === machineId,
+  );
+  // A link from the workbench reveals the chat on its own address, without the dock parameters.
+  await frame
+    .contentFrame()
+    .locator("body")
+    .evaluate((_, to) => {
+      window.parent.postMessage({ type: "penguin:navigate", to }, window.location.origin);
+    }, "/chat/" + away);
+  await expect(page).toHaveURL((url) => url.pathname === "/chat/" + away);
+  const address = page.locator('[data-pane="left"] [data-beside-machine]');
+  await expect(address).toHaveAttribute("data-beside-machine", machineId);
+  await expect(address).toHaveAttribute("data-beside-project", projectId);
+  await openFromSidebar(page, here);
+  await expect(page.locator('[data-pane="full"] [data-beside-machine]')).toHaveAttribute(
+    "data-beside-machine",
+    "",
+  );
+});
+
 for (const where of ["remote", "local"]) {
   test(`a ${where} conversation opens tools as more tabs of its own dock after a reload left it on a tool`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1360, height: 820 });
-    // The administrator, like the other specs with a machine: its sidebar lists the machine's rows.
-    await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
-    await setAccountPrefs(page.request, { lang: "en", initialPasswordBannerDismissed: true });
-    const { projects } = await (await page.request.get("/api/projects")).json();
-    const project = "/api/projects/" + projects[0].projectId;
-    await expect(
-      await page.request.put(project + "/models", {
-        data: {
-          defaultModel: model,
-          models: [
-            { ...model, apiKey: "sk-mock", baseUrl: process.env.MOCK_URL, contextWindow: 200000 },
-          ],
-        },
-      }),
-    ).toBeOK();
+    const { project } = await setupProject(page);
     const other = await createSession(page, project, "Other conversation");
     const sid = await createSession(page, project, "Dock conversation");
     await machineWithSessions(page, project, where === "remote" ? [sid] : []);

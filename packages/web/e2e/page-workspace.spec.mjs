@@ -1,6 +1,8 @@
 /**
  * - Workspace conversations keep their own drafts and staged files while switching full pages.
  * - A conversation and a running app share the screen; dock actions preserve the actual iframe.
+ * - A link from an app reveals the destination chat even when its dock covers the composer.
+ * - An app row names its original chat. Its menu can move the same window to the chat on screen.
  * - A phone selects the other conversation from the Workspace in its drawer.
  * - Returning to an unsent conversation restores its staged upload and text.
  * - Account settings and repeated New chat shortcuts leave a fresh sidebar empty; sending
@@ -95,6 +97,90 @@ test("two Sessions keep their own drafts and attachments without splitting the p
   await page.keyboard.press("Escape");
   await page.goBack();
   await expect(two.locator(composer)).toHaveValue("Second conversation draft");
+});
+
+async function openSlides(page, chat) {
+  await chat.getByRole("button", { name: "Shortcuts", exact: true }).click();
+  await chat.getByTestId("dock-launcher-open-app-center").click();
+  await page.locator('li[data-app="default_agent/slides"] > button').first().click();
+  const body = slot(page, "app:default_agent/slides")
+    .locator("iframe")
+    .contentFrame()
+    .locator("body");
+  await expect(body).not.toBeEmpty();
+  return body;
+}
+
+test("a workbench link uncovers the requested chat and keeps its draft and frame", async ({
+  page,
+}) => {
+  const [owner, other] = await start(page, "framechatlink");
+  const chat = slot(page, owner);
+  const editor = chat.locator(composer);
+  await editor.fill("Draft under the app");
+  const body = await openSlides(page, chat);
+  await body.evaluate((node) => {
+    node.dataset.chatLink = "kept";
+  });
+  const openChat = async (key) => {
+    const to = "/chat/" + key.slice(5);
+    await body.evaluate((_, to) => {
+      window.parent.postMessage({ type: "penguin:navigate", to }, window.location.origin);
+    }, to);
+    await expect(page).toHaveURL((url) => url.pathname === to);
+  };
+  const dock = chat.locator('[data-testid="dock"][data-position="right"]');
+  await dock.getByTestId("dock-fullscreen").click();
+  await expect(dock).toHaveAttribute("data-fullscreen", "full");
+
+  // Leaving this chat for another one does not change the layout of the one left behind.
+  await openChat(other);
+  await expect(slot(page, other).locator(composer)).toBeEditable();
+  await apps(page).locator('[data-app-row="default_agent/slides"]').click();
+  await expect(dock).toHaveAttribute("data-fullscreen", "full");
+  await openChat(owner);
+  await expect(dock).not.toHaveAttribute("data-fullscreen");
+  await editor.click();
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveValue("Draft under the app");
+  await expect(body).toHaveAttribute("data-chat-link", "kept");
+});
+
+test("a running workbench returns to its named chat until moved to this chat", async ({ page }) => {
+  const [first, second] = await start(page, "moveworkbench");
+  const chat = slot(page, first);
+  await chat.locator(composer).fill("Draft in the first chat");
+  const id = "app:default_agent/slides";
+  const body = await openSlides(page, chat);
+  await body.evaluate((node) => {
+    node.dataset.draft = "kept";
+  });
+  const row = apps(page).locator('[data-app-row="default_agent/slides"]');
+  const beside = (key) =>
+    expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get("beside") === key.slice(5) &&
+        url.searchParams.get("fromCatalog") === "1",
+    );
+  await sessionRow(page, second).click();
+  await slot(page, second).locator(composer).fill("Draft in the second chat");
+  await expect(row).toContainText("Back to Workspace notes");
+  await expect(row).toHaveAccessibleName(/Workspace notes/);
+  await row.click();
+  await beside(first);
+
+  await sessionRow(page, second).click();
+  await action(page, id, "Move to this chat");
+  await beside(second);
+  await expect(slot(page, second).locator(composer)).toHaveValue("Draft in the second chat");
+  await expect(body).toHaveAttribute("data-draft", "kept");
+  await sessionRow(page, first).click();
+  await expect(chat.locator(composer)).toHaveValue("Draft in the first chat");
+  await expect(slot(page, id)).toBeHidden();
+  await expect(row).toContainText("Release checklist");
+  await row.click();
+  await beside(second);
+  await expect(body).toHaveAttribute("data-draft", "kept");
 });
 
 for (const width of [1280, 375]) {
@@ -214,7 +300,13 @@ test("a workbench shares the session viewport and its iframe survives changing p
   await expect(slot(page, second)).toHaveAttribute("data-pane", "full");
   await expect(chat).not.toBeVisible();
   await expect(frame).not.toBeVisible();
-  await apps(page).locator('[data-app-row="penguin_support/support"]').click();
+  // The second chat belongs to a different Agent, so this row can only return to its owner.
+  const row = apps(page).locator('[data-app-row="penguin_support/support"]');
+  await row.click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Full screen", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Move to this chat" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await row.click();
   await expect(chat).toHaveAttribute("data-pane", "left");
   await expect(app).toHaveAttribute("data-pane", "right");
   await expect(frame).toBeVisible();
