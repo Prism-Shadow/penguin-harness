@@ -22,11 +22,21 @@ import path from "node:path";
 import { partialToolCallOutput } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import { DETACHED_TOOL_NOTE_PREFIX } from "../../interfaces/index.js";
-import type { EnvironmentServices, ToolDefinitionConfig } from "../../interfaces/index.js";
+import type {
+  BackgroundTaskDoneEvent,
+  EnvironmentServices,
+  ToolDefinitionConfig,
+} from "../../interfaces/index.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";
 import { DEFAULT_EXEC_YIELD_MS, isStopSignal, resultForExit } from "./command/index.js";
 import type { ManagedSession } from "./command/index.js";
-import { clampYield, collectUntil, reportLabel, tailForReport } from "./background/index.js";
+import {
+  callLabel,
+  clampYield,
+  collectUntil,
+  reportLabel,
+  tailForReport,
+} from "./background/index.js";
 import { describeArgumentError, stringArgument } from "./tool-arguments.js";
 
 /** Tool name constant (used only inside this tool module, not exposed to Environment). */
@@ -113,6 +123,7 @@ export function createExecCommandTool(
       let session;
       try {
         session = manager.spawn({ cmd, cwd: workdir });
+        session.purpose = callLabel(args);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         yield delta(`[spawn error: ${message}]`);
@@ -126,12 +137,7 @@ export function createExecCommandTool(
       if (background) {
         const id = manager.register(session);
         armCommandDoneReport(session, id, services);
-        return {
-          status: "completed",
-          note:
-            `[command running in background with process_id ${id}; its completion will arrive ` +
-            `as a user message — no need to poll. Use input_command to interact (kill: true stops it)]`,
-        };
+        return { status: "completed", note: backgroundNote(id) };
       }
 
       // On interruption, kill the whole process group (background children included) to
@@ -169,6 +175,10 @@ export function createExecCommandTool(
                 `nothing else is pending; input_command with kill: true still stops it if the user asks]`,
             };
           }
+          if (services?.reportsAllSince !== undefined) {
+            armCommandDoneReport(session, id, services, services.reportsAllSince);
+            return { status: "completed", note: backgroundNote(id) };
+          }
           return {
             status: "completed",
             note: `[process running with process_id ${id}; use input_command to send input or poll for output]`,
@@ -187,6 +197,11 @@ export function createExecCommandTool(
     },
   };
 }
+
+/** What the launch says of a command that reports its end by itself. */
+const backgroundNote = (id: string): string =>
+  `[command running in background with process_id ${id}; its completion will arrive as a user ` +
+  `message — no need to poll. Use input_command to interact (kill: true stops it)]`;
 
 /**
  * Arms the completion report of a background-launched command: when the foreground process
@@ -210,27 +225,38 @@ export function armCommandDoneReport(
   session: ManagedSession,
   processId: string,
   services?: EnvironmentServices,
+  owedSince = Date.now(),
 ): void {
   const notify = services?.backgroundDone;
   if (!notify) return;
+  session.owedSince = owedSince;
   session.onceExited(() => {
-    const exit = session.exit;
-    const stopped = session.error === null && (session.stopRequested || isStopSignal(exit?.signal));
-    const failed =
-      !stopped &&
-      (session.error !== null || exit?.signal != null || (exit !== null && exit.code !== 0));
-    const detail = session.error
-      ? `spawn error: ${session.error.message}`
-      : exit?.signal != null
-        ? `${stopped ? "stopped by" : "terminated by signal"} ${exit.signal}`
-        : `exit code ${exit?.code ?? "unknown"}`;
-    notify({
+    session.report = {
       kind: "command",
       id: processId,
       label: reportLabel(session.cmd),
-      status: stopped ? "stopped" : failed ? "failed" : "completed",
-      detail,
+      ...endOfCommand(session),
       output: tailForReport(session.drainPending()),
-    });
+      owedSince,
+    };
+    notify(session.report);
   });
+}
+
+/** How a process ended, in the words of its completion report (see armCommandDoneReport): a stop is not a failure. */
+export function endOfCommand({
+  error,
+  exit,
+  stopRequested,
+}: ManagedSession): Pick<BackgroundTaskDoneEvent, "status" | "detail"> {
+  if (error) return { status: "failed", detail: `spawn error: ${error.message}` };
+  const stopped = stopRequested || isStopSignal(exit?.signal);
+  const failed = exit !== null && exit.code !== 0;
+  return {
+    status: stopped ? "stopped" : failed ? "failed" : "completed",
+    detail:
+      exit?.signal != null
+        ? `${stopped ? "stopped by" : "terminated by signal"} ${exit.signal}`
+        : `exit code ${exit?.code ?? "unknown"}`,
+  };
 }

@@ -6,13 +6,13 @@ The user gives an objective that takes many rounds and can be checked ("make all
 
 ## How
 
-A person starts a goal: **+ › Goal mode** or `/goal` in the message box, or `/goal[:<budget>] <objective>` in `penguin chat`. From a shell you can start one too, which exits with 0 only when the goal is complete:
+A person starts a goal: **+ › Goal mode** or `/goal` in the message box, or `/goal[:<budget>] <objective>` in `penguin chat`. For an objective that mostly waits for background work, they can turn on **Persistent** there. From a shell you can start one too, which exits with 0 only when the goal is complete:
 
 ```bash
 penguin run --goal 500k -m "<objective>"
 ```
 
-Inside a goal, each round's message names the goal file. Do the work, and set `status` in that file to `complete` or `blocked` only when it is true. The whole protocol is in [Goal Mode](../../../guides/goal-mode.md).
+Inside a goal, each round's message names the goal file. Do the work, and set `status` in that file to `complete` or `blocked` only when it is true. In a persistent goal there is also `resting`, for when all that is left is to wait: end the turn then, and do not poll. The whole protocol is in [Goal Mode](../../../guides/goal-mode.md).
 
 ## Limits
 

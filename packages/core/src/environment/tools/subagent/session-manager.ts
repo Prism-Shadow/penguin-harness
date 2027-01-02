@@ -331,6 +331,11 @@ export class SubagentSessionManager {
     }
   }
 
+  /** Sessions registered under a subagent_id, without refreshing their access time: a listing must not keep a session from eviction. */
+  listRegistered(): Array<{ subagentId: string; session: ManagedSubagentSession }> {
+    return this.registry.list().map(({ id, task }) => ({ subagentId: id, session: task }));
+  }
+
   /** Looks up a session by subagent_id and refreshes its access time; returns undefined if not found. */
   get(subagentId: string): ManagedSubagentSession | undefined {
     return this.registry.get(subagentId);

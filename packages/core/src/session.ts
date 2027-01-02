@@ -57,6 +57,7 @@ import type {
   ApproveFn,
   RunCutoff,
   BackgroundCommandInfo,
+  BackgroundWorkInfo,
   BackgroundSubagentInfo,
   SubagentMessageOptions,
   SubagentMessageOutcome,
@@ -73,7 +74,7 @@ import type { CommandPolicySource } from "./internal/command-policy.js";
 import { generateTitleWithLLM } from "./internal/session-title.js";
 import type { SessionTitleResult } from "./internal/session-title.js";
 import { readTraceTolerant } from "./trace/resume.js";
-import { reportLabel, tailForReport } from "./environment/tools/background/limits.js";
+import { subagentLabel, tailForReport } from "./environment/tools/background/limits.js";
 import { buildCompactionHandoff } from "./engine/compaction-carry.js";
 import { compactAvailability, ContextEngine } from "./engine/context-engine.js";
 import type {
@@ -561,7 +562,10 @@ export class Session {
     };
     // Completion events of run_in_background launches flow from the Environment into the
     // notice queue (events fired before this attach are buffered by the Environment).
-    config.environment.setBackgroundTaskListener?.((event) => this.handleBackgroundDone(event));
+    config.environment.setBackgroundTaskListener?.(
+      (event) => this.handleBackgroundDone(event),
+      (event) => this.withdrawBackgroundDone(event),
+    );
     // Background-state pings: the host's listener (onBackgroundState) and a waiting
     // runUntilQuiescent both hear them, so the Session holds the Environment's single slot.
     config.environment.setBackgroundStateListener?.(() => {
@@ -704,7 +708,9 @@ export class Session {
     }
     // Pre-tool-use hooks ride the engine's consult seam (RunOptions.preToolUse): the
     // engine records their events in stream order and applies the first decision before
-    // the approval callback. One rule is enforced here, where the command policy lives:
+    // the approval callback. A consult of the caller's own is asked ahead of them, and a call it
+    // decides is not put to them: what the host refuses, no installed hook lets through.
+    // One rule is enforced here, where the command policy lives:
     // a hook `allow` never overrides the policy — hook packages sit in agent-writable
     // state, the policy is Project-owned security config — so an allow on a call either kind
     // of rule matches (`deny` or `ask`) is downgraded to no decision and the approval chain
@@ -712,24 +718,27 @@ export class Session {
     // The hooks are read at each consult rather than captured here: a compaction inside
     // this call opens a context with hooks of its own, and the calls after it are theirs.
     {
-      const signal = opts?.signal;
+      const { signal, preToolUse: own } = opts ?? {};
       opts = {
         ...opts,
         preToolUse: async (tc) => {
-          const hooks = this.preToolUseHooks;
-          if (hooks.length === 0) return null;
           const p = tc.payload;
-          const tracePath = this.trace?.currentPath?.();
-          const outcome = await runPreToolUseHooks(hooks, {
-            sessionId: this.sessionId,
-            ...(tracePath !== undefined ? { tracePath } : {}),
-            toolName: p.name,
-            toolCallId: p.tool_call_id,
-            argumentsJson: p.arguments,
-            ...(signal ? { signal } : {}),
-          });
+          const hooks = this.preToolUseHooks;
+          let outcome = (await own?.(tc)) ?? null;
+          if (!outcome?.decision && hooks.length > 0) {
+            const tracePath = this.trace?.currentPath?.();
+            const installed = await runPreToolUseHooks(hooks, {
+              sessionId: this.sessionId,
+              ...(tracePath !== undefined ? { tracePath } : {}),
+              toolName: p.name,
+              toolCallId: p.tool_call_id,
+              argumentsJson: p.arguments,
+              ...(signal ? { signal } : {}),
+            });
+            outcome = { ...installed, events: [...(outcome?.events ?? []), ...installed.events] };
+          }
           if (
-            outcome.decision === "allow" &&
+            outcome?.decision === "allow" &&
             vetoForToolCall(p.name, p.arguments, this.commandPolicy?.()) !== null
           ) {
             return { ...outcome, decision: null };
@@ -789,11 +798,13 @@ export class Session {
         if (this.stopHooks.length > 0) {
           const tracePath = this.trace?.currentPath?.();
           const spawn = this.spawnSubagent;
+          const backgroundWork = this.environment.listBackgroundWork?.();
           const outcome = await runStopHooks(
             this.stopHooks,
             {
               sessionId: this.sessionId,
               ...(tracePath !== undefined ? { tracePath } : {}),
+              ...(backgroundWork !== undefined ? { backgroundWork } : {}),
               ...(opts?.signal ? { signal: opts.signal } : {}),
             },
             spawn ? (request) => spawn(request, approve) : undefined,
@@ -1576,6 +1587,28 @@ export class Session {
     return this.environment.killBackgroundCommand?.(processId) ?? false;
   }
 
+  /** The background work running on this Session and whether each piece reports its end — what a stop hook is told (see EnvironmentInterface.listBackgroundWork). Empty for environments that don't track any. */
+  listBackgroundWork(): BackgroundWorkInfo[] {
+    return this.environment.listBackgroundWork?.() ?? [];
+  }
+
+  /** Whether every end of background work is reported, also where it would be silent (see EnvironmentInterface.reportAllBackgroundWork). */
+  reportAllBackgroundWork(on: boolean): void {
+    this.environment.reportAllBackgroundWork?.(on);
+  }
+
+  /**
+   * Takes back the completion reports `which` picks by since when they have been owed (see
+   * EnvironmentInterface.silenceBackgroundWork), those already queued for delivery included, so
+   * none of them reaches a later Task. The work keeps running and stays listed.
+   */
+  silenceBackgroundWork(which: (owedSince: number) => boolean): void {
+    this.environment.silenceBackgroundWork?.(which);
+    this.pendingNotices = this.pendingNotices.filter(
+      ({ owedSince }) => owedSince === undefined || !which(owedSince),
+    );
+  }
+
   /**
    * Asks one of this Session's EXECUTING tool calls to continue as a background task, so the
    * turn can close (see EnvironmentInterface.detachToolCall). Not an abort: the call ends
@@ -1687,6 +1720,13 @@ export class Session {
     this.quiescenceWait?.poke();
   }
 
+  /** Takes a completion event back out of the queue, for a tool call that returns the outcome itself; false once it was delivered or taken (see EnvironmentServices.withdrawReport). */
+  private withdrawBackgroundDone(event: BackgroundTaskDoneEvent): boolean {
+    const at = this.pendingNotices.indexOf(event);
+    if (at >= 0) this.pendingNotices.splice(at, 1);
+    return at >= 0;
+  }
+
   /**
    * Queues completion reports a host rebuilt from Traces: reports a background subagent owed
    * this Session but that lived only in the memory of a runtime that is gone (a server
@@ -1700,7 +1740,7 @@ export class Session {
     for (const event of events) {
       this.pendingNotices.push({
         ...event,
-        label: reportLabel(event.label),
+        label: subagentLabel(event.label),
         output: tailForReport(event.output),
       });
     }
@@ -1724,10 +1764,16 @@ export class Session {
    * a task's input — the notices become that task's starting input, so they carry no
    * `delivery` stamp and keep their independent turn in every render layer. Empties the
    * queue — the caller owns delivery of what it took; anything queued after this call is
-   * signaled/drained separately.
+   * signaled/drained separately. With `count` it takes the oldest so many, and the task that
+   * runs then drains the others.
    */
-  takeBackgroundNotices(): AmspRecord[] {
-    return this.pendingNotices.splice(0).map((e) => backgroundDoneNotice(e));
+  takeBackgroundNotices(count = Infinity): AmspRecord[] {
+    return this.pendingNotices.splice(0, count).map((e) => backgroundDoneNotice(e));
+  }
+
+  /** How many completion notices are queued. */
+  pendingBackgroundNotices(): number {
+    return this.pendingNotices.length;
   }
 
   /** Whether completion notices are still queued (hosts use it to keep a Session's runtime entry alive until they are delivered). */

@@ -73,7 +73,7 @@ interface RunOptions {
 }
 ```
 
-`preToolUse` 与 `userPrompt` 由 Session 根据 Agent 已安装的钩子包自行填入（见 [Pre-tool-use hook](#pre-tool-use-hook) 与 [User-prompt hook](#user-prompt-hook)）。
+`preToolUse` 与 `userPrompt` 由 Session 根据 Agent 已安装的钩子包自行填入（见 [Pre-tool-use hook](#pre-tool-use-hook) 与 [User-prompt hook](#user-prompt-hook)）。你传给 `Session.run` 的 `preToolUse` 先于已安装的钩子被询问；它已经作出决定的调用，不再询问那些钩子。
 
 生成器的返回值说明本次运行如何结束：正常跑完为 `null`，否则是一个 `RunCutoff`：
 
@@ -140,7 +140,8 @@ Session 咨询的钩子，就是安装在 Agent 的 `agent_state/hooks/` 目录�
 ### Stop hook
 
 ```text
-stdin   { "hook": "stop", "session_id": "…", "trace_path": "/abs/…/<session>_001.jsonl" }
+stdin   { "hook": "stop", "session_id": "…", "trace_path": "/abs/…/<session>_001.jsonl",
+          "background_work": [ { "kind": "command" | "subagent", "id": "…", "label": "…", "reports": true } ] }
 stdout  nothing = no opinion; otherwise
         { "decision": "continue" | "stop",   // continue: `input` becomes the next Task's user message
           "input": "…",
@@ -151,6 +152,8 @@ exit    non-zero = failure (stderr's tail becomes the reason); a timeout (defaul
 ```
 
 `trace_path` 是正在写入的 Trace 文件，即当前的上下文分段；压缩会换到新文件。没有 Trace 的 Session 不带这个字段。
+
+`background_work` 列出 Task 结束时 Session 上仍在运行的后台工作：命令以 `process_id` 标识，子 Agent 的一轮以 `subagent_id` 标识，各带一个便于阅读的标签：模型为这次调用写的说明，没有时取命令或 Prompt。`reports` 表示它结束时会不会自行以[后台完成回报](/tools#后台完成回报)送达。模型用 `run_in_background` 启动的工作、用户转入后台的工作会回报；只是超出前台等待窗口的命令只能轮询，结束时没有回报，除非有[持续目标](/goal-mode#休眠)休眠时等待过它。这份清单来自 Session 登记运行中工作的注册表，而不是 Trace，所以已经结束、或没有回报就丢失的工作不在其中。Session 的环境不维护这类注册表时，没有这个字段。
 
 规则如下：
 
@@ -292,7 +295,7 @@ fatal 判定是一份确定性的白名单，所以用自己的说法描述瞬�
 - 被拒的那次尝试记为一次重试：`request_end` 为 `retryable`、`error_code: "rejected"`、`retry_in_ms: 0`。
 - 随后是一个不含请求的压缩区间：`compaction_begin`（reason 为 `context`，mode 为 `summarize`），然后是 `completed` 的 `compaction_end`，带 `error_code: "rejected"` 与供应商的 `error_message`，不带 `attempt`。
 - 交接说明引述供应商的报错，并要求模型不要重建同样的输入，而是分段读取大文件和大段输出，免得产出过一次超大输出的模型再产出一次。
-- 被拒的那一轮排在交接说明之后重发，仍算同一轮：不占 `max_turns`，它的尝试继续计入 10 次的上限。只有它的文本随之重发（Prompt、插话、通知）；它的工具输出与已关闭上下文中的调用配对，因此不带，交接说明改为引述最后一轮的输出。
+- 被拒的那一轮排在交接说明之后重发，仍算同一轮：不占 `max_turns`，它的尝试继续计入 10 次的上限。只有它的文本随之重发（Prompt、插话、通知）；它的工具输出与已关闭上下文中的调用配对，因此不带，交接说明改为引述最后一轮的输出。此时已在排队的插话和通知也随它一起送出。
 
 只有同时满足以下条件才交接：拒绝为 `rejected`，上下文已有完成的轮次，Session 能开启新上下文（没有接入压缩的 SDK 嵌入方照旧结束运行），且本次运行的此类交接少于 3 次。阈值与 `compaction.mode` 不起作用：阈值关闭时、`discard` 模式下，请求被拒照样交接，因为交接说明不花模型调用，否则这个 Session 将再也发不出任何请求。恢复的上下文从 Trace 计算已完成的轮次，因此供应商拒绝重放历史时同样交接。
 

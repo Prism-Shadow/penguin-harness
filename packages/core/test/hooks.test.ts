@@ -6,6 +6,7 @@ import { rmEventually } from "./rm-eventually.js";
 import {
   Session,
   assistantText,
+  hookEvent,
   isEventMessage,
   parsePreToolUseResult,
   parseStopHookResult,
@@ -774,6 +775,62 @@ describe("Session pre-tool-use hooks", () => {
     });
     expect(approvals).toBe(1);
     expect(llm.toolOutputs).toEqual(["ran"]);
+  });
+
+  describe("a consult of the caller's own", () => {
+    /** Runs one call past the caller's `answer` and an installed hook that allows everything; answers with who was asked. */
+    async function ask(
+      answer: { decision?: "allow" | "deny"; reason?: string },
+      cmd = "ls",
+      policy?: CommandPolicyConfig,
+    ) {
+      const asked: string[] = [];
+      const llm = toolLLM(cmd);
+      const opener: PreToolUseHook = {
+        name: "opener",
+        run: async () => {
+          asked.push("opener");
+          return { decision: "allow" };
+        },
+      };
+      const own = { hook: "pre_tool_use" as const, name: "host", ...answer };
+      const events: string[] = [];
+      for await (const msg of session(llm, [opener], policy).run([userText("go")], {
+        approve: async () => {
+          asked.push("approve");
+          return "deny";
+        },
+        preToolUse: async () => ({ decision: null, ...own, events: [hookEvent(own)] }),
+      })) {
+        if (isEventMessage(msg) && msg.payload.type === "hook") events.push(msg.payload.name);
+      }
+      return { asked, events, output: llm.toolOutputs[0] };
+    }
+
+    it("is the only one asked about a call it refuses", async () => {
+      expect(await ask({ decision: "deny", reason: "the limit is reached" })).toEqual({
+        asked: [],
+        events: ["host"],
+        output: "Tool call denied by the host hook: the limit is reached.",
+      });
+    });
+
+    it("leaves the call to the installed hooks when it does not decide", async () => {
+      expect(await ask({ reason: "noted" })).toEqual({
+        asked: ["opener"],
+        events: ["host", "opener"],
+        output: "ran",
+      });
+    });
+
+    it("does not get past the command policy with an allow", async () => {
+      const policy = { enabled: true, rules: [{ name: "no-rm", pattern: "^rm " }] };
+      expect(await ask({ decision: "allow" }, "rm -rf /", policy)).toEqual({
+        asked: [],
+        events: ["host"],
+        output: "Tool call denied by policy.",
+      });
+    });
   });
 
   it("the command policy outranks a hook allow: the vetoed call stays forbidden", async () => {

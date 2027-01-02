@@ -73,7 +73,7 @@ interface RunOptions {
 }
 ```
 
-The Session fills in `preToolUse` and `userPrompt` itself from the agent's installed hook packages (see [Pre-tool-use hooks](#pre-tool-use-hooks) and [User-prompt hooks](#user-prompt-hooks)).
+The Session fills in `preToolUse` and `userPrompt` itself from the agent's installed hook packages (see [Pre-tool-use hooks](#pre-tool-use-hooks) and [User-prompt hooks](#user-prompt-hooks)). A `preToolUse` you pass to `Session.run` is asked before the installed hooks, which are not asked about a call it decides.
 
 The generator's return value says how the run ended: `null` when it ran to completion, otherwise a `RunCutoff`:
 
@@ -140,7 +140,8 @@ An installed hook is a plain Node script, run as a subprocess the way Claude Cod
 ### Stop hooks
 
 ```text
-stdin   { "hook": "stop", "session_id": "…", "trace_path": "/abs/…/<session>_001.jsonl" }
+stdin   { "hook": "stop", "session_id": "…", "trace_path": "/abs/…/<session>_001.jsonl",
+          "background_work": [ { "kind": "command" | "subagent", "id": "…", "label": "…", "reports": true } ] }
 stdout  nothing = no opinion; otherwise
         { "decision": "continue" | "stop",   // continue: `input` becomes the next Task's user message
           "input": "…",
@@ -151,6 +152,8 @@ exit    non-zero = failure (stderr's tail becomes the reason); a timeout (defaul
 ```
 
 `trace_path` is the Trace file being written, which is the current context segment. A compaction rotates it to a new file. The field is absent for a Session without a Trace.
+
+`background_work` lists the Session's background work still running when the Task ended: commands under their `process_id` and subagent rounds under their `subagent_id`, each with a readable label: what the model said the call is for, or else the command or the prompt. `reports` says whether its end will arrive on its own as a [background completion report](/tools#background-completion-reports). Work the model started with `run_in_background`, or that the user moved to the background, reports. A command that only outlived its foreground window is polled, and reports nothing unless a [persistent goal](/goal-mode#resting) has rested on it. The list comes from the Session's registries of running work, not from the Trace, so work that ended or was lost without a report is not in it. The field is absent when the Session's environment keeps no such registry.
 
 The rules:
 
@@ -292,7 +295,7 @@ A request the provider refuses as sent (`rejected`) on a context that has alread
 - The refused attempt is recorded as a retried one: `request_end` `retryable`, `error_code: "rejected"`, `retry_in_ms: 0`.
 - A compaction span with no request in it follows: `compaction_begin` (reason `context`, mode `summarize`), then `compaction_end` `completed` with `error_code: "rejected"`, the provider's `error_message` and no `attempt`.
 - The note quotes the provider's error and asks the model not to rebuild the same input but to read large files and outputs in parts, so a model that produced one oversized output does not produce it again.
-- The refused turn is sent again behind the note, as the same turn: it does not count toward `max_turns`, and its attempts keep counting toward the ceiling of 10. Only its text rides along (the Prompt, steering, notices); its tool outputs pair with calls of the closed context and are dropped, and the note quotes the last turn's outputs instead.
+- The refused turn is sent again behind the note, as the same turn: it does not count toward `max_turns`, and its attempts keep counting toward the ceiling of 10. Only its text rides along (the Prompt, steering, notices); its tool outputs pair with calls of the closed context and are dropped, and the note quotes the last turn's outputs instead. Steering and notices that are queued by then go with it.
 
 It hands off only when the refusal is `rejected`, the context has completed a turn, the Session can open a context (an SDK embedder that wired no compaction ends the run as before), and the run has taken fewer than 3 such hand-offs. The threshold and `compaction.mode` play no part: with the threshold switched off, and in `discard` mode, a refusal still hands off, since the note costs no model call and the alternative is a Session no request can be made on. A resumed context counts its completed turns from the Trace, so a replayed history the provider refuses is handed off too.
 

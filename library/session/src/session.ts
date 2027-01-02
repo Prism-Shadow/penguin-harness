@@ -11,8 +11,10 @@ import type {
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
   BackgroundTaskDoneEvent,
+  BackgroundWorkInfo,
   CompactAvailability,
   HostedSubagentAccess,
+  PreToolUseFn,
   SessionTitleResult,
   StopReason,
   SubagentMessageOptions,
@@ -151,6 +153,8 @@ export abstract class AgentState {
 export type RunOpts = {
   approve: ApproveFn;
   signal: AbortSignal;
+  /** The host's own check of a run's tool calls, asked before the installed hooks and `approve` (core `RunOptions.preToolUse`). */
+  preToolUse?: PreToolUseFn;
 };
 
 /** The target pair plus a run's options (`approve` answers the compaction's tool rounds). */
@@ -202,8 +206,38 @@ export interface QueuedFollowUp {
    * waiting on and starts first. Interrupts keep their own order at the head of the queue.
    */
   interrupt?: true;
+  /**
+   * The message as steering, for one that meant to steer a persistent goal's run and came while
+   * core took none (between two of its Tasks): it is handed to the run as soon as core does, and
+   * waits its turn like any other follow-up only when the run ends first.
+   */
+  steer?: AmspRecord[];
   /** The signed-in person who queued it: the driver of the run it becomes (RuntimeEntry.runDriver). */
   driver?: string;
+}
+
+/** A Session's persistent goal (PRFC-0032) as the goal plugin's record last said. */
+export interface PersistentGoalState {
+  objective: string;
+  /** `active`, `wrapping_up` or `resting` while the goal is live, its ending afterwards. */
+  status: string;
+  ended: boolean;
+  /** Token budget; -1 = none. */
+  budget: number;
+  round: number;
+  /** Tokens the goal's finished Tasks used; the one in progress adds `RuntimeEntry.goalRun`. */
+  tokensUsed: number;
+  startedAt: string;
+  deadline: string | null;
+  endedAt: string | null;
+  /** The limit it reached, once it is wrapping up for one. */
+  wrapUp: "time" | "budget" | null;
+  /** The background work a rest waits for. */
+  awaiting: Array<Omit<BackgroundWorkInfo, "reports">>;
+  /** When the background work that is its own was started (epoch ms; `to` Infinity while it goes on): since it began, but not by a Task that answered somebody else's message, such as a schedule's prompt. */
+  own: Array<{ from: number; to: number }>;
+  /** It has ended short of `complete`, and no Task has been told. */
+  unheard: boolean;
 }
 
 /** One undelivered steering entry: the display info broadcast on task_state, plus what a recall needs — the exact input list core queued (its unsteer handle) and the original content. */
@@ -320,7 +354,9 @@ export interface RuntimeSession {
    */
   onBackgroundNotice?(listener: () => void): void;
   /** Takes the queued background completion notices as task input (core `Session.takeBackgroundNotices`). Optional, like onBackgroundNotice. */
-  takeBackgroundNotices?(): AmspRecord[];
+  takeBackgroundNotices?(count?: number): AmspRecord[];
+  /** How many completion notices are queued (core `Session.pendingBackgroundNotices`). Optional, like onBackgroundNotice. */
+  pendingBackgroundNotices?(): number;
   /** Whether completion notices are still queued (core `Session.hasPendingBackgroundNotices`); pins the entry against idle eviction. Optional, like onBackgroundNotice. */
   hasPendingBackgroundNotices?(): boolean;
   /** Queues completion reports rebuilt from Traces after the runtime that owed them is gone (core `Session.recoverBackgroundNotices`). Optional, like onBackgroundNotice. */
@@ -335,6 +371,12 @@ export interface RuntimeSession {
   listBackgroundCommands?(): BackgroundCommandInfo[];
   /** Kills one background command process (core `Session.killBackgroundCommand`); false when the id is unknown. Optional, like listBackgroundCommands. */
   killBackgroundCommand?(processId: string): boolean;
+  /** The background work still running and whether each piece reports its end (core `Session.listBackgroundWork`). Optional, like listBackgroundCommands. */
+  listBackgroundWork?(): BackgroundWorkInfo[];
+  /** Whether every end of background work is reported (core `Session.reportAllBackgroundWork`). Optional, like listBackgroundCommands. */
+  reportAllBackgroundWork?(on: boolean): void;
+  /** Takes back the background reports `which` picks by since when they have been owed (epoch ms), queued ones included (core `Session.silenceBackgroundWork`). Optional, like listBackgroundCommands. */
+  silenceBackgroundWork?(which: (owedSince: number) => boolean): void;
   /** Hands one EXECUTING tool call back as a background task (core `Session.detachToolCall`). Optional: test fakes may omit it, reading as "not_running". */
   detachToolCall?(toolCallId: string): ToolDetachResult;
   /** The tool calls the Session is executing right now (core `Session.listToolCalls`), for a task monitor. Optional: test fakes may omit it, reading as none. */
@@ -519,6 +561,21 @@ export interface RuntimeEntry {
    * idle eviction — removes one.
    */
   returnedSteering: PendingSteeringEntry[];
+  /**
+   * The Session's live persistent goal (PRFC-0032); null = none, absent = its record has not been
+   * read yet. Kept here, where every generation sees it, so that a hot update in the middle of a
+   * round leaves none with a view of its own.
+   */
+  goal?: PersistentGoalState | null;
+  /** The last persistent goal has ended and the next Task has to be told (PersistentGoalState.unheard). */
+  goalUnheard?: boolean;
+  /**
+   * Set while the run in progress carries a goal at work, persistent or not: what `POST
+   * /goal/stop` may interrupt. `used` counts the Tokens of a persistent goal's Task in progress;
+   * none while that Task answers somebody else's message at rest (`other`), a schedule's prompt
+   * for example: it is not the goal's, and neither are the goal's limits that Task's.
+   */
+  goalRun?: { used: number; other?: boolean };
   /** Timestamp of last activity (refreshed on load / status flip / drive completion / background-task change), used for idle-eviction checks. */
   lastActivityMs: number;
   /**

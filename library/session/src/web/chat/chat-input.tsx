@@ -197,7 +197,8 @@ import { filterAgents, stagedSendRoute } from "./agent-handoff";
 import { sessionModelPickerDisabled } from "./model-switch";
 import { matchSlash, removeSlashToken } from "./slash-token";
 
-import { GOAL_ICON, UNLIMITED_BUDGET, parseBudgetInput } from "./goal-use";
+import { GOAL_ICON, UNLIMITED_BUDGET, parseBudgetInput, parseTimeLimitInput } from "./goal-use";
+import type { GoalRequest } from "./goal-use";
 import { useGoalPluginGate } from "./goal-plugin-gate";
 import type { GoalPluginGate } from "./goal-plugin-gate";
 import { toggled, type ComposerSwitches } from "./prompt-modes";
@@ -744,7 +745,7 @@ export function ChatInput({
    * `goal` is non-null when goal mode is engaged: the text is the objective and the server
    * loops the Session until the goal reaches a terminal state (budget -1 = unlimited).
    */
-  onSend: (input: TaskInputPart[], goal: { budget: number } | null) => Promise<boolean>;
+  onSend: (input: TaskInputPart[], goal: GoalRequest | null) => Promise<boolean>;
   /**
    * Asked before an idle message goes out. False sends nothing and leaves the box as it is; the
    * parent sends it later through `ComposerControl.send`.
@@ -1137,6 +1138,20 @@ export function ChatInput({
     goalBudget !== null && goalBudget !== UNLIMITED_BUDGET
       ? S.chat.goalBudgetValue(humanizeTokens(goalBudget))
       : S.chat.goalBudgetUnlimited;
+  // A persistent goal (PRFC-0032) is a setting of the goal, flipped in the chip's editor and
+  // committed at once; its time limit is a value edited beside the budget and committed with
+  // it, under the same rule: an invalid draft keeps the editor open and Send disabled. Only a
+  // persistent goal has one.
+  const [goalPersistent, setGoalPersistent] = useState(false);
+  const [goalTimeText, setGoalTimeText] = useState("");
+  const [goalTimeDraft, setGoalTimeDraft] = useState("");
+  /** Seconds, null = no limit; undefined only for an invalid committed value, which cannot happen. */
+  const goalTimeLimit = goalPersistent ? parseTimeLimitInput(goalTimeText) : null;
+  const goalTimeDraftInvalid = goalPersistent && parseTimeLimitInput(goalTimeDraft) === undefined;
+  const goalDraftInvalid = goalBudgetDraftInvalid || goalTimeDraftInvalid;
+  const goalSummary = goalPersistent
+    ? S.chat.goalPersistentValue(goalBudgetSummary, goalTimeText.trim() || null)
+    : goalBudgetSummary;
   const goalGate = useGoalPluginGate(goalPlugin, goalOn);
   /** The switches on, as their chips show them; none while a goal is engaged, which takes none. */
   const switchesOn =
@@ -1191,7 +1206,8 @@ export function ChatInput({
       ? text.trim().length > 0 &&
         attachments.length === 0 &&
         goalBudget !== null &&
-        !(goalBudgetOpen && goalBudgetDraftInvalid) &&
+        goalTimeLimit !== undefined &&
+        !(goalBudgetOpen && goalDraftInvalid) &&
         !goalGate.holdsSend
       : draftHasContent);
 
@@ -1206,14 +1222,23 @@ export function ChatInput({
     (open: boolean) => {
       if (open) {
         setGoalBudgetDraft(goalBudgetText);
+        setGoalTimeDraft(goalTimeText);
         setGoalBudgetOpen(true);
         return;
       }
-      if (parseBudgetInput(goalBudgetDraft) === null) return;
+      if (goalDraftInvalid) return;
       setGoalBudgetText(goalBudgetDraft.trim());
+      setGoalTimeText(goalPersistent ? goalTimeDraft.trim() : "");
       setGoalBudgetOpen(false);
     },
-    [goalBudgetText, goalBudgetDraft],
+    [
+      goalBudgetText,
+      goalBudgetDraft,
+      goalTimeText,
+      goalTimeDraft,
+      goalPersistent,
+      goalDraftInvalid,
+    ],
   );
 
   /**
@@ -1229,11 +1254,12 @@ export function ChatInput({
 
   /** Commit only valid input; Enter and the check button share this path. */
   const saveGoalBudget = useCallback(() => {
-    if (parseBudgetInput(goalBudgetDraft) === null) return;
+    if (goalDraftInvalid) return;
     setGoalBudgetText(goalBudgetDraft.trim());
+    setGoalTimeText(goalPersistent ? goalTimeDraft.trim() : "");
     setGoalBudgetOpen(false);
     textareaRef.current?.focus();
-  }, [goalBudgetDraft]);
+  }, [goalBudgetDraft, goalTimeDraft, goalPersistent, goalDraftInvalid]);
 
   /**
    * Engage/exit goal mode; engaging clears any staged switch chip and every file attachment
@@ -1875,7 +1901,7 @@ export function ChatInput({
   // `post` accepts onSend's goal parameter so onSend can be its default; the follow-up queue
   // (fewer params) is assignable too. Non-goal calls always pass null.
   const sendNormal = async (
-    post: (input: TaskInputPart[], goal: { budget: number } | null) => Promise<boolean> = onSend,
+    post: (input: TaskInputPart[], goal: GoalRequest | null) => Promise<boolean> = onSend,
   ) => {
     const t = text.trim();
     // Goal mode: the trimmed text is the objective (no file attachments, no staged switch —
@@ -1892,7 +1918,12 @@ export function ChatInput({
           { type: "text", text: buildSkillsMessage(selectedSkills, t) },
         ];
         await appendAttachmentParts(goalInput, tray, machineId);
-        const ok = await onSend(goalInput, { budget: goalBudget! });
+        const ok = await onSend(goalInput, {
+          budget: goalBudget!,
+          ...(goalPersistent
+            ? { persistent: true, ...(goalTimeLimit ? { timeLimit: goalTimeLimit } : {}) }
+            : {}),
+        });
         if (ok) {
           setText("");
           tray.clear({ consumedOn: machineId });
@@ -2361,12 +2392,12 @@ export function ChatInput({
       button={
         <button
           type="button"
-          aria-label={goalBudgetSummary}
+          aria-label={goalSummary}
           aria-expanded={goalBudgetOpen}
           onClick={() => setGoalBudgetEditorOpen(!goalBudgetOpen)}
           className="flex h-5 min-w-0 items-center gap-1 rounded px-1.5 text-xs text-gray-600 transition-colors duration-150 hover:bg-white/80 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
         >
-          <span className="truncate">{goalBudgetSummary}</span>
+          <span className="truncate">{goalSummary}</span>
           <ChevronDown size={ICON_SIZE.caretDense} />
         </button>
       }
@@ -2408,7 +2439,7 @@ export function ChatInput({
             type="button"
             aria-label={S.chat.goalBudgetSave}
             data-tooltip={S.chat.goalBudgetSave}
-            disabled={goalBudgetDraftInvalid}
+            disabled={goalDraftInvalid}
             onClick={saveGoalBudget}
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-gray-900 text-white transition-colors duration-150 hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-35 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-white"
           >
@@ -2426,6 +2457,68 @@ export function ChatInput({
           {goalBudgetDraftInvalid ? S.chat.goalBudgetInvalid : S.chat.goalBudgetHint}
         </p>
       </div>
+      <div className="border-t border-line py-1">
+        <MenuToggleRow
+          label={S.chat.goalPersistent}
+          info={S.chat.goalPersistentInfo}
+          checked={goalPersistent}
+          onChange={setGoalPersistent}
+        />
+      </div>
+      {goalPersistent && (
+        <div className="px-3 pb-2">
+          <label
+            htmlFor="goal-time-limit-input"
+            className="block text-xs font-medium text-gray-700 dark:text-gray-200"
+          >
+            {S.chat.goalTimeLimitLabel}
+          </label>
+          <div className="mt-1.5 flex items-center gap-1.5">
+            <input
+              id="goal-time-limit-input"
+              value={goalTimeDraft}
+              onChange={(e) => setGoalTimeDraft(e.target.value)}
+              onFocus={(e) => e.currentTarget.select()}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  saveGoalBudget();
+                }
+              }}
+              placeholder={S.chat.goalTimeLimitPlaceholder}
+              aria-invalid={goalTimeDraftInvalid}
+              aria-describedby="goal-time-limit-hint"
+              {...noAutofill}
+              className={`min-w-0 flex-1 rounded-md border bg-white px-2 py-1 font-mono text-xs leading-5 placeholder:text-gray-400 focus:outline-none focus:ring-2 dark:bg-gray-950 dark:placeholder:text-gray-500 ${
+                goalTimeDraftInvalid
+                  ? "border-red-400 text-red-600 focus:border-red-500 focus:ring-red-400/20 dark:border-red-500 dark:text-red-400"
+                  : "border-gray-300 text-gray-800 focus:border-gray-500 focus:ring-gray-400/20 dark:border-gray-700 dark:text-gray-100 dark:focus:border-gray-500"
+              }`}
+            />
+            <button
+              type="button"
+              aria-label={S.chat.goalTimeLimitSave}
+              data-tooltip={S.chat.goalTimeLimitSave}
+              disabled={goalDraftInvalid}
+              onClick={saveGoalBudget}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-gray-900 text-white transition-colors duration-150 hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-35 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-white"
+            >
+              <CheckIcon size={14} />
+            </button>
+          </div>
+          <p
+            id="goal-time-limit-hint"
+            className={`mt-1.5 text-xs leading-4 ${
+              goalTimeDraftInvalid
+                ? "text-red-500 dark:text-red-400"
+                : "text-gray-400 dark:text-gray-500"
+            }`}
+          >
+            {goalTimeDraftInvalid ? S.chat.goalTimeLimitInvalid : S.chat.goalTimeLimitHint}
+          </p>
+        </div>
+      )}
     </Dropdown>
   );
 

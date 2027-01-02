@@ -109,14 +109,15 @@ function parseEventId(id: string): { epoch: string; seq: number } | null {
   return { epoch: id.slice(0, sep), seq };
 }
 
-/** Whether the record is the main session's delivered steering message (a whole `[user_steering]` user text). */
+/** Whether the record is the main session's delivered steering message (a whole `[user_steering]` user text). What the harness tells a running Task was in no queue of the person's. */
 function isDeliveredSteering(msg: AmspRecord): boolean {
   if (msg.origin !== undefined && msg.origin.length > 0) return false;
   if (msg.type !== "model_msg" || isPartialPayload(msg.payload)) return false;
-  const p = msg.payload as { type?: string; role?: string; text?: unknown };
+  const p = msg.payload as { type?: string; role?: string; text?: unknown; sender?: string };
   return (
     p.type === "text" &&
     p.role === "user" &&
+    p.sender !== "harness" &&
     typeof p.text === "string" &&
     parseUserSteeringText(p.text) !== null
   );
@@ -1347,7 +1348,12 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       if (ev.type === "session_created") return;
       // Goal progress only affects the banner (UI state, not the transcript model): forwarded
       // immediately at any phase, never buffered — same treatment as session_title.
-      if (ev.type === "goal_started" || ev.type === "goal_round" || ev.type === "goal_finished") {
+      if (
+        ev.type === "goal_started" ||
+        ev.type === "goal_round" ||
+        ev.type === "goal_finished" ||
+        ev.type === "goal_state"
+      ) {
         deps.onGoalEvent?.(ev);
         return;
       }

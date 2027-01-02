@@ -35,6 +35,7 @@ import type {
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
   BackgroundTaskDoneEvent,
+  BackgroundWorkInfo,
   EnvironmentConfig,
   EnvironmentInterface,
   EnvironmentServices,
@@ -59,6 +60,8 @@ import type { ToolFs } from "./tools/fs-port.js";
 import { McpToolProvider } from "./mcp/provider.js";
 import { CommandSessionManager } from "./tools/command/index.js";
 import { SubagentSessionManager } from "./tools/subagent/index.js";
+import { reportLabel, subagentLabel } from "./tools/background/limits.js";
+import { armCommandDoneReport } from "./tools/exec-command.js";
 import {
   TRUNCATED_TOOL_OUTPUT_FILE_LIMIT_BYTES,
   TruncatedToolOutputArchive,
@@ -248,6 +251,7 @@ export class Environment implements EnvironmentInterface {
       // Completion reports of run_in_background launches converge here; the Session attaches
       // the single consumer via setBackgroundTaskListener (events before that are buffered).
       backgroundDone: (event: BackgroundTaskDoneEvent) => this.emitBackgroundDone(event),
+      withdrawReport: (event: BackgroundTaskDoneEvent) => this.bgWithdraw?.(event) ?? false,
       // Live-forwarded background-subagent messages, same single-consumer pattern.
       backgroundForward: (msg: AmspRecord) => this.emitBackgroundForward(msg),
     };
@@ -381,6 +385,7 @@ export class Environment implements EnvironmentInterface {
   // Background completion reports: a single listener (the owning Session), with events fired
   // before the attach buffered so a fast completion is never lost between construction and wiring.
   private bgListener: ((event: BackgroundTaskDoneEvent) => void) | null = null;
+  private bgWithdraw: ((event: BackgroundTaskDoneEvent) => boolean) | null = null;
   private bgBuffer: BackgroundTaskDoneEvent[] = [];
   private bgDisposed = false;
   /** Host subagent run-state listener (see setSubagentStateListener); null until a host subscribes. */
@@ -400,8 +405,12 @@ export class Environment implements EnvironmentInterface {
   }
 
   /** Attaches the single background-completion listener, flushing buffered events (see EnvironmentInterface). */
-  setBackgroundTaskListener(listener: (event: BackgroundTaskDoneEvent) => void): void {
+  setBackgroundTaskListener(
+    listener: (event: BackgroundTaskDoneEvent) => void,
+    withdraw?: (event: BackgroundTaskDoneEvent) => boolean,
+  ): void {
     this.bgListener = listener;
+    this.bgWithdraw = withdraw ?? null;
     const buffered = this.bgBuffer;
     this.bgBuffer = [];
     for (const event of buffered) this.emitBackgroundDone(event);
@@ -439,6 +448,59 @@ export class Environment implements EnvironmentInterface {
     }));
   }
 
+  /** Running background work from both registries, and whether each piece reports its end (see EnvironmentInterface.listBackgroundWork). */
+  listBackgroundWork(): BackgroundWorkInfo[] {
+    const work: BackgroundWorkInfo[] = [];
+    for (const { processId, session } of this.commandSessions.listAlive()) {
+      work.push({
+        kind: "command",
+        id: processId,
+        label: session.purpose || reportLabel(session.cmd),
+        reports: session.hasExitReport,
+      });
+    }
+    for (const { subagentId, session } of this.subagentSessions.listRegistered()) {
+      const { round } = session;
+      if (!round || !session.running || session.disposed) continue;
+      work.push({
+        kind: "subagent",
+        id: subagentId,
+        label: round.purpose || subagentLabel(round.prompt) || `subagent ${subagentId}`,
+        reports: session.reportsRound,
+      });
+    }
+    return work;
+  }
+
+  /** Has every end of background work reported from now on, that of what runs already included, or only what reports by itself (see EnvironmentInterface.reportAllBackgroundWork). */
+  reportAllBackgroundWork(on: boolean): void {
+    if (!on) {
+      delete this.services.reportsAllSince;
+      return;
+    }
+    this.services.reportsAllSince ??= Date.now();
+    for (const { processId, session } of this.commandSessions.listAlive()) {
+      if (!session.hasExitReport)
+        armCommandDoneReport(session, processId, this.services, this.services.reportsAllSince);
+    }
+    for (const { session } of this.subagentSessions.listRegistered()) {
+      if (session.round?.silenced) session.claimRoundReport();
+    }
+  }
+
+  /** Disarms the completion reports `which` picks, leaving the work running (see EnvironmentInterface.silenceBackgroundWork). */
+  silenceBackgroundWork(which: (owedSince: number) => boolean): void {
+    for (const { session } of this.commandSessions.listAlive()) {
+      if (session.owedSince !== null && which(session.owedSince)) session.clearExitWatchers();
+    }
+    for (const { session } of this.subagentSessions.listRegistered()) {
+      const { round } = session;
+      if (!round?.running || !round.reports || !which(round.owedSince)) continue;
+      round.reports = false;
+      round.silenced = true;
+    }
+  }
+
   /** Refreshes the listen-port probes behind serviceUrl (running sessions only; each internally TTL-cached and time-bounded — see EnvironmentInterface). */
   async probeBackgroundCommandServices(): Promise<void> {
     await Promise.all(
@@ -456,10 +518,7 @@ export class Environment implements EnvironmentInterface {
 
   /** Whether a command or child that will report its completion is still running (see EnvironmentInterface.hasReportingBackgroundWork). */
   hasReportingBackgroundWork(): boolean {
-    const command = this.commandSessions
-      .list()
-      .some(({ session }) => session.running && session.hasExitReport);
-    return command || this.subagentSessions.hasReportingRound();
+    return this.commandSessions.hasReporting() || this.subagentSessions.hasReportingRound();
   }
 
   /** All live subagent child sessions, foreground-window ones included (see EnvironmentInterface.listBackgroundSubagents). */
@@ -540,7 +599,7 @@ export class Environment implements EnvironmentInterface {
     const session = this.subagentSessions.bySessionId(childSessionId);
     if (!session) return this.subagentSessions.abortNestedRun(childSessionId);
     this.attachHostTap(session);
-    return session.abortRun();
+    return session.abortRun(this.services.reportsAllSince !== undefined);
   }
 
   /** Executing tool calls of one live subagent child session. */

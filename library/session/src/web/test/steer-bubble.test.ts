@@ -9,6 +9,8 @@
  * - Given a reply around it, the steer stands apart from the reply as a prompt does, so
  *   pointing at it lights none of the reply's footer.
  * - Given a delivery that took the place of its queued row, it appears at once, with no entrance.
+ * - Given what the harness tells a running Task (a persistent goal's limit), it is the collapsed
+ *   card of any harness-injected input.
  * - Given steers not delivered yet, each is one row: 「排队中」, its words on one line, the count
  *   of what it carried, and Interrupt, Recall and Copy in view, acting on that message. Nothing
  *   is drawn when none waits.
@@ -134,6 +136,16 @@ describe("a delivered steer is the person's message", () => {
       { kind: "user_steering", id: 1, text: "Hold on.", atMs: AT, replacesPending: true },
     ]);
     expect(rowOf(replaced, "Hold on.").classList.contains("anim-msg")).toBe(false);
+  });
+});
+
+describe("what the harness tells a running Task", () => {
+  it("is the card of a harness-injected input, not the person's bubble", async () => {
+    const text = "This persistent goal has reached its deadline.";
+    const round = await drawn([{ kind: "user_text", id: 1, text, atMs: AT, sender: "harness" }]);
+    const told = await drawn([{ kind: "background_notice", id: 1, text, atMs: AT }]);
+    expect(told).toContain(S.chat.harnessInjected);
+    expect(told).toContain(round);
   });
 });
 

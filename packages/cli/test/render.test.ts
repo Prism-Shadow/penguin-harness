@@ -1718,6 +1718,19 @@ describe("mid-run steering rendering ([user_steering] user messages)", () => {
     expect(plain).not.toContain("> [user_steering]");
   });
 
+  it("what the harness tells a running Task is not shown as the user's words", () => {
+    const note = userText("[user_steering]\nThe deadline has passed.\n[/user_steering]", "harness");
+    const live = collector();
+    new StreamRenderer(live.stream, t).handle(note);
+    expect(stripAnsi(live.text())).not.toContain("The deadline has passed.");
+    const replayed = collector();
+    renderHistory([note], replayed.stream, t);
+    const plain = stripAnsi(replayed.text());
+    expect(plain).toContain("> The deadline has passed.");
+    expect(plain).not.toContain("↪ user:");
+    expect(plain).not.toContain("[user_steering]");
+  });
+
   it("setInputHold: rendering is held while the user composes a line and flushes on release; printLine lands before the flush", () => {
     const { stream, text } = collector();
     const r = new StreamRenderer(stream, t);

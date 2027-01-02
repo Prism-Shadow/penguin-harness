@@ -656,7 +656,12 @@ export class ContextEngine {
             }
             yield* this.openPendingContext();
             task.handOffs += 1;
-            turn = { ...newTurn(this.takePendingInput()), attempts: turn.attempts };
+            // What is queued goes along, as with every input that is put together.
+            const injected = yield* this.deliverInjected();
+            turn = {
+              ...newTurn([...this.takePendingInput(), ...injected]),
+              attempts: turn.attempts,
+            };
             break;
           }
 
@@ -857,10 +862,7 @@ export class ContextEngine {
     // — the turn's outputs were folded into the compaction, and the Task carries on from the
     // next steps the opening names — and its file opens now, ahead of what is injected.
     if (compacted) yield* this.openPendingContext();
-    // Injected input: background notices first, then steering — the user's own words last.
-    // The whole batch reaches the provider as one user message, so no two user messages are
-    // ever adjacent on the wire; the per-message grain exists on the stream and in the Trace.
-    const injected = [...(yield* this.deliverNotices()), ...(yield* this.deliverSteering())];
+    const injected = yield* this.deliverInjected();
     // A source that announced input and delivered none: the Task is over after all.
     if (!midTask && injected.length === 0) return null;
     // Tool results go first and contiguous: what a kept context is owed, then this turn's.
@@ -913,6 +915,15 @@ export class ContextEngine {
   /** Whether background notices wait at their source (see ContextEngineDeps.backgroundNotices). */
   private hasNotices(): boolean {
     return (this.deps.backgroundNotices?.pending() ?? 0) > 0;
+  }
+
+  /**
+   * Injected input: background notices first, then steering — the user's own words last. The
+   * whole batch reaches the provider as one user message, so no two user messages are ever
+   * adjacent on the wire; the per-message grain exists on the stream and in the Trace.
+   */
+  private async *deliverInjected(): AsyncGenerator<AmspRecord, AmspRecord[]> {
+    return [...(yield* this.deliverNotices()), ...(yield* this.deliverSteering())];
   }
 
   /**

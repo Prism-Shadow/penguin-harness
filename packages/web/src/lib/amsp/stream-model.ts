@@ -163,7 +163,8 @@ export interface UserSteeringItem {
  * notice (an idle-launched notice task's own input) stays an ordinary `user_text` item and
  * keeps its independent turn. `text` is the raw message text (block included): the renderer
  * and the topology's terminal-state scan both re-parse it, exactly as they do for the
- * unstamped form.
+ * unstamped form. What else the harness tells a running Task (a persistent goal's messages) is
+ * the same kind, its `text` without a block.
  */
 export interface BackgroundNoticeItem {
   kind: "background_notice";
@@ -1626,6 +1627,17 @@ function handleComplete(
           if (model.reopenTaskAtSteering && !model.taskOpen) startTask(model, timestamp, nowMs);
           touchTask(model, timestamp);
           const steerMs = tsOf(timestamp);
+          // What the harness tells a running Task (a persistent goal's limit, or its goal again
+          // after a compaction) is a notice inside the Task, not a message of the person's.
+          if (p.sender === "harness") {
+            model.items.push({
+              kind: "background_notice",
+              id: nextId(model),
+              text: steering,
+              ...(steerMs !== undefined ? { atMs: steerMs } : {}),
+            });
+            return;
+          }
           const item: UserSteeringItem = {
             kind: "user_steering",
             id: nextId(model),

@@ -1489,6 +1489,13 @@ export const postTask = (sessionId: string, body: TaskCreateRequest) =>
 export const getGoal = (sessionId: string) =>
   apiFetch<GoalResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/goal`);
 
+/** Stops the Session's goal, a persistent goal at rest included (409 `no_goal` when there is none). */
+export const stopGoal = (sessionId: string) =>
+  apiFetch<void>(`/api/sessions/${encodeURIComponent(sessionId)}/goal/stop`, {
+    method: "POST",
+    body: {},
+  });
+
 /** `machineId` names the Session's machine where the id map may not know it (an API try run); omitted, the path routes itself. */
 export const postApproval = (
   sessionId: string,

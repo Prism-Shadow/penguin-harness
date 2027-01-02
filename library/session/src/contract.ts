@@ -221,14 +221,41 @@ export interface SessionPatchRequest {
   title?: string;
 }
 
-/** Goal-mode run state, read from the Session's GOAL.json — the goal plugin's file (the chat page's banner restores from it; a live status on an idle Session reads as `aborted`). */
+/** Goal-mode run state, read from the goal plugin's files in the Session's scratchpad (the chat page's banner restores from it; a live status no Task carries reads as `aborted`). */
 export interface GoalStateView {
   objective: string;
-  status: "active" | "complete" | "blocked" | "budget_limited" | "aborted";
+  /**
+   * `resting`, `time_limited` and `cancelled` are a persistent goal's only (PRFC-0032). It reads
+   * `active` while a Task of its runs, one that answers the user during a rest included.
+   */
+  status:
+    | "active"
+    | "resting"
+    | "complete"
+    | "blocked"
+    | "budget_limited"
+    | "time_limited"
+    | "cancelled"
+    | "aborted";
   /** Token budget; -1 = unlimited. */
   budget: number;
   used: number;
   rounds: number;
+  /** Present for a persistent goal only. */
+  persistent?: PersistentGoalView;
+}
+
+/** What a persistent goal's state adds to a goal's (PRFC-0032). */
+export interface PersistentGoalView {
+  startedAt: string;
+  /** When its time limit runs out; null = it has none. */
+  deadline: string | null;
+  /** When it ended; null while it is live. */
+  endedAt: string | null;
+  /** The limit it reached: it is wrapping up for it, or ended on it. */
+  wrapUp: "time" | "budget" | null;
+  /** What a rest waits for (labels); empty when it does not rest. */
+  awaiting: string[];
 }
 
 export interface GoalResponse {
@@ -939,7 +966,14 @@ export type GoalServerEvent =
       outcome: "complete" | "blocked" | "budget_limited" | "aborted";
       rounds: number;
       used: number;
-    };
+    }
+  /**
+   * A persistent goal (PRFC-0032) moved: it started, began a round, spent tokens, reached a
+   * limit, came to rest, woke or ended. `goal` is what `GET /api/sessions/:id/goal` answers at
+   * that moment, so a page that followed the channel and one that has just loaded show the
+   * same. Its Session publishes this one event in place of the three above.
+   */
+  | { type: "goal_state"; sessionId: string; goal: GoalStateView };
 
 /** The user's role in a Project (the project domain's ProjectRole, restated — the session domain does not import the project domain). */
 export type ProjectRole = "owner" | "member";

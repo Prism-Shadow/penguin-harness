@@ -44,7 +44,7 @@ import type {
   OwnedSubagent,
   UnsettledSubagent,
 } from "./trace.js";
-import { noteNamesChild, type SubagentNote } from "./subagent-notes.js";
+import { noteNamesChild, promisesOf, type DatedSubagentNote } from "./subagent-notes.js";
 import { lastRoundOutcome } from "./subagent-outcome.js";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
@@ -668,22 +668,23 @@ export class TraceService implements Traces {
   }): Promise<UnsettledSubagent[]> {
     const owned = await this.ownedSubagents(parent);
     if (owned.length === 0) return [];
-    const notes: SubagentNote[] = [];
+    const notes: DatedSubagentNote[] = [];
     for (const file of await this.locateAll(parent.projectId, parent.agentId, parent.sessionId)) {
       notes.push(...(await this.lineIndex.ensure(file.path)).subagentNotes);
     }
     const out: UnsettledSubagent[] = [];
     for (const child of owned) {
-      let last: SubagentNote | undefined;
-      for (const note of notes) if (noteNamesChild(note.handle, child)) last = note;
-      if (last?.state !== "running") continue;
+      const own = notes.filter((note) => noteNamesChild(note.handle, child));
+      const promisedAt = promisesOf(own);
+      if (promisedAt.length === 0) continue;
       const records = child.agentId
         ? await this.lastRoundRecords(parent.projectId, child.agentId, child.sessionId)
         : [];
       out.push({
         sessionId: child.sessionId,
         agentId: child.agentId,
-        handle: last.handle,
+        handle: own.at(-1)!.handle,
+        promisedAt,
         ...lastRoundOutcome(records),
       });
     }

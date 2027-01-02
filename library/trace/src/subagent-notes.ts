@@ -12,7 +12,14 @@ import { parseBackgroundTaskDoneMessage } from "@prismshadow/penguin-core";
 export interface SubagentNote {
   handle: string;
   state: "running" | "done";
+  /** The note also promises that the completion will arrive by itself: a plain poll's does not. */
+  promised?: true;
+  /** The round the parent waited for has ended, and what it is still to hear of is a later one's. */
+  renewed?: true;
 }
+
+/** A note, and when it was written (ISO). */
+export type DatedSubagentNote = SubagentNote & { at: string };
 
 /** The tools whose outputs carry a subagent run-state note. */
 export const SUBAGENT_NOTE_TOOLS: ReadonlySet<string> = new Set(["run_subagent", "input_subagent"]);
@@ -25,9 +32,28 @@ export function subagentNoteOfOutput(output: string): SubagentNote | null {
   let last: RegExpExecArray | null = null;
   for (const m of output.matchAll(NOTE_RE)) last = m;
   if (last === null) return null;
-  return last[1] !== undefined
-    ? { handle: last[1], state: "running" }
-    : { handle: last[2]!, state: "done" };
+  if (last[1] === undefined) return { handle: last[2]!, state: "done" };
+  const says = (words: string): boolean => output.includes(words, last.index);
+  return {
+    handle: last[1],
+    state: "running",
+    ...(says("completion will arrive") ? { promised: true } : {}),
+    ...(says("the round above has ended") ? { renewed: true } : {}),
+  };
+}
+
+/**
+ * Since when the parent has been waiting to hear of one child's completion, and each time it was
+ * promised it since, out of the notes about that child; none when it last heard that it was done.
+ */
+export function promisesOf(notes: readonly DatedSubagentNote[]): string[] {
+  let promisedAt: string[] = [];
+  for (const note of notes) {
+    if (note.state === "done") promisedAt = [];
+    else if (note.renewed) promisedAt = [note.at];
+    else if (note.promised || promisedAt.length === 0) promisedAt.push(note.at);
+  }
+  return promisedAt;
 }
 
 /** The handle a `[background_task_done]` subagent notice settles, or null when the text is no such notice. */

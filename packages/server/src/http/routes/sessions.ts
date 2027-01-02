@@ -564,23 +564,49 @@ function parseSteerFiles(
 /**
  * Validate the optional `goal` field of a task request: absent = a regular task (null);
  * present = goal mode with a token budget (a positive integer, or -1/omitted = unlimited).
- * The input text is the objective — skills ride the text itself as a `[use_skills]` block,
- * exactly like a regular task's message.
+ * `persistent: true` starts a persistent goal (PRFC-0032), which may also carry `timeLimit`,
+ * in seconds (a positive integer; omitted = no deadline); `timeLimit` without `persistent`
+ * is refused. The input text is the objective — skills ride the text itself as a
+ * `[use_skills]` block, exactly like a regular task's message.
  */
-function parseGoalField(body: Record<string, unknown>): { budget: number } | null {
+function parseGoalField(
+  body: Record<string, unknown>,
+): { budget: number; persistent?: { timeLimit: number | null } } | null {
   const goal = body.goal;
   if (goal === undefined) return null;
   if (goal === null || typeof goal !== "object" || Array.isArray(goal)) {
     throw badRequest("goal must be an object.");
   }
-  const budget = (goal as Record<string, unknown>).budget;
+  const g = goal as Record<string, unknown>;
+  const budget = g.budget;
   if (
     budget !== undefined &&
     (typeof budget !== "number" || !Number.isInteger(budget) || (budget <= 0 && budget !== -1))
   ) {
     throw badRequest("goal.budget must be a positive integer, or -1 for unlimited.");
   }
-  return { budget: (budget as number | undefined) ?? -1 };
+  if (g.persistent !== undefined && typeof g.persistent !== "boolean") {
+    throw badRequest("goal.persistent must be a boolean.");
+  }
+  const timeLimit = g.timeLimit;
+  if (
+    timeLimit !== undefined &&
+    (typeof timeLimit !== "number" || !Number.isInteger(timeLimit) || timeLimit <= 0)
+  ) {
+    throw badRequest("goal.timeLimit must be a positive integer number of seconds.");
+  }
+  if (timeLimit !== undefined && Number.isNaN(new Date(Date.now() + timeLimit * 1000).getTime())) {
+    throw badRequest("goal.timeLimit is too long: its deadline is past the last date there is.");
+  }
+  if (timeLimit !== undefined && g.persistent !== true) {
+    throw badRequest("goal.timeLimit requires goal.persistent.");
+  }
+  return {
+    budget: (budget as number | undefined) ?? -1,
+    ...(g.persistent === true
+      ? { persistent: { timeLimit: (timeLimit as number | undefined) ?? null } }
+      : {}),
+  };
 }
 
 /** Validate the optional `promptHooks` field of a task request: hook package names, each once; absent or empty = none. */
@@ -1109,6 +1135,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     };
     try {
       const insertedForkRow = deps.sessionsRepo.insertFork(row.sessionId, forkRow);
+      await deps.manager.endCopiedGoal(fork.sessionId);
       // A fork is a person's conversation, as its Trace head records.
       deps.sessionSources.set(fork.sessionId, "user");
       return c.json(
@@ -1372,6 +1399,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         messages,
         objective,
         budget: goal.budget,
+        ...(goal.persistent ? { persistent: goal.persistent } : {}),
       });
       if (driver !== null && sessionId !== row.sessionId) deps.drivers?.note(sessionId, driver);
       await deps.uploads.consume(c.var.user.userId, staged.consumed);
@@ -1644,6 +1672,9 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // crash or a kill, and reads as `aborted`.
   app.get("/:sessionId/goal", async (c) => {
     const row = resolveSession(c);
+    // A persistent goal (PRFC-0032) also lives between runs, and has a record of its own.
+    const persistent = await deps.manager.persistentGoal(row.sessionId);
+    if (persistent) return c.json({ goal: persistent } satisfies GoalResponse);
     const file = path.join(
       sessionScratchpadDir(deps.config.root, row.projectId, row.agentId, row.sessionId),
       "GOAL.json",
@@ -1674,6 +1705,18 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         rounds: typeof g.round === "number" ? g.round : 0,
       },
     } satisfies GoalResponse);
+  });
+
+  // Stops the Session's goal: a running one like the abort endpoint stops it, a persistent
+  // goal at rest by ending it as `cancelled` without a model request (PRFC-0032). 409
+  // `no_goal` when nothing is there to stop.
+  app.post("/:sessionId/goal/stop", async (c) => {
+    const row = resolveSession(c);
+    const { stopped } = await deps.manager.stopGoal(row.sessionId);
+    if (!stopped) {
+      throw new HttpError(409, "no_goal", "This Session has no goal in progress to stop.");
+    }
+    return c.body(null, 204);
   });
 
   app.post("/:sessionId/approvals/:toolCallId", async (c) => {
