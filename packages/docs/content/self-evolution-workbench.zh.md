@@ -130,7 +130,7 @@ Builder 试测题目和记录基线分时，都用这个新对话的模型来运
 4. 为每道题填写**目录名后缀**、**题目标题**、**题干**和**评分细则**。题干交给被测的 Agent；评分细则列出可观察的评分项，合计 100 分，永远不会交给被测的 Agent。点**添加题目**可以再加一道题。
 5. 选择**创建 Benchmark**。这个 Benchmark 的页面随即打开。
 
-手动创建时不用选择 Agent：Benchmark 属于这个工作台，每次评估各自记录它测试的 Agent。手动创建的 Benchmark 立即发布，但还没有基线分，所以优化之前，先用它[评估 Agent](#评估-agent)。
+手动创建时不用选择 Agent：Benchmark 属于这个工作台，每次评估各自记录它测试的 Agent。手动创建的 Benchmark 立即发布，但还没有基线分；要取得基线分，用它[评估 Agent](#评估-agent)。
 
 ## 导入 Benchmark
 
@@ -241,7 +241,7 @@ Benchmark 也可以以**包**的形式导入：它的 `benchmark_config.toml` �
 
 ## 优化 Agent
 
-优化用一种自进化算法（**方法**）改进 Agent。默认方法每次按一个假设改动 Agent，分数严格提高才保留新版本，比较的起点是这个 Agent 在当前 Benchmark 上的基线分。其他方法各自运行同名的 RSI 工具包，见 [RSI 工具包](/self-improvement#rsi-工具包)。
+优化用一种自进化算法（**方法**）改进 Agent。默认方法把约一半题目留出来，在其余题目上改进 Agent，先写入这些题目与正确答案，再作自己的改动；在留出案例上也更好才保留新版本（[如何取舍](/self-improvement#优化-agent)）。其他方法各自运行同名的 RSI 工具包，见 [RSI 工具包](/self-improvement#rsi-工具包)。
 
 **开始之前**
 
@@ -249,18 +249,18 @@ Benchmark 也可以以**包**的形式导入：它的 `benchmark_config.toml` �
 
 1. 在 Benchmark 卡片或 Benchmark 页面的页头上，选择**使用**，再切到**优化**标签页。
 2. 在**方法**中选择一个工具包。列表在每次打开对话框时从插件库读取，包含 **Agent 自进化**分类里的所有工具包，`default-rsi-toolkit`（Default，试跑 → 反思 → 提升）排在最前；管理员在**插件市场**装上的工具包，下次打开对话框就会出现。字段下方的提示是该工具包自己的简介。插件库里没有工具包时，这一项会写明这一点，标签页按 Default 优化。
-3. 在**被测智能体**中选择要改进的 Agent，在**被测智能体使用的模型**中选择它运行所用的模型（预设方式同**评估**标签页）。使用 Default 时，标签页会显示它在这个模型上当前的基线分和目标分数。
+3. 在**被测智能体**中选择要改进的 Agent，在**被测智能体使用的模型**中选择它运行所用的模型（预设方式同**评估**标签页）。
 4. 在**执行优化的智能体**中，选择实际执行优化的 Agent。它需要装有该方法的 Skill：Default 为 `agent-optimization`，其他方法为该工具包自己的 Skill，即与插件同名的那个（`opro-rsi-toolkit`、`ape-rsi-toolkit`、`ace-rsi-toolkit`、`awm-rsi-toolkit`、`skilladam-rsi-toolkit`、`skillopt-rsi-toolkit`、`openskill-rsi-toolkit` 或 `trace-rsi-toolkit`）；没有同名 Skill 的工具包，取它快速开始预选的 Skill，或它唯一的 Skill。没装时对话框会提醒你，按**开始**后也可以为它安装该工具包。
-5. 使用 Default 时，设置**每题运行次数**、**最多轮数**（默认 3）和**目标分数**；目标分数默认是基线分向上取整后加 10，最高 100。使用其他方法时，设置**测试集重复次数**（默认 3）：方法报告的每个 State（基线与最终版本）在它的测试集上完整测几次。
+5. 使用 Default 时，设置**每题运行次数**（默认 3，再少就很难分清是变好还是运气）、**最多轮数**（默认 3）和**目标分数**，即练习案例上达到后不再改动的分数（默认 100）。下方一行写明按这些设置最多评测多少次，以及按高峰价约多少钱。使用其他方法时，设置**测试集重复次数**（默认 3）：方法报告的每个 State（基线与最终版本）在它的测试集上完整测几次。
 6. 可选：修改**优化会话使用的模型**（预设为 Project 的默认模型）或**审批模式**，并填写**优化重点**。
 7. 选择**开始**。
 
-使用 Default 时，达到目标分数优化会提前结束，否则在跑满最多轮数后结束。优化过程中的评估在被测智能体使用的模型上运行，思考等级沿用基线记录的等级。每个采纳的版本都会在同一条曲线上添一个点，版本号显示在**版本**列和这个点的悬停提示里。
+使用 Default 时，对话以一份报告结束：留出案例上的前后得分，或没有找到更好的版本，后一种情况下 Agent 保持原样。Benchmark 页面的**优化结果**列出每次这样的运行，以及这样的领先有多常只是运气。这些分数不进入曲线；要让新版本出现在曲线上，请[评估](#评估-agent)它。
 
 使用其他方法时，**最多轮数**和**目标分数**会隐藏。提示词把被测智能体、Benchmark、测试集重复次数和被测智能体使用的模型交给该方法的 Skill，其余都由这个 Skill 决定：在哪些数据上训练和测试（在 Train/Test 对上学习的工具包，如 SkillOpt，会从你打开的 Benchmark 找到配对的包）、预算多少、怎样测量、记录什么。**优化重点**里写的内容排在前面，优先于这些默认做法。
 
 > [!WARNING]
-> 被测的 Agent 在这个 Benchmark 上还没有被测模型的基线分时，标签页会提示你先到**评估**标签页取得基线分，目标分数也默认为 80。这时仍然可以按**开始**，但使用默认方法时 `agent-optimization` Skill 会停下来，说明它需要基线分。
+> 检验至少要有 10 个留出的答案：约 20 道题，或每道题含许多独立小题。不足时默认方法仍会改进 Agent，但报告会说明没有经过检验，分数来自它练习过的题目。
 
 ## 替换 Benchmark
 
@@ -310,7 +310,7 @@ Project 的任何成员都能删除 Benchmark，但只能在列表中它的卡�
 - **导入。** 上传的 zip 交给 `POST …/benchmarks/archive`，处理器检查后把包写入该目录下的 `<id>/`，清单写明 `id`，来源记为 `zip` 并带导入时间，记分板为空；版本保持包里的值，包里没有就仍不带版本。`.jobs/` 里有还没有 `result.json` 的 trial，或有为 trial 打包的被测 Agent State（`*.agent-state.tar.gz`）时，说明评估仍在运行，覆盖会以 `409` `benchmark_busy` 拒绝。Agent 从仓库导入时，直接将清单和题目复制到提示词写明的目录，新建空记分板并记录 `git` 来源；文件布局见 `benchmark-design` Skill 的 `reference/package.md`。
 - **导出。** `GET …/benchmarks/:id/archive` 把已发布 Benchmark 的 `benchmark_config.toml` 与题目打成 zip。
 - **评估。** 提示词要求通过自行派生的 `agent-evaluation` 子 Agent，在提示词点名的 provider 与模型上跑完完整的 Case × runs 矩阵，这个模型不一定是会话自己的。每条结果报告的 Agent、模型和思考等级都必须一致，最后只向 `scoreboard.yaml` 追加一条带标签的评估。被测的 Agent 和 Benchmark 都保持不变。
-- **优化。** 使用 Default 时，提示词的固定结尾把被测智能体、Benchmark、每题运行次数、被测模型、目标分数和最多轮数交给 `agent-optimization`；使用其他方法时，交给该方法的 Skill 的是被测智能体、Benchmark、测试集重复次数和被测模型，运行协议与预算由 Skill 自定。**方法**列表与插件库 Agent 自进化分类的插件一一对应。
+- **优化。** 使用 Default 时，提示词的固定结尾把被测智能体、Benchmark 的 id、每题运行次数、被测模型、目标分数和最多轮数交给 `agent-optimization`，但不说明题目所在的目录；使用其他方法时，交给该方法的 Skill 的是被测智能体、Benchmark、测试集重复次数和被测模型，运行协议与预算由 Skill 自定。**方法**列表与插件库 Agent 自进化分类的插件一一对应。
 - **删除。** 处理器整目录删除（`DELETE …/benchmarks/:id`）。评估还在运行时删除 Benchmark，可能留下一个目录，因为运行中的评估还在往里写。这个目录没有 `benchmark_config.toml`，不会出现在列表里，可以手动删除。
 - **接口。** 上文的 `…` 即工作台的接口 `/api/projects/:projectId/agents/:agentId/workbenches/benchmark/api`，Project 的任何成员都可以调用。见服务端 API 的 [Benchmark](/server-api#benchmark)。
 - **内置 Benchmark。** 它们的清单与普通 Benchmark 无异，来源为 `builtin`，`data_url` 指向任务所在的仓库；每道题的题干写明任务在该仓库固定提交下的文件夹，并链接仓库里的运行规则与共用适配器，`agent-evaluation` Skill 与 RSI 工具包的评测参考都照此运行。`agent-evaluation` 的 `reference/harbor.md` 只补充 PenguinHarness 需要的部分：检出放在哪里、运行哪份 Agent State、trial 如何折算成分数。

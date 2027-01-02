@@ -1,9 +1,9 @@
 ---
 title: Self-Improvement
-description: How Skills build a Benchmark, score an agent on it, and keep only the changes that raise its score, with every version snapshotted and every score traceable; and the RSI toolkits that run other self-evolution algorithms.
+description: How Skills build a Benchmark and score an agent on it, and how an optimization keeps a change only when it is also better on cases held back from the work; with every version snapshotted and every score traceable, and the RSI toolkits that run other self-evolution algorithms.
 ---
 
-Self-improvement in PenguinHarness is a loop: build a Benchmark for an agent, score the agent on it, change the agent, and keep a change only when the score strictly improves. The loop adds no runtime of its own. Skills orchestrate the ordinary agent machinery: evaluations are ordinary Sessions, optimization is ordinary file editing, and every result is a file in the Project.
+Self-improvement in PenguinHarness is a loop: build a Benchmark for an agent, score the agent on it, change the agent, and keep a change only when it is also better on cases held back from the work. Skills orchestrate the ordinary agent machinery: evaluations are ordinary Sessions, optimization is ordinary file editing, and every result is a file in the Project. The Self-Evolution Workbench holds the cases back, measures and decides.
 
 Building a Benchmark and optimizing an agent run in two independent top-level Sessions, and each single evaluation is delegated through the built-in `run_subagent` tool. The top-level prompt supplies the settings for the task: the agent, the Benchmark, the capability, the scores and the rounds. The Skills own everything else: call relationships, calibration, Freeze, the result protocol, repair, rollback and reporting.
 
@@ -16,16 +16,16 @@ This loop is the Default RSI Toolkit; [RSI toolkits](#rsi-toolkits) covers the o
 | Builder | `agent-initialization`, then `benchmark-design` | A top-level Session | Sets up the agent, then writes and calibrates a multi-Case Benchmark and records its baseline |
 | Target Agent | — | A fresh top-level Session for every run | The agent being evaluated or improved; it works only inside its own isolated Workspace |
 | Evaluator | `agent-evaluation` | A leaf subagent created through `run_subagent` | Runs the Target Agent on one Case once and scores that run |
-| Optimizer | `agent-optimization` | A separate top-level Session | Changes the Target Agent under a falsifiable hypothesis and keeps a new version only when its score strictly improves |
+| Optimizer | `agent-optimization` | A separate top-level Session | Writes the changes to the Target Agent, from the practice half of the Benchmark |
 
 No built-in agent is reserved for a role: each role is a Skill. The loop itself, `agent-optimization`, is the `default-rsi-toolkit` plugin (the Default RSI Toolkit); it measures through the `rsi-workbench` plugin (the Self-Evolution Workbench), which carries `benchmark-design` and `agent-evaluation`, and `agent-initialization` ships in `agent-development`. All four are preinstalled. The Web App calls the Target Agent the **Test Agent** or the **Tested agent**.
 
 ### How the roles call each other
 
-1. The Builder or the Optimizer dispatches the full Case × runs matrix in parallel through `run_subagent`: one Evaluator per cell, each told to use `agent-evaluation`.
+1. The Builder dispatches the full Case × runs matrix in parallel through `run_subagent`: one Evaluator per cell, each told to use `agent-evaluation`. In an optimization the workbench does this itself, opening one conversation per cell.
 2. Each Evaluator uses the Penguin CLI to launch the Target Agent once, in a fresh top-level Session and a unique Workspace under the Target Agent's `workspaces/` directory, given by its absolute path. Every Session `penguin run` creates is a CLI Session, so every Test Session is archived by rule instead of joining the agent's active conversations: the Web App lists it under [Settings › Archived chats](/settings#archived-chats), marked CLI, and unarchiving it there keeps it in the sidebar. The Evaluator's own Session is an ordinary subagent Session, opened from the Agents panel of the conversation that dispatched it.
 3. When the Target Agent finishes, the Evaluator scores the run against the rubric and returns one protocol result: the score, cost, duration and Test Session id. It changes no agent or Benchmark, and never writes `scoreboard.yaml`.
-4. The caller checks the complete matrix and writes `scoreboard.yaml`.
+4. The caller checks the complete matrix and records it: the Builder in `scoreboard.yaml`, the workbench in `optimizations.json`.
 
 Both callers first check that each Evaluator's complete response is plain protocol YAML, and only then read its status or score. When the formatting is invalid, the same Evaluator resends its existing result; the Target Agent is not run again.
 
@@ -37,10 +37,10 @@ A score is only meaningful while the agent under test cannot see how it is score
 | --- | --- | --- |
 | Target Agent | A copy of the Case's `statement/` in a fresh Workspace, and its own Agent State | The rubric: it never enters that Workspace, and its path is never given |
 | Evaluator | The statement, the rubric, the Target Agent's State, and the run's Workspace and Traces | Other agents, Project secrets, unrelated Workspaces or Traces |
-| Optimizer | Public statements, the Scoreboard, score-linked Test Traces, and the Target Agent's State | Rubrics, Gold answers, private scoring conditions, the Evaluator's State, Workspace or Trace, other agents, and Project secrets |
+| Optimizer | The practice cases with their rubrics and right answers, the Target Agent's conversations on them, and its State | The held-back cases, their answers, conversations and single scores, the Benchmark's folder, other agents, and Project secrets |
 | Builder | The whole Benchmark, including the rubrics it writes, the Target Agent's State, and the Test Traces | The Evaluator's State, Workspace or Trace, other agents, and Project secrets |
 
-The Evaluator keeps rubric contents, Gold answers, per-item scores and scoring rationale out of the result it returns. Before a new or changed Case is dispatched, the Builder runs a leak check: no public file may reveal Gold answers, private scoring conditions, or hints that identify the intended solution. If private evaluation information ever reaches the Optimizer's context, the Optimizer rolls back the active Candidate and stops as contaminated.
+The Evaluator keeps rubric contents, Gold answers, per-item scores and scoring rationale out of the result it returns. Before a new or changed Case is dispatched, the Builder runs a leak check: no public file may reveal Gold answers, private scoring conditions, or hints that identify the intended solution. In an optimization the workbench alone reads what comes back for a held-back case.
 
 > [!WARNING]
 > The barrier is enforced by Skill instructions and auditable Traces, not by a sandbox. No file-system sandbox, file permission or tool restriction stops an agent from reading a rubric: the Target Agent runs with `--approve allow-all`, its Workspace simply contains no rubric, and the Skills tell the other roles what they may read. Every tool call an agent makes is recorded in its Trace, so a breach can be found afterwards. Project members can also read every rubric in the Web App.
@@ -84,29 +84,46 @@ Missing the desired score does not invalidate a Benchmark. The publish gate is a
 
 ## Optimizing an agent
 
-After the user confirms that the first step is complete, they start a second top-level Session in a new conversation, and set the `runs` per Case for every Candidate, a target score and a round limit. The Optimizer checks that the Benchmark is `published` and has a complete Formal Baseline for the agent, and then follows `agent-optimization`. If a prerequisite is missing, it stops and explains.
+Once a Benchmark is `published`, a second top-level Session improves an agent on it. No baseline is needed first. The work is divided: the Optimizer, following `agent-optimization`, writes the changes; the Self-Evolution Workbench splits the Cases, measures, decides and puts the agent back.
 
-The **Reference** is the Agent State currently kept as best, together with its complete evaluation. Each round tests one **Candidate** built from it:
+### Held-back cases
 
-1. Diagnose capability gaps from the per-Case scores and the score-linked Traces.
-2. State one falsifiable hypothesis and make one bounded change: behavioral guidance in `AGENTS.md`, a focused Skill of the agent's own, or safe `system_config.yaml` fields. The Candidate's version is the Reference version + 1, and a rejected version number is never reused.
-3. Evaluate the Candidate on the full Case × runs matrix through Evaluators in parallel, with the Reference's provider, model and thinking level.
-4. Keep the Candidate only when its evaluation score is strictly higher than the Reference's; otherwise roll it back.
-5. Stop early once the target score is reached. Otherwise complete the configured number of valid rounds and keep the highest-scoring Reference.
+An agent tuned on some Cases scores higher on those Cases, whether or not it got better at the work. So the workbench holds about half of the Cases back before anything is changed. The split follows a fixed rule and is kept in the run's record; a Case once practised on is never held back in a later run. The Optimizer gets copies of the other half, the **practice cases**, with their rubrics and right answers and the agent's conversations on them. It is not told which Cases are held back or how one of them went.
 
-The Optimizer does not edit `system_prompt` unless asked, and never changes `model.thinking_level`, because the Reference's scores fix the evaluation thinking level. It changes neither the Benchmark, the Test Traces nor the Project configuration. Its only Benchmark write is appending an accepted evaluation to `scoreboard.yaml`.
+### A run
 
-### Scoring and acceptance
+1. The present version is measured on the practice cases.
+2. The first Candidate is the agent with the practice cases and their right answers written into its `AGENTS.md`, or into a `past-cases` Skill when they are long. This step is skipped when the Cases have no right answer that can be written down. An agent that carries the answers would only recite them, so from here on practice scores are taken in two halves, each without its own answers.
+3. Then come the Optimizer's own changes, one a round: guidance in `AGENTS.md`, a focused Skill of the agent's own, or limits in `system_config.yaml`. A change that does not lead on the practice cases is undone at once; one that does is what the next change builds on. `system_prompt`, `model.thinking_level` and the Benchmark are never changed.
+4. The held-back cases are asked at most twice: for the first Candidate, and at the end for the best of the changes.
 
-Every accepted Candidate is appended to the Scoreboard and verified immediately. A strictly higher evaluation score decides acceptance. The first comparison sets the Candidate's multi-run average directly against the Formal Baseline's one-run score, without backfilling the baseline. Whether the predicted Case behavior actually changed is reported separately, so that unrelated single-run variation is not presented as evidence of cause.
+A stuck agent may search the disk and find the Benchmark's answers. A test run that shows this in its conversation is thrown away and made again; after three such tries it counts as wrong, and the report says how often it happened.
 
-Optimization needs a complete Formal Baseline in the Scoreboard: without one, there is no improvement to compare against. Rejected Candidates never enter the Scoreboard; the per-round report stays in the conversation.
+While a run is open, the agent holds whichever version is being measured. Do not edit it meanwhile: its `AGENTS.md`, Skills and `system_config.yaml` are put back at the end. A conversation you start with it then works with the version of that moment.
 
-### Failures and stopping
+### What is kept
 
-Invalid evaluations and correction reruns do not count toward the round limit; a complete, valid evaluation of a rejected Candidate does. When an execution fails, the Optimizer keeps the same Candidate and repairs only the missing cell. It keeps trying as long as each attempt follows a new diagnosis and applies a different safe repair.
+A Candidate is taken when all three hold: it leads on the practice cases, it scores higher on the held-back cases, and a lead that large comes by luck in at most 20 of 100 tries. The last figure comes from a paired sign-flip test over the answers, both versions having done the same Cases equally often. Otherwise `AGENTS.md`, `skills/` and `system_config.yaml` are put back to the byte.
 
-The Optimizer also stops on contamination, on `version_changed` or `benchmark_invalid`, or when no safe repair remains.
+The report gives the score on the held-back cases before and after, how often such a lead is luck, and what changed in the agent; or it says that no better version was found. Expect less on new cases: they usually gain less than the held-back score says. The workbench writes the report, and the Optimizer, which has not seen the held-back cases, passes it on. A practice score is never the result. The run is recorded in the Benchmark's `optimizations.json` and shown on its page; nothing is added to `scoreboard.yaml`.
+
+### How many Cases it takes
+
+A check needs at least ten held-back answers. That is about 20 Cases, or fewer when each asks many separate questions with their own right answers (a batch of messages to sort), since each question then counts. With fewer, the agent can still be optimized, on all Cases, and the report says that nothing was checked and that the score comes from the Cases it practised on.
+
+More Cases make both mistakes rarer. In a simulation with 3 runs per Case and one check:
+
+| Cases | A version 5 points worse is taken | An equal one is taken | One 10 points better is taken |
+| --- | --- | --- | --- |
+| 20 | 10 % | 16 % | 36 % |
+| 50 | 7 % | 17 % | 52 % |
+| 100 | 4 % | 17 % | 70 % |
+
+Running again and again on the same Benchmark adds these chances up, so add new Cases between runs.
+
+### A run that stops early
+
+When you stop the conversation, nothing more is measured. When the conversation ends before the run does, it is reminded once, and then the workbench finishes the run itself. After a restart of the server the run is closed on the next load. Each time the agent is left at the last version taken, and the run has its report.
 
 ## RSI toolkits
 
@@ -125,7 +142,7 @@ OPRO and APE each ship a small demo task: ask for it, and the Skill builds a fre
 
 The toolkits depend neither on each other nor on `default-rsi-toolkit`, so any one of them runs with no other plugin installed. OPRO, APE, ACE and AWM initialize their own learning slot in the tested agent: a Skill of the agent's own that holds what the method learns (an instruction, a playbook, workflows or a modular skill bank), and one fixed line in its `AGENTS.md` telling it to read that Skill before it starts a task. The method's loop edits only what that Skill holds. Final Benchmark measurements follow the toolkit's own `references/evaluation.md` and write the existing Scoreboard schema. OPRO, APE, ACE and AWM share the generic one-cell evaluation protocol; continuous-training toolkits describe their training launch, artifact handoff and independent testing separately. Built-in Benchmark cases run by their statements' **How this case is run** section, as they do under `agent-evaluation`.
 
-Every candidate OPRO, APE, ACE or AWM measures gets a new Agent State `version`. As in the Default loop, a version is snapshotted before the toolkit changes it, and the run ends on the version the method selects. The evaluations go into `scoreboard.yaml` under the usual label, so a Default run and an OPRO run of the same agent on the same model and thinking level share one line of the chart: each point's version tells them apart, and each evaluation's summary title names the method. In the Web App, the **Method** field of the Self-Evolution Workbench's **Optimize** tab picks the toolkit; see [Self-Evolution Workbench](/self-evolution-workbench#optimize-an-agent).
+Every candidate OPRO, APE, ACE or AWM measures gets a new Agent State `version`. A version is snapshotted before the toolkit changes it, and the run ends on the version the method selects. The evaluations go into `scoreboard.yaml` under the usual label, so a Default run and an OPRO run of the same agent on the same model and thinking level share one line of the chart: each point's version tells them apart, and each evaluation's summary title names the method. In the Web App, the **Method** field of the Self-Evolution Workbench's **Optimize** tab picks the toolkit; see [Self-Evolution Workbench](/self-evolution-workbench#optimize-an-agent).
 
 ## Reproduced Benchmarks
 
@@ -148,7 +165,8 @@ Earlier releases kept a Project's Benchmarks at `agents/system_agent/app/data/be
 │   ├── statement/              # the task given to the Target Agent
 │   ├── rubric/                 # private scoring rubric, isolated from the Target Agent
 │   └── task_config.toml        # task metadata and optional resource budget
-└── scoreboard.yaml             # evaluation records (current format)
+├── scoreboard.yaml             # evaluation records (current format)
+└── optimizations.json          # what each optimization with the default method came to
 ```
 
 `rubric/` is kept apart from `statement/` on purpose: the Target Agent receives only the task statement and never the scoring rubric.
@@ -193,7 +211,7 @@ Benchmark packages use `x.y.z` versions and retain their version when imported. 
 
 [Community RFC-0001](https://github.com/Prism-Shadow/penguin-harness-community/blob/main/rfcs/RFC-0001-benchmark.md) defines the metadata required for repository submissions. Existing Project manifests remain readable without the new fields.
 
-A Benchmark's **package** is `benchmark_config.toml` and its case directories. `scoreboard.yaml`, the `.jobs/` trials, other entries whose names start with a dot, and symlinks belong to the copy on this disk and are never part of it. Large source files stay out of a package too: a statement links them in a repository at a pinned commit, as the built-in Benchmarks' statements do. The built-in Benchmarks are also published in this format under `packages/` in the public repository Prism-Shadow/penguin-harness-benchmark.
+A Benchmark's **package** is `benchmark_config.toml` and its case directories. `scoreboard.yaml`, `optimizations.json`, the `.jobs/` trials, other entries whose names start with a dot, and symlinks belong to the copy on this disk and are never part of it. Large source files stay out of a package too: a statement links them in a repository at a pinned commit, as the built-in Benchmarks' statements do. The built-in Benchmarks are also published in this format under `packages/` in the public repository Prism-Shadow/penguin-harness-benchmark.
 
 ### Benchmark status
 
@@ -212,7 +230,7 @@ A failed Benchmark cannot be used. A Benchmark created by hand, the built-in exa
 Each evaluation record in `scoreboard.yaml` is timestamped and carries:
 
 - `agent_id`, the agent the evaluation tested. Together with `model_id` and `thinking_level`, it forms the record's **label**. The trend chart plots score against time with one series per label, and only scores under the same label are comparable. The Agent State `version` is not part of the label: successive versions of one agent on one runtime are the trend the chart exists to show, so they share a line, and each point names its version on hover. A record written before evaluations carried an agent reads as unlabelled and falls into the chart's grey series.
-- The evaluation runtime: `provider`, `model_id` and `thinking_level`. For the baseline, a `(provider, model_id)` pair the user specifies takes priority; otherwise the pair is inherited from the Builder Session. An evaluation from the Self-Evolution Workbench's **Evaluate** tab uses the pair its **Tested agent's model** names, which the prompt carries. An optimization reuses the Reference's runtime; one started from the **Optimize** tab names the tested model, and its Reference is the evaluation on that pair. `thinking_level` is read from the Target Agent's config, not from Trace metadata.
+- The evaluation runtime: `provider`, `model_id` and `thinking_level`. For the baseline, a `(provider, model_id)` pair the user specifies takes priority; otherwise the pair is inherited from the Builder Session. An evaluation from the Self-Evolution Workbench's **Evaluate** tab uses the pair its **Tested agent's model** names, which the prompt carries. `thinking_level` is read from the Target Agent's config, not from Trace metadata.
 - `summary_title` and `summary`: the round's conclusion and the hypothesis for the next one.
 - Score, cost and duration averages, written by the model. Case-level values average the runs, and evaluation-level values average the Cases. Run cost keeps its recorded precision. Cost averages ignore `null` inputs and are `null` only when every contributing cost is unknown. Scores use two decimals, cost averages six, and `duration_ms` is an integer.
 - Per-Case run details: each run records `score`, `cost`, `duration_ms` and `session_id`.
@@ -227,9 +245,9 @@ The example and the built-in Benchmarks travel in the workbench folder as one ar
 
 ## Snapshots and versions
 
-The `version` field in `system_config.yaml` is the Agent State version. It increases with each accepted optimization.
+The `version` field in `system_config.yaml` is the Agent State version. An optimization gives every Candidate the next unused number and leaves the agent at the last version taken.
 
-Before the Optimizer changes a Reference State, it makes sure `<agent>/snapshots/v<version>.tar.gz` exists for the Reference version. It reuses an existing snapshot, and otherwise creates one by archiving `agent_state/` without the Vault (`.vault.toml`): secrets never enter a snapshot. It never overwrites a snapshot of the same version, and if it cannot create one, it stops before changing anything. A rejected Candidate is rolled back in the same round: the Optimizer restores the original files and version and removes files the Candidate created.
+When an optimization takes a new version, the starting one is kept as `<agent>/snapshots/v<version>.tar.gz`, an archive of `agent_state/` without the Vault (`.vault.toml`): secrets never enter a snapshot. A snapshot of the same version is never overwritten. A Candidate that is not taken leaves nothing behind: the original files and version are restored and the files it created are removed.
 
 Overwriting an agent from a package (see [Export and import an agent](/agents#export-and-import-an-agent)) is for the Project owner. It replaces the parts of the Agent State the package carries (a part it leaves out keeps the agent's own), takes the `version` inside the package, and keeps the current Vault. Before it, the current State is packed afresh into a backup of its own, `<agent>/snapshots/import-backup-v<version>-<time>-<random>.tar.gz`, which never replaces an existing file and is not one of the `v<version>.tar.gz` snapshots: an older snapshot of the same version is neither reused nor overwritten. The workbench version history sits beside the Agent State, so an import leaves it as it is. Importing under a new id creates the agent with the package's state and version, and takes no backup.
 

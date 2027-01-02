@@ -1,9 +1,9 @@
 ---
 title: 自我进化
-description: Skill 如何构建 Benchmark、给 Agent 打分，并只保留让分数提高的改动；每个版本都有快照，每个分数都能追溯。另有运行其他自进化算法的 RSI 工具包。
+description: Skill 如何构建 Benchmark 并给 Agent 打分，以及优化如何只保留在留出案例上也更好的改动；每个版本都有快照，每个分数都能追溯。另有运行其他自进化算法的 RSI 工具包。
 ---
 
-PenguinHarness 的自我进化是一个循环：为 Agent 构建 Benchmark，在上面给 Agent 打分，修改 Agent，只有分数严格提升才保留改动。这个循环不额外引入任何运行机制，而是由 Skill 编排普通的 Agent 机制：评估是普通的 Session，优化是普通的文件编辑，每个结果都是 Project 里的文件。
+PenguinHarness 的自我进化是一个循环：为 Agent 构建 Benchmark，在上面给 Agent 打分，修改 Agent，只有在留出案例上也更好才保留改动。循环由 Skill 编排普通的 Agent 机制：评估是普通的 Session，优化是普通的文件编辑，每个结果都是 Project 里的文件。留出案例、评测与取舍由自进化工作台完成。
 
 构建 Benchmark 和优化 Agent 分别在两个独立的顶层 Session 中运行，每一次单独的评估则通过内置的 `run_subagent` 工具委派出去。顶层 Prompt 提供这次任务的设定：Agent、Benchmark、要考察的能力、分数和轮数。其余一切都由 Skill 负责：调用关系、校准、Freeze、结果协议、修复、回滚和汇报。
 
@@ -16,16 +16,16 @@ PenguinHarness 的自我进化是一个循环：为 Agent 构建 Benchmark，在
 | Builder | 先 `agent-initialization`，后 `benchmark-design` | 一个顶层 Session | 搭建 Agent，然后编写并校准一个包含多道题目的 Benchmark，记录基线 |
 | Target Agent | — | 每次运行一个全新的顶层 Session | 被评估或被优化的 Agent，只在自己隔离的 Workspace 里工作 |
 | Evaluator | `agent-evaluation` | 通过 `run_subagent` 创建的叶子子 Agent | 让 Target Agent 在一道题目上运行一次，并为这次运行打分 |
-| Optimizer | `agent-optimization` | 另一个独立的顶层 Session | 按可证伪的假设修改 Target Agent，分数严格提升才保留新版本 |
+| Optimizer | `agent-optimization` | 另一个独立的顶层 Session | 依据 Benchmark 的练习案例，写出对 Target Agent 的改动 |
 
 没有为这些角色专门预留的内置 Agent：每个角色就是一个 Skill。循环本身 `agent-optimization` 就是 `default-rsi-toolkit` 插件（Default RSI Toolkit），它经由 `rsi-workbench` 插件（自进化工作台）测量，后者包含 `benchmark-design` 与 `agent-evaluation`；`agent-initialization` 随 `agent-development` 提供。四者都是预装的。在 Web App 界面里，Target Agent 叫作**被测智能体**。
 
 ### 角色之间的调用
 
-1. Builder 或 Optimizer 通过 `run_subagent` 并行下发完整的 Case × runs 矩阵：矩阵中的每一格对应一个 Evaluator，并要求它使用 `agent-evaluation`。
+1. Builder 通过 `run_subagent` 并行下发完整的 Case × runs 矩阵：矩阵中的每一格对应一个 Evaluator，并要求它使用 `agent-evaluation`。优化时由工作台自己下发，每一格开一个对话。
 2. 每个 Evaluator 用 Penguin CLI 启动一次 Target Agent：开一个全新的顶层 Session，在 Target Agent 的 `workspaces/` 目录下建一个专属 Workspace，并以绝对路径传入。`penguin run` 创建的每个 Session 都是 CLI 会话，所以每个被测会话都按规则归档，不会混进这个 Agent 的活跃对话：Web App 把它列在[设置 › 已归档对话](/settings#已归档对话)中并标为 CLI，在那里取消归档后它会留在侧边栏。Evaluator 自己的 Session 是普通的子 Agent Session，从派生它的那段对话的智能体面板打开。
 3. Target Agent 运行结束后，Evaluator 按评分细则为这次运行打分，返回一条协议结果：分数、成本、耗时和被测会话 id。Evaluator 不改动任何 Agent 或 Benchmark，也从不写 `scoreboard.yaml`。
-4. 调用方核对完整的矩阵后写入 `scoreboard.yaml`。
+4. 调用方核对完整的矩阵后写下结果：Builder 写入 `scoreboard.yaml`，工作台写入 `optimizations.json`。
 
 两种调用方都会先确认 Evaluator 的完整响应是纯协议 YAML，然后才读取其中的状态或分数。格式不合规时，由同一个 Evaluator 基于已有结果重发，不重新运行 Target Agent。
 
@@ -37,10 +37,10 @@ PenguinHarness 的自我进化是一个循环：为 Agent 构建 Benchmark，在
 | --- | --- | --- |
 | Target Agent | 全新 Workspace 里题目 `statement/` 的副本，以及自己的 Agent State | 评分细则：它从不进入这个 Workspace，路径也不会告诉 Target Agent |
 | Evaluator | 题干、评分细则、Target Agent 的 State，以及本次运行的 Workspace 和 Trace | 其他 Agent、Project 的密钥、无关的 Workspace 或 Trace |
-| Optimizer | 公开的题干、记分板、与分数关联的被测 Trace，以及 Target Agent 的 State | 评分细则、Gold（标准答案）、私有评分条件、Evaluator 的 State、Workspace 或 Trace、其他 Agent，以及 Project 的密钥 |
+| Optimizer | 练习案例及其评分细则与正确答案、Target Agent 在这些题目上的对话，以及它的 State | 留出案例及其答案、对话与单题得分、Benchmark 的目录、其他 Agent，以及 Project 的密钥 |
 | Builder | 整个 Benchmark（包括它自己写的评分细则）、Target Agent 的 State，以及被测 Trace | Evaluator 的 State、Workspace 或 Trace、其他 Agent，以及 Project 的密钥 |
 
-Evaluator 返回的结果里不含评分细则的内容、Gold、逐项得分和评分理由。新增或修改的题目下发之前，Builder 先做泄题检查：任何公开文件都不得泄露 Gold、私有评分条件，或能指向预期解法的提示。一旦私有的评估信息进入 Optimizer 的上下文，Optimizer 就回滚正在测试的 Candidate，并以「污染」为由停止。
+Evaluator 返回的结果里不含评分细则的内容、Gold、逐项得分和评分理由。新增或修改的题目下发之前，Builder 先做泄题检查：任何公开文件都不得泄露 Gold、私有评分条件，或能指向预期解法的提示。优化时，留出案例的结果只有工作台读取。
 
 > [!WARNING]
 > 信息隔离靠的是 Skill 指令和可审计的 Trace，不是沙箱。这里没有文件系统沙箱、文件权限或工具限制来阻止 Agent 读取评分细则：Target Agent 以 `--approve allow-all` 运行，只是它的 Workspace 里没有评分细则；其他角色能读什么，则由 Skill 规定。Agent 的每一次工具调用都记在它的 Trace 里，违规事后可以查出来。Project 成员也能在 Web App 里查看所有评分细则。
@@ -84,29 +84,46 @@ Evaluator 返回的结果里不含评分细则的内容、Gold、逐项得分和
 
 ## 优化 Agent
 
-用户确认第一步完成后，在新对话中启动第二个顶层 Session，并设定每个 Candidate（候选版本）每道题目的 `runs`、目标分数和轮数上限。Optimizer 先确认 Benchmark 是 `published`、并且已有这个 Agent 的完整 Formal Baseline，然后按 `agent-optimization` 执行。缺少任何前提，它就停下来说明原因。
+Benchmark 为 `published` 后，由第二个顶层 Session 在它上面改进 Agent，不需要先有基线。分工是：Optimizer 按 `agent-optimization` 写改动；划分题目、评测、取舍与还原由自进化工作台完成。
 
-**Reference**（参照版本）是当前保留的最佳 Agent State，连同它的完整评估。每一轮都基于它构建一个 **Candidate** 来测试：
+### 留出案例
 
-1. 根据每道题目的分数和关联的 Trace，诊断能力缺口。
-2. 提出一个可证伪的假设，只做一处有边界的改动：`AGENTS.md` 中的行为指引、Agent 自有的一个专项 Skill，或 `system_config.yaml` 中可以安全修改的字段。Candidate 的版本号是 Reference 的版本号 + 1，落选过的版本号永不复用。
-3. 由多个 Evaluator 并行评估完整的 Case × runs 矩阵，沿用 Reference 的供应商、模型和思考等级。
-4. Candidate 的评估分数严格高于 Reference 才保留，否则回滚。
-5. 达到目标分数就提前停止；否则跑完设定数量的有效轮次，保留得分最高的 Reference。
+在哪些题目上调优，哪些题目的分数就会提高，不论 Agent 是否真的更会做这件事。所以在改动任何东西之前，工作台先留出约一半题目。划分按固定规则进行，写进这次运行的记录；练习过的题目在以后的运行中也不会变成留出案例。Optimizer 拿到另一半，即**练习案例**的副本，连同评分细则、正确答案和 Agent 在这些题目上的对话。它不知道哪些题目被留出，也不知道任何一道留出案例的得分。
 
-除非用户要求，Optimizer 不修改 `system_prompt`，也从不修改 `model.thinking_level`，因为 Reference 的分数已经确定了评估用的思考等级。Benchmark、被测 Trace 和 Project 配置都不在它的改动范围内。它对 Benchmark 唯一的写入，是把采纳的评估追加到 `scoreboard.yaml`。
+### 一次运行
 
-### 评分与采纳
+1. 在练习案例上测现行版本。
+2. 第一个 Candidate（候选版本）是把练习案例与正确答案写进 `AGENTS.md` 的 Agent，内容较长时写进 `past-cases` Skill。题目没有可以写下的正确答案时跳过这一步。带着答案的 Agent 只会背书，所以此后练习分都分两半测，每一半都不带自己的答案。
+3. 然后是 Optimizer 自己的改动，每轮一个：`AGENTS.md` 中的指引、Agent 自有的一个专项 Skill，或 `system_config.yaml` 中的各项上限。在练习案例上没有领先的改动当即撤销，领先的则成为下一个改动的基础。`system_prompt`、`model.thinking_level` 与 Benchmark 从不改动。
+4. 留出案例最多验收两次：一次给第一个 Candidate，一次在最后给改动中最好的版本。
 
-每个采纳的 Candidate 都会立即追加进记分板并核验。是否采纳，只看评估分数是否严格更高。第一次比较直接拿 Candidate 的多次运行平均分对比 Formal Baseline 的单次运行分数，不为基线补跑。预测的题目行为是否真的发生了变化，会单独报告，以免把单次运行中无关的波动说成因果证据。
+Agent 答不出时，可能会搜索磁盘并找到 Benchmark 的答案。对话里出现这种情况的测试作废重测；连续三次都如此则按答错计，报告会写明发生了几次。
 
-优化要求记分板里已有完整的 Formal Baseline：没有基线，就没有可比较的提升。落选的 Candidate 永远不进记分板，每一轮的报告只留在对话里。
+运行期间，Agent 处在正在测量的那个版本。这段时间不要修改它：它的 `AGENTS.md`、Skill 与 `system_config.yaml` 在结束时会被还原。此时与它新开的对话，用的是当时的版本。
 
-### 失败与停止
+### 采纳什么
 
-无效的评估和纠正性的重跑不计入轮数上限；落选 Candidate 的完整有效评估则计入。执行失败时，Optimizer 保留同一个 Candidate，只补齐缺失的那一格。只要每次尝试都基于新的诊断、采用不同的安全修复，它就会继续尝试。
+三条都满足才采纳：练习案例上领先；留出案例上得分更高；这样大的领先，100 次里至多 20 次出自运气。最后一条由配对符号翻转检验对每个答案算出，新旧版本在同样的题目上跑同样多遍。否则 `AGENTS.md`、`skills/` 与 `system_config.yaml` 逐字节还原。
 
-遇到污染、`version_changed` 或 `benchmark_invalid`，或者再也没有安全的修复办法时，Optimizer 也会停止。
+报告给出留出案例上的前后得分、这样的领先有多常只是运气，以及 Agent 改了什么；或者说明没有找到更好的版本。遇到新案例时，提升通常比留出案例上的得分显示的小。报告由工作台书写，Optimizer 没有见过留出案例，只负责转述。练习分从不当作结果。运行记入 Benchmark 的 `optimizations.json`，并显示在它的页面上；`scoreboard.yaml` 不增加任何记录。
+
+### 需要多少题目
+
+检验至少要有 10 个留出的答案。这相当于约 20 道题；如果每道题含许多各有正确答案的独立小题（例如一批待分类的消息），每个小题各算一个，题目可以更少。不足时仍可在全部题目上优化，但报告会说明没有经过检验，分数来自它练习过的题目。
+
+题目越多，两种错误都越少。下面是每题 3 次运行、只验收一次时的模拟结果：
+
+| 题目数 | 差 5 分的版本被采纳 | 没有变化的版本被采纳 | 好 10 分的版本被采纳 |
+| --- | --- | --- | --- |
+| 20 | 10% | 16% | 36% |
+| 50 | 7% | 17% | 52% |
+| 100 | 4% | 17% | 70% |
+
+在同一个 Benchmark 上反复运行，这些机会会累加，所以两次运行之间请加入新题目。
+
+### 提前停下的运行
+
+你停止对话后，不再进行任何评测。对话先于运行结束时，工作台提醒一次，之后自行收尾。服务重启后，运行在下次加载时关闭。无论哪种情况，Agent 都停在最后采纳的版本，运行也都有报告。
 
 ## RSI 工具包
 
@@ -125,7 +142,7 @@ OPRO 与 APE 各自带一个小型演示任务：只要提出来，Skill 会先�
 
 工具包之间互不依赖，也不依赖 `default-rsi-toolkit`，任何一个单独安装即可运行。OPRO、APE、ACE 和 AWM 在被测 Agent 里自行初始化学习槽：一个 Agent 自有的 Skill，存放方法学到的内容（指令、规则手册、工作流或模块化技能库），再在它的 `AGENTS.md` 里加一行固定指令，要求它开始任务前先读这个 Skill。方法的循环只改这个 Skill 存放的内容。最终 Benchmark 评测遵循工具包自带的 `references/evaluation.md`，写入现有记分板格式。OPRO、APE、ACE 和 AWM 共用通用单格评测协议；连续训练工具包分别说明训练启动、产物交接与独立测试流程。内置 Benchmark 的题目按题干的 **How this case is run** 一节运行，与 `agent-evaluation` 一致。
 
-OPRO、APE、ACE 和 AWM 测量的每个候选都取一个新的 Agent State `version`。与默认循环相同，每个版本在被改动之前先打快照；运行结束时停在方法选定的版本上。这些评估照常写入 `scoreboard.yaml`，标签规则不变，因此同一个 Agent 在同一模型与思考等级下的默认循环与 OPRO 共用图表上的一条线：各点的版本号区分它们，每条评估的摘要标题写明所用的方法。在 Web App 中，用自进化工作台**优化**标签页的**方法**字段选择工具包，见[自进化工作台](/self-evolution-workbench#优化-agent)。
+OPRO、APE、ACE 和 AWM 测量的每个候选都取一个新的 Agent State `version`。每个版本在被改动之前先打快照；运行结束时停在方法选定的版本上。这些评估照常写入 `scoreboard.yaml`，标签规则不变，因此同一个 Agent 在同一模型与思考等级下的默认循环与 OPRO 共用图表上的一条线：各点的版本号区分它们，每条评估的摘要标题写明所用的方法。在 Web App 中，用自进化工作台**优化**标签页的**方法**字段选择工具包，见[自进化工作台](/self-evolution-workbench#优化-agent)。
 
 ## 复现的 Benchmark
 
@@ -148,7 +165,8 @@ Benchmark 属于它所在的自进化工作台：每个装有该工作台的 Age
 │   ├── statement/              # the task given to the Target Agent
 │   ├── rubric/                 # private scoring rubric, isolated from the Target Agent
 │   └── task_config.toml        # 任务元信息和可选资源预算
-└── scoreboard.yaml             # evaluation records (current format)
+├── scoreboard.yaml             # evaluation records (current format)
+└── optimizations.json          # 每次默认方法优化的结论
 ```
 
 `rubric/` 与 `statement/` 刻意分开存放：Target Agent 只拿到题干，永远拿不到评分细则。
@@ -193,7 +211,7 @@ Benchmark 包使用 `x.y.z` 版本，导入时保留原值。本地创建的 Ben
 
 [Community RFC-0001](https://github.com/Prism-Shadow/penguin-harness-community/blob/main/rfcs/RFC-0001-benchmark.zh.md) 规定了仓库提交所需的元信息。已有 Project 的清单缺少新字段时仍可读取。
 
-Benchmark 的**包**是 `benchmark_config.toml` 加上各题目录。`scoreboard.yaml`、`.jobs/` 下的 trial、其他以点开头的条目和符号链接都属于这块磁盘上的副本，永远不属于包。原始大文件同样不进包：题干以固定提交的仓库链接引用它们，内置 Benchmark 的题干就是这样写的。内置 Benchmark 另以同一格式发布在公开仓库 Prism-Shadow/penguin-harness-benchmark 的 `packages/` 下。
+Benchmark 的**包**是 `benchmark_config.toml` 加上各题目录。`scoreboard.yaml`、`optimizations.json`、`.jobs/` 下的 trial、其他以点开头的条目和符号链接都属于这块磁盘上的副本，永远不属于包。原始大文件同样不进包：题干以固定提交的仓库链接引用它们，内置 Benchmark 的题干就是这样写的。内置 Benchmark 另以同一格式发布在公开仓库 Prism-Shadow/penguin-harness-benchmark 的 `packages/` 下。
 
 ### Benchmark 状态
 
@@ -212,7 +230,7 @@ Benchmark 的**包**是 `benchmark_config.toml` 加上各题目录。`scoreboard
 `scoreboard.yaml` 里的每条评估记录都带时间戳，并包含：
 
 - `agent_id`：这次评估测试的 Agent。它与 `model_id`、`thinking_level` 一起组成这条记录的**标签**。趋势图以时间为横轴、分数为纵轴，每个标签画一条线，只有同一标签下的分数才可比。Agent State 的 `version` 不属于标签：同一个 Agent 在同一 Runtime 下的历次版本，正是这张图要展示的趋势，所以它们共用一条线，每个点的悬停提示里写着对应的版本。评估记录还不带 Agent 的时期写下的记录，读作未标注，归入图表的灰色系列。
-- 评估 Runtime：`provider`、`model_id` 和 `thinking_level`。对于基线，用户指定的 `(provider, model_id)` 模型对优先，否则沿用 Builder Session 的模型对；自进化工作台**评估**标签页发起的评估用**被测智能体使用的模型**选定的模型对，由提示词带上；优化则沿用 Reference 的 Runtime，从**优化**标签页发起时提示词点名被测模型，Reference 取这个模型对上的评估。`thinking_level` 从 Target Agent 的配置读取，不依赖 Trace 元数据。
+- 评估 Runtime：`provider`、`model_id` 和 `thinking_level`。对于基线，用户指定的 `(provider, model_id)` 模型对优先，否则沿用 Builder Session 的模型对；自进化工作台**评估**标签页发起的评估用**被测智能体使用的模型**选定的模型对，由提示词带上。`thinking_level` 从 Target Agent 的配置读取，不依赖 Trace 元数据。
 - `summary_title` 和 `summary`：这一轮的结论和下一轮的假设。
 - 由模型写入的分数、成本和耗时平均值。题目级的值是各次运行的平均，评估级的值是各道题目的平均。单次运行的成本保留记录时的精度。成本平均值忽略 `null`，只有所有参与计算的成本都未知时才为 `null`。分数保留两位小数，成本平均值保留六位小数，`duration_ms` 为整数。
 - 每道题目的逐次运行明细：每次运行记录 `score`、`cost`、`duration_ms` 和 `session_id`。
@@ -227,9 +245,9 @@ Benchmark 的**包**是 `benchmark_config.toml` 加上各题目录。`scoreboard
 
 ## 快照与版本
 
-`system_config.yaml` 里的 `version` 字段是 Agent State 的版本号，每采纳一次优化，版本号就会增加。
+`system_config.yaml` 中的 `version` 字段是 Agent State 的版本号。优化给每个 Candidate 下一个未用过的号码，结束时 Agent 停在最后采纳的版本。
 
-Optimizer 改动 Reference State 之前，会先确保 Reference 版本对应的 `<agent>/snapshots/v<version>.tar.gz` 存在。已有快照就直接复用；没有就把 `agent_state/` 打包成一个，打包时排除 Vault（`.vault.toml`），密钥永远不会进入快照。它从不覆盖同一版本已有的快照；如果创建不了快照，就在改动任何东西之前停下。落选的 Candidate 在同一轮内回滚：Optimizer 恢复原来的文件和版本号，并删除 Candidate 新建的文件。
+优化采纳新版本时，把起始版本存为 `<agent>/snapshots/v<version>.tar.gz`，即不含 Vault（`.vault.toml`）的 `agent_state/` 归档，密钥永远不会进入快照。同一版本已有的快照从不覆盖。没有采纳的 Candidate 不留下任何东西：恢复原来的文件和版本号，并删除它新建的文件。
 
 用包覆盖 Agent（见[导出和导入 Agent](/agents#导出和导入-agent)）只有 Project owner 能做。它替换 Agent State 中包所带的部分（包里没有的部件沿用现有内容），版本号取包内的 `version`，并保留当前的 Vault。导入之前，当前 State 会重新打包成一个单独的备份 `<agent>/snapshots/import-backup-v<version>-<time>-<random>.tar.gz`，从不覆盖已有文件，也不属于 `v<version>.tar.gz` 快照：同一版本的旧快照既不会被沿用，也不会被覆盖。工作台的版本历史位于 Agent State 之外，导入不会改动它。以新 id 导入时新建 Agent，以包内的状态和版本起步，不写备份。
 

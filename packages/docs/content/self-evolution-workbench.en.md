@@ -130,7 +130,7 @@ While the cases are being written, the Benchmark's card shows **Being built**. T
 4. For each case, fill in **Directory suffix**, **Case title**, **Statement** and **Scoring rubric**. The statement goes to the agent under test. The rubric lists observable scoring items that total 100 points, and never reaches the agent under test. Select **Add case** to add another case.
 5. Select **Create Benchmark**. The Benchmark's page opens.
 
-You do not choose an agent: the Benchmark belongs to the workbench, and each evaluation records the agent it tested. A manual Benchmark is published at once but has no baseline yet, so [evaluate an agent](#evaluate-an-agent) on it before you optimize.
+You do not choose an agent: the Benchmark belongs to the workbench, and each evaluation records the agent it tested. A manual Benchmark is published at once but has no baseline yet; [evaluate an agent](#evaluate-an-agent) on it to take one.
 
 ## Import a Benchmark
 
@@ -241,7 +241,7 @@ The evaluation conversation is an ordinary conversation of yours. Every Test Ses
 
 ## Optimize an agent
 
-Optimization improves an agent with a self-evolution algorithm, the **Method**. The default method changes the agent one hypothesis at a time and keeps a new version only when its score strictly improves, measured against the agent's baseline on this Benchmark. The other methods each run the RSI toolkit of the same name; see [RSI toolkits](/self-improvement#rsi-toolkits).
+Optimization improves an agent with a self-evolution algorithm, the **Method**. The default method holds about half of the cases back, improves the agent on the others, first with those cases and their right answers and then with changes of its own, and keeps a new version only when it is better on the held-back cases too ([how it decides](/self-improvement#optimizing-an-agent)). The other methods each run the RSI toolkit of the same name; see [RSI toolkits](/self-improvement#rsi-toolkits).
 
 **Before you begin**
 
@@ -249,18 +249,18 @@ Optimization improves an agent with a self-evolution algorithm, the **Method**. 
 
 1. On a Benchmark card, or in a Benchmark page's header, select **Use**, then the **Optimize** tab.
 2. In **Method**, choose a toolkit. The list is read from the plugin library each time the dialog opens: every toolkit in its **Agent Self-Evolution** category, with `default-rsi-toolkit` (Default, trial → reflect → improve) first, so a toolkit an admin installs on the **Plugins** page shows up the next time you open the dialog. The hint under the field is the toolkit's own short description. When the library has no toolkit, the field says so and the tab optimizes with Default.
-3. In **Tested agent**, choose the agent to improve, and in **Tested agent's model**, the model it runs on (preset as on the **Evaluate** tab). With Default, the tab shows the agent's current baseline on that model and the target.
+3. In **Tested agent**, choose the agent to improve, and in **Tested agent's model**, the model it runs on (preset as on the **Evaluate** tab).
 4. In **Optimizer agent**, choose the agent that does the work. It needs the method's Skill: `agent-optimization` for Default, otherwise the toolkit's own Skill — the one named like its plugin (`opro-rsi-toolkit`, `ape-rsi-toolkit`, `ace-rsi-toolkit`, `awm-rsi-toolkit`, `skilladam-rsi-toolkit`, `skillopt-rsi-toolkit`, `openskill-rsi-toolkit` or `trace-rsi-toolkit`); for a toolkit without one, the Skill its quick start preselects, or its only Skill. The dialog warns you when that Skill is missing, and **Start** offers to install the toolkit.
-5. With Default, set **Runs per case**, **Round limit** (3 by default) and **Target score**; the target defaults to the baseline rounded up plus 10, at most 100. With any other method, set **Test-set repetitions** (3 by default): how many complete times each State the method reports, the baseline and the final one, is tested on its test set.
+5. With Default, set **Runs per case** (3 by default: fewer hardly tell a gain from luck), **Round limit** (3 by default) and **Target score**, the practice score at which no further change is tried (100 by default). A line under them names the most runs these settings allow and about what they cost at peak price. With any other method, set **Test-set repetitions** (3 by default): how many complete times each State the method reports, the baseline and the final one, is tested on its test set.
 6. Optional: change **Model of the optimizer's conversation** (preset to the Project's default model) or **Approval mode**, and describe a **Focus**.
 7. Select **Start**.
 
-With Default, the optimizer stops early when it reaches the target score, and otherwise after the round limit. Its evaluations run on the tested agent's model at the thinking level the baseline recorded. Each accepted version appears as a new point on the same chart line, and its version shows in the **Version** column and in the point's hover text.
+With Default, the conversation ends with a report: the score on the held-back cases before and after, or that no better version was found, in which case the agent is as it was. The Benchmark's page lists every such run under **Optimizations**, with how often a lead like it comes by luck. These scores are no part of the chart; to put the new version on it, [evaluate](#evaluate-an-agent) the agent.
 
 With any other method, **Round limit** and **Target score** are hidden. The prompt hands the method's Skill the tested agent, the Benchmark, the test-set repetitions and the tested agent's model, and leaves the rest to that Skill: which data the method trains and tests on (a toolkit that learns on a Train/Test pair, such as SkillOpt, finds the pair from the Benchmark you opened), its budget, how it measures and what it records. Anything you write in **Focus** comes before that and takes precedence.
 
 > [!WARNING]
-> When the tested agent has no baseline on this Benchmark on the tested agent's model, the tab warns you to take one on the **Evaluate** tab first, and the target defaults to 80. **Start** is not blocked, but with the default method the `agent-optimization` Skill stops and explains that it needs a baseline.
+> A check needs at least ten held-back answers: about 20 cases, or cases that each ask many separate questions. With fewer, the default method still improves the agent, but its report says that nothing was checked and that the score comes from the cases it practised on.
 
 ## Replace a Benchmark
 
@@ -310,7 +310,7 @@ Each connected machine moves its own Benchmarks when it is upgraded.
 - **Importing.** An upload goes to `POST …/benchmarks/archive`, which checks the zip and writes the package to `<id>/` in that folder with its `id`, the origin `zip`, the time of the import and an empty scoreboard; the version stays the package's, or stays absent. It refuses an overwrite with `409` `benchmark_busy` while `.jobs/` holds a trial without its `result.json` or a Test Agent State packed for a trial (`*.agent-state.tar.gz`), the marks of an evaluation still running. An agent imports a repository folder by copying its manifest and cases directly into the folder the prompt names, creating an empty scoreboard and recording the source as `git`; the `benchmark-design` Skill's `reference/package.md` describes the file layout.
 - **Exporting.** `GET …/benchmarks/:id/archive` packs a published Benchmark's `benchmark_config.toml` and cases into a zip.
 - **Evaluating.** The prompt asks for the full Case × runs matrix through self-spawned `agent-evaluation` subagents, on the provider and model it names, which need not be the conversation's own. Every result must report the same agent, model and thinking level, and exactly one labelled evaluation is appended to `scoreboard.yaml`. The tested agent and the Benchmark are left untouched.
-- **Optimizing.** With Default, the prompt's fixed ending hands `agent-optimization` the tested agent, the Benchmark, the runs, the tested model, the target score and the round limit. With another method, it hands the method's Skill the tested agent, the Benchmark, the test-set repetitions and the tested model; the protocol and the budget are the Skill's. The **Method** list has one entry per plugin of the library's Agent Self-Evolution category.
+- **Optimizing.** With Default, the prompt's fixed ending hands `agent-optimization` the tested agent, the Benchmark's id, the runs, the tested model, the target score and the round limit, but not where the Benchmark's cases are. With another method, it hands the method's Skill the tested agent, the Benchmark, the test-set repetitions and the tested model; the protocol and the budget are the Skill's. The **Method** list has one entry per plugin of the library's Agent Self-Evolution category.
 - **Deleting.** The handler removes the directory whole (`DELETE …/benchmarks/:id`). Deleting a Benchmark while an evaluation is still running can leave a directory behind, because the evaluation keeps writing into it. That directory has no `benchmark_config.toml`, so it is not listed, and you can delete it by hand.
 - **Routes.** The `…` above is the workbench's API, `/api/projects/:projectId/agents/:agentId/workbenches/benchmark/api`; every member of the Project may call it. See [Benchmarks](/server-api#benchmarks) in the server API.
 - **Built-in Benchmarks.** Their manifests are ordinary, with the origin `builtin` and the `data_url` of their task repository; each statement names the task's folder in that repository at a pinned commit and links the repository's run rules and the shared adapter, which the `agent-evaluation` Skill and the RSI toolkits' evaluation reference follow. `agent-evaluation`'s `reference/harbor.md` adds only what PenguinHarness needs: where the checkouts live, which Agent State runs, and how a trial becomes a score.

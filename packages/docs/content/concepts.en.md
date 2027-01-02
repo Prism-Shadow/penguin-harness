@@ -154,7 +154,7 @@ See [Self-Evolution Workbench](/self-evolution-workbench).
 
 ### Optimization
 
-Optimization improves an agent from its evaluation results. An optimizer agent edits the agent's `AGENTS.md`, Skills and configuration, evaluates the change, and keeps it only when the score strictly improves; otherwise it rolls the change back.
+Optimization improves an agent from its evaluation results. An optimizer agent edits the agent's `AGENTS.md`, Skills and configuration, and the change is kept only when the agent is also better on cases held back from the work; otherwise it is rolled back.
 
 See [Self-Improvement](/self-improvement).
 
