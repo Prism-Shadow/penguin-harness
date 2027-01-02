@@ -1,6 +1,6 @@
 /**
  * What a contributed page's frame is told about the app it is shown in, beside the appearance
- * (lib/workbench-theme.ts): written on the frame document's root element, which is where the page
+ * (lib/frame-theme.ts): written on the frame document's root element, which is where the page
  * reads it, and written again whenever it changes.
  *
  * - `lang`: the interface language, as the app's own root carries it (`zh-CN`, `en`).

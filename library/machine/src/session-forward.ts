@@ -24,7 +24,7 @@ import { offlineHistory } from "./offline-history.js";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { Interface } from "@prismshadow/penguin-core/kernel";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { errorBody } from "@prismshadow/penguin-library-http/errors";
 import type { SseRevocation } from "@prismshadow/penguin-library-trace/history-stream";
 import type { Auth } from "@prismshadow/penguin-library-auth";

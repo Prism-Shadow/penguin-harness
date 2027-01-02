@@ -46,8 +46,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Link, useLocation, useNavigate } from "react-router";
+import { usePluginSection, type PluginsSubPage } from "./plugins-subpages";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import type { AgentAuthor } from "@prismshadow/penguin-library-plugin/types";
+import type { AgentAuthor } from "../../types";
 import {
   AgentAvatar,
   Pill,
@@ -67,6 +68,8 @@ import {
   RuledSection,
   Select,
   Skeleton,
+  AiCreateModal,
+  CreateButtons,
   SkeletonCard,
   Waiting,
   Sparkline,
@@ -77,6 +80,7 @@ import {
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
+  executeCommand,
   useAgentAvatarSrc,
   S,
   apiErrorText,
@@ -93,6 +97,8 @@ import {
   useAuth,
   useLocale,
   agentDisplayName,
+  isConversationAgent,
+  pickDefaultAgent,
   useProject,
   STAT_ICONS,
   agentKey,
@@ -114,8 +120,6 @@ import {
 import {
   DRAFT_SESSION_ID,
   prepareNewChatDraft,
-  AiCreateModal,
-  AiCreateButtons,
 } from "@prismshadow/penguin-web/internal-hub";
 import {
   AGENT_GROUP_BYS,
@@ -247,6 +251,7 @@ export function AgentsPage() {
   const { currentProject, agents, agentsLoading, reloadAgents, setCurrentAgentId } = useProject();
   const avatarSrc = useAgentAvatarSrc();
   /** The system apps the viewer sees: the system Agent's card counts them. */
+  const section = usePluginSection();
   const systemAppCount = useSystemApps().length;
   /**
    * An Agent of the user's holding the id reserved for the system Agent, which the Project then
@@ -440,7 +445,7 @@ export function AgentsPage() {
       | "plugins"
       | "skills"
       | "hooks"
-      | "workbenches"
+      | PluginsSubPage
       | "memory",
     machineId: string | null = null,
   ) => {
@@ -674,12 +679,16 @@ export function AgentsPage() {
                 ],
                 ["skills", CARD_ICONS.skills, a.skillCount, S.skills.skillCount(a.skillCount)],
                 ["hooks", ICONS.fishHook, a.hookCount, S.hooks.hookCount(a.hookCount)],
-                [
-                  "workbenches",
-                  ICONS.anvil,
-                  a.workbenchCount ?? 0,
-                  S.workbenches.count(a.workbenchCount ?? 0),
-                ],
+                ...(section
+                  ? [
+                      [
+                        section.key,
+                        section.glyph,
+                        section.count(a),
+                        section.countLabel(section.count(a)),
+                      ] as const,
+                    ]
+                  : []),
                 ["memory", CARD_ICONS.memory, a.memoryCount, S.agent.memoryCount(a.memoryCount)],
                 [
                   "vault",
@@ -710,13 +719,13 @@ export function AgentsPage() {
                   {count}
                 </button>
               ))}
-            {system ? (
+            {system && section ? (
               <button
                 type="button"
                 className={STAT_LINK_CLASS}
                 aria-label={S.agent.systemAppCount(systemAppCount)}
                 data-tooltip={S.agent.systemAppCount(systemAppCount)}
-                onClick={() => openSettingsTab(a.agentId, "workbenches", machineId)}
+                onClick={() => openSettingsTab(a.agentId, section.key, machineId)}
               >
                 <GlyphIcon d={ICONS.tiles} size={ICON_SIZE.inlineGlyph} />
                 {systemAppCount}
@@ -854,7 +863,15 @@ export function AgentsPage() {
     <EmptyState
       title={S.agent.firstAgentTitle}
       description={S.agent.firstAgentDesc}
-      action={<AiCreateButtons size="sm" onAi={() => setAiOpen(true)} onManual={openCreate} />}
+      action={
+        <CreateButtons
+          size="sm"
+          aiLabel={S.aiCreate.withAi}
+          manualLabel={S.aiCreate.manual}
+          onAi={() => setAiOpen(true)}
+          onManual={openCreate}
+        />
+      }
     />
   );
 
@@ -894,7 +911,12 @@ export function AgentsPage() {
                 </Select>
               </div>
             </div>
-            <AiCreateButtons onAi={() => setAiOpen(true)} onManual={openCreate} />
+            <CreateButtons
+              aiLabel={S.aiCreate.withAi}
+              manualLabel={S.aiCreate.manual}
+              onAi={() => setAiOpen(true)}
+              onManual={openCreate}
+            />
             <Button size="sm" onClick={() => setImportOpen(true)}>
               <GlyphIcon d={ICONS.upload} />
               {S.agent.importAgent}
@@ -1031,7 +1053,25 @@ export function AgentsPage() {
         placeholder={S.agent.aiCreatePlaceholder}
         examples={S.agent.aiExamples}
         tail={S.agent.aiCreateTail}
-        agents={agents}
+        options={agents
+          .filter(isConversationAgent)
+          .map((a) => ({ id: a.agentId, label: agentDisplayName(a) }))}
+        defaultOptionId={pickDefaultAgent(agents)?.agentId ?? null}
+        labels={{
+          placeholder: S.aiCreate.placeholder,
+          promptLabel: S.aiCreate.promptLabel,
+          examplesTitle: S.aiCreate.examplesTitle,
+          fullPromptTitle: S.aiCreate.fullPrompt,
+          copyPromptLabel: S.aiCreate.copyPrompt,
+          chooseOptionLabel: S.aiCreate.chooseAgent,
+          emptyOptionsText: S.aiCreate.noAgent,
+          byOption: S.aiCreate.byAgent,
+          cancelLabel: S.common.cancel,
+          submitLabel: S.aiCreate.editInChat,
+        }}
+        onSubmit={(text, agentId) => {
+          void executeCommand("session.openAiChat", { agentId, text });
+        }}
       />
 
       {/* Bulk kernel update confirmation. The body is the per-Agent confirm's own wording,

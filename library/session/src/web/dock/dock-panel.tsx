@@ -67,6 +67,7 @@ import {
   type DockTabItem,
 } from "@prismshadow/penguin-ui";
 
+import { sessionWorkbenchKindAt } from "./session-workbenches";
 import {
   DockPanelTitle,
   S,
@@ -76,7 +77,6 @@ import {
   dockPageId,
   pageSessionId,
   sessionAppPair,
-  sessionWorkbenchKindAt,
   setAppMuted,
   shortcutTitle,
   useAppAudioOf,
@@ -94,6 +94,7 @@ import {
   DockPanelArea,
   NativePanelSlot,
   useNativePanelSlots,
+  usesPanelSlot,
   useDockAreaWidth,
   type PanelBodyProps,
 } from "./dock-panel-bodies";
@@ -154,7 +155,15 @@ function closeWhenAllowed(key: string): void {
  * closable from the strip; the body appears the moment the definition is registered, since the
  * dock re-renders on registration.
  */
-function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelBodyProps) {
+function PanelBody({
+  id,
+  position,
+  merged,
+  active,
+  fullscreen,
+  loanKey,
+  sessionId,
+}: PanelBodyProps) {
   const workspace = usePageWorkspace();
   const ownerId = dockPageId(loanKey ?? id);
   const owner = workspace?.layout.pages.find((item) => item.id === ownerId);
@@ -180,14 +189,15 @@ function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelB
     }),
     [id, position, merged, active, fullscreen, ownerId, workspace],
   );
-  const session = workspace && sessionAppPair(workspace.layout)?.session;
+  const pair = workspace && sessionAppPair(workspace.layout);
+  const session = sessionId ?? (pair && pageSessionId(pair.session));
   const Body = dockPanelDefinition(id)?.Body;
   return (
     <DockPanelProvider handle={handle}>
       <ScopedPanelSession path={owner?.path}>
         {page && session ? (
           <CrashBoundary resetKey={id}>
-            <SessionAppDockBody page={page} sessionId={pageSessionId(session)} active={active} />
+            <SessionAppDockBody page={page} sessionId={session} active={active} />
           </CrashBoundary>
         ) : Body !== undefined ? (
           // A panel that crashes (a plugin's, or one of ours) takes down its own tab, not the
@@ -641,7 +651,7 @@ export function DockPanel({
               {/* A hidden dock's shown tab is no more on screen than a covered one: the
                   bodies gate their polling and their reload-on-return on this, and a
                   collapsed dock should cost nothing while it is away. */}
-              {nativeSlots && !native.startsWith(":") ? (
+              {nativeSlots && usesPanelSlot(native) ? (
                 <NativePanelSlot id={native} />
               ) : (
                 <PanelBody

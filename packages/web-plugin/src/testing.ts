@@ -26,6 +26,12 @@ import {
   type Tone,
   type WebHost,
 } from "./bridge";
+import type {
+  CommandContext,
+  CommandDescriptor,
+  CommandOutcome,
+  CommandRegistration,
+} from "./slots";
 import { contributedErrorText } from "./strings";
 
 /** What the stand-in was asked to do that has no screen to show it on. */
@@ -92,6 +98,7 @@ async function fetchJson<T>(path: string, options: ApiFetchOptions = {}): Promis
 
 /** Hands the face a stand-in host; answers what it records. */
 export function provideTestHost(overrides: Partial<WebHost> = {}): TestHostRecord {
+  const commandHandlers = new Map<string, CommandRegistration[]>();
   const record: TestHostRecord = { toasts: [], settings: [], panels: [], downloads: [] };
   const apiErrorText = (err: unknown): string =>
     err instanceof TestApiError
@@ -111,6 +118,62 @@ export function provideTestHost(overrides: Partial<WebHost> = {}): TestHostRecor
     failureNode: (err, ctx) => failureOf(err, ctx).text,
     toastApiError: (err, ctx) => record.toasts.push(failureOf(err, ctx).text),
     requestSettings: (request) => record.settings.push(request?.section),
+    executeCommand: async <I = unknown, O = unknown>(
+      id: string,
+      input?: I,
+      ctx: CommandContext = {},
+    ): Promise<CommandOutcome<O>> => {
+      const list = commandHandlers.get(id);
+      if (!list) return { status: "unavailable" };
+      for (let i = list.length - 1; i >= 0; i--) {
+        const entry = list[i]!;
+        if (entry.when && !entry.when()) continue;
+        const result = await entry.run(input, ctx);
+        if (
+          typeof result === "object" &&
+          result !== null &&
+          "status" in result &&
+          (result as { status: unknown }).status === "declined"
+        ) {
+          continue;
+        }
+        if (
+          typeof result === "object" &&
+          result !== null &&
+          "status" in result &&
+          typeof (result as { status: unknown }).status === "string"
+        ) {
+          return result as CommandOutcome<O>;
+        }
+        return result === undefined
+          ? { status: "handled" }
+          : { status: "handled", output: result as O };
+      }
+      return { status: "unavailable" };
+    },
+    registerCommand: <I = unknown, O = unknown>(
+      id: string,
+      registration: CommandRegistration<I, O>,
+    ) => {
+      const list = commandHandlers.get(id) ?? [];
+      const stored = registration as CommandRegistration;
+      list.push(stored);
+      commandHandlers.set(id, list);
+      return () => {
+        const index = list.indexOf(stored);
+        if (index >= 0) list.splice(index, 1);
+      };
+    },
+    canExecuteCommand: (id) =>
+      commandHandlers.get(id)?.some((entry) => (entry.when ? entry.when() : true)) ?? false,
+    listCommands: (): readonly CommandDescriptor[] =>
+      [...commandHandlers.entries()]
+        .filter(([, list]) => list.length > 0)
+        .map(([id, list]) => ({
+          ...list[list.length - 1]!.descriptor,
+          id,
+          origin: "local" as const,
+        })),
     navigate: () => undefined,
     openPanel: (kind) => record.panels.push(kind),
     isTabShown: () => false,

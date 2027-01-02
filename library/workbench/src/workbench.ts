@@ -38,6 +38,7 @@ export interface WorkbenchInfo {
   uiRev: string | null;
   /** The tabs of the instance that is SERVING — the previous one's while `error` is set. */
   tabs: WorkbenchTab[];
+  filePreviews?: { tab: string; extensions: string[] }[];
   /**
    * When the serving instance (or the failed attempt, with none serving) was loaded; null while
    * the workbench does not run.
@@ -106,6 +107,7 @@ export interface WorkbenchTabIcon {
 }
 
 export interface WorkbenchTab {
+  isolated?: true;
   id: string;
   /** Unique within the workbench; the tab's stable name (it appears in the full-page URL). */
   key: string;
@@ -191,11 +193,11 @@ export interface AppCenterShortcut {
   tab?: string;
   /**
    * Where its build stands on this server: "building" while a load of its files is under way or
-   * queued, "failed" when the last load recorded in `.build/status.json` failed, else "ready"
+   * queued, "failed" when the last load in this process failed, else "ready"
    * (a workbench this process has not loaded yet is ready: opening it loads it).
    */
   build: "ready" | "building" | "failed";
-  /** With build "failed": the load error `.build/status.json` records. */
+  /** With build "failed": the last load error. */
   error?: string;
   /**
    * Server-allocated ID of this workbench's live Page (`WorkbenchInfo.pageId`), when one is

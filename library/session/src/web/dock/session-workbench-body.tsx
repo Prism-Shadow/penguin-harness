@@ -1,9 +1,9 @@
 import { useContext } from "react";
+import { parseSessionWorkbenchPage } from "./session-workbenches";
 import {
   PageIdentity,
   S,
   machineForSession,
-  parseSessionWorkbenchPage,
   useChatSession,
 } from "@prismshadow/penguin-web/internal";
 import type { OpenPage } from "@prismshadow/penguin-web/internal";

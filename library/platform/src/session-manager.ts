@@ -4829,7 +4829,7 @@ export class SessionsModule {
   @Provide() env!: SessionEnv;
   @Provide() activity!: SessionActivity;
   @Bind("sessions.adopt-traces") adoptTraces!: AppInitializerFn;
-  setup() {
+  setup(ctx: ClassCtx) {
     const { config, settings, authState } = this;
     const log = (line: string) => this.log.info(line);
     const channels = this.channels as ChannelHub;
@@ -4990,6 +4990,7 @@ export class SessionsModule {
       },
       clock: this.clock,
     });
+    ctx.effect(() => manager.detach());
     const sessionService = new SessionService({
       root: config.root,
       openAgent,

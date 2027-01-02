@@ -82,7 +82,9 @@ import type {
   BuiltinBrowserViewportResult,
 } from "@prismshadow/penguin-server/api";
 import {
+  Amr,
   HttpError,
+  resolveRequestAmr,
   badRequest,
   errorBody,
   closeSessionResources,
@@ -271,9 +273,24 @@ export function builtinBrowserRoutes(
    * Who the call acts for: the signed-in user, or — for the admin API token naming a session —
    * the human driving that session, so an agent drives its own user's Chrome.
    */
+  const requireAmr = (c: Context<AppEnv>): Amr => {
+    const amr = resolveRequestAmr(c.var);
+    if (amr === null) {
+      throw new HttpError(401, "unauthorized", "Authentication context is missing.");
+    }
+    return amr;
+  };
+  const requireUser = (c: Context<AppEnv>): { userId: string; isAdmin: boolean } => {
+    const user = c.var.user as AppEnv["Variables"]["user"] | undefined;
+    if (!user || typeof user.userId !== "string") {
+      throw new HttpError(401, "unauthorized", "Authentication context is missing.");
+    }
+    return { userId: user.userId, isAdmin: user.isAdmin };
+  };
   const actorOf = (c: Context<AppEnv>, sessionId: string | undefined): Actor => {
-    const own = { userId: c.var.user.userId, isAdmin: c.var.user.isAdmin };
-    const agentCall = c.var.sessionVia === "token" && sessionId !== undefined;
+    const amr = requireAmr(c);
+    const own = requireUser(c);
+    const agentCall = amr.isToken && sessionId !== undefined;
     const actor: Actor = agentCall ? { ...(deps.driverOf?.(sessionId) ?? own), agent: true } : own;
     if (sessionId !== undefined && deps.resourceAccess) {
       const project =
@@ -294,7 +311,7 @@ export function builtinBrowserRoutes(
     projectId: string | undefined,
     named: string | undefined,
   ): Promise<string | null | undefined> => {
-    if (c.var.sessionVia === "token" || sessionId === undefined) return undefined;
+    if (!requireAmr(c).isHuman || sessionId === undefined) return undefined;
     const lookup = deps.sessionMachine;
     if (named === undefined) {
       const resources = deps.resourceAccess;
@@ -305,14 +322,14 @@ export function builtinBrowserRoutes(
       if (draftProject(sessionId) !== undefined) return undefined;
     }
     // Machines are for this server's admins: a member's unknown Session stays this server's 404.
-    if (!c.var.user.isAdmin) {
+    if (!requireUser(c).isAdmin) {
       if (named === undefined) return undefined;
       throw adminRequired();
     }
     if (lookup === undefined || projectId === undefined) return null;
     // Being an admin is not access to every Project: the Project must be the caller's, owned or
     // granted, as for this server's own Sessions — before any machine is asked about it.
-    deps.resourceAccess?.access.requireProjectAccess(c.var.user.userId, projectId);
+    deps.resourceAccess?.access.requireProjectAccess(requireUser(c).userId, projectId);
     return lookup(projectId, sessionId, named);
   };
   const sessionNotFound = () => new HttpError(404, "session_not_found", "Session is unavailable.");
@@ -341,7 +358,7 @@ export function builtinBrowserRoutes(
     if (typeof backend !== "string" || !BACKENDS.includes(backend as BrowserBackend)) {
       throw badRequest('backend is "builtin" or "chrome".');
     }
-    const actor = { userId: c.var.user.userId, isAdmin: c.var.user.isAdmin };
+    const actor = requireUser(c);
     return c.json(
       browser.setBackend(actor, backend as BrowserBackend) satisfies BrowserBackendResponse,
     );
@@ -376,7 +393,7 @@ export function builtinBrowserRoutes(
   app.post("/extension/pairings", (c) => {
     requireHuman(c);
     const { extensions, pairing } = hub();
-    const userId = c.var.user.userId;
+    const userId = requireUser(c).userId;
     if (extensions.unavailability(userId) === "extension_disabled") {
       throw new BrowserUnavailableError("extension_disabled");
     }
@@ -394,11 +411,11 @@ export function builtinBrowserRoutes(
   );
 
   app.get("/extension", (c) =>
-    c.json(hub().extensions.list(c.var.user.userId) satisfies BrowserExtensionsResponse),
+    c.json(hub().extensions.list(requireUser(c).userId) satisfies BrowserExtensionsResponse),
   );
 
   app.delete("/extension/:id", (c) => {
-    if (!hub().extensions.revoke(c.var.user.userId, c.req.param("id"))) {
+    if (!hub().extensions.revoke(requireUser(c).userId, c.req.param("id"))) {
       throw new HttpError(404, "not_found", "No Chrome with that id is paired to your account.");
     }
     return c.body(null, 204);
@@ -475,20 +492,21 @@ export function builtinBrowserRoutes(
     const url = optString(body, "url");
     const activate = optBool(body, "activate");
     // A person's link click; an agent's new tab is never a user's page.
-    const userPage = c.var.sessionVia !== "token" && optBool(body, "userPage") === true;
+    const amr = requireAmr(c);
+    const userPage = amr.isHuman && optBool(body, "userPage") === true;
     const sessionId = sessionIdOf(body);
-    const projectId = c.var.sessionVia === "token" ? undefined : optString(body, "projectId");
+    const projectId = amr.isHuman ? optString(body, "projectId") : undefined;
     const machineId = await machineOfCall(
       c,
       sessionId,
       projectId,
-      c.var.sessionVia === "token" ? undefined : optString(body, "machineId"),
+      amr.isHuman ? optString(body, "machineId") : undefined,
     );
     if (machineId === null) throw sessionNotFound();
     if (machineId !== undefined) {
       // A conversation on a machine (its panel, a link in it): the page is held here for that
       // machine's Session, which the machine vouched for rather than this server's index.
-      const actor = { userId: c.var.user.userId, isAdmin: c.var.user.isAdmin };
+      const actor = requireUser(c);
       const tab = await browser.openTab(actor, {
         ...(url !== undefined ? { url } : {}),
         ...(activate !== undefined ? { activate } : {}),
@@ -533,7 +551,7 @@ export function builtinBrowserRoutes(
         // for that machine's Session once a machine of the draft's Project vouches for it.
         const machineId = await machineOfCall(c, sessionId, sourceProject, undefined);
         if (machineId === null || machineId === undefined) throw sessionNotFound();
-        const own = { userId: c.var.user.userId, isAdmin: c.var.user.isAdmin };
+        const own = requireUser(c);
         browser.adoptSession(own, fromSessionId, sessionId, machineId);
         return c.body(null, 204);
       }
@@ -777,7 +795,7 @@ export function builtinBrowserRoutes(
     const result = await browser.importFrom(bodyActor(c, body), {
       sourceId,
       ...(sessionIdOf(body) !== undefined ? { sessionId: sessionIdOf(body)! } : {}),
-      ...(c.var.sessionVia !== "token" && typeof body.projectId === "string"
+      ...(requireAmr(c).isHuman && typeof body.projectId === "string"
         ? { projectId: body.projectId }
         : {}),
       ...(cookies !== undefined ? { cookies } : {}),
@@ -790,12 +808,12 @@ export function builtinBrowserRoutes(
   });
 
   app.get("/settings", async (c) => {
-    if (!c.var.user.isAdmin) throw adminRequired();
+    if (!requireUser(c).isAdmin) throw adminRequired();
     return c.json((await browser.getSettings()) satisfies BuiltinBrowserSettings);
   });
 
   app.put("/settings", async (c) => {
-    if (!c.var.user.isAdmin) throw adminRequired();
+    if (!requireUser(c).isAdmin) throw adminRequired();
     const body = await jsonBody(c);
     if (!("homepage" in body)) {
       throw badRequest("homepage is required: a web address, or null for none.");
@@ -815,7 +833,7 @@ export function builtinBrowserRoutes(
   });
 
   app.get("/site-icons/:site", async (c) => {
-    if (!c.var.user.isAdmin) throw adminRequired();
+    if (!requireUser(c).isAdmin) throw adminRequired();
     const icon = await browser.siteIcon(c.req.param("site"));
     if (icon === null) throw new HttpError(404, "no_icon", "No icon could be had from that site.");
     return c.body(new Uint8Array(icon.bytes), 200, {
@@ -843,14 +861,12 @@ export function builtinBrowserRoutes(
     ) {
       throw badRequest('storages is a non-empty list of "cookies", "cache" and "storage".');
     }
-    const projectId = c.var.sessionVia === "token" ? undefined : optString(body, "projectId");
+    const projectId = requireAmr(c).isHuman ? optString(body, "projectId") : undefined;
     // A conversation on a machine clears its Project's partition here, as one on this server does.
     const machineId = await machineOfCall(c, sessionIdOf(body), projectId, undefined);
     if (machineId === null) throw sessionNotFound();
     await browser.clearData(
-      machineId === undefined
-        ? bodyActor(c, body)
-        : { userId: c.var.user.userId, isAdmin: c.var.user.isAdmin },
+      machineId === undefined ? bodyActor(c, body) : requireUser(c),
       storages as ("cookies" | "cache" | "storage")[],
       sessionIdOf(body),
       projectId,

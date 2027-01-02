@@ -1,3 +1,4 @@
+import { WorkbenchDirectory } from "./workbench-directory";
 /**
  * The App Center (/apps): the Project's home screen. The system Agent's system apps come first
  * (system-tiles.ts: Models, Plugins, Machines for an administrator, and the Cost Center), then one tile per workbench of the Project's Agents whose manifest asks to
@@ -52,9 +53,12 @@
  * one, that button moves to the header. The system apps show even when the server's list cannot
  * be read, since the App Center is the way to their pages.
  */
+import { APP_CENTER_PATH, appWindowPath } from "../lib/app-center-path";
+import { windowEntryState, WINDOW_PARAM } from "../lib/app-window-address";
+import { launchApp, takeListedShortcuts, useRunningApps } from "../lib/running-apps";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import {
   AppIconShape,
@@ -72,24 +76,25 @@ import {
   PageFrame,
   PageHeader,
   PageSearch,
+  AiCreateModal,
+  CreateButtons,
   RuledSection,
   Skeleton,
   WindowStack,
+  type AiExample,
 } from "@prismshadow/penguin-ui";
+import { setWorkbenchAppCenter } from "../api";
 import {
   api,
+  agentDisplayName,
   agentSettingsPath,
+  executeCommand,
+  isConversationAgent,
+  pickDefaultAgent,
   sessionAppPair,
   usePageWorkspace,
-  APP_CENTER_PATH,
-  appWindowPath,
-  windowEntryState,
-  WINDOW_PARAM,
   openFullPage,
   returnToHostEntry,
-  launchApp,
-  takeListedShortcuts,
-  useRunningApps,
   localizedText,
   S,
   useSystemApps,
@@ -100,9 +105,6 @@ import {
   useAgentAvatarSrc,
   useAuth,
 } from "@prismshadow/penguin-web/internal";
-
-import { AiCreateButtons, AiCreateModal } from "@prismshadow/penguin-library-agent/web/ai-create";
-import type { AiExample } from "@prismshadow/penguin-library-agent/web/ai-create";
 
 import { appTriggerId, AppTile, FolderTile, MENU_PX, type TileMark } from "./app-tile";
 import {
@@ -198,6 +200,14 @@ function AllAppsSection({ titled, children }: { titled: boolean; children: React
 }
 
 export function AppCenterPage() {
+  const { pathname, search, hash } = useLocation();
+  return new URLSearchParams(search).get("workbenches") ? (
+    <WorkbenchDirectory path={pathname + search + hash} />
+  ) : (
+    <AppGrid />
+  );
+}
+function AppGrid() {
   const { currentProject, agents } = useProject();
   const projectId = currentProject?.projectId ?? null;
   const { locale } = useLocale();
@@ -475,15 +485,13 @@ export function AppCenterPage() {
               ),
             ),
           removeFromAppCenter: (app) =>
-            void api
-              .setWorkbenchAppCenter(
-                projectId,
-                app.shortcut.agentId,
-                app.shortcut.workbenchId,
-                false,
-                app.shortcut.machineId ?? null,
-              )
-              .then(() => refreshMachine(app.shortcut.machineId), toastApiError),
+            void setWorkbenchAppCenter(
+              projectId,
+              app.shortcut.agentId,
+              app.shortcut.workbenchId,
+              false,
+              app.shortcut.machineId ?? null,
+            ).then(() => refreshMachine(app.shortcut.machineId), toastApiError),
           openFolder: (folder) => setOpenFolderId(folder.id),
           newFolder: (app) => setNewFolderPicked(app === null ? [] : [app.id]),
           renameFolder: setRenaming,
@@ -590,7 +598,13 @@ export function AppCenterPage() {
           (item): item is GridFolder => item.type === "folder" && item.id === displayedFolderId,
         ) ?? null);
 
-  const create = <AiCreateButtons size="sm" onAi={() => setAiOpen(true)} />;
+  const create = (
+    <CreateButtons
+      size="sm"
+      aiLabel={S.aiCreate.withAi}
+      onAi={() => setAiOpen(true)}
+    />
+  );
   const headerActions = (
     <>
       <Button size="sm" onClick={() => setNewFolderPicked([])}>
@@ -905,10 +919,27 @@ export function AppCenterPage() {
         title={S.appCenter.aiCreateTitle}
         description={S.appCenter.aiCreateDescription}
         placeholder={S.appCenter.aiCreatePlaceholder}
-        agents={agents}
+        options={agents
+          .filter(isConversationAgent)
+          .map((a) => ({ id: a.agentId, label: agentDisplayName(a) }))}
+        defaultOptionId={pickDefaultAgent(agents)?.agentId ?? null}
         examples={aiExamples()}
-        skills={APP_SKILLS}
         tail={S.appCenter.aiCreateTail}
+        labels={{
+          placeholder: S.aiCreate.placeholder,
+          promptLabel: S.aiCreate.promptLabel,
+          examplesTitle: S.aiCreate.examplesTitle,
+          fullPromptTitle: S.aiCreate.fullPrompt,
+          copyPromptLabel: S.aiCreate.copyPrompt,
+          chooseOptionLabel: S.aiCreate.chooseAgent,
+          emptyOptionsText: S.aiCreate.noAgent,
+          byOption: S.aiCreate.byAgent,
+          cancelLabel: S.common.cancel,
+          submitLabel: S.aiCreate.editInChat,
+        }}
+        onSubmit={(text, agentId) => {
+          void executeCommand("session.openAiChat", { agentId, text, skills: APP_SKILLS });
+        }}
       />
     </WindowStack>
   );

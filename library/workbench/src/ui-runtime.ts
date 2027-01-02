@@ -16,14 +16,14 @@
  * where they lie on each request, so a new Web App build is picked up without a restart.
  */
 import fs from "node:fs";
+import { containedFile } from "@prismshadow/penguin-library-sys/files";
 import type { FileHandle } from "node:fs/promises";
 import path from "node:path";
-import { HARNESS_DIR } from "./compile.js";
+import { UI_RUNTIME_DIR, type WebFiles } from "@prismshadow/penguin-library-http/ui-runtime";
+import { HARNESS_DIR } from "./harness-types.js";
 import { etagOf } from "./page-sdk.js";
 import { isSafeRelPath } from "./store.js";
 
-/** Where the runtime lies among the Web App's files. */
-export const UI_RUNTIME_DIR = "workbench-runtime";
 const MANIFEST_FILE = "manifest.json";
 /** A workbench's copy of the runtime's declarations, beside the handler's (./harness-types.ts). */
 export const UI_TYPES_DIR = `${HARNESS_DIR}/ui`;
@@ -36,9 +36,6 @@ export interface UiRuntimeManifest {
   /** The declarations' directory, relative to the runtime. */
   types: string;
 }
-
-/** The Web App's files as this server holds them: on disk, or pushed and held in memory. */
-export type WebFiles = { kind: "mem"; files: Map<string, Buffer> } | { kind: "dir"; dir: string };
 
 export interface UiRuntime {
   manifest: UiRuntimeManifest;
@@ -153,7 +150,8 @@ function dirRuntime(root: string, manifest: UiRuntimeManifest): UiRuntime {
     manifest,
     async file(rel) {
       if (!servable(manifest, rel)) return null;
-      const abs = path.join(root, ...rel.split("/"));
+      const abs = await containedFile(root, rel);
+      if (abs === null) return null;
       let handle: FileHandle;
       try {
         handle = await fs.promises.open(abs, "r");

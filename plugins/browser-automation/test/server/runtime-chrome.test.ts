@@ -36,6 +36,7 @@ import type {
   BuiltinBrowserStatus,
   BuiltinBrowserTab,
 } from "@prismshadow/penguin-server/api";
+import { Amr } from "@prismshadow/penguin-server/plugin";
 import type { AppEnv } from "@prismshadow/penguin-server/plugin";
 import { ExtensionPairing } from "../../src/server/extension-pairing.js";
 import { builtinBrowserRoutes } from "../../src/server/routes.js";
@@ -119,7 +120,9 @@ function mount(): Harness {
   app.onError((err, c) => handleError(err, c));
   app.use("*", async (c, next) => {
     c.set("user", { userId: "alice", isAdmin: false } as UserRow);
-    c.set("sessionVia", "password");
+    const amr = Amr.PASSWORD;
+    c.set("authContext", { principalId: "alice", isAdmin: false, amr: amr.values });
+    c.set("amr", amr);
     await next();
   });
   app.route("/api/builtin-browser", builtinBrowserRoutes(browser, { pairing }));

@@ -17,7 +17,7 @@
  * where it provided no system app yet — is enabled again by the system, built in, and that is a
  * log line too; a missing row is written the same way, so the administrator sees it.
  */
-import type { PluginModuleRequests } from "@prismshadow/penguin-library-setting/plugin-module-requests";
+import type { PluginModuleRequests } from "./plugin-module-requests.js";
 import { listProjectIds, type PluginBase } from "./loader.js";
 import { systemAppModules } from "./system-app-modules.js";
 import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";

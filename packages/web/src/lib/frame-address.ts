@@ -22,9 +22,15 @@
  * A full page (`useFullPageFrameAddress`): its own route's `?at=` is the place, the page's moves
  * replace it in the same history entry, and `penguin:navigate` goes where it says.
  */
+import {
+  searchWithAt,
+  WINDOW_AT_PARAM,
+  windowAt,
+  windowInFront,
+} from "@prismshadow/penguin-library-workbench/web/lib/app-window-address";
 import { useCallback, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { searchWithAt, WINDOW_AT_PARAM, windowAt, windowInFront } from "./app-window-address";
+
 import type { FrameLocation } from "./frame-location";
 import { innerLocationOf } from "./frame-messages";
 
