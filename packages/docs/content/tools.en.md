@@ -367,6 +367,7 @@ A refused call gets a synthetic `aborted` `tool_call_output` for the model to re
 | Decider | Output |
 | --- | --- |
 | A person or approval mode (`deny`) | `Tool call denied by user.` |
+| Nobody: the call needs a person and no one watches the Session (`deny`) | `Tool call denied: it needs approval, and nobody is watching this session to give it. …` |
 | The command policy (`forbidden`) | `Tool call denied by policy.` |
 | A pre-tool-use hook | `Tool call denied by the <hook> hook[: <reason>].` |
 

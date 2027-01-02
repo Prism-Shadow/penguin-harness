@@ -64,6 +64,13 @@ export interface ApprovalContext {
 }
 
 /**
+ * What an {@link ApproveFn} answers: a decision, or `"unattended"` when the call needs a person
+ * and nobody watches the Session. That is a denial (`approval_decision` records `deny`), and the
+ * call's output tells the model that no one saw it rather than that the user refused.
+ */
+export type ApprovalAnswer = ApprovalDecision | "unattended";
+
+/**
  * Per-tool approval callback: the Human boundary gives allow/deny for each complete `tool_call`.
  * `context_engine` calls it once per tool call within a turn, with the call alone. Subagents
  * forward the parent's approval callback, so the child Agent **inherits the parent Agent's
@@ -79,7 +86,7 @@ export interface ApprovalContext {
 export type ApproveFn = (
   toolCall: AmspRecord<ToolCallPayload>,
   context?: ApprovalContext,
-) => Promise<ApprovalDecision>;
+) => Promise<ApprovalAnswer>;
 
 /**
  * What one pass over the pre-tool-use hooks produced, handed to `context_engine` by the

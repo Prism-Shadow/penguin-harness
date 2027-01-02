@@ -21,7 +21,14 @@ import type {
   RuntimeSession,
 } from "@prismshadow/penguin-library-platform/session-manager";
 import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
-import { apiClient, createTestApp, loginAdmin, provisionUser, waitFor } from "./helpers.js";
+import {
+  apiClient,
+  createTestApp,
+  loginAdmin,
+  provisionUser,
+  waitFor,
+  onRecord,
+} from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 interface SseFrame {
@@ -71,7 +78,7 @@ function approvalFakeSession(sessionId: string): RuntimeSession {
     async *run(_input: AmspRecord[], opts: { approve: ApproveFn; signal: AbortSignal }) {
       const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-sse" });
       yield tc;
-      yield approvalDecision(await opts.approve(tc), "tc-sse");
+      yield approvalDecision(onRecord(await opts.approve(tc)), "tc-sse");
       yield assistantText("done");
     },
   });
@@ -148,7 +155,7 @@ describe("sse-stream", () => {
           const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-ask" });
           yield tc;
           const reason = { kind: "policy", rule: "package-publish" } as const;
-          yield approvalDecision(await opts.approve(tc, { reason }), "tc-ask");
+          yield approvalDecision(onRecord(await opts.approve(tc, { reason })), "tc-ask");
         },
       }),
     );

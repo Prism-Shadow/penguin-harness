@@ -6,7 +6,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { AmspRecord } from "@prismshadow/penguin-core";
+import type { AmspRecord, ApprovalAnswer, ApprovalDecision } from "@prismshadow/penguin-core";
 
 /** A fresh empty directory under the OS temp root, for a test's own root. */
 export async function makeTempRoot(): Promise<string> {
@@ -46,4 +46,9 @@ export async function writeTraceFile(
   const file = path.join(dir, `${sessionId}_${String(index).padStart(3, "0")}.jsonl`);
   await fs.writeFile(file, messages.map((m) => JSON.stringify(m)).join("\n") + "\n", "utf8");
   return file;
+}
+
+/** What the engine writes down for an approval answer: nobody watching is a deny on the record. */
+export function onRecord(answer: ApprovalAnswer): ApprovalDecision {
+  return answer === "unattended" ? "deny" : answer;
 }

@@ -23,7 +23,7 @@ import type { ServerEvent } from "../src/api/types.js";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
-import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, waitFor, onRecord } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const PROJECT = "owner-default_project";
@@ -36,7 +36,9 @@ function approvingSession(sessionId: string, toolCallIds: string[]): RuntimeSess
         toolCall({ name: "exec_command", arguments: "{}", toolCallId: id }),
       );
       for (const tc of calls) yield tc;
-      const decisions = await Promise.all(calls.map((tc) => opts.approve(tc)));
+      const decisions = await Promise.all(
+        calls.map(async (tc) => onRecord(await opts.approve(tc))),
+      );
       for (const [i, decision] of decisions.entries()) {
         yield approvalDecision(decision, toolCallIds[i]!);
       }

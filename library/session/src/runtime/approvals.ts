@@ -24,6 +24,7 @@
  */
 import type { ApprovalMode, ApprovalReason, Approvals, PendingApproval } from "../session.js";
 import type {
+  ApprovalAnswer,
   ApprovalDecision,
   ApproveFn,
   AmspRecord,
@@ -165,8 +166,8 @@ export function makeApprove(args: {
   const manual = (
     toolCall: AmspRecord<ToolCallPayload>,
     reason?: ApprovalReason,
-  ): Promise<ApprovalDecision> => {
-    if (unattended?.() === true) return Promise.resolve<ApprovalDecision>("deny");
+  ): Promise<ApprovalAnswer> => {
+    if (unattended?.() === true) return Promise.resolve<ApprovalAnswer>("unattended");
     const promise = registry.wait(toolCall, reason);
     publishRequest({
       toolCall,

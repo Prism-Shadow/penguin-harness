@@ -28,7 +28,7 @@ import {
 import type { ApproveFn, AmspRecord } from "@prismshadow/penguin-core";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
-import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, waitFor, onRecord } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const PROJECT = "steerer-default_project";
@@ -58,7 +58,7 @@ function steeringFakeSession(sessionId: string, steered: AmspRecord[][]): Runtim
     async *run(_input: AmspRecord[], opts: { approve: ApproveFn; signal: AbortSignal }) {
       const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-steer" });
       yield tc;
-      yield approvalDecision(await opts.approve(tc), "tc-steer");
+      yield approvalDecision(onRecord(await opts.approve(tc)), "tc-steer");
       yield assistantText("done");
     },
   });
@@ -377,7 +377,7 @@ describe("steer route", () => {
         async *run(_input: AmspRecord[], opts: { approve: ApproveFn; signal: AbortSignal }) {
           const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-steer" });
           yield tc;
-          yield approvalDecision(await opts.approve(tc), "tc-steer");
+          yield approvalDecision(onRecord(await opts.approve(tc)), "tc-steer");
           // The delivery itself: core emits one such message per queued entry.
           yield userText(userSteeringText("already gone"));
           yield assistantText("done");

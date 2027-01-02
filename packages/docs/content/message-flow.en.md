@@ -76,6 +76,7 @@ When a `tool_call` is refused, line 8 carries the refusal and a synthetic `abort
 | Refused by | `approval_decision` | Synthetic output |
 | --- | --- | --- |
 | The approval callback | `deny` | "Tool call denied by user." |
+| Nobody: the call needs a person and no one watches the Session | `deny` | "Tool call denied: it needs approval, and nobody is watching this session to give it. …" |
 | The command policy | `forbidden` | "Tool call denied by policy." |
 | A `pre_tool_use` hook | `deny` | "Tool call denied by the <name> hook: <reason>." |
 

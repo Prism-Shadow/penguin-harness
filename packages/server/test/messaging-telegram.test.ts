@@ -107,7 +107,7 @@ import { FakeFeishuSdk } from "./fixtures/feishu.js";
 import { fakeFetch, jsonResponse } from "./fixtures/fetch.js";
 import { forwardingTo } from "./fixtures/forwarding.js";
 import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
-import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, waitFor, onRecord } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const BASE = (sid: string) => `/api/sessions/${sid}/messaging/telegram`;
@@ -503,7 +503,7 @@ function parkingFakeSession(sessionId: string): RuntimeSession {
     async *run(_input: AmspRecord[], opts: { approve: ApproveFn; signal: AbortSignal }) {
       const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-forum" });
       yield tc;
-      const decision = await opts.approve(tc);
+      const decision = onRecord(await opts.approve(tc));
       yield approvalDecision(decision, "tc-forum");
       yield assistantText("after approval");
     },

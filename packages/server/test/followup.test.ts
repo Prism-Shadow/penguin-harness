@@ -21,7 +21,7 @@ import type { ApproveFn, AmspRecord } from "@prismshadow/penguin-core";
 import type { TaskCreateResponse } from "../src/api/types.js";
 import type { RecallStore } from "@prismshadow/penguin-library-platform/session-manager";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
-import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, waitFor, onRecord } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 describe("follow-up queue route", () => {
@@ -48,7 +48,7 @@ describe("follow-up queue route", () => {
         runs.push(input.map((m) => (m.payload as { text?: string }).text ?? ""));
         const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-fu" });
         yield tc;
-        yield approvalDecision(await opts.approve(tc), "tc-fu");
+        yield approvalDecision(onRecord(await opts.approve(tc)), "tc-fu");
         yield assistantText("done");
       },
     });

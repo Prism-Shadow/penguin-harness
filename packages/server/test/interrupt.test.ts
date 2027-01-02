@@ -17,7 +17,7 @@ import { approvalDecision, assistantText, toolCall } from "@prismshadow/penguin-
 import type { ApproveFn, AmspRecord } from "@prismshadow/penguin-core";
 import type { TaskCreateResponse } from "../src/api/types.js";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
-import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, waitFor, onRecord } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const PROJECT = "interrupter-default_project";
@@ -68,7 +68,7 @@ describe("interrupt, then send", () => {
         runs.push(texts(input));
         const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-int" });
         yield tc;
-        yield approvalDecision(await opts.approve(tc), "tc-int");
+        yield approvalDecision(onRecord(await opts.approve(tc)), "tc-int");
         if (opts.signal.aborted) {
           aborted += 1;
           await windDown;

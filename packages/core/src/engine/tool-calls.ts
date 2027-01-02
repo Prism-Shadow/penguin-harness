@@ -3,25 +3,28 @@
  * Pure. Running a call — the approval boundary and the Environment — is `context-engine.ts`.
  */
 import { toolCallOutput } from "@prismshadow/amsp/records";
-import type { AmspRecord, ApprovalDecision } from "@prismshadow/amsp/records";
-import type { PreToolUseOutcome } from "../interfaces/index.js";
+import type { AmspRecord } from "@prismshadow/amsp/records";
+import type { ApprovalAnswer, PreToolUseOutcome } from "../interfaces/index.js";
 import { toolCallIdOf } from "./payloads.js";
 
 /**
  * The output of a call that was not allowed to run: one fixed line naming who refused — a
- * pre-tool-use hook (with its reason), the command policy (`forbidden`), or the user.
+ * pre-tool-use hook (with its reason), the command policy (`forbidden`), nobody (`unattended`:
+ * the call needs a person and none is there), or the user.
  */
 export function deniedOutput(
   toolCallId: string,
-  decision: ApprovalDecision,
+  answer: ApprovalAnswer,
   hooked: PreToolUseOutcome | null,
 ): AmspRecord {
   const output =
     hooked?.decision === "deny"
       ? `Tool call denied by the ${hooked.name ?? "pre_tool_use"} hook${hooked.reason ? `: ${hooked.reason}` : ""}.`
-      : decision === "forbidden"
+      : answer === "forbidden"
         ? "Tool call denied by policy."
-        : "Tool call denied by user.";
+        : answer === "unattended"
+          ? "Tool call denied: it needs approval, and nobody is watching this session to give it. No one has seen this call or decided on it; the same call will be denied again."
+          : "Tool call denied by user.";
   return toolCallOutput({ output, toolCallId, status: "aborted" });
 }
 

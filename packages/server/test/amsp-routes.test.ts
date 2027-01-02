@@ -88,7 +88,14 @@ import type {
   SessionResponse,
 } from "../src/api/types.js";
 import { bodyLimitBytes } from "@prismshadow/penguin-library-setting/attachment-limits";
-import { apiClient, createTestApp, loginAdmin, provisionUser, waitFor } from "./helpers.js";
+import {
+  apiClient,
+  createTestApp,
+  loginAdmin,
+  provisionUser,
+  waitFor,
+  onRecord,
+} from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
 import { MOCK_MODEL_ID, startMockLLM } from "./live-session.js";
@@ -816,7 +823,7 @@ describe("Agent API: runs", () => {
           yield taskBegin();
           const call = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "call_1" });
           yield call;
-          const decision = await approve(call);
+          const decision = onRecord(await approve(call));
           decisions.push(decision);
           yield approvalDecision(decision, "call_1");
           yield taskEnd();
