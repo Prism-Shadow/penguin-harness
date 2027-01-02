@@ -173,6 +173,7 @@
     "@prismshadow/mmsp": "^0.6.3",
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-agent-api": "workspace:*",
+    "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-sys": "workspace:*",

@@ -24,7 +24,22 @@
  * - `./types` — the domain's API vocabulary.
  * - `./repos` (and per-file) — the storing components, wired by the server's platform.
  */
-export { Settings, UiPrefsStore } from "./setting.js";
+export { BackgroundImageStore, Settings, UiPrefsStore } from "./setting.js";
+export type { StoredBackgroundImage } from "./setting.js";
+export {
+  accountPrefsRoutes,
+  BACKGROUND_IMAGE_MAX_CHARS,
+  type AccountPrefs,
+  type AccountPrefsResponse,
+  type AccountPrefsRouteDeps,
+  type BackgroundImagePutResponse,
+  type BackgroundImageRequest,
+  type BackgroundImageResponse,
+  type BackgroundSettingsDto,
+  type OwnedPref,
+  type PinnedBalance,
+} from "./account-prefs-routes.js";
+export { validateAccountSettings } from "./account-settings.js";
 export { ProjectDataMigrations } from "./project-data-migrations.js";
 export type { ProjectDataMigrationRow } from "./project-data-migrations.js";
 export { ThemeStore } from "./theme-store.js";

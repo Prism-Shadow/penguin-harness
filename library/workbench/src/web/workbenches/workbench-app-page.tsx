@@ -20,28 +20,24 @@
  * (lib/frame-address.ts): it starts there, its moves replace it, and its `penguin:navigate` goes
  * where it says. The exit to the window lands at the place the page is now.
  */
+import { useInstallManifest } from "./workbench-tabs";
+import { APP_CENTER_PATH, isAppCenterPath, locatedAppKey } from "../lib/app-center-path";
+import { pathWithAt, windowOfPath, windowSearch } from "../lib/app-window-address";
+import { launchApp } from "../lib/running-apps";
+import { shortcutOfWorkbench } from "../lib/workbench-shortcut";
+import { useWorkbenchPaletteActions } from "./workbench-actions";
 import { useMemo } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import type { PaletteAction } from "@prismshadow/penguin-ui";
 import {
   useShortcutLabel,
   S,
-  useInstallManifest,
   rememberSelection,
-  APP_CENTER_PATH,
-  isAppCenterPath,
-  locatedAppKey,
-  pathWithAt,
-  windowOfPath,
-  windowSearch,
   useFullPageFrameAddress,
   returnToHostEntry,
-  launchApp,
-  shortcutOfWorkbench,
   useSafeMode,
   usePaletteActions,
   useDocumentTitle,
-  useWorkbenchPaletteActions,
 } from "@prismshadow/penguin-web/internal";
 import { WorkbenchExitBall } from "./exit-ball";
 import { useAppPageTab } from "./use-app-page-tab";

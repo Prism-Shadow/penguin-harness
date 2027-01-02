@@ -25,7 +25,7 @@ import type {
 } from "../types.js";
 export type { PluginConfigResponse, PluginConfigUpdateRequest };
 import { requireHuman } from "@prismshadow/penguin-library-auth/middleware";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { PluginConfigError } from "../config.js";
 import type { PluginConfigAdmin } from "../config-page.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";

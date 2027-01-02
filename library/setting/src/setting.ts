@@ -35,3 +35,17 @@ export abstract class UiPrefsStore {
   abstract get(userId: string): string | null;
   abstract set(userId: string, prefsJson: string): void;
 }
+
+/** A user's stored background image. */
+export interface StoredBackgroundImage {
+  image: string;
+  imageId: string;
+}
+
+/** BackgroundImageStore: the mechanism BackgroundImagesRepo implements. */
+@Interface()
+export abstract class BackgroundImageStore {
+  abstract get(userId: string): StoredBackgroundImage | null;
+  abstract set(userId: string, image: StoredBackgroundImage): void;
+  abstract clear(userId: string): void;
+}

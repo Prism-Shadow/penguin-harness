@@ -129,7 +129,7 @@ import { startRemoteServer, stopRemoteServer } from "./server-control.js";
 import type { MachineRow } from "./machine.js";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { MachineBuildReader, MachineBuildWriter } from "./ports.js";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { machinesRoutes } from "./routes.js";
 import { machinesProxy } from "./proxy.js";
 import { MachineAnswers } from "./answer-cache.js";

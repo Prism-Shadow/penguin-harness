@@ -8,6 +8,7 @@
  * releases it, that a malformed frame closes the socket rather than being guessed at, and that
  * a socket whose login was revoked is closed on its next call or beat.
  */
+import { EventEmitter } from "node:events";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { serve } from "@hono/node-server";
 import type { Server as HttpServer } from "node:http";
@@ -15,8 +16,9 @@ import { WebSocket } from "ws";
 import { apiClient, createTestApp, loginAdmin, loginUser, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
+import { RESPONSE_CHUNK_CHARS } from "@prismshadow/penguin-library-http/socket-frames";
 import { apiSocketPath } from "../src/api/types.js";
-import { HEARTBEAT_MS } from "../src/socket/serve.js";
+import { HEARTBEAT_MS, serveApiSocket } from "../src/socket/serve.js";
 
 let t: TestApp;
 let port: number;
@@ -396,5 +398,105 @@ describe("streams", () => {
     expect(first.event).toBe("server_event");
     expect(JSON.parse(first.data as string).type).toBe("resync_required");
     s.ws.close();
+  });
+
+  it("streams ResponseChunkFrames on x-chunk: 1, rejects binary with 415 without reading, sends terminal 502 on mid-stream error, and cancels stalled reads on cancel", async () => {
+    const ee = new EventEmitter();
+    const sent: Frame[] = [];
+    const ws = Object.assign(ee, {
+      OPEN: 1,
+      readyState: 1,
+      bufferedAmount: 0,
+      send(data: string) {
+        sent.push(JSON.parse(data) as Frame);
+      },
+      ping() {},
+      close() {
+        this.readyState = 3;
+        ee.emit("close");
+      },
+      terminate() {
+        this.close();
+      },
+    });
+    const largeText = "0123456789abcdef\n".repeat(4_000);
+    let binaryCancelled = false;
+    let stalledCancelled = false;
+    let brokenPulled = 0;
+    serveApiSocket(ws as unknown as WebSocket, {
+      sessionIsLive: () => true,
+      origin: "http://localhost",
+      log: () => undefined,
+      fetchStream: async () => new Response(null, { status: 500 }),
+      fetch: async (req) => {
+        const p = new URL(req.url).pathname;
+        if (p === "/api/large")
+          return new Response(largeText, { headers: { "content-type": "text/plain" } });
+        if (p === "/api/bin") {
+          return new Response(
+            new ReadableStream({
+              cancel() {
+                binaryCancelled = true;
+              },
+            }),
+            { headers: { "content-type": "application/octet-stream" } },
+          );
+        }
+        if (p === "/api/stalled") {
+          return new Response(
+            new ReadableStream({
+              pull() {
+                return new Promise(() => undefined);
+              },
+              cancel() {
+                stalledCancelled = true;
+              },
+            }),
+            { headers: { "content-type": "text/plain" } },
+          );
+        }
+        return new Response(
+          new ReadableStream({
+            pull(ctrl) {
+              brokenPulled += 1;
+              if (brokenPulled === 1) {
+                ctrl.enqueue(new TextEncoder().encode("x".repeat(RESPONSE_CHUNK_CHARS + 10)));
+              } else {
+                ctrl.error(new Error("boom"));
+              }
+            },
+          }),
+          { headers: { "content-type": "text/plain" } },
+        );
+      },
+    });
+    const emitCall = (frame: Frame) => ws.emit("message", Buffer.from(JSON.stringify(frame)));
+    emitCall({ id: 1, call: { method: "GET", path: "/api/large", headers: { "x-chunk": "1" } } });
+    emitCall({ id: 2, call: { method: "GET", path: "/api/large" } });
+    emitCall({ id: 3, call: { method: "GET", path: "/api/bin", headers: { "x-chunk": "1" } } });
+    emitCall({ id: 4, call: { method: "GET", path: "/api/broken", headers: { "x-chunk": "1" } } });
+    emitCall({ id: 5, call: { method: "GET", path: "/api/stalled", headers: { "x-chunk": "1" } } });
+    await vi.waitFor(() => {
+      expect(sent.some((f) => f.id === 1 && f.done === true)).toBe(true);
+      expect(sent.some((f) => f.id === 2)).toBe(true);
+      expect(sent.some((f) => f.id === 3)).toBe(true);
+      expect(sent.some((f) => f.id === 4 && f.status === 502)).toBe(true);
+    });
+    emitCall({ id: 5, cancel: true });
+    await vi.waitFor(() => {
+      expect(stalledCancelled).toBe(true);
+    });
+    ws.close();
+
+    const chunks = sent.filter((f) => f.id === 1);
+    expect(chunks.length).toBeGreaterThanOrEqual(3);
+    expect(chunks.map((f) => f.chunk).join("")).toBe(largeText);
+    expect(sent.find((f) => f.id === 2)).toMatchObject({ status: 200, body: largeText });
+    expect(sent.find((f) => f.id === 3)).toMatchObject({ status: 415 });
+    expect(binaryCancelled).toBe(true);
+    const brokenFrames = sent.filter((f) => f.id === 4);
+    expect(brokenFrames.some((f) => typeof f.chunk === "string")).toBe(true);
+    expect(brokenFrames.some((f) => f.done === true)).toBe(false);
+    expect(brokenFrames.at(-1)).toMatchObject({ status: 502 });
   });
 });

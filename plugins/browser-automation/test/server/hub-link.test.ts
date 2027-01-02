@@ -30,6 +30,7 @@ import type {
   DesktopBrowserCommand,
   DesktopBrowserEvent,
 } from "@prismshadow/penguin-server/api";
+import { Amr } from "@prismshadow/penguin-server/plugin";
 import type { AppEnv, UpgradeCaller } from "@prismshadow/penguin-server/plugin";
 import type { UserRow } from "@prismshadow/penguin-library-principal";
 import { openDatabase } from "@prismshadow/penguin-library-db";
@@ -171,8 +172,11 @@ async function machine(
   app.onError((err, c) => handleError(err, c));
   app.use("*", async (c, next) => {
     const admin = c.req.header("x-test-user") !== "bob";
-    c.set("user", { userId: admin ? "admin" : "bob", isAdmin: admin } as UserRow);
-    c.set("sessionVia", admin ? "token" : "desktop");
+    const userId = admin ? "admin" : "bob";
+    c.set("user", { userId, isAdmin: admin } as UserRow);
+    const amr = admin ? Amr.TOKEN : Amr.DESKTOP;
+    c.set("authContext", { principalId: userId, isAdmin: admin, amr: amr.values });
+    c.set("amr", amr);
     await next();
   });
   app.route("/api/builtin-browser", builtinBrowserRoutes(browser, {}));

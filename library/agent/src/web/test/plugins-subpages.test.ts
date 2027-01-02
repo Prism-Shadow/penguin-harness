@@ -12,7 +12,7 @@ describe("the Plugins tab's sub-page in the address", () => {
   it.each(["plugins", "skills", "hooks", "workbenches"] as const)(
     "?tab=%s opens that sub-page",
     (value) => {
-      expect(resolvePluginsSubPage(value)).toBe(value);
+      expect(resolvePluginsSubPage(value, "workbenches")).toBe(value);
     },
   );
 
