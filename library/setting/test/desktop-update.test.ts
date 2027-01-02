@@ -21,6 +21,7 @@
  */
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
+import { CommandError, CommandRegistry } from "@prismshadow/penguin-core/commands";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import { DesktopService } from "../src/desktop-service.js";
 import { desktopUpdateRoutes } from "../src/desktop-routes.js";
@@ -296,6 +297,58 @@ describe("/api/command", () => {
     expect(await listed.json()).toEqual({ commands: [], offers: [] });
     // An admin's alone: a command acts on the machine the server runs on.
     expect((await member.request("/api/command")).status).toBe(403);
+  });
+
+  it("merges server-contributed palette commands into offers and executes them with structured outcomes", async () => {
+    const commands = new CommandRegistry();
+    commands.register<{ name: string }, { greeting: string }>("server.greet", {
+      descriptor: { title: "Greet", titleZh: "问候", surface: "palette", auth: "admin" },
+      run: (input) => {
+        if (!input?.name) throw new CommandError("invalid_input", "missing_name", "name required");
+        return { greeting: `hi ${input.name}` };
+      },
+    });
+    commands.register("server.internalOnly", {
+      descriptor: { surface: "internal", auth: "admin" },
+      run: () => ({ ok: true }),
+    });
+
+    const app = new Hono();
+    app.onError(handleError);
+    app.use("*", asUser(userRow("admin", true), "password"));
+    app.route(
+      "/api/command",
+      commandRoutes({
+        shell: () => ({ hostCommands: null, post: null }),
+        commands,
+      }),
+    );
+
+    const listed = (await (await app.request("/api/command")).json()) as HostCommandsResponse;
+    expect(listed.offers).toEqual([{ command: "server.greet", label: "Greet", labelZh: "问候" }]);
+
+    const ok = await app.request("/api/command/server.greet", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ input: { name: "penguin" } }),
+    });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ status: "handled", output: { greeting: "hi penguin" } });
+
+    const invalid = await app.request("/api/command/server.greet", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ input: {} }),
+    });
+    expect(invalid.status).toBe(400);
+
+    const internal = await app.request("/api/command/server.internalOnly", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(internal.status).toBe(200);
+    expect(await internal.json()).toEqual({ status: "handled", output: { ok: true } });
   });
 });
 

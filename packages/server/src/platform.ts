@@ -145,6 +145,7 @@ import {
   DesktopWindowRoutes,
 } from "./http/routes/desktop.js";
 import { CommandRoutes } from "./http/routes/command.js";
+import { Commands, CommandsModule } from "./commands/module.js";
 import { HandshakeRoutes } from "./http/routes/handshake.js";
 import { HmrRoutes } from "./hmr/routes.js";
 import { EventsRoutes } from "./http/routes/events.js";
@@ -540,8 +541,8 @@ export class ApiModuleAliasModule {}
  * routes. The business groups' routes stand beside it, not inside it.
  */
 @Module({
-  children: [WebModule, CommandRoutes, MeRoutes],
-  exports: [WebShell],
+  children: [WebModule, CommandsModule, CommandRoutes, MeRoutes],
+  exports: [WebShell, Commands],
 })
 export class WebShellModule {}
 

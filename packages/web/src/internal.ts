@@ -27,6 +27,14 @@ export {
   UPLOAD_ORIGINAL_KEY,
 } from "./lib/account-sync/prefs";
 export { onCommand } from "./lib/shortcuts/dispatcher";
+export {
+  addRemoteCommandProvider,
+  canExecuteCommand,
+  executeCommand,
+  listCommands,
+  registerCommand,
+  watchCommandRegistry,
+} from "./lib/commands";
 export * from "./lib/shortcuts/chord";
 export * from "./api/client";
 export * from "./api/endpoints";

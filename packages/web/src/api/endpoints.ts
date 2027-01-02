@@ -2736,9 +2736,12 @@ export const getDesktopUpdate = () => apiFetch<DesktopUpdateStatusResponse>("/ap
 /** The host commands this server's process offers the command palette; empty under a plain server. Admin only. */
 export const getHostCommands = () => apiFetch<HostCommandsResponse>("/api/command");
 
-/** Runs one host command; the host answers with its own UI (a dialog, the updater). The id is the host's word — this build need not know it. */
-export const runHostCommand = (command: string) =>
-  apiFetch<void>(`/api/command/${encodeURIComponent(command)}`, { method: "POST", body: {} });
+/** Runs one server or host command; accepts optional structured input for server-owned commands. */
+export const runHostCommand = <T = unknown>(command: string, input?: unknown) =>
+  apiFetch<T>(`/api/command/${encodeURIComponent(command)}`, {
+    method: "POST",
+    body: input === undefined ? {} : { input },
+  });
 
 export const desktopUpdateCheck = () =>
   apiFetch<void>("/api/desktop/update/check", { method: "POST", body: {} });

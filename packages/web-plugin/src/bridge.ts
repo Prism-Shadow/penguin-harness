@@ -18,6 +18,12 @@
  */
 import type { ReactNode } from "react";
 import type { Failure, ReportMask } from "@prismshadow/penguin-ui";
+import type {
+  CommandContext,
+  CommandDescriptor,
+  CommandOutcome,
+  CommandRegistration,
+} from "./slots";
 
 /** A status tone, chosen by meaning (the Web App's lib/tone.ts holds what each one means). */
 export type Tone = "busy" | "attention" | "success" | "link" | "danger" | "muted";
@@ -111,6 +117,21 @@ export interface WebHost {
   toastApiError(err: unknown, ctx?: FailureContext): void;
   /** Opens the Settings dialog, on `section` when the viewer may open it. */
   requestSettings(request?: { section?: string }): void;
+  /** Executes a registered local or federated command by id (PRFC-0017). */
+  executeCommand<I = unknown, O = unknown>(
+    id: string,
+    input?: I,
+    ctx?: CommandContext,
+  ): Promise<CommandOutcome<O>>;
+  /** Registers a scoped command handler on the browser runtime registry; returns unregister. */
+  registerCommand<I = unknown, O = unknown>(
+    id: string,
+    registration: CommandRegistration<I, O>,
+  ): () => void;
+  /** Whether a command currently has an available local handler or federated remote offer. */
+  canExecuteCommand(id: string): boolean;
+  /** Lists discoverable command descriptors in the browser runtime registry. */
+  listCommands(ctx?: CommandContext): readonly CommandDescriptor[];
   /** Navigates the Web App's router to `to`. */
   navigate(to: string): void;
   openPanel(kind: string, position?: DockPosition, fallback?: DockPosition): void;
@@ -221,6 +242,29 @@ export function toastApiError(err: unknown, ctx?: FailureContext): void {
 
 export function requestSettings(request?: { section?: string }): void {
   need("requestSettings")(request);
+}
+
+export function executeCommand<I = unknown, O = unknown>(
+  id: string,
+  input?: I,
+  ctx?: CommandContext,
+): Promise<CommandOutcome<O>> {
+  return need("executeCommand")<I, O>(id, input, ctx);
+}
+
+export function registerCommand<I = unknown, O = unknown>(
+  id: string,
+  registration: CommandRegistration<I, O>,
+): () => void {
+  return need("registerCommand")<I, O>(id, registration);
+}
+
+export function canExecuteCommand(id: string): boolean {
+  return need("canExecuteCommand")(id);
+}
+
+export function listCommands(ctx?: CommandContext): readonly CommandDescriptor[] {
+  return need("listCommands")(ctx);
 }
 
 export function navigate(to: string): void {
