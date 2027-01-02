@@ -211,17 +211,17 @@ test("Browse files on a Workspace group opens a draft on that folder, whose pane
   await page.goto(`${BASE}/chat/${sBeta}`);
   await page.getByPlaceholder(/输入消息/).waitFor();
 
-  await page
-    .locator('div[class*="group/header"]')
-    .filter({ hasText: "alpha-proj" })
-    .getByRole("button", { name: "工作区选项" })
-    .click();
+  // A group's actions show while it is pointed at.
+  const group = page.locator('div[class*="group/header"]').filter({ hasText: "alpha-proj" });
+  await group.hover();
+  await group.getByRole("button", { name: "工作区选项" }).click();
   await page.getByRole("menuitem", { name: "打开文件浏览" }).click();
   await expect(page).toHaveURL(/\/chat\/new/);
   const dock = page.getByTestId("dock");
   await expect(dock.locator('[data-tree-path="README.md"]')).toBeVisible();
   await expect(page.getByTestId("dock-toggle-files")).toHaveAttribute("aria-expanded", "true");
 
+  // The very first right-click in a panel that just slid in opens its menu, and it stays.
   await dock.locator('[data-tree-path="README.md"]').click({ button: "right" });
   await page.getByRole("menuitem", { name: "添加到对话" }).click();
   await expect(page.getByRole("button", { name: "移除引用 README.md" })).toBeVisible();

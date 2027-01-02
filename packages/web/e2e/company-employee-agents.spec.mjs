@@ -3,7 +3,7 @@
  * end through the browser with the mock LLM — the sequence a user reported on 2026-10-10:
  *
  * 1. An organization exists with a CEO and one hire. Development mode lists both on the Agents
- *    page under 「公司模式员工」, each with its organization and title, and the hire's delete
+ *    page under 「公司模式创建」, each with its organization and title, and the hire's delete
  *    button is off; the server refuses the delete outright (409 agent_employed).
  * 2. A development conversation runs, so it is the latest conversation of the user.
  * 3. An employee whose Agent no longer exists is seeded on disk, its desk naming a Session that
@@ -80,15 +80,17 @@ test("an employee's Agent cannot be deleted, and a deleted one never opens anoth
   });
   expect(hired.ok(), await hired.text()).toBeTruthy();
 
-  // Development mode's Agents page: the employees in their own section, the delete off.
+  // Development mode's Agents page: the employees in company mode's group, the delete off.
   await page.goto("/agents");
   const employees = page.locator("section", {
-    has: page.getByRole("heading", { name: /公司模式员工/ }),
+    has: page.getByRole("button", { name: /^公司模式创建/ }),
   });
   await expect(employees).toBeVisible();
-  const hrCard = employees.locator("> div > div", { hasText: HR });
+  const cards = employees.locator("[data-agent-card]");
+  await expect(cards).toHaveCount(2);
+  const hrCard = cards.filter({ hasText: HR });
   await expect(hrCard).toContainText("Ops Desk · HR");
-  await expect(employees.locator("> div > div", { hasText: CEO })).toContainText("Ops Desk · CEO");
+  await expect(cards.filter({ hasText: CEO })).toContainText("Ops Desk · CEO");
   await expect(hrCard.getByRole("button", { name: "删除 Agent" })).toBeDisabled();
   // And the server refuses it whoever asks.
   const refused = await page.request.delete(api(`/agents/${HR}`));

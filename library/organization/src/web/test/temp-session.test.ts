@@ -8,6 +8,8 @@
  *   removes any: going elsewhere only moves the on-screen mark.
  * - A missing or malformed stored value reads as an empty list.
  * - A reload reads the list back from storage, and the stored key goes once the last entry does.
+ * - Entering a conversation is a reload of it only as the first one of a document that was
+ *   reloaded there; every later one is the reader's own doing.
  * - Each user, Project and organization has its own list.
  * - Subscribers hear of changes and nothing else, and the same array is handed out until one.
  * - A list another tab changed is reread, so an entry removed there is not written back.
@@ -15,6 +17,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  createReloadCheck,
   createTempSessionStore,
   parseTempSessions,
   tempSessionRows,
@@ -33,6 +36,30 @@ function entry(n: number | string, over: Partial<TempSessionEntry> = {}): TempSe
 const ids = (list: readonly { sessionId: string }[]): string[] => list.map((e) => e.sessionId);
 
 const KEY = tempSessionsKey("admin", "proj", "acme");
+
+describe("a reload of the conversation on screen", () => {
+  const at = (type: string, path: string) =>
+    createReloadCheck(() => ({ type, name: `http://localhost:7364${path}` }));
+
+  it("is the first conversation of a document reloaded at its address, and only once", () => {
+    const isReload = at("reload", "/chat/sess_a?panel=files");
+    expect(isReload("sess_a")).toBe(true);
+    // Left and entered again.
+    expect(isReload("sess_a")).toBe(false);
+  });
+
+  it("is not a conversation opened from a page that was reloaded, nor one entered by its link", () => {
+    const fromBoard = at("reload", "/org/proj/acme/tickets");
+    expect(fromBoard("sess_a")).toBe(false);
+    expect(at("navigate", "/chat/sess_a")("sess_a")).toBe(false);
+  });
+
+  it("is not the conversation returned to after another one came first", () => {
+    const isReload = at("reload", "/chat/sess_a");
+    expect(isReload("sess_b")).toBe(false);
+    expect(isReload("sess_a")).toBe(false);
+  });
+});
 
 describe("temporary session list", () => {
   it("adds an opened session at the top", () => {

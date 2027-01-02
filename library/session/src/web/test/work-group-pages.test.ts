@@ -3,6 +3,8 @@
  * The public Session stream drives all three display modes, including live updates and history.
  * - Without a saved display mode, running work shows its latest step in a closed group.
  * - With Standard selected, running work opens the group and keeps each step closed.
+ * - With Standard selected, an approval holds the group open; what the reader pressed meanwhile
+ *   decides whether it stays open after the run.
  */
 import { createElement as h } from "react";
 import { toolCall } from "@prismshadow/amsp";
@@ -269,6 +271,25 @@ describe("work display modes", () => {
     await click(header());
     await click(button(S.chat.approve));
     expect(onApprove).toHaveBeenCalledWith(item.toolCallId, "allow", []);
+  });
+
+  it("keeps the group the reader opened during an approval open once the run is over", async () => {
+    mode("standard");
+    const item = call(1);
+    const waiting = { ...context, pendingApprovals: waitingOn([item]) };
+    const over = { ...context, taskRunning: false };
+    // Left alone, the group the approval held open folds with the end of the run.
+    const untouched = await mount(group([item], waiting));
+    expect(header().getAttribute("aria-expanded")).toBe("true");
+    await untouched.rerender(group([item], over));
+    expect(header().getAttribute("aria-expanded")).toBe("false");
+    await unmountAll();
+    // Closed and opened again while it waits: the last press is the reader's choice.
+    const kept = await mount(group([item], waiting));
+    await click(header());
+    await click(header());
+    await kept.rerender(group([item], over));
+    expect(header().getAttribute("aria-expanded")).toBe("true");
   });
 
   it("exposes outstanding parallel approvals and an active retry without duplicating any action", async () => {

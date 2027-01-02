@@ -275,15 +275,14 @@ export function ActivityGroup({
   const rawSummary = currentRow?.summary;
   const stepSummary = typeof rawSummary === "function" ? rawSummary() : rawSummary;
   const summary: ActivityStepSummary = terminal ?? stepSummary ?? { label: title, state };
-  const shown =
-    expandable &&
-    (finding ||
-      (compact
-        ? (view.open ?? pending)
-        : pending || (view.open ?? (displayMode === "expanded" || running))));
+  // The reader's own open state, or the default until they choose: a search, and outside Compact
+  // a pending step, force the body open past it. A press turns this state, not what is forced,
+  // so a card opened while a step waits stays open once the step has gone through.
+  const own = view.open ?? (compact ? pending : displayMode === "expanded" || running);
+  const shown = expandable && (finding || own || (pending && !compact));
   function toggle() {
     landOnClose.current = shown && !finding && (compact || !pending);
-    setView((prior) => ({ ...prior, open: !shown }));
+    setView((prior) => ({ ...prior, open: !own }));
   }
   function renderRows() {
     if (!stepNavigation) return rows ?? [];

@@ -24,6 +24,9 @@ const MOCK = process.env.MOCK_URL;
 const U = "abortcompact";
 const P = "password123";
 
+/** What the conversation shows for a compaction: a folded line, running or done. */
+const compactions = (page) => page.locator("button[aria-expanded]").filter({ hasText: "压缩" });
+
 test("aborting before any turn completes: /compact says so instead of doing nothing", async ({
   page,
 }) => {
@@ -68,10 +71,12 @@ test("aborting before any turn completes: /compact says so instead of doing noth
   // generative-model).
   await expect(page.getByRole("button", { name: "允许" })).toBeVisible();
 
-  await page.getByRole("button", { name: "停止" }).click();
+  // exact: the stopped run's own line reads "已停止 1 步", and is a button too.
+  const stop = page.getByRole("button", { name: "停止", exact: true });
+  await stop.click();
   // The abort must converge back to idle (don't wait for "发送" ("Send") — it only appears
   // when the input box has content, and the input box is empty at this point).
-  await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+  await expect(stop).toHaveCount(0);
 
   // The actual user path: type /compact in the input box and press Enter (slash menu).
   // Feedback goes through a **top toast** (the shared UI package's Toaster; the toast
@@ -86,10 +91,10 @@ test("aborting before any turn completes: /compact says so instead of doing noth
   await ta.press("Enter");
 
   // There must be feedback — silently doing nothing is exactly the bug being tested for.
-  await expect(page.getByRole("button", { name: /nothing to compact/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /还没有可压缩的内容/ })).toBeVisible();
   expect(nativeDialogs, "feedback must be an in-app toast, not a native alert").toHaveLength(0);
   // And indeed no compaction was started (no banner).
-  await expect(page.getByText(/\[压缩\]/)).toHaveCount(0);
+  await expect(compactions(page)).toHaveCount(0);
 });
 
 test("compacting twice in a row: says the context was just compacted, not that nothing ever ran", async ({
@@ -136,21 +141,18 @@ test("compacting twice in a row: says the context was just compacted, not that n
   // First /compact: compacts normally, shows the banner, no toast expected.
   await ta.fill("/compact");
   await ta.press("Enter");
-  await expect(page.getByText(/\[压缩\]/)).toBeVisible();
-  // No compact-unavailable toast (match the 409 reasons, not bare "compact" — usernames like
-  // "dblcompact" would collide).
+  await expect(compactions(page).filter({ hasText: "压缩完毕" })).toBeVisible();
+  // No compact-unavailable toast, whichever of the reasons it would give.
   await expect(
-    page.getByRole("button", { name: /compaction configured|nothing to compact|just compacted/ }),
+    page.getByRole("button", { name: /没有配置上下文压缩|还没有可压缩的内容|刚刚压缩过/ }),
   ).toHaveCount(0);
 
   // Second /compact: there's no conversation yet in the new context -> tell the user clearly, and the wording must match reality.
   await ta.fill("/compact");
   await ta.press("Enter");
-  await expect(page.getByRole("button", { name: /just compacted/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /刚刚压缩过/ })).toBeVisible();
   // Having just finished a full round, saying "no completed conversation round yet" would be absurd.
-  await expect(
-    page.getByRole("button", { name: /no completed conversation turns yet/ }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /尚未完成一轮对话/ })).toHaveCount(0);
   expect(nativeDialogs, "feedback must be an in-app toast, not a native alert").toHaveLength(0);
-  await expect(page.getByText(/\[压缩\]/)).toHaveCount(1); // no second compaction banner
+  await expect(compactions(page)).toHaveCount(1); // no second compaction banner
 });

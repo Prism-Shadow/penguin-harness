@@ -230,6 +230,13 @@ export class ApiSocket {
   #framesSeen = 0;
 
   /**
+   * Called when the server says nobody is signed in on a page that had someone: after it ended
+   * the login under an open socket (close code 1008), or while the socket was down. The API
+   * client points it at the same handler a 401 reaches, which leaves for the sign-in page.
+   */
+  onSignedOut: (() => void) | null = null;
+
+  /**
    * `urlFor` spells the socket's address for a user; `whoAmI` finds out who is signed in
    * (null when nobody is), and may reject when it cannot tell — the question is then asked
    * again on the next call.
@@ -397,7 +404,12 @@ export class ApiSocket {
           this.#identityMoved();
         }
         this.#identityUser = userId;
-        if (userId === null) return this.#noSocket();
+        if (userId === null) {
+          // Someone was signed in here and the server no longer knows them: a login that was
+          // revoked or ran out. Only this question found it out, so it says so.
+          if (typeof settled === "string") this.onSignedOut?.();
+          return this.#noSocket();
+        }
         this.#open(this.urlFor(userId), userId);
         break; // one attempt made; its outcome is read below
       }
