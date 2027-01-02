@@ -121,6 +121,7 @@ export interface GenState {
   readonly types: Record<string, unknown>;
   readonly manifests: Record<string, ManifestEntry>;
   pluginDecl: PluginDecl | null;
+  pluginFile?: string;
   browserDecl: BrowserDecl | null;
   features?: Record<string, PluginTableFeature>;
   byFeature?: string[];

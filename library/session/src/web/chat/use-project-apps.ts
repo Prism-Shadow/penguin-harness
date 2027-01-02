@@ -13,17 +13,15 @@
  * that fails keeps the apps already shown; a failure with nothing to show is `error`, with
  * 「[报告问题]」 when it was a failure rather than a refusal.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import {
-  api,
-  failureNode,
-  SYSTEM_AGENT_ID,
-  useSafeMode,
   WORKBENCH_NEWS_SETTLE_MS,
   WORKBENCH_UPDATED_EVENT,
   type WorkbenchUpdatedDetail,
-} from "@prismshadow/penguin-web/internal";
+} from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-tabs";
+import { getAppCenter } from "@prismshadow/penguin-library-workbench/web/api";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
+import { api, failureNode, SYSTEM_AGENT_ID, useSafeMode } from "@prismshadow/penguin-web/internal";
 
 export interface ProjectApps {
   /** The non-system apps, in the App Center's order; null until the first answer arrives. */
@@ -52,7 +50,7 @@ export function useProjectApps(projectId: string | null, machineId: string | nul
     const ask = ++asked.current;
     setFailed(null);
     try {
-      const { shortcuts } = await api.getAppCenter(projectId, machineId);
+      const { shortcuts } = await getAppCenter(projectId, machineId);
       if (ask !== asked.current) return;
       setLoaded({ where, apps: shortcuts.filter((app) => app.agentId !== SYSTEM_AGENT_ID) });
     } catch (err) {
@@ -76,7 +74,11 @@ export function useProjectApps(projectId: string | null, machineId: string | nul
     let timer: ReturnType<typeof setTimeout> | null = null;
     const news = (event: Event) => {
       const detail = (event as CustomEvent<WorkbenchUpdatedDetail>).detail;
-      if (detail?.projectId !== projectId || (detail.machineId ?? null) !== machineId) return;
+      if (
+        detail?.projectId !== projectId ||
+        (!detail.allMachines && (detail.machineId ?? null) !== machineId)
+      )
+        return;
       if (timer !== null) clearTimeout(timer);
       timer = setTimeout(() => {
         timer = null;

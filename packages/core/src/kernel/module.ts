@@ -214,15 +214,15 @@ export function moduleDefOf(
       // A class that cannot be built without arguments keeps whatever was recorded.
     }
   }
-  const instance = (supplied ?? new (cls as unknown as new () => object)()) as Record<
-    string,
-    unknown
-  > & {
+  type NodeInstance = Record<string, unknown> & {
     setup?: (ctx: ClassCtx, context: Json) => void | Promise<void>;
     resolveFor?: (alias: string, consumer: UseConsumer) => unknown;
     park?: () => Json;
     migrations?: Record<number, (old: Json) => Json>;
   };
+  const instantiate = () => (supplied ?? new (cls as new () => object)()) as NodeInstance;
+  // A cached definition can boot many trees. Probe for metadata, never for live state.
+  const { migrations } = instantiate();
   const f = fieldsOf(cls);
   const stale = (what: string) =>
     new ModuleBootError(
@@ -273,6 +273,7 @@ export function moduleDefOf(
       children: [...manifest.children.filter((c) => c !== "*"), ...(extra.length > 0 ? ["*"] : [])],
     },
     async create(ctx, context) {
+      const instance = instantiate();
       // A supplied instance (a double) keeps the fields it came with; the tree fills the
       // rest, so a double may be partial.
       for (const field of f.use.keys())
@@ -312,8 +313,8 @@ export function moduleDefOf(
       ...extra,
     ],
   };
+  if (migrations !== undefined) def.migrations = migrations;
   if (opts.plugin !== undefined) def.plugin = opts.plugin;
-  if (instance.migrations !== undefined) def.migrations = instance.migrations;
   return def;
 }
 

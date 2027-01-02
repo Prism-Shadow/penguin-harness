@@ -80,7 +80,7 @@ import { probeSession } from "../api/session-probe";
 import { openMachineEvents, openUserEvents } from "../api/sse";
 import { publishMachinesChanged, useMachines } from "./machines";
 import type { UserEventHandler } from "./user-events";
-import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../lib/workbench-tabs";
+
 import { publishUserEvent } from "../lib/amsp/user-events";
 import { mergeCounts, mostRecentFirst } from "../lib/session-merge";
 import {
@@ -1655,6 +1655,8 @@ export function applyUserEvent(
   onWebUpdated: () => void,
   /** The machine the event came from; null for this server. */
   source: string | null = null,
+  /** True when `resync_required` came from the aggregate remote-machine event stream. */
+  allMachines = false,
 ): void {
   // The machines list changed — a job moved, a connection came or went: every surface reading
   // the machines reads them again (state/machines.tsx).
@@ -1763,6 +1765,17 @@ export function applyUserEvent(
     // A `machines_changed` may be among the events lost: the machines are read again too, or a
     // machine's retry row keeps counting down to an attempt that ran long ago.
     if (source === null) publishMachinesChanged();
+    const projectId = store.getState().projectId;
+    if (projectId !== null && typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent(WORKBENCH_UPDATED_EVENT, {
+          detail: {
+            projectId,
+            ...(allMachines ? { allMachines: true } : source ? { machineId: source } : {}),
+          },
+        }),
+      );
+    }
     store.setState({ liveStatuses: new Map() });
     void store.getState().reload();
     for (const handler of handlers) handler.resync?.(source);
@@ -1779,31 +1792,6 @@ export function applyUserEvent(
   }
   // A workbench of some Agent was (re)loaded or removed: the lists that show workbenches (the
   // sidebar's apps, the App Center, an app's window) listen on window for it.
-  if (ev.type === "workbench_updated" || ev.type === "workbench_removed") {
-    window.dispatchEvent(
-      new CustomEvent(WORKBENCH_UPDATED_EVENT, {
-        detail: {
-          projectId: ev.projectId,
-          agentId: ev.agentId,
-          ...(source ? { machineId: source } : {}),
-        },
-      }),
-    );
-    return;
-  }
-  if (ev.type === "workbench_building") {
-    window.dispatchEvent(
-      new CustomEvent(WORKBENCH_BUILDING_EVENT, {
-        detail: {
-          projectId: ev.projectId,
-          agentId: ev.agentId,
-          workbenchId: ev.workbenchId,
-          ...(source ? { machineId: source } : {}),
-        },
-      }),
-    );
-    return;
-  }
   // A scheduled task firing may have created a new Session (new-session mode); reload the
   // list so it appears immediately. schedule_queued doesn't change the list (the target Session
   // already exists), so it goes no further, as does every other Session-scoped event.
@@ -2068,7 +2056,7 @@ export function SessionsProvider({
         publishUserEvent({ type: "machine_event", machineId, event });
       },
       onHubEvent: (ev) => {
-        applyUserEvent(store, userEvents, ev, () => window.location.reload());
+        applyUserEvent(store, userEvents, ev, () => window.location.reload(), null, true);
       },
     });
     return () => conn.close();
