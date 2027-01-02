@@ -3,7 +3,7 @@
 - **Date:** 2027-01-02
 - **Type:** feature
 - **Scope:** `docs`, `rsi-workbench`
-- **PR:** PRURL
+- **PR:** [#2656](https://github.com/Prism-Shadow/penguin-harness/pull/2656)
 
 [English](2027-01-02-held-back-cases.md)
 
